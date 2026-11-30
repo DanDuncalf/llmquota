@@ -68,6 +68,15 @@ const ResetCreditSchema = z.object({
   expires_at: z.string().optional(),
 });
 
+const RenewalSchema = z.object({
+  at: z.string(),
+  cycle: z.string().optional(),
+  auto_renew: z.boolean().optional(),
+  plan: z.string().optional(),
+  source: z.enum(['provider_api', 'derived']).optional(),
+  note: z.string().optional(),
+});
+
 const BucketSchema = z.object({
   model_id: z.string(),
   provider: ProviderId,
@@ -91,6 +100,7 @@ const BucketSchema = z.object({
   last_updated: z.string(),
   notes: z.string().optional(),
   reset_credits: z.array(ResetCreditSchema).optional(),
+  renewal: RenewalSchema.optional(),
   unavailable: z.boolean().optional(),
   unavailable_reason: z.string().optional(),
 });

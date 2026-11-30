@@ -14,8 +14,9 @@
 // still answers rather than throwing.
 // =============================================================================
 
-import type { TierType, WasteRiskLevel } from '../types/quota.js';
+import type { QuotaRenewal, TierType, WasteRiskLevel } from '../types/quota.js';
 import { findCard } from '../cards/registry.js';
+import { resolveRenewal } from '../cards/renewal.js';
 import { providers as providerList, providerMeta, aliasMatches } from './providers.js';
 import type { ProviderMeta } from './providers.js';
 import { stateAgeSeconds } from './source.js';
@@ -46,6 +47,7 @@ export interface AgentBucket {
   routing_priority?: number;
   last_updated?: string;
   notes?: string;
+  renewal?: QuotaRenewal;
   unavailable?: boolean;
   unavailable_reason?: string;
 }
@@ -134,6 +136,11 @@ export interface NormalizedProvider {
   dollars_left: number | null;
   dollars_spent: number | null;
   spend_period: string | null;
+  /** Next charge date (provider API or card-declared), ISO; null when unknown. */
+  renews_at: string | null;
+  renewal_cycle: string | null;
+  /** false = cancelled, active until `renews_at`. */
+  auto_renew: boolean | null;
   five_hour: NormalizedWindow | null;
   weekly: NormalizedWindow | null;
   windows: NormalizedWindow[];
@@ -303,6 +310,7 @@ function normalizeOne(
   const dollarsLeft = metered.map((w) => w.dollars_left).find((v) => v != null) ?? null;
   const dollarsSpent = metered.map((w) => w.dollars_spent).find((v) => v != null) ?? null;
   const spendPeriod = metered.map((w) => w.spend_period).find(Boolean) ?? null;
+  const renewal = resolveRenewal(own, meta.billing);
 
   const available = own.some((b) => b.unavailable !== true);
   const planWindows = windows.filter((w) => w.kind === 'five_hour' || w.kind === 'weekly');
@@ -322,6 +330,9 @@ function normalizeOne(
     dollars_left: dollarsLeft,
     dollars_spent: dollarsSpent,
     spend_period: spendPeriod,
+    renews_at: renewal?.at ?? null,
+    renewal_cycle: renewal?.cycle ?? null,
+    auto_renew: renewal?.auto_renew ?? null,
     five_hour: fiveHour,
     weekly,
     // Extra windows only (headline 5h/weekly already above; metered lives here):

@@ -78,14 +78,17 @@ quota-dashboard/
 
 Card files: `config/cards/<id>.json` (shipped, git) and
 `data/cards/<id>.json` (user, gitignored; `CARD_DIRS` can override the list).
-See [`cards.md`](cards.md) for the card spec.
+The loader is last-wins, and all API writes go to the last directory, so shipped
+files are never modified by local edits. See [`cards.md`](cards.md) for the card
+spec.
 
 ## Extending
 
-- **Add a card (no code)** — drop `config/cards/<id>.json` (or use the Cards
-  view / `PUT /api/cards/<id>`). Pick a palette, declare the windows, done. The
-  card renders as UNAVAILABLE until a scraper reports it. See
-  [`cards.md`](cards.md).
+- **Add a card (no code)** — drop `data/cards/<id>.json` (gitignored) for a
+  personal card, or `config/cards/<id>.json` only when shipping a default; the
+  Cards view / `PUT /api/cards/<id>` writes to the writable dir automatically.
+  Pick a palette, declare the windows, done. The card renders as UNAVAILABLE
+  until a scraper reports it. See [`cards.md`](cards.md).
 - **Give a card real numbers** — add a scraper in `src/scraper/providers/`
   returning `RawBucket[]`, then register it under the card id in `SCRAPERS` in
   `src/scraper/index.ts`. Emit `unavailableBucket({...})` on failure instead of
@@ -97,6 +100,11 @@ See [`cards.md`](cards.md) for the card spec.
 - **Add a window to an existing card** — add it to `windows[]` with a `display`
   primitive; the scraper must emit that `model_id` or the row shows as
   UNAVAILABLE.
+- **Report a billing date** — when the provider's API returns a real renewal
+  date, attach `renewal: { at, cycle, auto_renew, source: 'provider_api' }` to
+  one bucket. Otherwise set the card's `billing` block (JSON or Cards view) —
+  never derive a cadence. See
+  [`cards.md#renewal--billing-dates`](cards.md#renewal--billing-dates).
 - **Tune thresholds** — `classifyRisk()` in `src/scraper/calculator.ts`.
 
 See [`operations.md#verification`](operations.md#verification) for the checks to

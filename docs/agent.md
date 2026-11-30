@@ -9,6 +9,9 @@ product overview and documentation index, see [`../README.md`](../README.md).
 | Field in the JSON | Meaning |
 |---|---|
 | `dollars_left` | prepaid USD balance (DeepSeek; DeepInfra is postpaid so it reports `dollars_spent`) |
+| `renews_at` | next billing/charge date (ISO), from the provider API or the card's `billing` block; `null` when unknown |
+| `renewal_cycle` | billing cadence — `monthly` / `annual` / `weekly` — when known |
+| `auto_renew` | `false` when a cancelled plan ends at `renews_at` |
 | `five_hour` | 5-hour session window: `used_pct`, `remaining_pct`, `resets_at`, `reset_in` |
 | `weekly` | weekly window: same shape |
 | `windows` | metered / other windows (and unavailable-plan placeholders) |

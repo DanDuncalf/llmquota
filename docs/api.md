@@ -30,7 +30,7 @@ ANSI color.
 | `GET /api/health` | `ok`, snapshot timestamp, bucket/provider/model/card counts, `card_errors`, `orphan_providers`, `cards_without_data`, `cards_hidden`, `card_dirs` |
 | `GET /api/cards` | `{ cards, errors, dirs, writable_dir }` |
 | `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated) |
-| `DELETE /api/cards/:id` | remove that card's JSON file |
+| `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`) |
 | `POST /api/cards/:id/refresh` | re-scrape one card, merge its buckets into `state.json` |
 
 If `state.json` is missing or invalid, `/api/quota-state` and the text routes
@@ -38,9 +38,13 @@ return HTTP 503 with a "is the scraper running?" message.
 
 ## Card API
 
-Updates are written back to the file the card was loaded from; new cards go to
-`data/cards/`. Writes are atomic (`tmp` + `rename`). The card editor in the UI
-uses these endpoints — see [`cards.md`](cards.md#managing-cards-in-the-ui).
+Updates always go to the writable directory — `data/cards/` by default, i.e. the
+last entry of `CARD_DIRS` — never back into the shipped `config/cards/` JSON.
+Editing a shipped card therefore creates a user override with the same id, which
+wins on the next load. `DELETE` only removes user cards; shipped cards return
+HTTP 409 and must be hidden with `shown: false` instead. Writes are atomic
+(`tmp` + `rename`). The card editor in the UI uses these endpoints — see
+[`cards.md`](cards.md#managing-cards-in-the-ui).
 
 `POST /api/cards/:id/refresh` merges **buckets only** — usage tables and model
 catalogs refresh on the next full daemon tick, and `generated_at` keeps the

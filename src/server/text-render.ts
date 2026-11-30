@@ -15,6 +15,7 @@
 
 import { pickTopRecommendation } from '../scraper/calculator.js';
 import { cardLabel, cardRank, findCard, loadRegistry } from '../cards/registry.js';
+import { resolveRenewal } from '../cards/renewal.js';
 import { modelKey } from '../types/quota.js';
 import type {
   NormalizedQuotaBucket,
@@ -67,6 +68,14 @@ function formatDate(iso: string | undefined): string {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return iso;
   return new Date(ts).toISOString().slice(0, 10);
+}
+
+/** Local calendar date — billing days are local, not UTC instants. */
+function formatLocalDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /** "in 3d 2h" / "expired" for an ISO timestamp. */
@@ -279,6 +288,20 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
       lines.push(`${names.toUpperCase()}${accountTag}  (${provider})${anyNext ? '   * has next pick' : ''}`);
       const url = findCard(provider)?.url;
       if (url) lines.push(`  ${url}`);
+
+      // Billing date: provider-reported (ChatGPT) or declared on the card.
+      const renewal = resolveRenewal(rows, findCard(provider)?.billing);
+      if (renewal) {
+        const when = Date.parse(renewal.at) > Date.now() ? formatUntil(renewal.at) : 'past due';
+        lines.push(
+          `  ${renewal.auto_renew === false ? 'ends' : 'renews'} ${formatLocalDate(renewal.at)} (${when})` +
+            `${renewal.cycle ? ` · ${renewal.cycle}` : ''}`,
+        );
+      } else if (rows.some((b) => b.tier_type !== 'metered')) {
+        // Never leave a plan card silently date-less.
+        lines.push('  renewal date not set');
+      }
+
       for (const b of rows) lines.push(rowFor(b, b.model_id === top?.model_id, color));
 
       const credits = resetCreditsOf(rows);

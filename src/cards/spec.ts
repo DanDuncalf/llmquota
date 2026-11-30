@@ -21,6 +21,7 @@
 
 import { z } from 'zod';
 import {
+  BILLING_CYCLES,
   ID_PATTERN,
   PALETTE_NAMES,
   WINDOW_DISPLAYS,
@@ -32,13 +33,20 @@ import {
 // ./vocab.ts so browser code can use the runtime arrays without pulling zod
 // into the UI bundle.
 export {
+  BILLING_CYCLES,
   ID_PATTERN,
   PALETTE_NAMES,
   WINDOW_DISPLAYS,
   WINDOW_KINDS,
   WINDOW_TIERS,
 } from './vocab.js';
-export type { PaletteName, WindowDisplay, WindowKind, WindowTier } from './vocab.js';
+export type {
+  BillingCycle,
+  PaletteName,
+  WindowDisplay,
+  WindowKind,
+  WindowTier,
+} from './vocab.js';
 
 export const CardWindowSchema = z.object({
   /** Must match the `model_id` the scraper emits for this window. */
@@ -75,6 +83,18 @@ const CardSpecObjectSchema = z.object({
    * Legacy name `enabled` is still accepted as an alias on input.
    */
   shown: z.boolean().default(true),
+  /**
+   * Optional billing schedule. Cards are the only place a manual renewal date
+   * can live: most provider APIs do not expose one. `date` is any known charge
+   * date — the UI computes the next one from `cycle`.
+   */
+  billing: z
+    .object({
+      cycle: z.enum(BILLING_CYCLES),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'billing date must be YYYY-MM-DD'),
+      note: z.string().max(120).optional(),
+    })
+    .optional(),
   /** Declared windows. Empty means "render whatever the scraper reports". */
   windows: z.array(CardWindowSchema).max(24).default([]),
   usage: z
@@ -130,6 +150,14 @@ export function toFileJson(card: CardSpec): Record<string, unknown> {
   out.order = card.order;
   out.aliases = card.aliases;
   if (!card.shown) out.shown = false;
+  if (card.billing) {
+    const billing: Record<string, unknown> = {
+      cycle: card.billing.cycle,
+      date: card.billing.date,
+    };
+    if (card.billing.note) billing.note = card.billing.note;
+    out.billing = billing;
+  }
   out.windows = card.windows.map((w) => {
     const row: Record<string, unknown> = {
       id: w.id,

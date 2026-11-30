@@ -20,6 +20,8 @@ import type {
 } from '../../types/quota.js';
 import { CapacityBar } from './CapacityBar.js';
 import { CountdownTimer } from './CountdownTimer.js';
+import { resolveRenewal } from '../../cards/renewal.js';
+import type { ResolvedRenewal } from '../../cards/renewal.js';
 import { fmtTokens, paletteOf, statusMeta } from '../lib/meta.js';
 import { modelKey } from '../../types/quota.js';
 import {
@@ -133,6 +135,93 @@ function ResetCredits({ credits }: { credits: UsageResetCredit[] }) {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+function renewalWhen(iso: string): {
+  date: string;
+  relative: string;
+  urgent: boolean;
+  full: string;
+} | null {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return null;
+  const when = new Date(ts);
+  const sameYear = when.getFullYear() === new Date().getFullYear();
+  const date = when.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' as const }),
+  });
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((start(when) - start(new Date())) / 86_400_000);
+  return {
+    date,
+    relative: days > 0 ? `in ${days}d` : days === 0 ? 'today' : 'past due',
+    urgent: days >= 0 && days <= 3,
+    full: when.toLocaleDateString(undefined, {
+      weekday: 'short',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }),
+  };
+}
+
+/** Billing date line: `renews Dec 8 · monthly · in 10d`. */
+function RenewalLine({ renewal }: { renewal: ResolvedRenewal }) {
+  const when = renewalWhen(renewal.at);
+  if (!when) return null;
+  const ends = renewal.auto_renew === false;
+  const title = [
+    `${ends ? 'Ends' : 'Renews'} ${when.full}`,
+    renewal.cycle,
+    renewal.plan,
+    renewal.note,
+    renewal.source === 'provider_api'
+      ? 'reported by the provider'
+      : renewal.source === 'declared'
+        ? 'set on the card'
+        : 'estimated',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div className="mt-1 flex items-baseline gap-1 text-[10px] text-zinc-500" title={title}>
+      <span aria-hidden className={when.urgent ? 'text-amber-300' : 'text-zinc-600'}>
+        ⟳
+      </span>
+      <span>{ends ? 'ends' : 'renews'}</span>
+      <span className={when.urgent ? 'text-amber-200' : 'text-zinc-300'}>
+        {renewal.source === 'derived' ? '~' : ''}
+        {when.date}
+      </span>
+      {renewal.cycle && <span className="text-zinc-600">· {renewal.cycle}</span>}
+      <span className={when.urgent ? 'text-amber-300/80' : 'text-zinc-600'}>· {when.relative}</span>
+    </div>
+  );
+}
+
+/** Shown on plan cards with no date: never leave the user guessing. */
+function NoRenewal({ onEdit }: { onEdit?: () => void }) {
+  return (
+    <div
+      className="mt-1 flex items-baseline gap-1 text-[10px] text-zinc-600"
+      title="Set the billing date in Cards → Edit"
+    >
+      <span aria-hidden>⟳</span>
+      <span>renewal date not set</span>
+      {onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="text-accent-400 hover:text-accent-500 transition-colors"
+        >
+          set
+        </button>
+      )}
     </div>
   );
 }
@@ -444,7 +533,9 @@ export interface CardMenuProps {
   onRefresh: () => void;
   onHide: () => void;
   onEdit: () => void;
-  onDelete: () => void;
+  /** Absent for shipped cards: their JSON is a git-tracked default, so the
+   *  dashboard only allows hiding them. */
+  onDelete?: () => void;
 }
 
 /** "☰" dropdown pinned to the card header. Closes on outside pointer-down. */
@@ -495,14 +586,16 @@ function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete }: CardMenuProps) 
           <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onEdit)}>
             Edit
           </button>
-          <button
-            role="menuitem"
-            className={`${itemCls} text-red-300 hover:text-red-200 hover:bg-red-500/10`}
-            disabled={busy}
-            onClick={run(onDelete)}
-          >
-            Delete
-          </button>
+          {onDelete && (
+            <button
+              role="menuitem"
+              className={`${itemCls} text-red-300 hover:text-red-200 hover:bg-red-500/10`}
+              disabled={busy}
+              onClick={run(onDelete)}
+            >
+              Delete
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -535,6 +628,10 @@ export function ProviderCard({
   const palette = paletteOf(spec.palette);
   const lead = leadBucket(spec, buckets);
   const resetCredits = resetCreditsOf(buckets);
+  const renewal = resolveRenewal(buckets, spec.billing);
+  // Metered/prepaid cards have no renewal to report — say nothing rather than
+  // nagging. Every card with a plan window gets a date or an explicit "not set".
+  const tracksRenewal = buckets.some((b) => b.tier_type !== 'metered');
   const anyNext = buckets.some((b) => b.model_id === topRecommendationId);
   const host = hostOf(spec.url);
 
@@ -672,6 +769,12 @@ export function ProviderCard({
           {account}
         </div>
       )}
+
+      {renewal ? (
+        <RenewalLine renewal={renewal} />
+      ) : tracksRenewal ? (
+        <NoRenewal onEdit={menu?.onEdit} />
+      ) : null}
 
       <div className="mt-3 max-h-64 overflow-y-auto overscroll-contain pr-1" data-no-drag>
         {buckets.length === 0 ? (

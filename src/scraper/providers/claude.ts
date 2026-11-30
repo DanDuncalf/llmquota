@@ -395,23 +395,43 @@ function buildBuckets(
 ): RawBucket[] {
   const buckets: RawBucket[] = [];
 
-  // Anthropic reports a window with `resets_at: null` when there is no active
-  // window (e.g. the weekly cap is exhausted). Rendering that as a 0% window
-  // makes the calculator call it CRITICAL and mark it ★ NEXT, so skip it.
-  if (usage.five_hour?.resets_at) {
-    buckets.push(
-      windowBucket(
+  // The 5h session only exists while you are using Claude: it starts on the
+  // first message and lasts 5h. Between sessions the endpoint reports
+  // `five_hour: { utilization: 0, resets_at: null }`, and a cached payload can
+  // outlive its own session (`resets_at` in the past). Both mean "no session
+  // running — the full 5h allowance is there", so render an idle row rather
+  // than dropping it (which reconcileCardWindows() turns into UNAVAILABLE
+  // "not reported by provider" for most of the day).
+  if (usage.five_hour) {
+    const fh = usage.five_hour;
+    const resetTs = fh.resets_at ? Date.parse(fh.resets_at) : NaN;
+    const expired = Number.isFinite(resetTs) && resetTs <= Date.now();
+    if (fh.resets_at && !expired) {
+      buckets.push(
+        windowBucket('claude-5h', '5h session', 'Claude · 5-hour session', 'rolling_window', 5, fh, note, lastUpdated),
+      );
+    } else {
+      const idleNote = `no active session — 5h window starts on next message · ${note}`;
+      const idle = windowBucket(
         'claude-5h',
         '5h session',
         'Claude · 5-hour session',
         'rolling_window',
         5,
-        usage.five_hour,
-        note,
+        // An expired session has rolled over: its old utilization no longer applies.
+        { utilization: expired ? 0 : fh.utilization ?? 0, resets_at: null },
+        idleNote,
         lastUpdated,
-      ),
-    );
+      );
+      // Nothing is counting down; a fresh session would run the full 5h.
+      idle.capacity.reset_in_seconds = 5 * 3600;
+      buckets.push(idle);
+    }
   }
+
+  // Anthropic reports a window with `resets_at: null` when there is no active
+  // window (e.g. the weekly cap is exhausted). Rendering that as a 0% window
+  // makes the calculator call it CRITICAL and mark it ★ NEXT, so skip it.
   if (usage.seven_day?.resets_at) {
     buckets.push(
       windowBucket(

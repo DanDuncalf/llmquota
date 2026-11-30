@@ -37,6 +37,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { QuotaRenewal } from '../../types/quota.js';
 import type { RawBucket } from './base.js';
 import { httpJson, unavailableBucket, HttpError } from './base.js';
 
@@ -45,6 +46,7 @@ const authPath = () =>
 
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
 const RESET_CREDITS_URL = 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits';
+const SUBSCRIPTIONS_URL = 'https://chatgpt.com/backend-api/subscriptions';
 const TOKEN_URL = 'https://auth.openai.com/oauth/token';
 const OAUTH_CLIENT_ID = process.env.CODEX_OAUTH_CLIENT_ID ?? 'app_EMoamEEZ73f0CkXaXp7hrann';
 
@@ -81,6 +83,27 @@ interface ResetCredit {
 interface WhamResetCredits {
   credits?: ResetCredit[] | null;
   available_count?: number;
+}
+
+/**
+ * Billing view behind `GET /backend-api/subscriptions?account_id=…`. The
+ * entitlement carries the real next charge date (`renews_at`) and cadence, which
+ * the usage endpoint does not expose. `subscriptions` is undocumented like the
+ * rest of the wham API, so a failure here never fails the card.
+ */
+interface SubscriptionResponse {
+  entitlement?: {
+    subscription_plan?: string;
+    renews_at?: string | null;
+    expires_at?: string | null;
+    cancels_at?: string | null;
+    billing_period?: string | null;
+    scheduled_plan_change?: { changes_at?: string; plan_type?: string } | null;
+  } | null;
+  last_active_subscription?: { will_renew?: boolean } | null;
+  active_until?: string | null;
+  billing_period?: string | null;
+  plan_type?: string;
 }
 
 interface AuthFile {
@@ -220,6 +243,42 @@ async function fetchResetCredits(headers: Record<string, string>): Promise<Reset
       const bt = b.expires_at ? Date.parse(b.expires_at) : Number.POSITIVE_INFINITY;
       return at - bt;
     });
+}
+
+/**
+ * Read the subscription's real next charge date. Returns null when the account
+ * has no subscription or the (undocumented) endpoint changes shape.
+ */
+async function fetchRenewal(
+  headers: Record<string, string>,
+  accountId: string | undefined,
+): Promise<QuotaRenewal | null> {
+  if (!accountId) return null;
+  const res = await httpJson<SubscriptionResponse>(
+    `${SUBSCRIPTIONS_URL}?account_id=${encodeURIComponent(accountId)}`,
+    { headers },
+  );
+  const ent = res.entitlement;
+  const at = ent?.renews_at ?? ent?.expires_at ?? res.active_until ?? undefined;
+  if (!at || Number.isNaN(Date.parse(at))) return null;
+
+  const cycle = ent?.billing_period ?? res.billing_period ?? undefined;
+  const plan = ent?.subscription_plan ?? res.plan_type;
+  const change = ent?.scheduled_plan_change;
+  const note = change?.plan_type
+    ? `plan changes to ${change.plan_type}${change.changes_at ? ` on ${change.changes_at.slice(0, 10)}` : ''}`
+    : undefined;
+
+  return {
+    at,
+    ...(cycle ? { cycle } : {}),
+    ...(typeof res.last_active_subscription?.will_renew === 'boolean'
+      ? { auto_renew: res.last_active_subscription.will_renew }
+      : {}),
+    ...(plan ? { plan } : {}),
+    ...(note ? { note } : {}),
+    source: 'provider_api',
+  };
 }
 
 interface WindowMeta {
@@ -384,6 +443,15 @@ export async function scrapeChatGPT(): Promise<RawBucket[]> {
       granted_at: c.granted_at,
       expires_at: c.expires_at,
     }));
+  }
+
+  // Billing: the usage payload has no renewal date; the subscription endpoint
+  // does. Non-fatal — a plan with no subscription simply has no renewal line.
+  try {
+    const renewal = await fetchRenewal(headers, accountId);
+    if (renewal) buckets[0].renewal = renewal;
+  } catch (err) {
+    console.warn('[chatgpt] subscription fetch failed:', (err as Error).message);
   }
 
   return buckets;

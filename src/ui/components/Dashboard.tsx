@@ -358,7 +358,10 @@ export function Dashboard() {
                         onRefresh: () => void handleCardRefresh(provider),
                         onHide: () => void handleCardHide(provider),
                         onEdit: () => handleCardEdit(provider),
-                        onDelete: () => void handleCardDelete(provider),
+                        // Shipped card JSON is a repo default: no delete, only Hide.
+                        ...(cards.find((c) => c.id === provider)?.source === 'user'
+                          ? { onDelete: () => void handleCardDelete(provider) }
+                          : {}),
                       }}
                       drag={{
                         dragging: dragKey === key,

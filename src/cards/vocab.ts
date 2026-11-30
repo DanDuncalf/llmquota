@@ -43,6 +43,11 @@ export type WindowTier = (typeof WINDOW_TIERS)[number];
 export const WINDOW_DISPLAYS = ['percent', 'currency', 'note'] as const;
 export type WindowDisplay = (typeof WINDOW_DISPLAYS)[number];
 
+/** How often a paid plan is charged. Used by the card's optional `billing`
+ *  block — the UI computes the next charge from an anchor date. */
+export const BILLING_CYCLES = ['monthly', 'annual', 'weekly'] as const;
+export type BillingCycle = (typeof BILLING_CYCLES)[number];
+
 /** Card ids double as the `provider` value in state.json, the join key for the
  *  UI's drag order, and the JSON filename. Keep them URL/filename safe. */
 export const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;

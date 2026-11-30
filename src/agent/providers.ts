@@ -8,6 +8,7 @@
 // =============================================================================
 
 import type { Provider } from '../types/quota.js';
+import type { CardBilling } from '../cards/renewal.js';
 import { loadRegistry } from '../cards/registry.js';
 
 export interface ProviderMeta {
@@ -20,6 +21,8 @@ export interface ProviderMeta {
   harness?: string;
   /** Models the harness serves — used only for query matching. */
   catalog?: string[];
+  /** Manual billing schedule declared on the card (no provider API needed). */
+  billing?: CardBilling;
   aliases: string[];
 }
 
@@ -32,6 +35,7 @@ export function providers(): ProviderMeta[] {
     aliases: card.aliases.length > 0 ? card.aliases : [card.id, card.label.toLowerCase()],
     ...(card.agent?.harness ? { harness: card.agent.harness } : {}),
     ...(card.agent?.serves ? { catalog: card.agent.serves } : {}),
+    ...(card.billing ? { billing: card.billing } : {}),
   }));
 }
 

@@ -315,13 +315,16 @@ export function CardList({
                 >
                   Edit
                 </button>
-                <button
-                  onClick={() => void remove(card)}
-                  disabled={busy}
-                  className="px-2 py-1 text-[11px] rounded border border-surface-700 text-zinc-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 transition-colors"
-                >
-                  Delete
-                </button>
+                {card.source === 'user' && (
+                  <button
+                    onClick={() => void remove(card)}
+                    disabled={busy}
+                    title="Delete this user card file (the shipped default, if any, reappears)"
+                    className="px-2 py-1 text-[11px] rounded border border-surface-700 text-zinc-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 transition-colors"
+                  >
+                    Delete
+                  </button>
+                )}
               </span>
             </div>
           );

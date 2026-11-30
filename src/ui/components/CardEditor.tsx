@@ -7,7 +7,8 @@
 // =============================================================================
 
 import { useState } from 'react';
-import { PALETTE_NAMES, WINDOW_DISPLAYS, WINDOW_KINDS, WINDOW_TIERS } from '../../cards/vocab.js';
+import { BILLING_CYCLES, PALETTE_NAMES, WINDOW_DISPLAYS, WINDOW_KINDS, WINDOW_TIERS } from '../../cards/vocab.js';
+import type { BillingCycle } from '../../cards/vocab.js';
 import type { CardSpec, CardWindow } from '../../cards/spec.js';
 import { paletteOf } from '../lib/meta.js';
 
@@ -33,6 +34,9 @@ interface Draft {
   usageCatalog: string;
   usageLogs: string;
   usageMonthly: boolean;
+  billingCycle: string;
+  billingDate: string;
+  billingNote: string;
   notes: string;
   shown: boolean;
 }
@@ -59,6 +63,9 @@ function toDraft(spec: Partial<CardSpec> | undefined, id = ''): Draft {
     usageCatalog: s?.usage?.catalog ?? '',
     usageLogs: s?.usage?.logs ?? '',
     usageMonthly: s?.usage?.monthly === true,
+    billingCycle: s?.billing?.cycle ?? 'monthly',
+    billingDate: s?.billing?.date ?? '',
+    billingNote: s?.billing?.note ?? '',
     notes: s?.notes ?? '',
     shown: s?.shown ?? true,
   };
@@ -95,6 +102,16 @@ function toPayload(d: Draft): Record<string, unknown> {
   if (d.usageLogs.trim()) usage.logs = d.usageLogs.trim();
   if (d.usageMonthly) usage.monthly = true;
 
+  // Empty date = no billing line. Any known charge date works; the UI computes
+  // the next one from the cycle.
+  const billing = d.billingDate.trim()
+    ? {
+        cycle: (d.billingCycle || 'monthly') as BillingCycle,
+        date: d.billingDate.trim(),
+        ...(d.billingNote.trim() ? { note: d.billingNote.trim() } : {}),
+      }
+    : undefined;
+
   return {
     id: d.id.trim(),
     label: d.label.trim(),
@@ -107,6 +124,7 @@ function toPayload(d: Draft): Record<string, unknown> {
       .map((a) => a.trim())
       .filter(Boolean),
     shown: d.shown,
+    ...(billing ? { billing } : {}),
     windows,
     usage,
     ...(d.notes.trim() ? { notes: d.notes.trim() } : {}),
@@ -261,6 +279,42 @@ export function CardEditor({
             onChange={(e) => set('aliases', e.target.value)}
           />
         </label>
+        <label>
+          <span className={labelCls}>billing cycle</span>
+          <select
+            className={inputCls}
+            value={draft.billingCycle}
+            onChange={(e) => set('billingCycle', e.target.value)}
+          >
+            {BILLING_CYCLES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className={labelCls}>billing date (any known charge)</span>
+          <input
+            className={inputCls}
+            type="date"
+            value={draft.billingDate}
+            onChange={(e) => set('billingDate', e.target.value)}
+          />
+        </label>
+        <label>
+          <span className={labelCls}>billing note</span>
+          <input
+            className={inputCls}
+            value={draft.billingNote}
+            placeholder="Max 5x · $100/mo"
+            onChange={(e) => set('billingNote', e.target.value)}
+          />
+        </label>
+        <p className="sm:col-span-2 lg:col-span-3 text-[11px] text-zinc-600">
+          Shown on the card as “renews …”. Enter any known charge date — the next one is computed
+          from the cycle. Providers that report a real date (ChatGPT) override this.
+        </p>
         <label>
           <span className={labelCls}>catalog source</span>
           <input

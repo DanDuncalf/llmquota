@@ -39,6 +39,7 @@ data/cards/*.json     ← yours (gitignored); same id overrides the shipped card
 | `windows[].limit_label` | small grey caption under the row, e.g. "Pro plan" |
 | `palette` | one of `orange emerald indigo sky fuchsia blue teal violet rose amber zinc` |
 | `shown` | `false` = hidden template: listed in the Cards view, never counted as available capacity and never shown on the dashboard |
+| `billing` | optional `{ cycle, date, note }` — manual billing schedule. `date` is any known charge date (`YYYY-MM-DD`); the next one is computed from `cycle` (`monthly` / `annual` / `weekly`) |
 | `usage` | `catalog` (`api:*` / `local:*` / `observed`), `logs` (CLI log family), `monthly`, `platform` |
 | `order` | ascending sort rank (lower = further left); ties fall back to label |
 | `agent` | optional: `harness` + `serves` model list for query matching |
@@ -49,9 +50,10 @@ names, window kinds/tiers/displays, id pattern) lives in `src/cards/vocab.ts`.
 ## Dynamic behavior
 
 The registry re-scans both directories on every request and every scrape tick
-(cached on file mtimes). Add, edit or delete a card and it appears/disappears on
-the next dashboard poll (≤15 s) and scrape tick (≤60 s) — no restart, no UI
-rebuild.
+(cached on file mtimes). Add or edit a card (or delete a user card) and it
+appears/disappears on the next dashboard poll (≤15 s) and scrape tick (≤60 s) —
+no restart, no UI rebuild. Writes always land in `data/cards/`, never in the
+shipped `config/cards/` defaults.
 
 **A JSON-only card works immediately.** With no scraper registered, the card
 renders as UNAVAILABLE with the reason — one row per declared window — plus
@@ -62,6 +64,37 @@ real numbers (see [`architecture.md#extending`](architecture.md#extending)).
 one of two declared windows, the missing one shows as UNAVAILABLE
 ("not reported by provider"). If the scraper already returns its own
 `unavailable` bucket, nothing is synthesized on top of it.
+
+## Renewal / billing dates
+
+A card shows `⟳ renews Dec 8 · monthly` when a billing date is known. There are
+two sources, and no third one — a cadence is never guessed:
+
+1. **Provider API.** ChatGPT is currently the only integration that exposes a
+   real billing date. Its scraper reads
+   `GET /backend-api/subscriptions?account_id=…` and attaches
+   `renewal: { at, cycle, auto_renew, source: "provider_api" }` to one bucket.
+   `auto_renew: false` renders as `ends Dec 8` instead of `renews`.
+2. **Card JSON.** Every other provider needs the date declared — most billing
+   APIs simply do not return one:
+
+   ```json
+   "billing": { "cycle": "monthly", "date": "2024-12-12", "note": "Pro · $20/mo" }
+   ```
+
+   `date` is any known charge date (past or future); the next occurrence is
+   computed day-of-month-preserving (Jan 31 → Feb 28), so the card never goes
+   stale. The Cards editor exposes the same cycle / date / note inputs.
+
+Provider-reported dates win over the declared anchor. A card with a plan window
+and no date always shows `⟳ renewal date not set` (plus a `set` link that opens
+the editor); metered/prepaid cards (DeepSeek, DeepInfra) show no line at all.
+
+Why the others cannot be filled automatically: Claude's OAuth profile only reports
+`subscription_created_at` (no billing interval), Kimi's wallet `periodEnd` is a
+lifetime date, MiniMax reports quota-window end times, DeepSeek and DeepInfra
+are prepaid balances, Qwen has no quota endpoint, and Gemini/Antigravity is a
+free tier. Set `billing` for those you pay for; leave the rest empty.
 
 ## Starter library
 
@@ -100,15 +133,19 @@ The header's **Cards (N)** button opens the card registry:
 - list of every loaded card with source (`shipped` / `user`), window count and
   whether it has data
 - **Show / Hide** — flip a card between the dashboard and hidden-template state
+  (always saved as a user override in `data/cards/`)
 - **New card** / **Edit** — form for all spec fields, including windows, with
-  server-side validation errors shown inline
-- **Delete** — removes that card's JSON file
+  server-side validation errors shown inline. Editing a shipped card writes a
+  full user override to `data/cards/<id>.json`; `config/cards/` is never touched
+- **Delete** — removes the user card's JSON file (a shipped default with the
+  same id reappears). Shipped cards cannot be deleted — use **Hide** instead,
+  so the repo never picks up local edits
 - load errors (unparseable files, filename/id mismatch) and orphan providers
   (buckets with no card) are listed so nothing is invisible
 
 Each dashboard card also has a **☰ menu** (top right) with **Refresh**
 (re-scrape that card immediately), **Hide**, **Edit** (opens the Cards view
-with the editor) and **Delete**.
+with the editor) and — for user cards only — **Delete**.
 
 The HTTP endpoints behind this are listed in [`api.md`](api.md#card-api).
 

@@ -54,6 +54,25 @@ export interface UsageResetCredit {
 }
 
 /**
+ * Billing metadata a scraper could read from the provider's subscription API.
+ * The date is exact (provider-reported) — do not guess a cadence without it.
+ */
+export interface QuotaRenewal {
+  /** ISO timestamp of the next charge (or the end of access when cancelled). */
+  at: string;
+  /** Provider-stated cadence, e.g. "monthly" / "annual". */
+  cycle?: string;
+  /** false when cancelled but still usable until `at`. */
+  auto_renew?: boolean;
+  /** Provider plan id, e.g. "chatgptprolite". */
+  plan?: string;
+  /** Where the date came from. */
+  source?: 'provider_api' | 'derived';
+  /** Extra context for the tooltip, e.g. a scheduled plan change. */
+  note?: string;
+}
+
+/**
  * NormalizedQuotaBucket is the single canonical shape that flows from the
  * scraper → state.json → API → React UI. Every provider scraper must produce
  * one of these per tracked quota window.
@@ -128,6 +147,12 @@ export interface NormalizedQuotaBucket {
    * data, so a provider attaches it to one bucket only; consumers dedupe by id.
    */
   reset_credits?: UsageResetCredit[];
+
+  /**
+   * Subscription renewal, when the provider's billing API reports one.
+   * Account-level: attach to one bucket; consumers resolve across the card.
+   */
+  renewal?: QuotaRenewal;
 
   /**
    * True when this window could not be read (missing credential, no active

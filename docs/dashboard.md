@@ -52,6 +52,11 @@ DEEPSEEK  (deepseek)                1 window            [METERED]
                               Pay-as-you-go · prepaid
 ```
 
+When a billing date is known, the card header adds a line such as
+`⟳ renews Dec 8 · monthly · in 10d` (provider-reported or declared on the card).
+Plan cards without a date say `⟳ renewal date not set` instead of hiding the
+field — see [`cards.md#renewal--billing-dates`](cards.md#renewal--billing-dates).
+
 ## 3. Per-model token usage + full model catalog
 
 Inside each card: a `model × 1h / 5h / 24h` table, plus a **"Show all N models"**
@@ -75,7 +80,9 @@ Where the numbers come from: [`usage.md`](usage.md).
 Each card's provider badge is a link that opens the provider's usage/console
 page in a new tab, and there's an explicit **open console ↗** link in the card
 footer. The provider chips in the status panels are links too. The target is
-the card's `url` field in `config/cards/<id>.json` — one line each to change:
+the card's `url` field — edit the card in the Cards view (saved to
+`data/cards/`) or the shipped default in `config/cards/<id>.json` — one line
+each to change:
 
 | Provider | Opens |
 |---|---|

@@ -10,7 +10,9 @@
 //                ^ shipped, git     ^ runtime, gitignored
 //
 // Later directories win, so a user card can override a shipped card with the
-// same id. New cards created through the API are written to the LAST directory.
+// same id. ALL writes (new or edited cards) go to the LAST directory, so the
+// shipped defaults never pick up local edits. Plain JSON files only — never
+// the Windows registry or any other OS-specific store.
 //
 // Failure isolation: one unparseable file becomes an entry in `errors` and keeps
 // its previous good version if there was one. It never removes a card from the
@@ -190,9 +192,11 @@ export interface CardSaveResult {
  * Create or update a card. `id` from the URL wins over the body so a card can
  * never be written to a different file than the one requested.
  *
- * Updates write back to the file the card was loaded from (so editing a shipped
- * card does not silently create a user shadow copy); new cards go to the
- * writable directory. Writes are atomic (tmp + rename).
+ * Writes ALWAYS go to the writable directory (the last of `cardDirs()`, i.e.
+ * data/cards by default), never back into config/cards: the shipped JSON is a
+ * read-only default, and the repo must not collect local edits. Editing a
+ * shipped card therefore creates a user override with the same id, which wins
+ * on the next load. Writes are atomic (tmp + rename).
  */
 export function saveCard(id: string, payload: unknown): CardSaveResult {
   const body = typeof payload === 'object' && payload !== null ? payload : {};
@@ -209,7 +213,7 @@ export function saveCard(id: string, payload: unknown): CardSaveResult {
   }
 
   const existing = findCard(parsed.data.id);
-  const file = existing?.source_path ?? path.join(writableCardDir(), `${parsed.data.id}.json`);
+  const file = path.join(writableCardDir(), `${parsed.data.id}.json`);
   const payloadJson = `${JSON.stringify(toFileJson(parsed.data), null, 2)}\n`;
 
   try {
@@ -239,10 +243,26 @@ export interface CardDeleteResult {
   errors: string[];
 }
 
-/** Delete a card by removing the file it lives in. */
+/**
+ * Delete a user card by removing its file. Shipped cards are refused: their
+ * file is a git-tracked default, so deleting one from the dashboard would dirty
+ * the repo. Hide it (`shown: false`) instead — that creates a user override.
+ * Deleting an override reveals the shipped card again on the next load.
+ */
 export function deleteCard(id: string): CardDeleteResult {
   const card = findCard(id);
   if (!card) return { ok: false, status: 404, errors: [`no card "${id}"`] };
+  if (card.source === 'shipped') {
+    return {
+      ok: false,
+      status: 409,
+      errors: [
+        `"${id}" is a shipped default (${card.source_path}) and cannot be deleted. ` +
+          'Hide it instead (shown: false); edits are saved as a user override in ' +
+          `${writableCardDir()}.`,
+      ],
+    };
+  }
 
   try {
     fs.unlinkSync(card.source_path);

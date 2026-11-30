@@ -80,8 +80,13 @@ relevant doc when detail matters.
 
 ### Cards
 
-- **Adding a card is a JSON edit, not a code change.** Drop
-  `config/cards/<id>.json` (or use the Cards view / `PUT /api/cards/<id>`).
+- **Adding a card is a JSON edit, not a code change.** Personal cards live in
+  `data/cards/<id>.json` (gitignored) or come from the Cards view /
+  `PUT /api/cards/<id>`; `config/cards/<id>.json` is only for shipped defaults.
+  **Shipped card JSON is read-only**: every write goes to the last `CARD_DIRS`
+  entry (`data/cards` by default), so editing a shipped card creates an override
+  and `DELETE` refuses shipped ids (hide with `shown: false`). Never write local
+  edits into `config/cards`.
   The registry is the single source of identity: label, palette, console URL,
   order, aliases, declared windows. Do not reintroduce provider-id unions or
   `Record<Provider, …>` tables — `Provider` is deliberately `string` so runtime
@@ -103,6 +108,11 @@ relevant doc when detail matters.
   still accepts the legacy `enabled` field.
 - **Card ids are join keys** with `state.json` `provider`, the JSON filename and
   the UI's saved drag order (`cardKey()`). Treat them as append-only.
+- **Billing dates are declared or provider-reported, never inferred.** A scraper
+  that can read a real renewal date attaches `renewal` to one bucket; every
+  other card declares `billing: { cycle, date }` in JSON (any known charge date —
+  the next one is computed). Do not derive a cadence from usage windows. See
+  [`docs/cards.md#renewal--billing-dates`](docs/cards.md#renewal--billing-dates).
 - **Palette classes must stay in `src/ui/lib/meta.ts`.** Cards store a palette
   *name*; Tailwind only scans `.ts/.tsx` sources, so class strings loaded from
   JSON would never reach the CSS bundle.
@@ -126,6 +136,9 @@ relevant doc when detail matters.
 
 - The dashboard runs as a hidden Windows logon task; see
   [`docs/operations.md#windows-logon-task-this-machine`](docs/operations.md#windows-logon-task-this-machine).
+- User card overrides and runtime state are **plain files** under `data/` (or
+  the `CARD_DIRS` paths). Never store them in the Windows registry or any other
+  OS-specific store.
 - Credential handling, credential-file etiquette and the pre-commit secret scan
   are documented in [`docs/setup.md#secrets`](docs/setup.md#secrets). Never
   commit `data/state.json` (it can contain account emails and usage data).
