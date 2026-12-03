@@ -19,7 +19,8 @@ npm run dev                   # all three, REAL data
 npm run dev:mock              # all three, mock data
 npm run reset-state           # wipe state.json, regenerate mock snapshot
 npm run cards:check           # validate card JSON + cross-check state.json
-npm run query -- kimi         # agent CLI (same as llmquota.cmd kimi)
+npm run query -- kimi         # agent CLI, text (same as llmquota.cmd kimi)
+npm run query -- --json       # every vendor, JSON (add --json to any query)
 npm run mcp                   # MCP server on stdio (for an agent client)
 npm run test:agent            # MCP + CLI smoke test
 npm run typecheck             # tsc --noEmit
@@ -36,7 +37,7 @@ Verification for any non-trivial change: `npm run typecheck` must pass.
 | Change | Also run |
 |---|---|
 | UI | `npm run ui:build` |
-| Scraper | `npm run scrape:mock` then `curl -s http://127.0.0.1:8787/` |
+| Scraper | `npm run scrape:mock -- --once --out=data/mock-state.json` — on a running install never omit `--out` (it would overwrite the daemon's real snapshot) |
 | Card JSON | `npm run cards:check` |
 | `src/agent/` | `npm run test:agent` (needs the dashboard or a fresh `data/state.json`) |
 | Any card-related code | `npm run typecheck && npm run cards:check && npm run ui:build` |
@@ -63,7 +64,7 @@ dev-only. Like the Windows script, it refuses to start a second copy when
 Or roll your own — cron with a one-shot scrape:
 
 ```cron
-* * * * * cd /path/to/quota-dashboard && /usr/bin/env node --import tsx src/scraper/index.ts --once >> /tmp/quota-scraper.log 2>&1
+* * * * * cd /path/to/threadbull && /usr/bin/env node --import tsx src/scraper/index.ts --once >> /tmp/quota-scraper.log 2>&1
 ```
 
 Or a minimal systemd user unit (`~/.config/systemd/user/quota-scraper.service`;
@@ -71,13 +72,13 @@ the packaged `llmquota.service` adds install comments and runs the API too):
 
 ```ini
 [Unit]
-Description=Quota Dashboard Scraper Daemon
+Description=Threadbull quota scraper daemon
 After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/path/to/quota-dashboard
-EnvironmentFile=/path/to/quota-dashboard/.env
+WorkingDirectory=/path/to/threadbull
+EnvironmentFile=/path/to/threadbull/.env
 ExecStart=/usr/bin/env node --import tsx src/scraper/index.ts
 Restart=on-failure
 RestartSec=10

@@ -90,6 +90,7 @@ const BucketSchema = z.object({
     limit_window_hours: z.number().optional(),
     resets_at: z.string().optional(),
     balance_usd: z.number().optional(),
+    balance_credits: z.number().optional(),
     spend_usd: z.number().optional(),
     spend_period_label: z.string().optional(),
     limit_label: z.string().optional(),

@@ -1,7 +1,7 @@
 {
-  "name": "quota-dashboard",
-  "version": "0.1.0",
-  "description": "Quota-aware local dashboard for multi-LLM fleet — tracks rolling windows, weekly caps, and metered balances to compute a real-time Waste Risk Score.",
+  "name": "threadbull",
+  "version": "0.10.0",
+  "description": "Threadbull — local LLM quota dashboard for multi-LLM fleets: rolling windows, weekly caps, and metered balances with a real-time Waste Risk Score.",
   "private": true,
   "type": "module",
   "scripts": {

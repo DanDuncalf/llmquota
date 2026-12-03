@@ -8,13 +8,14 @@ product overview and documentation index, see [`../README.md`](../README.md).
 
 | Field in the JSON | Meaning |
 |---|---|
-| `dollars_left` | prepaid USD balance (DeepSeek; DeepInfra is postpaid so it reports `dollars_spent`) |
+| `dollars_left` | prepaid USD balance (DeepSeek, Kimi, Claude usage credits; DeepInfra is postpaid so it reports `dollars_spent`) |
+| `credits_left` | non-USD backup balance in credits (ChatGPT usage credits); `null` when the provider reports none |
 | `renews_at` | next billing/charge date (ISO), from the provider API or the card's `billing` block; `null` when unknown |
 | `renewal_cycle` | billing cadence — `monthly` / `annual` / `weekly` — when known |
 | `auto_renew` | `false` when a cancelled plan ends at `renews_at` |
 | `five_hour` | 5-hour session window: `used_pct`, `remaining_pct`, `resets_at`, `reset_in` |
 | `weekly` | weekly window: same shape |
-| `windows` | metered / other windows (and unavailable-plan placeholders) |
+| `windows` | metered / other windows — plan, backup balance, and unavailable placeholders — each with its own `available` / `unavailable_reason` |
 | `models` | per-model token usage over rolling 1 h / 5 h / 24 h |
 | `recommended_next` | the plan window whose capacity expires soonest |
 
@@ -24,16 +25,21 @@ Queries work by **company** (`claude`, `openai`, `gemini`/`agy`, `kimi`,
 `second@example.com`) for the multi-account Agy harness.
 
 ```bash
-llmquota.cmd kimi                  # JSON (add E:\path\to\llmquota to PATH → llmquota)
-llmquota.cmd deepseek              # JSON with dollars_left
-llmquota.cmd gpt-6.1-sol           # JSON via model -> provider
+llmquota.cmd                       # every vendor with an active card, text
+llmquota.cmd kimi                  # text (add E:\path\to\llmquota to PATH → llmquota)
+llmquota.cmd deepseek              # text with dollars_left
+llmquota.cmd gpt-6.1-sol           # text via model -> provider
 llmquota.cmd agy                   # both linked Gemini/Agy accounts
 llmquota.cmd you@example.com       # one Agy account by email/local-part
-llmquota.cmd --list --refresh      # every provider, fresh scrape
-llmquota.cmd openai --text         # human-readable
+llmquota.cmd kimi --json           # the full JSON payload instead of text
+llmquota.cmd --list --refresh      # every vendor, fresh scrape
 ```
 
-Text mode:
+Output is **human-readable text by default**; `--json` prints the full payload
+for scripts and agents. With no query, `llmquota` lists every vendor that has an
+active (`shown`) card — hidden template cards are not listed.
+
+Text output:
 
 ```
 LLM utilization — snapshot 3s old
@@ -53,7 +59,7 @@ next: Kimi 5h session — 75.4% left, resets in 1h 54m
 | Tool | Arguments | Returns |
 |---|---|---|
 | `get_quota` | `query` (company, model, or account), optional `refresh`, optional `include_models` | compact JSON payload |
-| `list_quota` | optional `refresh` | every provider, compact |
+| `list_quota` | optional `refresh` | every provider with an active card, compact |
 
 Gemini via the **Agy harness** is reported once per linked Google account. Each
 entry has `provider: "gemini"`, `harness: "agy"`, and an `account` email; query

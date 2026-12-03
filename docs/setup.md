@@ -1,8 +1,8 @@
 # Setup and credentials
 
 Configure and connect each provider. For install and first run, see
-[`../README.md#quick-start`](../README.md#quick-start). For the product overview
-and documentation index, see [`../README.md`](../README.md).
+[`../README.md#install-2-minutes`](../README.md#install-2-minutes). For the
+product overview and documentation index, see [`../README.md`](../README.md).
 
 Environment variables already present in your OS/user environment always win, so
 `.env` is only needed for values you don't have set globally. See
@@ -70,6 +70,17 @@ Claude card can break with one of these:
    `~/.claude/backups/.claude.json.backup.*`.
 3. Restart: `dashboard` (or `npm run dev`).
 
+**Backup balance row.** Purchased usage credits are read from
+`GET api.anthropic.com/api/oauth/organizations/{org}/prepaid/credits` (same
+OAuth bearer) and shown on the `claude-backup` row — this is the number under
+claude.ai/settings/billing. It is fetched even when **extra usage is off**: the
+usage payload blanks `spend.balance` / `extra_usage.*` in that state, so the
+prepaid endpoint is the only source for a balance that exists but is disabled.
+The row then carries an *extra usage off* label. Only when no balance is
+reported at all does it render UNAVAILABLE with the provider's reason — no
+number is invented. The claude.ai web fallback also polls
+`prepaid/credits` and `overage_spend_limit` when those exist.
+
 **Notes**
 
 - Anthropic rate-limits the OAuth usage endpoint (HTTP 429). The scraper keeps
@@ -93,6 +104,13 @@ default, because OpenAI **rotates refresh tokens** and refreshing silently can
 invalidate the token Codex itself holds. Opt in with `CODEX_ENABLE_REFRESH=1` —
 it then writes rotated tokens back to `auth.json` (backing up to
 `auth.json.bak-quota-dashboard`).
+
+**Usage credits (backup).** `wham/usage` also carries `credits`
+(`has_credits`, `unlimited`, `overage_limit_reached`, `balance`). The card adds a
+`chatgpt-backup` row with `capacity.balance_credits` — OpenAI reports this in
+**credits**, not USD, so it is never converted. A zero balance is rendered as
+just `0 credits` (no status sentence); `overage limit reached` is the only state
+appended to a nonzero number.
 
 **Banked resets.** The ChatGPT card also lists each available usage-limit reset
 credit and when it expires (soonest first), read from

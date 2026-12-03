@@ -39,7 +39,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { QuotaRenewal } from '../../types/quota.js';
 import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket, HttpError } from './base.js';
+import { httpJson, parseNumeric, roundMoney, unavailableBucket, HttpError } from './base.js';
+import { writeJsonAtomic } from './credentials.js';
 
 const authPath = () =>
   process.env.CODEX_AUTH_PATH ?? path.join(os.homedir(), '.codex', 'auth.json');
@@ -47,6 +48,7 @@ const authPath = () =>
 const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
 const RESET_CREDITS_URL = 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits';
 const SUBSCRIPTIONS_URL = 'https://chatgpt.com/backend-api/subscriptions';
+const ACCOUNTS_BASE_URL = 'https://chatgpt.com/backend-api/accounts';
 const TOKEN_URL = 'https://auth.openai.com/oauth/token';
 const OAUTH_CLIENT_ID = process.env.CODEX_OAUTH_CLIENT_ID ?? 'app_EMoamEEZ73f0CkXaXp7hrann';
 
@@ -57,6 +59,20 @@ interface Window {
   reset_at?: number; // epoch seconds
 }
 
+interface WhamCredits {
+  has_credits?: boolean;
+  unlimited?: boolean;
+  overage_limit_reached?: boolean;
+  balance?: string | number | null;
+}
+
+interface SpendControlLimit {
+  remaining_percent?: number;
+  used?: string | number | null;
+  limit?: string | number | null;
+  resets_at?: number | null;
+}
+
 interface WhamUsage {
   plan_type?: string;
   rate_limit?: {
@@ -65,7 +81,11 @@ interface WhamUsage {
     primary_window?: Window | null;
     secondary_window?: Window | null;
   } | null;
-  credits?: { has_credits?: boolean; balance?: string } | null;
+  credits?: WhamCredits | null;
+  spend_control?: {
+    reached?: boolean;
+    individual_limit?: SpendControlLimit | null;
+  } | null;
   rate_limit_reset_credits?: { available_count?: number } | null;
 }
 
@@ -172,12 +192,7 @@ async function refreshTokens(auth: AuthFile): Promise<AuthFile> {
   };
 
   try {
-    if (!fs.existsSync(`${authPath()}.bak-quota-dashboard`)) {
-      fs.copyFileSync(authPath(), `${authPath()}.bak-quota-dashboard`);
-    }
-    const tmp = `${authPath()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
-    fs.renameSync(tmp, authPath());
+    writeJsonAtomic(authPath(), next, { backupSuffix: '.bak-quota-dashboard' });
   } catch (err) {
     console.warn('[chatgpt] could not persist refreshed tokens:', err);
   }
@@ -335,6 +350,96 @@ function describeWindow(w: Window, plan: string): WindowMeta {
   };
 }
 
+function parseCreditNumber(raw: string | number | null | undefined): number | undefined {
+  const n = parseNumeric(raw);
+  return n === undefined ? undefined : roundMoney(n, 2);
+}
+
+/** Team/workspace accounts may omit `credits.balance` in wham/usage and expose it here. */
+async function fetchWorkspaceBalance(
+  headers: Record<string, string>,
+  accountId: string,
+): Promise<number | undefined> {
+  const url = `${ACCOUNTS_BASE_URL}/${encodeURIComponent(accountId)}/remaining_balance`;
+  const res = await httpJson<{ balance?: string | number | null }>(url, { headers });
+  return parseCreditNumber(res.balance);
+}
+
+async function buildBackupBucket(
+  usage: WhamUsage,
+  headers: Record<string, string>,
+  accountId: string | undefined,
+): Promise<RawBucket> {
+  const credits = usage.credits;
+  const nowIso = new Date().toISOString();
+
+  if (credits?.unlimited) {
+    return {
+      model_id: 'chatgpt-backup',
+      provider: 'openai',
+      display_name: 'ChatGPT · Credits (backup)',
+      window_label: 'backup balance',
+      tier_type: 'metered',
+      capacity: {
+        used_pct: 0,
+        reset_in_seconds: 0,
+        limit_label: 'Unlimited credits',
+      },
+      last_updated: nowIso,
+      notes: 'ChatGPT unlimited extra usage credits',
+    };
+  }
+
+  let balance = parseCreditNumber(credits?.balance);
+  if (balance === undefined && credits?.has_credits && accountId) {
+    try {
+      balance = await fetchWorkspaceBalance(headers, accountId);
+    } catch (err) {
+      console.warn('[chatgpt] workspace balance fetch failed:', (err as Error).message);
+    }
+  }
+
+  if (balance !== undefined) {
+    const ind = usage.spend_control?.individual_limit;
+    const capUsed = parseCreditNumber(ind?.used);
+    const capLimit = parseCreditNumber(ind?.limit);
+    const capPart =
+      capLimit !== undefined && capLimit > 0 ? `${capUsed ?? 0}/${capLimit} monthly cap` : undefined;
+    // Zero balance needs no status sentence: "0 credits" is the whole story.
+    // Only flag states that change what the number means.
+    const statusPart = credits?.overage_limit_reached
+      ? 'overage limit reached'
+      : balance > 0
+        ? 'extra usage credits'
+        : undefined;
+
+    return {
+      model_id: 'chatgpt-backup',
+      provider: 'openai',
+      display_name: 'ChatGPT · Credits (backup)',
+      window_label: 'backup balance',
+      tier_type: 'metered',
+      capacity: {
+        used_pct: 0,
+        reset_in_seconds: 0,
+        balance_credits: balance,
+        limit_label: [statusPart, capPart].filter(Boolean).join(' · ') || undefined,
+      },
+      last_updated: nowIso,
+      notes: 'ChatGPT backup credits (used after the plan quota)',
+    };
+  }
+
+  return unavailableBucket({
+    model_id: 'chatgpt-backup',
+    provider: 'openai',
+    display_name: 'ChatGPT · Credits (backup)',
+    window_label: 'backup balance',
+    tier_type: 'metered',
+    reason: credits?.has_credits ? 'workspace credit balance hidden' : 'no credit balance reported',
+  });
+}
+
 function fail(reason: string): RawBucket[] {
   return [
     unavailableBucket({
@@ -380,7 +485,7 @@ export async function scrapeChatGPT(): Promise<RawBucket[]> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
     ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}),
-    'User-Agent': 'quota-dashboard/1.0 (personal local usage tracker)',
+    'User-Agent': 'threadbull/0.10 (personal local usage tracker)',
   };
 
   let usage: WhamUsage;
@@ -453,6 +558,8 @@ export async function scrapeChatGPT(): Promise<RawBucket[]> {
   } catch (err) {
     console.warn('[chatgpt] subscription fetch failed:', (err as Error).message);
   }
+
+  buckets.push(await buildBackupBucket(usage, headers, accountId));
 
   return buckets;
 }

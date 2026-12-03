@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   =============================================================================
-  com.llmquota.dashboard.plist — launchd LaunchAgent for the llmquota dashboard.
+  com.llmquota.dashboard.plist — launchd LaunchAgent for the threadbull dashboard.
   macOS counterpart of scripts/llmquota.service (systemd) and
   scripts/run-service.cmd (Windows).
 

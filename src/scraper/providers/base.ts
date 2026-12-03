@@ -112,6 +112,41 @@ export function pct(used: number, limit: number): number {
   return Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
 }
 
+export interface MinorMoney {
+  amount_minor?: number | null;
+  currency?: string | null;
+  exponent?: number | null;
+}
+
+/** Round to `digits` decimal places without floating-point dust. */
+export function roundMoney(n: number, digits = 4): number {
+  const f = 10 ** digits;
+  return Math.round(n * f) / f;
+}
+
+/** Parse `{ amount_minor, exponent }` (or a plain number) into a major unit. */
+export function parseMinorMoney(
+  v: MinorMoney | number | null | undefined,
+): number | undefined {
+  if (v === null || v === undefined) return undefined;
+  if (typeof v === 'number') return Number.isFinite(v) ? roundMoney(v) : undefined;
+  if (typeof v.amount_minor === 'number' && Number.isFinite(v.amount_minor)) {
+    const exp =
+      typeof v.exponent === 'number' && Number.isFinite(v.exponent) ? v.exponent : 2;
+    return roundMoney(v.amount_minor / 10 ** exp);
+  }
+  return undefined;
+}
+
+/** Parse a numeric string/number, returning undefined for null/garbage. */
+export function parseNumeric(
+  raw: string | number | null | undefined,
+): number | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const n = typeof raw === 'number' ? raw : Number.parseFloat(String(raw).trim());
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /** Build an `unavailable` bucket so the UI can show *why* a window is missing. */
 export function unavailableBucket(args: {
   model_id: string;

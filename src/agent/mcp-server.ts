@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // =============================================================================
-// MCP server — llmquota
+// MCP server — threadbull (llmquota CLI)
 // =============================================================================
 // stdio MCP server exposing the local multi-LLM quota snapshot to any agent.
 //
 // Tools:
 //   get_quota(query)   — by company name, model name, or account
-//   list_quota()       — every provider, compact
+//   list_quota()       — every active-card provider, compact
 //
 // Data comes from this checkout's state file/API; a one-shot scrape is run when
 // the snapshot is older than LLMQUOTA_MAX_AGE_SEC (default 300s).
@@ -17,14 +17,15 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { loadState } from './source.js';
 import { queryState, listState } from './normalize.js';
+import { APP_NAME, APP_VERSION } from '../version.js';
 import type { ListPayload, QueryPayload } from './normalize.js';
 import type { LoadedState } from './source.js';
 
 type Payload = QueryPayload | ListPayload;
 
 const server = new McpServer({
-  name: 'llmquota',
-  version: '1.0.0',
+  name: APP_NAME.toLowerCase(),
+  version: APP_VERSION,
 });
 
 function finish(payload: Payload, loaded: LoadedState) {
@@ -66,9 +67,9 @@ server.registerTool(
       'Query by company name (claude, openai/chatgpt, gemini/agy/antigravity, kimi, minimax, deepinfra, deepseek, qwen), ' +
       'by model name (e.g. "gpt-6.1-sol", "gemini-3.8-flash-high", "kimi-for-coding"), ' +
       'or by account email/local-part (e.g. "you@example.com") for the multi-account Agy harness. ' +
-      'Returns JSON containing dollars_left (prepaid balance), five_hour and weekly windows ' +
-      '(used_pct, remaining_pct, resets_at, reset_in), per-model token usage, and which ' +
-      'provider/window should be used next.',
+      'Returns JSON containing dollars_left (prepaid USD) and credits_left (ChatGPT usage credits), ' +
+      'five_hour and weekly windows (used_pct, remaining_pct, resets_at, reset_in), per-model token ' +
+      'usage, and which provider/window should be used next.',
     inputSchema: {
       query: z
         .string()
@@ -105,7 +106,7 @@ server.registerTool(
   {
     title: 'List LLM quota',
     description:
-      'List every configured LLM provider with its remaining 5-hour/weekly quota and prepaid dollar balance. ' +
+      'List every provider that has an active (shown) card, with its remaining 5-hour/weekly quota and prepaid dollar balance. ' +
       'Gemini via the Agy harness appears once per linked Google account. ' +
       'Use when you do not know which provider, account, or model name to ask for.',
     inputSchema: {

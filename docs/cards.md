@@ -62,8 +62,11 @@ real numbers (see [`architecture.md#extending`](architecture.md#extending)).
 
 **A declared window is never silently dropped.** If the scraper reports only
 one of two declared windows, the missing one shows as UNAVAILABLE
-("not reported by provider"). If the scraper already returns its own
-`unavailable` bucket, nothing is synthesized on top of it.
+("not reported by provider"). If the scraper instead returns a provider-level
+placeholder (an unavailable bucket whose id the card does not declare, e.g.
+`claude-usage`), nothing is synthesized on top of it. An unavailable *declared*
+window — such as a disabled backup row — does not suppress the other promised
+rows.
 
 ## Renewal / billing dates
 

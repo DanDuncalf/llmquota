@@ -17,6 +17,9 @@
 import type { QuotaRenewal, TierType, WasteRiskLevel } from '../types/quota.js';
 import { findCard } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
+import { formatDuration } from '../lib/time.js';
+import { classifyWindow } from '../lib/windows.js';
+import type { WindowKind } from '../lib/windows.js';
 import { providers as providerList, providerMeta, aliasMatches } from './providers.js';
 import type { ProviderMeta } from './providers.js';
 import { stateAgeSeconds } from './source.js';
@@ -38,6 +41,7 @@ export interface AgentBucket {
     limit_window_hours?: number;
     resets_at?: string;
     balance_usd?: number;
+    balance_credits?: number;
     spend_usd?: number;
     spend_period_label?: string;
     limit_label?: string;
@@ -89,7 +93,7 @@ export interface AgentState {
 // Output shape
 // -----------------------------------------------------------------------------
 
-export type WindowKind = 'five_hour' | 'weekly' | 'metered' | 'other';
+export type { WindowKind };
 
 export interface NormalizedWindow {
   id: string;
@@ -104,6 +108,7 @@ export interface NormalizedWindow {
   reset_in_seconds: number | null;
   reset_in: string;
   dollars_left: number | null;
+  credits_left: number | null;
   dollars_spent: number | null;
   spend_period: string | null;
   risk: WasteRiskLevel;
@@ -134,6 +139,7 @@ export interface NormalizedProvider {
   display_name: string;
   status: 'available' | 'metered' | 'unavailable';
   dollars_left: number | null;
+  credits_left: number | null;
   dollars_spent: number | null;
   spend_period: string | null;
   /** Next charge date (provider API or card-declared), ISO; null when unknown. */
@@ -204,48 +210,7 @@ function round(n: number | undefined | null, digits = 1): number | null {
   return Math.round(n * f) / f;
 }
 
-export function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return 'now';
-  const s = Math.round(seconds);
-  const d = Math.floor(s / 86_400);
-  const h = Math.floor((s % 86_400) / 3_600);
-  const m = Math.floor((s % 3_600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m`;
-  return `${s}s`;
-}
-
-/** Which of the two headline windows is this bucket?
- *
- * The card spec is authoritative: a declared window's `kind` wins, so no card
- * depends on its label text. The heuristics remain only for buckets whose
- * provider has no card (orphans) or windows that are not declared (dynamic
- * cards such as Gemini's one-row-per-account list). */
-function windowKind(bucket: AgentBucket): WindowKind {
-  const declared = findCard(bucket.provider ?? '')?.windows.find(
-    (w) => w.id === bucket.model_id,
-  );
-  if (declared) {
-    if (declared.kind === 'five_hour') return 'five_hour';
-    if (declared.kind === 'weekly') return 'weekly';
-    if (declared.kind === 'metered') return 'metered';
-  }
-
-  const label = `${bucket.window_label ?? ''} ${bucket.display_name ?? ''}`.toLowerCase();
-  const hours = bucket.capacity?.limit_window_hours;
-  if (
-    hours === 5 ||
-    /(^|\D)5\s*-?\s*(h|hour)/.test(label) ||
-    /-5h$/.test(bucket.model_id ?? '')
-  ) {
-    return 'five_hour';
-  }
-  if (hours === 168 || /weekly|7\s*-?\s*(d|day)/.test(label)) return 'weekly';
-  if (bucket.tier_type === 'metered') return 'metered';
-  return 'other';
-}
-
+/** Which of the two headline windows is this bucket? See lib/windows. */
 function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
   const cap = bucket.capacity ?? {};
   const unavailable = bucket.unavailable === true;
@@ -253,7 +218,7 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
   return {
     id: bucket.model_id ?? '',
     label: bucket.window_label ?? bucket.display_name ?? bucket.model_id ?? '',
-    kind: windowKind(bucket),
+    kind: classifyWindow(findCard(bucket.provider ?? ''), bucket),
     tier_type: bucket.tier_type,
     used_pct: used,
     remaining_pct: used == null ? null : round(100 - used, 1),
@@ -263,6 +228,7 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
     reset_in_seconds: cap.reset_in_seconds ?? null,
     reset_in: formatDuration(cap.reset_in_seconds),
     dollars_left: cap.balance_usd == null ? null : round(cap.balance_usd, 2),
+    credits_left: cap.balance_credits == null ? null : round(cap.balance_credits, 2),
     dollars_spent: cap.spend_usd == null ? null : round(cap.spend_usd, 2),
     spend_period: cap.spend_period_label ?? null,
     risk: bucket.waste_risk ?? 'NONE',
@@ -308,6 +274,7 @@ function normalizeOne(
   const metered = windows.filter((w) => w.kind === 'metered');
 
   const dollarsLeft = metered.map((w) => w.dollars_left).find((v) => v != null) ?? null;
+  const creditsLeft = metered.map((w) => w.credits_left).find((v) => v != null) ?? null;
   const dollarsSpent = metered.map((w) => w.dollars_spent).find((v) => v != null) ?? null;
   const spendPeriod = metered.map((w) => w.spend_period).find(Boolean) ?? null;
   const renewal = resolveRenewal(own, meta.billing);
@@ -328,6 +295,7 @@ function normalizeOne(
         : 'available',
     // Headline numbers an agent asks for:
     dollars_left: dollarsLeft,
+    credits_left: creditsLeft,
     dollars_spent: dollarsSpent,
     spend_period: spendPeriod,
     renews_at: renewal?.at ?? null,
@@ -337,7 +305,11 @@ function normalizeOne(
     weekly,
     // Extra windows only (headline 5h/weekly already above; metered lives here):
     windows: windows.filter((w) => w !== fiveHour && w !== weekly),
-    unavailable_reason: own.find((b) => b.unavailable_reason)?.unavailable_reason ?? null,
+    // Provider-level reason only when nothing is available. A partial miss (e.g.
+    // Claude's disabled backup row) belongs to that window, not the provider.
+    unavailable_reason: available
+      ? null
+      : (own.find((b) => b.unavailable_reason)?.unavailable_reason ?? null),
     // Expiring-capacity hint from the dashboard calculator.
     risk: planWindows.length
       ? planWindows.reduce(
@@ -595,16 +567,21 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
   };
 }
 
-/** Full snapshot of every provider — the "what have I got?" view. */
+/**
+ * Full snapshot of every provider — the "what have I got?" view. Hidden cards
+ * (`shown: false`) are templates, not capacity, so they are not listed.
+ */
 export function listState(state: AgentState): ListPayload {
-  const providers = normalizeProviders(state).map((p) => ({
-    ...p,
-    models: p.models.map((m) => ({
-      model: m.model,
-      h24_total: m.tokens?.h24?.total ?? 0,
-      h24_requests: m.tokens?.h24?.requests ?? 0,
-    })),
-  }));
+  const providers = normalizeProviders(state)
+    .filter((p) => findCard(p.provider)?.shown !== false)
+    .map((p) => ({
+      ...p,
+      models: p.models.map((m) => ({
+        model: m.model,
+        h24_total: m.tokens?.h24?.total ?? 0,
+        h24_requests: m.tokens?.h24?.requests ?? 0,
+      })),
+    }));
   const age = stateAgeSeconds(state);
   return {
     ok: true,

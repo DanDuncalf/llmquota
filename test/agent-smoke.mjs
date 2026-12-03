@@ -56,11 +56,17 @@ console.log(
   kimiProvider.weekly.remaining_pct + '%',
 );
 
-// 2. model query — resolves to the provider serving it
-const model = await call('get_quota', { query: 'gpt-6.1-sol' });
+// 2. model query — resolves to the provider serving it. Use a model that
+// exists in the live snapshot: the provider catalog rotates (Codex config and
+// observed usage change), so a hardcoded id eventually rots.
+const all = await call('list_quota', {});
+const openai = all.providers.find((p) => p.provider === 'openai');
+const sampleModel = openai?.models?.[0]?.model;
+assert.ok(sampleModel, 'expected openai to expose at least one model');
+const model = await call('get_quota', { query: sampleModel });
 assert.equal(model.matched_by, 'model');
 assert.equal(model.providers[0].provider, 'openai');
-console.log('get(model) ok: gpt-6.1-sol ->', model.providers[0].provider);
+console.log('get(model) ok:', sampleModel, '->', model.providers[0].provider);
 
 // 3. metered balance — dollars left
 const deepseek = await call('get_quota', { query: 'deepseek' });

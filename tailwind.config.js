@@ -5,19 +5,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Custom dark surface palette
+        // Threadbull brand surfaces (threadbull.com design tokens)
         surface: {
-          950: '#09090b',
-          900: '#0c0c10',
-          850: '#131318',
-          800: '#18181d',
-          700: '#27272e',
-          600: '#3a3a44',
+          950: '#0E1013',
+          900: '#0A0C0E',
+          850: '#15181D',
+          800: '#1B1F25',
+          700: '#23272E',
+          600: '#3A4049',
         },
         accent: {
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
+          400: '#67E8F9',
+          500: '#22D3EE',
+          600: '#0891B2',
         },
       },
       fontFamily: {

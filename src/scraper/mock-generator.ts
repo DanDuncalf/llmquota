@@ -46,8 +46,8 @@ interface BucketTemplate {
   reset_floor: number;
   reset_ceiling: number;
   drift_per_tick: number;
-  /** For metered buckets: does the number go down (prepaid) or up (spend)? */
-  metered_mode?: 'balance' | 'spend' | 'both';
+  /** For metered buckets: does the number go down (prepaid), credits, or up (spend)? */
+  metered_mode?: 'balance' | 'credits' | 'spend' | 'both';
   metered_start?: number;
 }
 
@@ -55,9 +55,11 @@ const TEMPLATES: BucketTemplate[] = [
   // --- Claude (Pro) ---
   { model_id: 'claude-5h', provider: 'anthropic', display_name: 'Claude · 5-hour session', window_label: '5h session', tier_type: 'rolling_window', limit_window_hours: 5, limit_label: 'Pro plan', reset_floor: 5, reset_ceiling: 25, drift_per_tick: 0.8 },
   { model_id: 'claude-weekly', provider: 'anthropic', display_name: 'Claude · Weekly (all models)', window_label: 'Weekly', tier_type: 'periodic_fixed', limit_window_hours: 168, limit_label: 'Pro plan', reset_floor: 10, reset_ceiling: 30, drift_per_tick: 0.06 },
+  { model_id: 'claude-backup', provider: 'anthropic', display_name: 'Claude · Usage credits (backup)', window_label: 'backup balance', tier_type: 'metered', limit_window_hours: 0, limit_label: '$25.00 monthly cap', reset_floor: 0, reset_ceiling: 0, drift_per_tick: 0, metered_mode: 'balance', metered_start: 12.5 },
   // --- ChatGPT (Plus) ---
   { model_id: 'chatgpt-5h', provider: 'openai', display_name: 'ChatGPT Plus · 5-hour session', window_label: '5h session', tier_type: 'rolling_window', limit_window_hours: 5, limit_label: 'Plus plan', reset_floor: 1, reset_ceiling: 20, drift_per_tick: 0.9 },
   { model_id: 'chatgpt-weekly', provider: 'openai', display_name: 'ChatGPT Plus · Weekly', window_label: 'Weekly', tier_type: 'periodic_fixed', limit_window_hours: 168, limit_label: 'Plus plan', reset_floor: 5, reset_ceiling: 25, drift_per_tick: 0.07 },
+  { model_id: 'chatgpt-backup', provider: 'openai', display_name: 'ChatGPT · Credits (backup)', window_label: 'backup balance', tier_type: 'metered', limit_window_hours: 0, limit_label: 'extra usage credits', reset_floor: 0, reset_ceiling: 0, drift_per_tick: 0, metered_mode: 'credits', metered_start: 250 },
   // --- Gemini (two Google accounts) ---
   { model_id: 'gemini-a-pro', provider: 'gemini', account: 'you@example.com', display_name: 'Gemini · Gemini 2.5 Pro', window_label: 'Gemini 2.5 Pro', tier_type: 'rolling_window', limit_window_hours: 24, limit_label: 'Gemini Code Assist · mock', reset_floor: 20, reset_ceiling: 55, drift_per_tick: 0.4 },
   { model_id: 'gemini-a-flash', provider: 'gemini', account: 'you@example.com', display_name: 'Gemini · Gemini 2.5 Flash', window_label: 'Gemini 2.5 Flash', tier_type: 'rolling_window', limit_window_hours: 24, limit_label: 'Gemini Code Assist · mock', reset_floor: 10, reset_ceiling: 40, drift_per_tick: 0.3 },
@@ -80,20 +82,24 @@ const TEMPLATES: BucketTemplate[] = [
 // -----------------------------------------------------------------------------
 // Persistence
 // -----------------------------------------------------------------------------
-function readState(): QuotaStateFile | null {
+// The mock generator persists the state it just produced so the next tick can
+// drift from it. It must write to the *same* path the caller is writing to:
+// `--out=PATH` / `SCRAPE_OUT` exists precisely so an out-of-band mock run can
+// never clobber the daemon's real data/state.json.
+function readState(pathname: string = STATE_PATH): QuotaStateFile | null {
   try {
-    if (!fs.existsSync(STATE_PATH)) return null;
-    return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')) as QuotaStateFile;
+    if (!fs.existsSync(pathname)) return null;
+    return JSON.parse(fs.readFileSync(pathname, 'utf8')) as QuotaStateFile;
   } catch {
     return null;
   }
 }
 
-function writeState(state: QuotaStateFile): void {
-  fs.mkdirSync(path.dirname(STATE_PATH), { recursive: true });
-  const tmp = STATE_PATH + '.tmp';
+function writeState(state: QuotaStateFile, pathname: string = STATE_PATH): void {
+  fs.mkdirSync(path.dirname(pathname), { recursive: true });
+  const tmp = pathname + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmp, STATE_PATH);
+  fs.renameSync(tmp, pathname);
 }
 
 // -----------------------------------------------------------------------------
@@ -118,6 +124,7 @@ interface BucketState {
   used_pct: number;
   reset_in_seconds: number;
   balance_usd?: number;
+  balance_credits?: number;
   spend_usd?: number;
 }
 
@@ -128,6 +135,7 @@ function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketSta
         t.reset_floor + Math.random() * (t.reset_ceiling - t.reset_floor || 0),
       reset_in_seconds: nextWindowSeconds(t),
       balance_usd: t.metered_mode === 'balance' || t.metered_mode === 'both' ? (t.metered_start ?? 20) : undefined,
+      balance_credits: t.metered_mode === 'credits' ? (t.metered_start ?? 0) : undefined,
       spend_usd: t.metered_mode === 'spend' ? (t.metered_start ?? 0) : t.metered_mode === 'both' ? 0.05 : undefined,
     };
   }
@@ -140,6 +148,14 @@ function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketSta
         reset_in_seconds: 0,
         balance_usd: Math.max(0, (prev.balance_usd ?? 15.5) - cost),
         spend_usd: Math.round(((prev.spend_usd ?? 0.05) + cost) * 1000) / 1000,
+      };
+    }
+    if (t.metered_mode === 'credits') {
+      const cost = 0.05 + Math.random() * 0.2;
+      return {
+        used_pct: 0,
+        reset_in_seconds: 0,
+        balance_credits: Math.max(0, Math.round(((prev.balance_credits ?? 250) - cost) * 100) / 100),
       };
     }
     if (t.metered_mode === 'spend') {
@@ -166,8 +182,8 @@ function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketSta
 // -----------------------------------------------------------------------------
 // Public entrypoint
 // -----------------------------------------------------------------------------
-export function generateMockState(): QuotaStateFile {
-  const prev = readState();
+export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile {
+  const prev = readState(pathname);
   const prevById = new Map<string, NormalizedQuotaBucket>();
   for (const b of prev?.buckets ?? []) prevById.set(b.model_id, b);
 
@@ -181,6 +197,7 @@ export function generateMockState(): QuotaStateFile {
           used_pct: pb.capacity.used_pct,
           reset_in_seconds: pb.capacity.reset_in_seconds,
           balance_usd: pb.capacity.balance_usd,
+          balance_credits: pb.capacity.balance_credits,
           spend_usd: pb.capacity.spend_usd,
         }
       : undefined;
@@ -205,6 +222,10 @@ export function generateMockState(): QuotaStateFile {
         resets_at: new Date(now.getTime() + resetInSeconds * 1000).toISOString(),
         balance_usd:
           next.balance_usd !== undefined ? Math.round(next.balance_usd * 10000) / 10000 : undefined,
+        balance_credits:
+          next.balance_credits !== undefined
+            ? Math.round(next.balance_credits * 100) / 100
+            : undefined,
         spend_usd:
           next.spend_usd !== undefined ? Math.round(next.spend_usd * 10000) / 10000 : undefined,
         spend_period_label: t.metered_mode === 'spend' ? `${now.getUTCFullYear()}.${String(now.getUTCMonth() + 1).padStart(2, '0')}` : undefined,
@@ -243,7 +264,7 @@ export function generateMockState(): QuotaStateFile {
     buckets,
     provider_models: generateMockProviderModels(),
   };
-  writeState(state);
+  writeState(state, pathname);
   return state;
 }
 

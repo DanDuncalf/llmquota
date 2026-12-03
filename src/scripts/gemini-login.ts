@@ -1,5 +1,5 @@
 // =============================================================================
-// Gemini CLI — link a Google account for the quota dashboard
+// Gemini CLI — link a Google account for threadbull
 // =============================================================================
 // Runs the same installed-app OAuth flow Gemini CLI uses, but without needing
 // the CLI installed. Credentials are written in Gemini CLI's own format:
@@ -262,7 +262,7 @@ async function main(): Promise<void> {
       const home = writeProfile(email, tokens);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(
-        `<h1>Signed in as ${email}</h1><p>Credentials saved for the quota dashboard. You can close this tab.</p>`,
+        `<h1>Signed in as ${email}</h1><p>Credentials saved for threadbull. You can close this tab.</p>`,
       );
       console.log(`\n[gemini-login] signed in as ${email} (${clientKind} client)`);
       console.log(`[gemini-login] profile: ${home}`);

@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // =============================================================================
-// llmquota — command line query for the local multi-LLM quota dashboard
+// llmquota — command line query for threadbull
 // =============================================================================
-//   llmquota claude                 JSON for one company
-//   llmquota kimi-for-coding        JSON for whichever provider serves a model
-//   llmquota --list                 every provider, compact
-//   llmquota openai --text          human-readable instead of JSON
-//   llmquota openai --refresh       force a fresh scrape first
+//   llmquota                       every active card's vendor, human-readable
+//   llmquota claude                one company, human-readable text (default)
+//   llmquota kimi-for-coding       whichever provider serves a model
+//   llmquota openai --json         machine-readable JSON instead of text
+//   llmquota openai --refresh      force a fresh scrape first
 //
 // Exit codes: 0 ok, 1 error, 2 bad usage.
 // =============================================================================
 
 import { loadState } from './source.js';
 import { queryState, listState } from './normalize.js';
+import { meteredHeadline } from '../lib/metered.js';
 import type { ListPayload, NormalizedWindow, QueryPayload } from './normalize.js';
 
 interface Options {
@@ -27,7 +28,8 @@ interface Options {
 function parseArgs(argv: string[]): Options {
   const opts: Options = {
     list: false,
-    text: false,
+    // Text is the default; `--json` opts machine callers back into JSON.
+    text: true,
     refresh: undefined,
     models: true,
     help: false,
@@ -72,16 +74,24 @@ function parseArgs(argv: string[]): Options {
 }
 
 function pctLine(label: string, w: NormalizedWindow): string {
+  const padded = label.padEnd(14);
   if (w.kind === 'metered') {
-    if (w.dollars_left != null) return `  ${label.padEnd(12)} $${w.dollars_left.toFixed(2)} left`;
-    if (w.dollars_spent != null) {
-      return `  ${label.padEnd(12)} $${w.dollars_spent.toFixed(2)} spent (${w.spend_period ?? 'current period'})`;
+    if (!w.available) return `  ${padded}  UNAVAILABLE — ${w.unavailable_reason ?? 'unknown'}`;
+    const m = meteredHeadline({
+      balanceUsd: w.dollars_left,
+      credits: w.credits_left,
+      spendUsd: w.dollars_spent,
+    });
+    if (m.kind === 'balance') return `  ${padded}  $${(m.value ?? 0).toFixed(2)} left`;
+    if (m.kind === 'credits') return `  ${padded}  ${m.value ?? 0} credits`;
+    if (m.kind === 'spend') {
+      return `  ${padded}  $${(m.value ?? 0).toFixed(2)} spent (${w.spend_period ?? 'current period'})`;
     }
-    return `  ${label.padEnd(12)} ${w.notes ?? 'metered'}`;
+    return `  ${padded}  ${w.limit_label ?? w.notes ?? 'metered'}`;
   }
-  if (!w.available) return `  ${label.padEnd(12)} UNAVAILABLE — ${w.unavailable_reason ?? 'unknown'}`;
+  if (!w.available) return `  ${padded}  UNAVAILABLE — ${w.unavailable_reason ?? 'unknown'}`;
   return (
-    `  ${label.padEnd(12)} used ${String(w.used_pct).padStart(5)}%` +
+    `  ${padded}  used ${String(w.used_pct).padStart(5)}%` +
     `  left ${String(w.remaining_pct).padStart(5)}%` +
     `  resets in ${w.reset_in}`
   );
@@ -106,7 +116,10 @@ function renderText(payload: QueryPayload | ListPayload, listMode: boolean): str
       rows.push(pctLine(w.label, w));
     }
     for (const row of rows) lines.push(row);
-    if (p.unavailable_reason && !p.windows.some((w) => !w.available)) {
+    const anyWindowUnavailable = [p.five_hour, p.weekly, ...p.windows].some(
+      (w) => w != null && !w.available,
+    );
+    if (p.unavailable_reason && !anyWindowUnavailable) {
       lines.push(`  UNAVAILABLE — ${p.unavailable_reason}`);
     }
     if (!listMode && p.models.length) {
@@ -144,14 +157,18 @@ async function main(): Promise<void> {
   if (opts.help) {
     console.log(
       [
-        'usage: llmquota <company|model> [--text] [--refresh|--no-refresh] [--no-models]',
+        'usage: llmquota [company|model] [--json] [--refresh|--no-refresh] [--no-models]',
         '       llmquota --list',
         '',
+        'With no query, llmquota lists every vendor that has an active card.',
+        'Output is human-readable text by default; --json prints the full payload.',
+        '',
         'examples:',
+        '  llmquota',
         '  llmquota claude',
         '  llmquota gpt-6.1-sol',
-        '  llmquota kimi --text',
-        '  llmquota --list --refresh',
+        '  llmquota kimi --json',
+        '  llmquota --list --refresh --json',
         '',
         'env:',
         '  LLMQUOTA_STATE              explicit state.json path',
@@ -165,13 +182,12 @@ async function main(): Promise<void> {
   }
 
   const query = opts.words.join(' ').trim();
-  if (!opts.list && !query) {
-    console.error('usage: llmquota <company|model> [--list] [--text] [--refresh]  (see --help)');
-    process.exit(2);
-  }
+  // No query means "show me everything": every provider that has an active
+  // (shown) card. --list is still accepted as an explicit spelling of that.
+  const listMode = opts.list || !query;
 
   const loaded = await loadState({ refresh: opts.refresh });
-  const payload = opts.list
+  const payload = listMode
     ? listState(loaded.state)
     : queryState(loaded.state, query, { includeModels: opts.models });
 
@@ -180,7 +196,7 @@ async function main(): Promise<void> {
   if (loaded.refresh_error) payload.warnings.push(`refresh failed: ${loaded.refresh_error}`);
 
   process.stdout.write(
-    opts.text ? `${renderText(payload, opts.list)}\n` : `${JSON.stringify(payload, null, 2)}\n`,
+    opts.text ? `${renderText(payload, listMode)}\n` : `${JSON.stringify(payload, null, 2)}\n`,
   );
   if (loaded.refresh_error && opts.refresh === true) process.exitCode = 1;
 }

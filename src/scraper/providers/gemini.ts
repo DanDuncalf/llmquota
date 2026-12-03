@@ -36,6 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { RawBucket } from './base.js';
 import { httpJson, unavailableBucket, HttpError, clamp, futureIso } from './base.js';
+import { writeJsonAtomic } from './credentials.js';
 
 const HOME = os.homedir();
 const PROFILE_ROOT = process.env.GEMINI_PROFILE_ROOT ?? path.join(HOME, '.gemini-profiles');
@@ -234,13 +235,10 @@ export function discoverGeminiAccounts(): GeminiAccount[] {
 // -----------------------------------------------------------------------------
 function persistCreds(acct: GeminiAccount, creds: OauthCreds): void {
   try {
-    fs.mkdirSync(path.dirname(acct.credsPath), { recursive: true });
-    if (fs.existsSync(acct.credsPath) && !fs.existsSync(`${acct.credsPath}.bak-quota-dashboard`)) {
-      fs.copyFileSync(acct.credsPath, `${acct.credsPath}.bak-quota-dashboard`);
-    }
-    const tmp = `${acct.credsPath}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(creds, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, acct.credsPath);
+    writeJsonAtomic(acct.credsPath, creds, {
+      mode: 0o600,
+      backupSuffix: '.bak-quota-dashboard',
+    });
   } catch (err) {
     console.warn(`[gemini] could not persist refreshed credentials for ${acct.email}:`, err);
   }
@@ -332,7 +330,7 @@ function requestHeaders(acct: GeminiAccount, token: string): Record<string, stri
   return {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
-    'User-Agent': acct.client === 'antigravity' ? 'antigravity' : 'quota-dashboard/1.0',
+    'User-Agent': acct.client === 'antigravity' ? 'antigravity' : 'threadbull/0.10',
   };
 }
 

@@ -62,24 +62,6 @@ export function labelOf(spec: CardLike, bucket: NormalizedQuotaBucket): string {
   );
 }
 
-/** Sort index within the card: declared windows first, in JSON order. */
-export function orderIndexOf(spec: CardLike, bucket: NormalizedQuotaBucket): number {
-  const index = spec.windows.findIndex((w) => w.id === bucket.model_id);
-  return index === -1 ? spec.windows.length : index;
-}
-
-export function hoursOf(spec: CardLike, bucket: NormalizedQuotaBucket): number {
-  return windowFor(spec, bucket)?.hours ?? bucket.capacity.limit_window_hours ?? 999;
-}
-
-/** Weekly-cap window: declared `kind`, then a conservative heuristic. */
-export function isWeeklyBucket(spec: CardLike, bucket: NormalizedQuotaBucket): boolean {
-  const declared = windowFor(spec, bucket);
-  if (declared) return declared.kind === 'weekly';
-  const hours = bucket.capacity.limit_window_hours ?? 0;
-  return hours >= 24 || /week/i.test(`${bucket.window_label ?? ''} ${bucket.model_id}`);
-}
-
 /** "deepinfra.com" for a console URL; empty string when the card has none. */
 export function hostOf(url: string | undefined): string {
   if (!url) return '';
@@ -88,25 +70,6 @@ export function hostOf(url: string | undefined): string {
   } catch {
     return url;
   }
-}
-
-/** Bucket rows in the card's declared order, metered last, then by usage. */
-export function orderBuckets(
-  spec: CardLike,
-  buckets: NormalizedQuotaBucket[],
-): NormalizedQuotaBucket[] {
-  return [...buckets].sort((a, b) => {
-    const oa = orderIndexOf(spec, a);
-    const ob = orderIndexOf(spec, b);
-    if (oa !== ob) return oa - ob;
-    const am = a.tier_type === 'metered' ? 1 : 0;
-    const bm = b.tier_type === 'metered' ? 1 : 0;
-    if (am !== bm) return am - bm;
-    const ah = hoursOf(spec, a);
-    const bh = hoursOf(spec, b);
-    if (ah !== bh) return ah - bh;
-    return b.capacity.used_pct - a.capacity.used_pct;
-  });
 }
 
 /** The bucket that should headline this card. */

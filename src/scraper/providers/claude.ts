@@ -32,8 +32,9 @@ import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket } from './base.js';
+import type { MinorMoney, RawBucket } from './base.js';
+import { httpJson, parseMinorMoney, roundMoney, unavailableBucket } from './base.js';
+import { withFileLock, writeJsonAtomic } from './credentials.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,11 +43,62 @@ interface UsageWindow {
   resets_at: string | null;
 }
 
+interface ClaudeExtraUsage {
+  is_enabled?: boolean | null;
+  monthly_limit?: number | null;
+  used_credits?: number | null;
+  utilization?: number | null;
+  currency?: string | null;
+  decimal_places?: number | null;
+  disabled_reason?: string | null;
+  user_disabled?: boolean | null;
+  spend_limit_reached?: boolean | null;
+  credits_can_pay?: string | null;
+}
+
+interface ClaudeSpend {
+  used?: MinorMoney | number | null;
+  limit?: MinorMoney | number | null;
+  cap?: MinorMoney | number | null;
+  balance?: MinorMoney | number | null;
+  enabled?: boolean | null;
+  disabled_reason?: string | null;
+}
+
+interface ClaudePrepaidCredits {
+  /** Minor units in the same currency (1867 = $18.67 when exponent is 2). */
+  amount?: number | null;
+  currency?: string | null;
+  balance?: {
+    money?: MinorMoney | null;
+    credits?: { amount_minor?: number | null; exponent?: number | null } | null;
+  } | null;
+  /** Whole-dollar balance the API also reports; less precise than `balance`. */
+  balance_credits?: number | null;
+  next_expires_at?: string | null;
+}
+
+interface ClaudeOverageSpendLimit {
+  is_enabled?: boolean | null;
+  monthly_credit_limit?: number | null;
+  used_credits?: number | null;
+  currency?: string | null;
+}
+
 interface ClaudeUsageResponse {
   five_hour?: UsageWindow | null;
   seven_day?: UsageWindow | null;
   seven_day_sonnet?: UsageWindow | null;
   seven_day_opus?: UsageWindow | null;
+  extra_usage?: ClaudeExtraUsage | null;
+  spend?: ClaudeSpend | null;
+  /**
+   * Attached by the scraper: usage-credit balance from the prepaid endpoint.
+   * The OAuth usage payload hides it when extra usage is off, so this is the
+   * only source for a purchased-but-disabled balance.
+   */
+  prepaid?: ClaudePrepaidCredits | null;
+  overage?: ClaudeOverageSpendLimit | null;
 }
 
 const CLAUDE_CREDENTIALS = () =>
@@ -174,10 +226,7 @@ function readCredsFile(): { raw: Record<string, unknown>; oauth: StoredOauth } |
 }
 
 function writeCredsFile(raw: Record<string, unknown>): void {
-  const file = CLAUDE_CREDENTIALS();
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(raw), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, file);
+  writeJsonAtomic(CLAUDE_CREDENTIALS(), raw, { mode: 0o600, pretty: false });
 }
 
 function tokenIsFresh(o: StoredOauth | undefined): boolean {
@@ -193,7 +242,7 @@ function curlPostForm(url: string, form: string): Promise<{ status: number; body
       'curl',
       ['-sS', '-m', '20', '-w', '\n%{http_code}', '-X', 'POST', url,
        '-H', 'Content-Type: application/x-www-form-urlencoded',
-       '-H', 'User-Agent: quota-dashboard/1.0 (personal local usage tracker)',
+       '-H', 'User-Agent: threadbull/0.10 (personal local usage tracker)',
        '--data-binary', '@-'],
       { stdio: ['pipe', 'pipe', 'pipe'] },
     );
@@ -212,30 +261,6 @@ function curlPostForm(url: string, form: string): Promise<{ status: number; body
   });
 }
 
-async function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
-  fs.mkdirSync(path.dirname(REFRESH_LOCK_PATH), { recursive: true });
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    try {
-      fs.closeSync(fs.openSync(REFRESH_LOCK_PATH, 'wx'));
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      // A crashed holder must not wedge us forever.
-      try {
-        if (Date.now() - fs.statSync(REFRESH_LOCK_PATH).mtimeMs > 30_000) fs.rmSync(REFRESH_LOCK_PATH, { force: true });
-      } catch { /* raced with the holder releasing it */ }
-      if (Date.now() > deadline) throw new Error('timed out waiting for Claude token refresh lock');
-      await new Promise((r) => setTimeout(r, 400));
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    try { fs.rmSync(REFRESH_LOCK_PATH, { force: true }); } catch { /* ignore */ }
-  }
-}
-
 /**
  * Return a usable OAuth access token, refreshing (and persisting) it when it is
  * expired or about to be. `force` refreshes even if the stored token looks
@@ -252,7 +277,10 @@ export async function getOauthToken(force = false): Promise<string | null> {
   if (!first.oauth.refreshToken) throw new ClaudeAuthError(`${LOGIN_HINT} (no refresh token stored)`);
   const staleAccess = first.oauth.accessToken;
 
-  return withRefreshLock(async () => {
+  return withFileLock(
+    REFRESH_LOCK_PATH,
+    'timed out waiting for Claude token refresh lock',
+    async () => {
     // Someone else may have refreshed while we waited for the lock.
     const cur = readCredsFile();
     if (!cur?.oauth.refreshToken) throw new ClaudeAuthError(`${LOGIN_HINT} (no refresh token stored)`);
@@ -321,8 +349,30 @@ async function fetchOauthUsage(token: string): Promise<ClaudeUsageResponse> {
   });
 }
 
-async function fetchWebUsage(sessionKey: string, orgUuid: string): Promise<ClaudeUsageResponse> {
-  const url = `https://claude.ai/api/organizations/${orgUuid}/usage`;
+/**
+ * Purchased usage credits, independent of whether extra usage is switched on.
+ * `api.anthropic.com/api/oauth/usage` blanks `spend.balance` and
+ * `extra_usage.*` when the toggle is off, so this is the only way to show a
+ * balance that exists but is currently disabled. Needs the org UUID (from
+ * ~/.claude.json or CLAUDE_ORG_UUID).
+ */
+async function fetchOauthPrepaidCredits(
+  token: string,
+  orgUuid: string,
+): Promise<ClaudePrepaidCredits> {
+  return httpJson<ClaudePrepaidCredits>(
+    `https://api.anthropic.com/api/oauth/organizations/${orgUuid}/prepaid/credits`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'anthropic-beta': 'oauth-2025-04-20',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+}
+
+async function curlGetJson<T>(url: string, sessionKey: string): Promise<T> {
   // claude.ai sits behind Cloudflare, whose bot protection 403s Node's
   // `fetch` (undici TLS fingerprint). Plain curl passes, so shell out to it
   // for the claude.ai web endpoint.
@@ -335,7 +385,7 @@ async function fetchWebUsage(sessionKey: string, orgUuid: string): Promise<Claud
       url,
       '-H', `Cookie: sessionKey=${sessionKey}`,
       '-H', 'Content-Type: application/json',
-      '-H', 'User-Agent: quota-dashboard/1.0 (personal local usage tracker)',
+      '-H', 'User-Agent: threadbull/0.10 (personal local usage tracker)',
     ],
     { maxBuffer: 2 * 1024 * 1024 },
   );
@@ -349,7 +399,19 @@ async function fetchWebUsage(sessionKey: string, orgUuid: string): Promise<Claud
     err.status = status;
     throw err;
   }
-  return JSON.parse(body) as ClaudeUsageResponse;
+  return JSON.parse(body) as T;
+}
+
+async function fetchWebUsage(sessionKey: string, orgUuid: string): Promise<ClaudeUsageResponse> {
+  const base = `https://claude.ai/api/organizations/${orgUuid}`;
+  const usage = await curlGetJson<ClaudeUsageResponse>(`${base}/usage`, sessionKey);
+  const [prepaidRes, overageRes] = await Promise.allSettled([
+    curlGetJson<ClaudePrepaidCredits>(`${base}/prepaid/credits`, sessionKey),
+    curlGetJson<ClaudeOverageSpendLimit>(`${base}/overage_spend_limit`, sessionKey),
+  ]);
+  if (prepaidRes.status === 'fulfilled' && prepaidRes.value) usage.prepaid = prepaidRes.value;
+  if (overageRes.status === 'fulfilled' && overageRes.value) usage.overage = overageRes.value;
+  return usage;
 }
 
 function resetSeconds(w: UsageWindow): number {
@@ -385,6 +447,136 @@ function windowBucket(
     last_updated: lastUpdated,
     notes: note,
   };
+}
+
+function parseScaledUnits(
+  val: number | null | undefined,
+  decimalPlaces?: number | null,
+): number | undefined {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
+  const exp = typeof decimalPlaces === 'number' && Number.isFinite(decimalPlaces) ? decimalPlaces : 2;
+  return roundMoney(val / 10 ** exp);
+}
+
+/**
+ * Purchased usage-credit balance in USD. This is the number shown under
+ * claude.ai/settings/billing and it survives the extra-usage toggle being off,
+ * unlike `spend.balance` / `extra_usage.*` (which the usage endpoint blanks).
+ */
+function parsePrepaidCredits(p?: ClaudePrepaidCredits | null): number | undefined {
+  if (!p) return undefined;
+  const credits = p.balance?.credits;
+  if (typeof credits?.amount_minor === 'number' && Number.isFinite(credits.amount_minor)) {
+    const exp =
+      typeof credits.exponent === 'number' && Number.isFinite(credits.exponent)
+        ? credits.exponent
+        : 2;
+    return roundMoney(credits.amount_minor / 10 ** exp);
+  }
+  // The claude.ai web variant of this endpoint returns the same minor units in
+  // a flat `amount` field.
+  if (typeof p.amount === 'number' && Number.isFinite(p.amount)) {
+    return roundMoney(p.amount / 100);
+  }
+  if (typeof p.balance_credits === 'number' && Number.isFinite(p.balance_credits)) {
+    return roundMoney(p.balance_credits, 2);
+  }
+  return undefined;
+}
+
+function buildBackupBucket(usage: ClaudeUsageResponse, lastUpdated: string): RawBucket {
+  const extra = usage.extra_usage;
+  const spend = usage.spend;
+  const overage = usage.overage;
+  const prepaidUsd = parsePrepaidCredits(usage.prepaid);
+
+  // The prepaid endpoint wins: it reports the purchased balance even while the
+  // extra-usage toggle is off, which is exactly when `spend.balance` is null.
+  const balanceUsd = prepaidUsd ?? parseMinorMoney(spend?.balance);
+  const spendUsd =
+    parseMinorMoney(spend?.used) ??
+    parseScaledUnits(extra?.used_credits, extra?.decimal_places) ??
+    parseScaledUnits(overage?.used_credits, 2);
+  const limitUsd =
+    parseMinorMoney(spend?.limit) ??
+    parseMinorMoney(spend?.cap) ??
+    parseScaledUnits(extra?.monthly_limit, extra?.decimal_places) ??
+    parseScaledUnits(overage?.monthly_credit_limit, 2);
+
+  const enabled =
+    spend?.enabled === true || extra?.is_enabled === true || overage?.is_enabled === true;
+  const disabledReason = spend?.disabled_reason ?? extra?.disabled_reason ?? undefined;
+
+  if (balanceUsd !== undefined) {
+    const capPart = limitUsd !== undefined ? `$${limitUsd.toFixed(2)} monthly cap` : undefined;
+    // A balance can exist while the toggle is off (purchased credits). Say so;
+    // the number is real, it just is not being spent yet.
+    const offPart = !enabled
+      ? disabledReason
+        ? `extra usage disabled (${disabledReason})`
+        : 'extra usage off'
+      : undefined;
+    const label = [capPart, offPart].filter(Boolean).join(' · ') || 'Usage credits · prepaid';
+    return {
+      model_id: 'claude-backup',
+      provider: 'anthropic',
+      display_name: 'Claude · Usage credits (backup)',
+      window_label: 'backup balance',
+      tier_type: 'metered',
+      capacity: {
+        used_pct: 0,
+        reset_in_seconds: 0,
+        balance_usd: balanceUsd,
+        // Spend only makes sense while extra usage is on; off-balance credits
+        // are a balance, not a spend.
+        ...(enabled && spendUsd !== undefined ? { spend_usd: spendUsd } : {}),
+        limit_label: label,
+      },
+      last_updated: lastUpdated,
+      notes: enabled
+        ? 'Claude usage credits (used after the plan quota)'
+        : 'Claude usage credits — extra usage is currently turned off',
+    };
+  }
+
+  if (enabled) {
+    const used = spendUsd ?? 0;
+    const capPart = limitUsd !== undefined ? `$${limitUsd.toFixed(2)} monthly cap` : 'Extra usage enabled';
+    const leftPart =
+      limitUsd !== undefined ? `$${Math.max(0, limitUsd - used).toFixed(2)} cap left` : undefined;
+    return {
+      model_id: 'claude-backup',
+      provider: 'anthropic',
+      display_name: 'Claude · Extra usage (backup)',
+      window_label: 'backup balance',
+      tier_type: 'metered',
+      capacity: {
+        used_pct: 0,
+        reset_in_seconds: 0,
+        spend_usd: used,
+        limit_label: [capPart, leftPart].filter(Boolean).join(' · '),
+      },
+      last_updated: lastUpdated,
+      notes: 'Claude extra usage (pay-as-you-go after the plan quota)',
+    };
+  }
+
+  const reason = extra?.user_disabled
+    ? 'extra usage disabled by user'
+    : disabledReason
+      ? `extra usage disabled (${disabledReason})`
+      : spend != null || extra != null
+        ? 'extra usage not enabled'
+        : 'not reported by provider';
+
+  return unavailableBucket({
+    model_id: 'claude-backup',
+    provider: 'anthropic',
+    display_name: 'Claude · Backup balance',
+    window_label: 'backup balance',
+    tier_type: 'metered',
+    reason,
+  });
 }
 
 function buildBuckets(
@@ -445,6 +637,13 @@ function buildBuckets(
         lastUpdated,
       ),
     );
+  }
+
+  if (buckets.length > 0 || usage.spend != null || usage.extra_usage != null || usage.prepaid != null) {
+    const backup = buildBackupBucket(usage, lastUpdated);
+    if (buckets.length > 0 || !backup.unavailable) {
+      buckets.push(backup);
+    }
   }
 
   return buckets;
@@ -539,6 +738,17 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
         }
       }
       source = 'OAuth (Claude Code token)';
+      // Purchased credits live behind a separate endpoint: the usage payload
+      // blanks `spend.balance` / `extra_usage.*` while extra usage is off, so
+      // this is the only way to show a balance that exists but is disabled.
+      // Non-fatal — the plan windows are already usable.
+      if (usage && oauth && orgUuid) {
+        try {
+          usage.prepaid = await fetchOauthPrepaidCredits(oauth, orgUuid);
+        } catch (err) {
+          console.warn('[claude] prepaid credits fetch failed:', (err as Error).message);
+        }
+      }
     } else if (sessionKey && orgUuid) {
       usage = await fetchWebUsage(sessionKey, orgUuid);
       source = 'claude.ai web session';

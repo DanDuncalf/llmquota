@@ -1,4 +1,4 @@
-# AGENTS.md — Quota Dashboard
+# AGENTS.md — Threadbull
 
 Agent-facing conventions for this repository. **Start with
 [`README.md`](README.md)** for the product overview and the documentation index;
@@ -39,14 +39,16 @@ relevant doc when detail matters.
   process can run with a narrower environment (e.g. Codex-spawned MCP servers
   without provider keys), so clobbering the daemon's fresher snapshot produces a
   dashboard full of bogus UNAVAILABLE cards until the next tick. `--out=PATH` /
-  `SCRAPE_OUT` is the supported escape hatch for any out-of-band caller.
+  `SCRAPE_OUT` is the supported escape hatch for any out-of-band caller —
+  **including `--mock`**, whose drift state is persisted to the same path.
 - **`src/agent/` never re-derives quota numbers.** It only reshapes
   `data/state.json` (or the API copy of it) for agents. Anything computed there
   must already exist in the state file.
 - **Keep the agent layer's JSON shape stable.** `get_quota` / `list_quota` and
   the CLI are consumed by orchestration scripts (e.g. mogcrew's
   `core-dispatch.py`) and by agent prompts; rename fields only with a repo-wide
-  reference sweep. The MCP entry is registered in `~/.codex/config.toml` as
+  reference sweep. The CLI prints **text by default** — script callers must pass
+  `--json`. The MCP entry is registered in `~/.codex/config.toml` as
   `[mcp_servers.llmquota]` and launches `node_modules/tsx/dist/cli.mjs
   src/agent/mcp-server.ts` — keep that command working. Details:
   [`docs/agent.md`](docs/agent.md).
@@ -70,7 +72,13 @@ relevant doc when detail matters.
   a live Kimi Code session, so keep the OAuth-file fallback and self-refresh in
   `kimi.ts`. See [`docs/setup.md#kimi--plan-windows--backup-balance`](docs/setup.md#kimi--plan-windows--backup-balance).
 - **Currency units differ.** Kimi's backup wallet is micro-cents
-  (`amount / 1e8`). DeepInfra reports monthly spend, not token usage.
+  (`amount / 1e8`). DeepInfra reports monthly spend, not token usage. ChatGPT's
+  backup row is in **credits** (`capacity.balance_credits`), never converted to
+  USD. Claude's `claude-backup` balance comes from
+  `GET api.anthropic.com/api/oauth/organizations/{org}/prepaid/credits` — not
+  from `extra_usage`, which is blank while the extra-usage toggle is off. Show
+  the real balance with an *extra usage off* label; only fall back to
+  UNAVAILABLE when no balance is reported.
 - **DeepSeek token usage is day-granular** — see
   [`docs/usage.md`](docs/usage.md).
 - **Adding a usage log source** is an entry in `SOURCES`
@@ -97,8 +105,11 @@ relevant doc when detail matters.
   `src/scraper/providers/` and register it in `SCRAPERS` under the card id.
 - **Declared windows are a promise.** `reconcileCardWindows()`
   (`src/scraper/cards.ts`) turns a missing measurement into an UNAVAILABLE row
-  rather than dropping it. It is skipped when the scraper already returned any
-  unavailable bucket — that bucket is the card explaining itself.
+  rather than dropping it. It is skipped only when the scraper returned a
+  provider-level placeholder (an unavailable bucket whose id is not a declared
+  window) — that bucket is the card explaining itself. An unavailable *declared*
+  window, such as Claude/ChatGPT's disabled backup row, does not suppress the
+  rest.
 - **`shown: false` means "hidden template, not capacity".** Hidden cards must
   be excluded from the scraper (`collectCardBuckets`), mock generation,
   catalog/usage build, the dashboard grid, `buildResponse()` summary numbers,
@@ -125,10 +136,11 @@ relevant doc when detail matters.
 
 ### UI
 
-- React 18 function components + Tailwind. No state library; small helpers live
-  in `src/ui/lib/` (`specs.ts` for card lookups/ordering, `meta.ts` for palettes
-  and status chips). The Cards view is `components/CardList.tsx` +
-  `components/CardEditor.tsx`.
+- React 18 function components + Tailwind. No state library; UI-only helpers
+  live in `src/ui/lib/` (`specs.ts` for card lookups, `meta.ts` for palettes
+  and status chips). Cross-layer pure helpers (metered selection, durations,
+  window classification) live in `src/lib/`. The Cards view is
+  `components/CardList.tsx` + `components/CardEditor.tsx`.
 - Keep comments explaining *why* (provider quirks, endpoint behavior), matching
   the existing dense-header style.
 

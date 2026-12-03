@@ -163,7 +163,7 @@ export function CardList({
               setNotice(null);
               setEditing({ isNew: true });
             }}
-            className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-white transition-colors shrink-0"
+            className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-surface-950 transition-colors shrink-0"
           >
             + New card
           </button>

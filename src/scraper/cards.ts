@@ -7,7 +7,10 @@
 //
 //   card declares 2 windows, scraper returns 1  → the missing one is UNAVAILABLE
 //   card declares 0 windows (dynamic, e.g. one row per Google account) → as-is
-//   scraper already returned an unavailable bucket (it explained itself) → as-is
+//   scraper returned a provider-level placeholder (id not declared by the card,
+//     e.g. claude-usage) → as-is; that bucket is the card explaining itself
+//   scraper returned an unavailable *declared* window (e.g. a disabled backup
+//     row) → still synthesize the other missing declared windows
 //   no scraper registered for the card → every declared window UNAVAILABLE
 //
 // Never fabricates a number: synthesized buckets carry used_pct 0 + unavailable.
@@ -59,17 +62,23 @@ export function synthesizeUnavailable(card: LoadedCard, reason: string): RawBuck
 /**
  * Add UNAVAILABLE rows for declared windows the scraper did not report.
  *
- * Skipped when the scraper already produced any unavailable bucket: a provider
- * that returns a single "plan unavailable" row has told the whole story, and
- * adding a row per declared window on top of it would just be noise.
+ * Skipped when the scraper returned a provider-level placeholder (an
+ * unavailable bucket whose id is not one of the card's declared windows): a
+ * single claude-usage / kimi-usage row has told the whole story, and adding a
+ * row per declared window on top of it would just be noise. An unavailable
+ * *declared* window (the disabled Claude/ChatGPT backup row) does not suppress
+ * the other promised rows.
  */
 export function reconcileCardWindows(
   card: LoadedCard,
   delivered: RawBucket[],
 ): RawBucket[] {
-  if (card.windows.length === 0 || delivered.some((b) => b.unavailable)) {
-    return delivered;
-  }
+  if (card.windows.length === 0) return delivered;
+  const declared = new Set(card.windows.map((w) => w.id));
+  const explainedByPlaceholder = delivered.some(
+    (b) => b.unavailable && !declared.has(b.model_id),
+  );
+  if (explainedByPlaceholder) return delivered;
   const seen = new Set(delivered.map((b) => b.model_id));
   const missing = card.windows.filter((w) => !seen.has(w.id));
   return [

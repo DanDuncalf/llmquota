@@ -24,12 +24,14 @@ import { resolveRenewal } from '../../cards/renewal.js';
 import type { ResolvedRenewal } from '../../cards/renewal.js';
 import { fmtTokens, paletteOf, statusMeta } from '../lib/meta.js';
 import { modelKey } from '../../types/quota.js';
+import { summarizeMetered } from '../../lib/metered.js';
+import { formatDuration } from '../../lib/time.js';
+import { orderBuckets } from '../../lib/windows.js';
 import {
   displayOf,
   hostOf,
   labelOf,
   leadBucket,
-  orderBuckets,
   windowFor,
 } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
@@ -37,10 +39,15 @@ import type { CardLike } from '../lib/specs.js';
 /** Expanded catalogs taller than this get their own scrollbox. */
 const CATALOG_SCROLL_THRESHOLD = 9;
 
-function formatUsd(n: number | undefined): string {
-  if (n === undefined) return '—';
+function formatUsd(n: number | null | undefined): string {
+  if (n == null) return '—';
   if (n < 0.01) return `$${n.toFixed(4)}`;
   return `$${n.toFixed(2)}`;
+}
+
+function formatCredits(n: number | null | undefined): string {
+  if (n == null) return '—';
+  return Number.isInteger(n) ? n.toLocaleString() : n.toFixed(2);
 }
 
 function tallyTitle(t: TokenTally): string {
@@ -65,15 +72,6 @@ function resetCreditsOf(buckets: NormalizedQuotaBucket[]): UsageResetCredit[] {
   });
 }
 
-function formatRemaining(seconds: number): string {
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
-}
-
 function creditExpiry(iso: string | undefined): {
   date: string;
   remaining: string;
@@ -95,7 +93,7 @@ function creditExpiry(iso: string | undefined): {
 
   return {
     date,
-    remaining: secs > 0 ? `in ${formatRemaining(secs)}` : 'expired',
+    remaining: secs > 0 ? `in ${formatDuration(secs, { seconds: false, zero: '0m' })}` : 'expired',
     urgent: secs >= 0 && secs < 3 * 86400,
     title: `Expires ${when.toLocaleString()}`,
   };
@@ -236,9 +234,10 @@ function CurrencyBody({
   bucket: NormalizedQuotaBucket;
   caption?: string;
 }) {
-  const { balance_usd: balance, spend_usd: spend, spend_period_label: period } = bucket.capacity;
-  const hasBalance = typeof balance === 'number';
-  const hasSpend = typeof spend === 'number';
+  const m = summarizeMetered(bucket.capacity);
+  const { balanceUsd: balance, spendUsd: spend, spendPeriod: period } = m;
+  const hasBalance = balance !== null;
+  const hasSpend = spend !== null;
   return (
     <>
       {hasBalance && hasSpend ? (
@@ -258,7 +257,19 @@ function CurrencyBody({
             {caption && <span className="text-zinc-600"> · {caption}</span>}
           </div>
         </>
-      ) : (
+      ) : m.headline.kind === 'credits' ? (
+        <>
+          <div className="flex items-baseline justify-between">
+            <span className="stat-num text-blue-300 text-lg">{formatCredits(m.credits)}</span>
+            <span className="text-[10px] uppercase tracking-wider text-zinc-500">credits</span>
+          </div>
+          {caption && (
+            <div className="mt-0.5 text-[10px] text-zinc-500 truncate" title={caption}>
+              {caption}
+            </div>
+          )}
+        </>
+      ) : hasBalance || hasSpend ? (
         <>
           <div className="flex items-baseline justify-between">
             <span className="stat-num text-blue-300 text-lg">
@@ -274,6 +285,8 @@ function CurrencyBody({
             </div>
           )}
         </>
+      ) : (
+        <p className="text-[11px] text-zinc-400">{caption ?? bucket.notes ?? '—'}</p>
       )}
     </>
   );
@@ -339,7 +352,7 @@ function WindowRow({
               ★ NEXT
             </span>
           )}
-          <span className={`chip ${status.chip} !px-2 !py-0.5`}>
+          <span className={`chip ${status.chip} !px-2 !py-0.5`} title={status.description}>
             <span aria-hidden>{status.emoji}</span>
             {status.label}
           </span>
@@ -359,6 +372,61 @@ function WindowRow({
           <PercentBody bucket={bucket} caption={caption} />
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Compact single-line row for a metered bucket (backup balance / prepaid
+ * credits) on a card that also has plan windows. The number sits beside the
+ * label instead of below it, keeping the row short enough that it stays above
+ * the card's scroll fold. Cards whose only rows are metered keep WindowRow.
+ */
+function MeteredLine({ spec, bucket }: { spec: CardLike; bucket: NormalizedQuotaBucket }) {
+  const isUnavailable = Boolean(bucket.unavailable);
+  const m = summarizeMetered(bucket.capacity);
+  const caption = m.limitLabel ?? windowFor(spec, bucket)?.limit_label;
+  const headline = m.headline;
+  const stat =
+    headline.kind === 'balance'
+      ? { value: formatUsd(headline.value), unit: undefined }
+      : headline.kind === 'credits'
+        ? { value: formatCredits(headline.value), unit: 'credits' }
+        : headline.kind === 'spend'
+          ? { value: formatUsd(headline.value), unit: 'spent' }
+          : null;
+
+  return (
+    <div className="flex items-center gap-2 py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0">
+      <span className="shrink-0 text-xs font-medium text-zinc-200">
+        {labelOf(spec, bucket)}
+      </span>
+      {isUnavailable ? (
+        <span
+          className="min-w-0 truncate text-[11px] italic text-zinc-500"
+          title={bucket.unavailable_reason ?? bucket.notes ?? undefined}
+        >
+          {bucket.unavailable_reason ?? bucket.notes ?? 'unavailable'}
+        </span>
+      ) : stat ? (
+        <>
+          <span className="stat-num shrink-0 text-lg text-blue-300">{stat.value}</span>
+          {stat.unit && (
+            <span className="shrink-0 text-[9px] uppercase tracking-wider text-zinc-500">
+              {stat.unit}
+            </span>
+          )}
+          {caption && (
+            <span className="min-w-0 truncate text-[10px] text-zinc-500" title={caption}>
+              · {caption}
+            </span>
+          )}
+        </>
+      ) : (
+        <span className="min-w-0 truncate text-[11px] text-zinc-400">
+          {caption ?? bucket.notes ?? '—'}
+        </span>
+      )}
     </div>
   );
 }
@@ -634,6 +702,11 @@ export function ProviderCard({
   const tracksRenewal = buckets.some((b) => b.tier_type !== 'metered');
   const anyNext = buckets.some((b) => b.model_id === topRecommendationId);
   const host = hostOf(spec.url);
+  // Metered rows on a card that also has plan windows render as one compact
+  // line (label and number side by side), so the backup balance stays above
+  // the scroll fold without stealing width from the plan windows.
+  const orderedBuckets = orderBuckets(spec, buckets);
+  const hasPlanWindows = orderedBuckets.some((b) => displayOf(spec, b) !== 'currency');
 
   // The whole card is draggable, but a drag that starts on a link, button or
   // the inner scrollbox must keep its native behaviour (click / scroll).
@@ -776,7 +849,7 @@ export function ProviderCard({
         <NoRenewal onEdit={menu?.onEdit} />
       ) : null}
 
-      <div className="mt-3 max-h-64 overflow-y-auto overscroll-contain pr-1" data-no-drag>
+      <div className="mt-3 max-h-80 overflow-y-auto overscroll-contain pr-1" data-no-drag>
         {buckets.length === 0 ? (
           <p className="text-[11px] text-zinc-500 italic">
             {pending
@@ -784,14 +857,18 @@ export function ProviderCard({
               : 'no windows reported'}
           </p>
         ) : (
-          orderBuckets(spec, buckets).map((b) => (
-            <WindowRow
-              key={b.model_id}
-              spec={spec}
-              bucket={b}
-              isNext={b.model_id === topRecommendationId}
-            />
-          ))
+          orderedBuckets.map((b) =>
+            hasPlanWindows && displayOf(spec, b) === 'currency' ? (
+              <MeteredLine key={b.model_id} spec={spec} bucket={b} />
+            ) : (
+              <WindowRow
+                key={b.model_id}
+                spec={spec}
+                bucket={b}
+                isNext={b.model_id === topRecommendationId}
+              />
+            ),
+          )
         )}
       </div>
 

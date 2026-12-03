@@ -15,10 +15,12 @@ import { deleteCard, fetchHealth, fetchQuotaState, refreshCard, saveCard, ApiErr
 import type { QuotaStateResponse } from '../lib/api.js';
 import { ProviderCard } from './ProviderCard.js';
 import { CardList } from './CardList.js';
+import { APP_NAME, APP_VERSION_LABEL } from '../../version.js';
 import { modelKey } from '../../types/quota.js';
 import type { NormalizedQuotaBucket, Provider, StatusGroup } from '../../types/quota.js';
 import { paletteOf } from '../lib/meta.js';
-import { isWeeklyBucket, specFor, specMap } from '../lib/specs.js';
+import { isWeeklyWindow } from '../../lib/windows.js';
+import { specFor, specMap } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
 import {
   cardKey,
@@ -418,7 +420,7 @@ function weeklyRemainingPct(
   const spec = specFor(specs, provider);
   const routable = buckets.filter((b) => !b.unavailable && b.tier_type !== 'metered');
   if (routable.length === 0) return Number.NEGATIVE_INFINITY;
-  const weekly = routable.filter((b) => isWeeklyBucket(spec, b));
+  const weekly = routable.filter((b) => isWeeklyWindow(spec, b));
   const pool = weekly.length > 0 ? weekly : routable;
   return Math.max(...pool.map((b) => 100 - b.capacity.used_pct));
 }
@@ -539,8 +541,47 @@ function Header({
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Quota Dashboard</h1>
+        <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-accent-400">
+          // quota dashboard
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            <a
+              href="https://threadbull.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Threadbull — threadbull.com"
+              aria-label="Open threadbull.com"
+              className="-ml-1.5 flex items-center gap-2 rounded-lg px-1.5 py-1 text-zinc-100 transition-colors hover:bg-surface-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/60"
+            >
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                className="text-accent-400"
+              >
+                <path
+                  d="M3 7c5 0 6 10 11 10 3 0 4-3 7-3"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M3 12h18"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  opacity=".55"
+                />
+              </svg>
+              {APP_NAME}
+            </a>
+          </h1>
+          <span className="rounded border border-surface-600 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-zinc-400">
+            {APP_VERSION_LABEL}
+          </span>
           {source && (
             <span
               className={`chip ${

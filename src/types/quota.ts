@@ -1,5 +1,5 @@
 // =============================================================================
-// Core Type Definitions — Quota Dashboard
+// Core Type Definitions — Threadbull
 // =============================================================================
 // Shared between the scraper daemon, the API server, and the React dashboard.
 // Keep this file free of runtime imports so it can be consumed from anywhere.
@@ -109,9 +109,11 @@ export interface NormalizedQuotaBucket {
     limit_window_hours?: number;
     /** Absolute reset timestamp (ISO 8601). Useful for debugging / tooltip. */
     resets_at?: string;
-    /** USD balance — only populated for prepaid metered tiers (e.g. DeepSeek). */
+    /** USD balance — only populated for prepaid metered tiers (e.g. DeepSeek, Kimi, Claude). */
     balance_usd?: number;
-    /** USD spent in the current period — for postpaid metered tiers (DeepInfra). */
+    /** Credit-unit balance (e.g. ChatGPT Codex credits, which are reported in credits rather than USD). */
+    balance_credits?: number;
+    /** USD spent in the current period — for postpaid metered tiers (DeepInfra, Claude extra usage). */
     spend_usd?: number;
     /** Label for the spend period, e.g. "2026.10". */
     spend_period_label?: string;

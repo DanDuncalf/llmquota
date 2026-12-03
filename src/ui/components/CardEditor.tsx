@@ -480,7 +480,7 @@ export function CardEditor({
           <button
             type="submit"
             disabled={busy}
-            className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-white disabled:opacity-50 transition-colors"
+            className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-surface-950 disabled:opacity-50 transition-colors"
           >
             {busy ? 'Saving…' : isNew ? 'Create card' : 'Save changes'}
           </button>

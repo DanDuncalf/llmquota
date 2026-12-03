@@ -136,7 +136,7 @@ function writeState(state: QuotaStateFile): void {
 // -----------------------------------------------------------------------------
 async function tick(): Promise<void> {
   const t0 = Date.now();
-  const state = useMock ? generateMockState() : await collectReal();
+  const state = useMock ? generateMockState(OUTPUT_PATH) : await collectReal();
   writeState(state);
   const dt = Date.now() - t0;
   const summary = state.buckets

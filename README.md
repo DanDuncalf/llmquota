@@ -1,8 +1,10 @@
-# llmquota
+# Threadbull
 
 **One fuel gauge for every LLM subscription. You can see it, and so can your agents.**
 
-![llmquota dashboard: Claude, ChatGPT and Kimi cards with 5-hour and weekly windows, per-model token usage, and the next window to use](docs/images/dashboard.png)
+<sub>v0.10 · Untangling the AI mess.</sub>
+
+![Threadbull dashboard: Claude, ChatGPT and Kimi cards with 5-hour and weekly windows, per-model token usage, and the next window to use](docs/images/dashboard.png)
 
 You pay for Claude Max, ChatGPT Plus, Gemini, Kimi, MiniMax and DeepSeek. Each
 one has its own limits, on its own console, resetting on its own clock. Your
@@ -10,7 +12,7 @@ agents can't see any of it. So they run straight into a 5-hour wall halfway
 through a refactor. Meanwhile a weekly allowance you already paid for resets
 tomorrow at 0% used, and the work spills onto pay-as-you-go credit.
 
-llmquota reads your **real** remaining quota from every provider and puts it in
+Threadbull reads your **real** remaining quota from every provider and puts it in
 two places:
 
 - **A live dashboard for you:** every subscription on one screen, sorted by
@@ -34,14 +36,15 @@ two places:
 - **Token usage by model** over 1h / 5h / 24h, read from your local Claude Code,
   Codex, Kimi and Qwen logs, plus each provider's full model catalog.
 - **Banked resets and prepaid balances.** ChatGPT usage-limit resets show with
-  their expiry dates; DeepSeek, DeepInfra and Kimi show dollars.
+  their expiry dates; Kimi, Claude, DeepSeek and DeepInfra show prepaid
+  balances, and ChatGPT shows its usage credits.
 - **One click to each provider's console**, drag-and-drop card order, and a
   **Cards** tab to switch on any of the 44 provider templates.
 
 <details>
 <summary>Full dashboard (all cards + status legend)</summary>
 
-![Full llmquota dashboard](docs/images/dashboard-full.png)
+![Full Threadbull dashboard](docs/images/dashboard-full.png)
 
 </details>
 
@@ -50,7 +53,7 @@ Screenshots use the built-in demo data (`npm run dev:mock`).
 ## Same data in your terminal
 
 ```
-$ npm run query -- --list --text
+$ npm run query
 LLM utilization — snapshot 54s old
 
 Claude (Anthropic)  [available]
@@ -128,31 +131,13 @@ Google account. Every provider's details and quirks are in
 > `~/.claude/.credentials.json`. Set `CLAUDE_SESSION_KEY` in `.env` instead
 > (see [option B](docs/setup.md#claude--needs-one-manual-step)).
 
-## Quick start (macOS / Linux / WSL)
-
-```bash
-git clone https://github.com/DanDuncalf/llmquota
-cd llmquota
-npm ci
-npm run dev:mock      # zero-config demo with drifting fake data
-```
-
-Then `npm run dev` for real data. Cards for any provider CLI you're logged
-into on that machine — Claude Code, Codex, Kimi Code, Qwen, Gemini — fill in
-automatically: credentials are discovered under `~`, nothing to configure.
-API-key-only providers (MiniMax, DeepSeek, DeepInfra) want entries in `.env`
-(`cp .env.example .env`). Every provider's details are in
-[`docs/setup.md`](docs/setup.md); on WSL, credentials live in the Windows
-home — see [`docs/setup.md` → Running under
-WSL2](docs/setup.md#running-under-wsl2-or-plain-linux) for the symlink setup.
-
-To run at login instead of in a terminal, `scripts/` ships a systemd user
-unit ([`scripts/llmquota.service`](scripts/llmquota.service)) for Linux/WSL
-and a launchd agent
-([`scripts/com.llmquota.dashboard.plist`](scripts/com.llmquota.dashboard.plist))
-for macOS — both start the scraper daemon and API server via
-[`scripts/run-service.sh`](scripts/run-service.sh). See
-[`docs/operations.md#running-the-scraper-as-a-service`](docs/operations.md#running-the-scraper-as-a-service).
+**WSL2 / Linux.** The same commands work; credentials live in the Windows home,
+so symlink them into WSL as described in
+[`docs/setup.md` → Running under
+WSL2](docs/setup.md#running-under-wsl2-or-plain-linux). To run at login,
+`scripts/` ships a systemd user unit for Linux/WSL and a launchd agent for
+macOS (see
+[`docs/operations.md#running-the-scraper-as-a-service`](docs/operations.md#running-the-scraper-as-a-service)).
 
 ## Connect it to your agents
 
@@ -206,7 +191,7 @@ write it interactively.
 | `list_quota()` | Every provider at once, when the agent is choosing where to send work. |
 
 Answers are served from the running dashboard. If the snapshot is more than
-5 minutes old, llmquota re-scrapes before answering (a few seconds). It works
+5 minutes old, Threadbull re-scrapes before answering (a few seconds). It works
 with the dashboard stopped too.
 
 ### Tell the agent to use it
@@ -225,8 +210,9 @@ providers only when no subscription window has capacity.
 ### No MCP? Use the CLI or HTTP
 
 ```bash
-npm run query -- kimi --text          # or put llmquota.cmd on PATH (Windows)
-npm run query -- --list --refresh     # JSON, fresh scrape
+npm run query -- kimi                 # text; or put llmquota.cmd on PATH (Windows)
+npm run query -- kimi --json          # machine-readable JSON
+npm run query -- --list --refresh     # every vendor, fresh scrape
 curl -s http://127.0.0.1:8787/        # plain-text report; last line = what to use next
 ```
 

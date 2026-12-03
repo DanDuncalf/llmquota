@@ -48,6 +48,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { RawBucket } from './base.js';
 import { httpJson, unavailableBucket, HttpError } from './base.js';
+import { withFileLock, writeJsonAtomic } from './credentials.js';
 
 const ENDPOINT = process.env.KIMI_USAGE_ENDPOINT ?? 'https://api.kimi.com/coding/v1/usages';
 
@@ -240,9 +241,7 @@ function readKimiCredential(): KimiCredentialFile | null {
 }
 
 function writeKimiCredential(cred: KimiCredentialFile): void {
-  const tmp = `${cred.file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(cred.data, null, 2), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, cred.file);
+  writeJsonAtomic(cred.file, cred.data, { mode: 0o600 });
 }
 
 function tokenIsFresh(data: KimiCredentialFile['data']): boolean {
@@ -250,31 +249,6 @@ function tokenIsFresh(data: KimiCredentialFile['data']): boolean {
     !!data.access_token &&
     (data.expires_at === undefined || data.expires_at * 1000 - REFRESH_SKEW_MS > Date.now())
   );
-}
-
-async function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
-  fs.mkdirSync(path.dirname(REFRESH_LOCK_PATH), { recursive: true });
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    try {
-      fs.closeSync(fs.openSync(REFRESH_LOCK_PATH, 'wx'));
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      try {
-        if (Date.now() - fs.statSync(REFRESH_LOCK_PATH).mtimeMs > 30_000) {
-          fs.rmSync(REFRESH_LOCK_PATH, { force: true });
-        }
-      } catch { /* raced with the holder releasing it */ }
-      if (Date.now() > deadline) throw new Error('timed out waiting for Kimi token refresh lock');
-      await new Promise((r) => setTimeout(r, 400));
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    try { fs.rmSync(REFRESH_LOCK_PATH, { force: true }); } catch { /* ignore */ }
-  }
 }
 
 /** POST form-urlencoded with a hard timeout. fetch is fine here (auth.kimi.com
@@ -313,7 +287,10 @@ async function resolveKimiAccessToken(force: boolean): Promise<string> {
   if (!first.data.refresh_token) throw new Error(`${LOGIN_HINT} (no refresh token stored)`);
   const staleAccess = first.data.access_token;
 
-  return withRefreshLock(async () => {
+  return withFileLock(
+    REFRESH_LOCK_PATH,
+    'timed out waiting for Kimi token refresh lock',
+    async () => {
     // A live Kimi session (or a racing scrape) may have refreshed meanwhile.
     const cur = readKimiCredential();
     if (!cur?.data.refresh_token) throw new Error(`${LOGIN_HINT} (no refresh token stored)`);

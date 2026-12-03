@@ -1,5 +1,5 @@
 # =============================================================================
-# llmquota.service — systemd *user* unit for the llmquota dashboard.
+# llmquota.service — systemd *user* unit for the threadbull dashboard.
 # Linux, and WSL2 with systemd enabled. macOS: use the launchd plist instead
 # (scripts/com.llmquota.dashboard.plist); Windows: scripts/run-service.cmd.
 #
@@ -27,7 +27,7 @@
 # at that bin dir. .env is loaded by the app itself (src/env.ts).
 # =============================================================================
 [Unit]
-Description=llmquota dashboard (scraper daemon + API on :8787)
+Description=threadbull quota dashboard (scraper daemon + API on :8787)
 After=network-online.target
 Wants=network-online.target
 

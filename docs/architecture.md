@@ -24,7 +24,7 @@ read. `src/types/quota.ts` (buckets, `provider_models`, `TokenTally`,
 ## Project layout
 
 ```
-quota-dashboard/
+threadbull/
 ├── data/state.json             ← written by scraper, read by API
 ├── data/agent-state.json       ← one-shot scrape written by the agent layer
 ├── config/cards/*.json         ← card specifications (shipped)
@@ -33,13 +33,18 @@ quota-dashboard/
 ├── test/agent-smoke.mjs        ← MCP handshake + query smoke test
 └── src/
     ├── env.ts                  ← tiny dependency-free .env loader (OS env wins)
+    ├── version.ts              ← wordmark name + release label (v0.10)
+    ├── lib/                    ← pure cross-layer helpers (no I/O)
+    │   ├── metered.ts          ← headline metered number (balance > credits > spend)
+    │   ├── time.ts             ← human duration formatting
+    │   └── windows.ts          ← 5h/weekly/metered classification + row order
     ├── types/quota.ts          ← buckets, provider_models, TokenTally, modelKey()
     ├── cards/
     │   ├── vocab.ts            ← palette names, window kinds/tiers/displays (no zod)
     │   ├── spec.ts             ← zod schema + types (one card = one spec)
     │   └── registry.ts         ← dynamic loader, mtime cache, overlay dirs, atomic CRUD
     ├── agent/
-    │   ├── cli.ts              ← `llmquota` CLI (JSON or --text)
+    │   ├── cli.ts              ← `llmquota` CLI (text default, --json)
     │   ├── mcp-server.ts       ← MCP stdio server (get_quota / list_quota)
     │   ├── normalize.ts        ← compact shape + query matching + recommendation
     │   ├── providers.ts        ← provider metadata derived from the cards
@@ -51,7 +56,8 @@ quota-dashboard/
     │   ├── cards.ts            ← declared windows ↔ measured buckets (synthesize UNAVAILABLE)
     │   ├── calculator.ts       ← pure waste-risk + routing-priority rules
     │   ├── mock-generator.ts   ← drifting mock state with the same shape as real
-    │   ├── providers/          ← one scraper per provider (base.ts has shared helpers):
+    │   ├── providers/          ← one scraper per provider (base.ts has shared helpers;
+    │   │                         credentials.ts has the OAuth lock + atomic writes)
     │   │                         claude, chatgpt, gemini, kimi, minimax,
     │   │                         deepinfra, deepseek, qwen
     │   └── usage/

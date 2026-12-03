@@ -1,5 +1,5 @@
 // =============================================================================
-// Plain-text renderer for the Quota Dashboard
+// Plain-text renderer for Threadbull
 // =============================================================================
 // Three sections:
 //   1. header + status summary (each status lists the providers behind it)
@@ -16,6 +16,10 @@
 import { pickTopRecommendation } from '../scraper/calculator.js';
 import { cardLabel, cardRank, findCard, loadRegistry } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
+import { summarizeMetered } from '../lib/metered.js';
+import { formatDuration } from '../lib/time.js';
+import { orderBuckets } from '../lib/windows.js';
+import { APP_NAME, APP_VERSION_LABEL } from '../version.js';
 import { modelKey } from '../types/quota.js';
 import type {
   NormalizedQuotaBucket,
@@ -43,17 +47,6 @@ function pad(value: string, width: number, align: 'left' | 'right' = 'left'): st
   const chars = [...value];
   const s = chars.length > width ? `${chars.slice(0, width - 1).join('')}…` : value;
   return align === 'right' ? s.padStart(width) : s.padEnd(width);
-}
-
-function formatDuration(seconds: number): string {
-  if (seconds <= 0) return 'now';
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m`;
-  return `${Math.floor(seconds)}s`;
 }
 
 function formatAge(iso: string): string {
@@ -121,20 +114,19 @@ function statusLabel(b: NormalizedQuotaBucket): string {
 }
 
 function meteredValue(b: NormalizedQuotaBucket): string {
-  const suffix =
-    b.model_id === 'kimi-backup' && b.capacity.limit_label
-      ? ` · ${b.capacity.limit_label}`
-      : '';
-  if (typeof b.capacity.balance_usd === 'number' && typeof b.capacity.spend_usd === 'number') {
-    const period = b.capacity.spend_period_label ? ` (${b.capacity.spend_period_label})` : '';
-    return `$${b.capacity.balance_usd.toFixed(2)} available · $${b.capacity.spend_usd.toFixed(2)} spent${period}${suffix}`;
+  const m = summarizeMetered(b.capacity);
+  const suffix = m.limitLabel ? ` · ${m.limitLabel}` : '';
+  if (m.balanceUsd !== null && m.spendUsd !== null) {
+    const period = m.spendPeriod ? ` (${m.spendPeriod})` : '';
+    return `$${m.balanceUsd.toFixed(2)} available · $${m.spendUsd.toFixed(2)} spent${period}${suffix}`;
   }
-  if (typeof b.capacity.balance_usd === 'number') return `$${b.capacity.balance_usd.toFixed(2)} balance${suffix}`;
-  if (typeof b.capacity.spend_usd === 'number') {
-    const period = b.capacity.spend_period_label ? ` (${b.capacity.spend_period_label})` : '';
-    return `$${b.capacity.spend_usd.toFixed(2)} spent${period}`;
+  if (m.balanceUsd !== null) return `$${m.balanceUsd.toFixed(2)} balance${suffix}`;
+  if (m.credits !== null) return `${m.credits} credits${suffix}`;
+  if (m.spendUsd !== null) {
+    const period = m.spendPeriod ? ` (${m.spendPeriod})` : '';
+    return `$${m.spendUsd.toFixed(2)} spent${period}${suffix}`;
   }
-  return '—';
+  return m.limitLabel ?? '—';
 }
 
 function rowFor(b: NormalizedQuotaBucket, isNext: boolean, color: boolean): string {
@@ -247,9 +239,18 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
 
   const rule = '='.repeat(WIDTH);
   const order = providerOrder(state);
+
+  // The UNAVAILABLE panel is a routing signal, so it lists providers with no
+  // usable window at all — a card whose plan windows work but whose backup row
+  // is disabled (Claude) is not "unavailable" here. Per-row reasons stay in the
+  // quota-window block below.
+  const fullyUnavailable = order.filter((provider) => {
+    const rows = buckets.filter((b) => b.provider === provider);
+    return rows.length > 0 && rows.every((b) => b.unavailable);
+  });
   const lines: string[] = [];
 
-  lines.push('QUOTA DASHBOARD  ·  Multi-LLM Fleet');
+  lines.push(`${APP_NAME.toUpperCase()}  ·  Multi-LLM Fleet  ·  ${APP_VERSION_LABEL}`);
   lines.push(rule);
   lines.push(
     `source: ${state.source}    generated: ${state.generated_at} (${formatAge(state.generated_at)})    ` +
@@ -261,7 +262,7 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   lines.push(`HIGH         ${providerNames({ count: 0, providers: providersOf(isHigh) })}`);
   lines.push(`COOLDOWN     ${providerNames({ count: 0, providers: providersOf(isCooldown) })}`);
   lines.push(`METERED      ${providerNames({ count: 0, providers: providersOf(isMetered) })}`);
-  lines.push(`UNAVAILABLE  ${providerNames({ count: 0, providers: providersOf(isUnavail) })}`);
+  lines.push(`UNAVAILABLE  ${providerNames({ count: fullyUnavailable.length, providers: fullyUnavailable })}`);
 
   // ---- Quota windows -------------------------------------------------------
   lines.push('');
@@ -272,15 +273,10 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
     const accounts = [...new Set(providerRows.map((b) => b.account ?? ''))];
 
     for (const account of accounts) {
-      const rows = providerRows.filter((b) => (b.account ?? '') === account).sort((a, b) => {
-        const am = a.tier_type === 'metered' ? 1 : 0;
-        const bm = b.tier_type === 'metered' ? 1 : 0;
-        if (am !== bm) return am - bm;
-        const ah = a.capacity.limit_window_hours ?? 999;
-        const bh = b.capacity.limit_window_hours ?? 999;
-        if (ah !== bh) return ah - bh;
-        return b.capacity.used_pct - a.capacity.used_pct;
-      });
+      const rows = orderBuckets(
+        findCard(provider),
+        providerRows.filter((b) => (b.account ?? '') === account),
+      );
       const anyNext = rows.some((r) => r.model_id === top?.model_id);
       const names = providerNames({ count: 0, providers: [provider] });
       const accountTag = account ? ` · ${account}` : '';
