@@ -59,6 +59,13 @@ export const CardWindowSchema = z.object({
   tier: z.enum(WINDOW_TIERS).default('rolling_window'),
   /** Window length in hours — drives ordering and the agent's "weekly" view. */
   hours: z.number().positive().max(24 * 400).optional(),
+  /**
+   * Optional windows belong to some plans but not others (ChatGPT's 5h cap on
+   * plans that only report a weekly window). When the provider omits one, the
+   * row is hidden instead of being synthesized as UNAVAILABLE; if the provider
+   * does report it, it renders normally.
+   */
+  optional: z.boolean().optional(),
   display: z.enum(WINDOW_DISPLAYS).default('percent'),
   /** Small grey caption under the row, e.g. "Pro plan". */
   limit_label: z.string().max(120).optional(),
@@ -166,6 +173,7 @@ export function toFileJson(card: CardSpec): Record<string, unknown> {
       tier: w.tier,
     };
     if (w.hours !== undefined) row.hours = w.hours;
+    if (w.optional) row.optional = true;
     row.display = w.display;
     if (w.limit_label) row.limit_label = w.limit_label;
     return row;

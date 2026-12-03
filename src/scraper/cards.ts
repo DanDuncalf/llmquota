@@ -6,6 +6,7 @@
 // row when a provider stops reporting it:
 //
 //   card declares 2 windows, scraper returns 1  → the missing one is UNAVAILABLE
+//   the missing window is marked `optional` (a plan-dependent cap) → omitted
 //   card declares 0 windows (dynamic, e.g. one row per Google account) → as-is
 //   scraper returned a provider-level placeholder (id not declared by the card,
 //     e.g. claude-usage) → as-is; that bucket is the card explaining itself
@@ -61,6 +62,8 @@ export function synthesizeUnavailable(card: LoadedCard, reason: string): RawBuck
 
 /**
  * Add UNAVAILABLE rows for declared windows the scraper did not report.
+ * Windows marked `optional` are skipped: their absence means this plan does
+ * not have that cap, not that something failed.
  *
  * Skipped when the scraper returned a provider-level placeholder (an
  * unavailable bucket whose id is not one of the card's declared windows): a
@@ -80,7 +83,10 @@ export function reconcileCardWindows(
   );
   if (explainedByPlaceholder) return delivered;
   const seen = new Set(delivered.map((b) => b.model_id));
-  const missing = card.windows.filter((w) => !seen.has(w.id));
+  // Optional windows describe a capability some plans have and some do not
+  // (ChatGPT's 5h cap). Omitted by the provider = not on this plan, so hide it
+  // rather than nagging with UNAVAILABLE on a card that is otherwise healthy.
+  const missing = card.windows.filter((w) => !w.optional && !seen.has(w.id));
   return [
     ...delivered,
     ...missing.map((w) => bucketForWindow(card, w, 'not reported by provider')),

@@ -258,6 +258,12 @@ export interface DashboardSummary {
   total_providers: number;
   /** All providers present in the state, in display order. */
   providers: Provider[];
+  /**
+   * Providers with usable capacity right now: at least one window that is not
+   * unavailable and not exhausted, or a metered backup row (which routes at 99,
+   * not 999). A cooldown provider with no backup balance is NOT available.
+   */
+  available: StatusGroup;
   critical: StatusGroup;
   high: StatusGroup;
   exhausted: StatusGroup;

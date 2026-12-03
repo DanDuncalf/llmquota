@@ -11,6 +11,7 @@
 
 export const CARD_ORDER_KEY = 'quota-dashboard.card-order.v1';
 export const SORT_MODE_KEY = 'quota-dashboard.card-sort.v1';
+export const CARD_DENSITY_KEY = 'quota-dashboard.card-density.v1';
 
 /**
  * Card ordering.
@@ -72,6 +73,31 @@ export function loadSortMode(fallback: SortMode = 'alpha'): SortMode {
 export function saveSortMode(mode: SortMode): void {
   try {
     localStorage.setItem(SORT_MODE_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Card density.
+ *   comfortable — the roomy 4-up grid
+ *   compact     — narrower cards packed tighter so the dashboard fills wide screens
+ */
+export type CardDensity = 'comfortable' | 'compact';
+
+export function loadCardDensity(fallback: CardDensity = 'comfortable'): CardDensity {
+  try {
+    const raw = localStorage.getItem(CARD_DENSITY_KEY);
+    if (raw === 'comfortable' || raw === 'compact') return raw;
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
+
+export function saveCardDensity(density: CardDensity): void {
+  try {
+    localStorage.setItem(CARD_DENSITY_KEY, density);
   } catch {
     /* ignore */
   }

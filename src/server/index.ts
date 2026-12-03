@@ -199,6 +199,7 @@ interface DashboardResponse {
     total_buckets: number;
     total_providers: number;
     providers: Provider[];
+    available: StatusGroup;
     critical: StatusGroup;
     high: StatusGroup;
     exhausted: StatusGroup;
@@ -224,6 +225,23 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
     ...models.map((m) => m.provider),
   ]);
 
+  // The UNAVAILABLE panel is a routing signal: a provider whose plan windows
+  // work is not unavailable just because one declared row is dead (a disabled
+  // backup row, or a plan that lacks an optional window). Text renderer already
+  // uses the same "fully unavailable" rule.
+  const unavailableProviders = sortProviders(
+    allProviders.filter((p) => {
+      const rows = buckets.filter((b) => b.provider === p);
+      return rows.length > 0 && rows.every((b) => b.unavailable);
+    }),
+  );
+
+  // Available is the routing view: a provider in cooldown only belongs here if
+  // it still has a usable metered backup row (routing_priority 99 vs 999).
+  const availableBuckets = buckets.filter(
+    (b) => !b.unavailable && b.routing_priority !== 999,
+  );
+
   return {
     state,
     cards: registry.cards,
@@ -232,10 +250,19 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
       total_buckets: buckets.length,
       total_providers: allProviders.length,
       providers: allProviders,
+      available: {
+        count: availableBuckets.length,
+        providers: sortProviders(availableBuckets.map((b) => b.provider)),
+      },
       critical: group(buckets, (b) => !b.unavailable && b.waste_risk === 'CRITICAL'),
       high: group(buckets, (b) => !b.unavailable && b.waste_risk === 'HIGH'),
       exhausted: group(buckets, (b) => !b.unavailable && b.routing_priority === 999),
-      unavailable: group(buckets, (b) => Boolean(b.unavailable)),
+      unavailable: {
+        count: buckets.filter(
+          (b) => b.unavailable && unavailableProviders.includes(b.provider),
+        ).length,
+        providers: unavailableProviders,
+      },
       metered: group(buckets, (b) => !b.unavailable && b.tier_type === 'metered'),
       metered_fallback: buckets.some((b) => !b.unavailable && b.tier_type === 'metered'),
       top_recommendation: pickTopRecommendation(buckets),

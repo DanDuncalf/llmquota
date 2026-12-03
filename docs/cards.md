@@ -35,6 +35,7 @@ data/cards/*.json     ← yours (gitignored); same id overrides the shipped card
 | `windows[].kind` | `five_hour` \| `weekly` \| `daily` \| `monthly` \| `metered` \| `other` — used for headline windows and the "weekly capacity" sort |
 | `windows[].tier` | `rolling_window` \| `periodic_fixed` \| `metered` |
 | `windows[].hours` | window length; drives ordering and the agent's weekly view |
+| `windows[].optional` | `true` = hide the row when the provider omits it (a cap only some plans have, e.g. ChatGPT 5h). Unreported non-optional windows still render UNAVAILABLE |
 | `windows[].display` | `percent` \| `currency` \| `note` — picks the row body; no provider branching in the UI |
 | `windows[].limit_label` | small grey caption under the row, e.g. "Pro plan" |
 | `palette` | one of `orange emerald indigo sky fuchsia blue teal violet rose amber zinc` |
@@ -62,11 +63,14 @@ real numbers (see [`architecture.md#extending`](architecture.md#extending)).
 
 **A declared window is never silently dropped.** If the scraper reports only
 one of two declared windows, the missing one shows as UNAVAILABLE
-("not reported by provider"). If the scraper instead returns a provider-level
-placeholder (an unavailable bucket whose id the card does not declare, e.g.
-`claude-usage`), nothing is synthesized on top of it. An unavailable *declared*
-window — such as a disabled backup row — does not suppress the other promised
-rows.
+("not reported by provider"). The exception is a window marked
+`"optional": true`: its absence means this plan does not have that cap (ChatGPT's
+5h session on plans that only report a weekly window), so the row is hidden
+rather than reported as unavailable. If the scraper instead returns a
+provider-level placeholder (an unavailable bucket whose id the card does not
+declare, e.g. `claude-usage`), nothing is synthesized on top of it. An
+unavailable *declared* window — such as a disabled backup row — does not
+suppress the other promised rows.
 
 ## Renewal / billing dates
 

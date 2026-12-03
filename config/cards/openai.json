@@ -13,7 +13,8 @@
       "kind": "five_hour",
       "tier": "rolling_window",
       "hours": 5,
-      "display": "percent"
+      "display": "percent",
+      "optional": true
     },
     {
       "id": "chatgpt-weekly",

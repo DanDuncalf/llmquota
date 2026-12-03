@@ -24,13 +24,15 @@ import { specFor, specMap } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
 import {
   cardKey,
+  loadCardDensity,
   loadCardOrder,
   loadSortMode,
   moveKey,
+  saveCardDensity,
   saveCardOrder,
   saveSortMode,
 } from '../lib/cardOrder.js';
-import type { SortMode } from '../lib/cardOrder.js';
+import type { CardDensity, SortMode } from '../lib/cardOrder.js';
 
 const POLL_INTERVAL_MS = 15_000;
 
@@ -72,6 +74,7 @@ export function Dashboard() {
     return saved === 'custom' && loadCardOrder().length === 0 ? 'alpha' : saved;
   });
   const [customOrder, setCustomOrder] = useState<string[]>(loadCardOrder);
+  const [density, setDensity] = useState<CardDensity>(loadCardDensity);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   // Card hamburger menu: which provider a busy action is running for, and a
@@ -276,6 +279,14 @@ export function Dashboard() {
     [ordered, commitOrder],
   );
 
+  const toggleDensity = useCallback(() => {
+    setDensity((d) => {
+      const next: CardDensity = d === 'compact' ? 'comfortable' : 'compact';
+      saveCardDensity(next);
+      return next;
+    });
+  }, []);
+
   const cycleSort = useCallback(() => {
     setSortMode((mode) => {
       const modes: SortMode[] = customOrder.length > 0
@@ -302,7 +313,9 @@ export function Dashboard() {
   }
 
   return (
-    <div className="min-h-screen px-6 py-8 max-w-[1500px] mx-auto">
+    <div
+      className={`min-h-screen px-6 py-8 ${density === 'compact' ? 'max-w-none' : 'max-w-[1500px] mx-auto'}`}
+    >
       <Header
         source={state.data?.state.source}
         generatedAt={state.data?.state.generated_at}
@@ -314,6 +327,8 @@ export function Dashboard() {
         loading={state.loading}
         sortMode={sortMode}
         onToggleSort={cycleSort}
+        density={density}
+        onToggleDensity={toggleDensity}
         view={view}
         onView={setView}
         cardCount={cards.length}
@@ -343,7 +358,18 @@ export function Dashboard() {
             {ordered.length === 0 ? (
               <EmptyState />
             ) : (
-              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 animate-fade-in">
+              <div
+                className={`mt-6 animate-fade-in grid items-start ${
+                  density === 'compact'
+                    ? 'gap-3'
+                    : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4'
+                }`}
+                style={
+                  density === 'compact'
+                    ? { gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))' }
+                    : undefined
+                }
+              >
                 {ordered.map(({ provider, account, buckets, pending }) => {
                   const key = cardKey(provider, account);
                   return (
@@ -355,6 +381,7 @@ export function Dashboard() {
                       models={modelsByProvider.get(`${provider}\u0000${account ?? ''}`)}
                       topRecommendationId={topId}
                       pending={pending}
+                      compact={density === 'compact'}
                       menu={{
                         busy: menuBusy === provider,
                         onRefresh: () => void handleCardRefresh(provider),
@@ -517,6 +544,8 @@ function Header({
   loading,
   sortMode,
   onToggleSort,
+  density,
+  onToggleDensity,
   view,
   onView,
   cardCount,
@@ -531,12 +560,13 @@ function Header({
   loading: boolean;
   sortMode: SortMode;
   onToggleSort: () => void;
+  density: CardDensity;
+  onToggleDensity: () => void;
   view: 'dashboard' | 'cards';
   onView: (v: 'dashboard' | 'cards') => void;
   cardCount: number;
 }) {
-  const availableProviders =
-    summary?.providers.filter((p) => !summary.unavailable.providers.includes(p)) ?? [];
+  const availableProviders = summary?.available.providers ?? [];
 
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
@@ -579,11 +609,19 @@ function Header({
               {APP_NAME}
             </a>
           </h1>
-          <span className="rounded border border-surface-600 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-zinc-400">
+          <span
+            title="Dashboard version"
+            className="rounded border border-surface-600 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-zinc-400"
+          >
             {APP_VERSION_LABEL}
           </span>
           {source && (
             <span
+              title={
+                source === 'mock'
+                  ? 'Mock data — no provider was scraped for this snapshot'
+                  : 'Live data scraped from the provider APIs'
+              }
               className={`chip ${
                 source === 'mock'
                   ? 'bg-zinc-700/40 text-zinc-300 border border-zinc-600/50'
@@ -600,12 +638,13 @@ function Header({
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="flex flex-col items-stretch gap-1">
+      <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col items-end gap-1">
           <div className="flex rounded-md border border-surface-700 overflow-hidden">
             <button
               onClick={() => onView('dashboard')}
               aria-pressed={view === 'dashboard'}
+              title="Dashboard — every card and its quota windows"
               className={`px-3 py-1.5 text-xs transition-colors ${
                 view === 'dashboard'
                   ? 'bg-surface-700 text-zinc-100'
@@ -617,7 +656,7 @@ function Header({
             <button
               onClick={() => onView('cards')}
               aria-pressed={view === 'cards'}
-              title={`Card registry (${cardCount})`}
+              title={`Card registry (${cardCount}) — add, edit, hide or delete card specs`}
               className={`px-3 py-1.5 text-xs border-l border-surface-700 transition-colors ${
                 view === 'cards'
                   ? 'bg-surface-700 text-zinc-100'
@@ -628,21 +667,22 @@ function Header({
             </button>
           </div>
           {view === 'dashboard' ? (
-            <>
+            <div className="flex items-center gap-1.5">
               <button
                 onClick={onRefresh}
                 disabled={loading}
-                className="px-3 py-1.5 text-xs rounded-md border border-surface-700 bg-surface-800 hover:bg-surface-700 disabled:opacity-50 transition-colors"
+                title={loading ? 'Refreshing…' : 'Refresh now — reload quota state from the daemon'}
                 aria-label="Refresh now"
+                className="p-1.5 rounded-md border border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 disabled:opacity-50 transition-colors"
               >
-                {loading ? '↻ …' : '↻ Refresh'}
+                <RefreshIcon spinning={loading} />
               </button>
               <button
                 onClick={onToggleSort}
                 title={SORT_TITLE[sortMode]}
                 aria-label={`Card order: ${SORT_TITLE[sortMode]}`}
                 aria-pressed={sortMode === 'availability'}
-                className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
+                className={`px-2.5 py-1.5 text-xs rounded-md border transition-colors ${
                   sortMode === 'availability'
                     ? 'border-amber-400/50 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20'
                     : 'border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700'
@@ -650,10 +690,30 @@ function Header({
               >
                 {SORT_LABEL[sortMode]}
               </button>
-            </>
+              <button
+                onClick={onToggleDensity}
+                aria-pressed={density === 'compact'}
+                title={
+                  density === 'compact'
+                    ? 'Comfortable cards — larger cards, 4 per row'
+                    : 'Compact cards — narrow cards, more per row'
+                }
+                aria-label={density === 'compact' ? 'Switch to comfortable cards' : 'Switch to compact cards'}
+                className={`p-1.5 rounded-md border transition-colors ${
+                  density === 'compact'
+                    ? 'border-sky-400/50 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20'
+                    : 'border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700'
+                }`}
+              >
+                <DensityIcon compact={density === 'compact'} />
+              </button>
+            </div>
           ) : null}
         </div>
-        <div className="text-xs text-zinc-500 text-right">
+        <div
+          className="text-xs text-zinc-500 text-right"
+          title={`Auto-refreshes every ${POLL_INTERVAL_MS / 1000}s`}
+        >
           <div>
             fetched: <span className="text-zinc-300 font-mono">{timeSince(lastFetch)}</span>
           </div>
@@ -689,7 +749,10 @@ function Header({
       )}
 
       {summary?.top_recommendation && view === 'dashboard' && (
-        <div className="w-full card !p-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 mt-2">
+        <div
+          className="w-full card !p-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 mt-2"
+          title="The model the router would pick right now (lowest routing priority with capacity)"
+        >
           <span className="text-[10px] uppercase tracking-wider text-zinc-500">Next pick</span>
           <span className="text-sm font-medium text-emerald-300">
             ★ {summary.top_recommendation.display_name ?? summary.top_recommendation.model_id}
@@ -732,7 +795,10 @@ function StatusStat({
   const list = providers ?? group?.providers ?? [];
 
   return (
-    <div className="card !p-3 flex flex-col min-w-0">
+    <div
+      className="card !p-3 flex flex-col min-w-0"
+      title={`${label}: ${n} provider${n === 1 ? '' : 's'}`}
+    >
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[10px] uppercase tracking-wider text-zinc-500">{label}</span>
         <span className={`stat-num text-lg ${accent}`}>{n}</span>
@@ -784,7 +850,7 @@ function Legend() {
       <h2 className="text-xs uppercase tracking-wider text-zinc-500 mb-3">Status legend</h2>
       <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {items.map((it) => (
-          <li key={it.label} className="card !p-3 flex items-start gap-3">
+          <li key={it.label} className="card !p-3 flex items-start gap-3" title={it.desc}>
             <span className="text-lg leading-none mt-0.5" aria-hidden>
               {it.emoji}
             </span>
@@ -800,6 +866,54 @@ function Legend() {
         usage read from local CLI logs (Claude Code, Codex, Kimi Code, Qwen)
       </p>
     </footer>
+  );
+}
+
+function RefreshIcon({ spinning }: { spinning: boolean }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={spinning ? 'animate-spin' : undefined}
+    >
+      <path d="M21 12a9 9 0 1 1-3.2-6.9" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  );
+}
+
+/** Card-density icon: two large tiles (comfortable) or a tight grid (compact). */
+function DensityIcon({ compact }: { compact: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      {compact ? (
+        <>
+          <rect x="3" y="3" width="5" height="5" rx="1" />
+          <rect x="9.5" y="3" width="5" height="5" rx="1" />
+          <rect x="16" y="3" width="5" height="5" rx="1" />
+          <rect x="3" y="9.5" width="5" height="5" rx="1" />
+          <rect x="9.5" y="9.5" width="5" height="5" rx="1" />
+          <rect x="16" y="9.5" width="5" height="5" rx="1" />
+          <rect x="3" y="16" width="5" height="5" rx="1" />
+          <rect x="9.5" y="16" width="5" height="5" rx="1" />
+          <rect x="16" y="16" width="5" height="5" rx="1" />
+        </>
+      ) : (
+        <>
+          <rect x="3" y="3" width="8" height="8" rx="1.5" />
+          <rect x="13" y="3" width="8" height="8" rx="1.5" />
+          <rect x="3" y="13" width="8" height="8" rx="1.5" />
+          <rect x="13" y="13" width="8" height="8" rx="1.5" />
+        </>
+      )}
+    </svg>
   );
 }
 

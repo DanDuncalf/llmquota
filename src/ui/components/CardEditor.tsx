@@ -20,6 +20,7 @@ interface WindowDraft {
   hours: string;
   display: string;
   limit_label: string;
+  optional: boolean;
 }
 
 interface Draft {
@@ -59,6 +60,7 @@ function toDraft(spec: Partial<CardSpec> | undefined, id = ''): Draft {
       hours: w.hours === undefined ? '' : String(w.hours),
       display: w.display ?? 'percent',
       limit_label: w.limit_label ?? '',
+      optional: w.optional === true,
     })),
     usageCatalog: s?.usage?.catalog ?? '',
     usageLogs: s?.usage?.logs ?? '',
@@ -80,6 +82,7 @@ function blankWindow(): WindowDraft {
     hours: '',
     display: 'percent',
     limit_label: '',
+    optional: false,
   };
 }
 
@@ -95,6 +98,7 @@ function toPayload(d: Draft): Record<string, unknown> {
       display: w.display as CardWindow['display'],
       ...(w.hours.trim() ? { hours: Number(w.hours) } : {}),
       ...(w.limit_label.trim() ? { limit_label: w.limit_label.trim() } : {}),
+      ...(w.optional ? { optional: true } : {}),
     }));
 
   const usage: Record<string, unknown> = {};
@@ -446,6 +450,17 @@ export function CardEditor({
                   placeholder="Pro plan"
                   onChange={(e) => setWindow(i, { limit_label: e.target.value })}
                 />
+              </span>
+              <span
+                className="flex items-center gap-1 pb-1.5 shrink-0"
+                title="Optional — hide this row when the provider does not report it (plan-dependent caps such as ChatGPT's 5h session)"
+              >
+                <input
+                  type="checkbox"
+                  checked={w.optional}
+                  onChange={(e) => setWindow(i, { optional: e.target.checked })}
+                />
+                <span className="text-[10px] text-zinc-400">optional</span>
               </span>
               <button
                 type="button"

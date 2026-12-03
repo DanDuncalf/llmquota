@@ -16,6 +16,13 @@ METERED      DeepInfra, DeepSeek
 UNAVAILABLE  Claude, MiniMax, Qwen
 ```
 
+The panels are **disjoint by provider**: `UNAVAILABLE` only names providers with
+no usable window at all. A card whose plan windows work but whose backup row is
+disabled — or whose plan simply lacks an optional cap — belongs to `AVAILABLE`,
+not to `UNAVAILABLE`. Conversely, a provider entirely in `COOLDOWN` only appears
+in `AVAILABLE` if it still has a usable metered backup balance; exhausted with
+no backup means it is not available.
+
 ## 2. One card per subscription, one row per quota window
 
 ```
@@ -132,3 +139,12 @@ A→Z or Best-first and the result is still "put it where I dropped it".
   independently.
 - Providers added after you saved an order appear at the end (alphabetically)
   until you drag them into place.
+
+## Card density
+
+The grid icon next to the refresh and order buttons toggles between
+**comfortable** cards (up to 4 per row, 1500px content width) and **compact**
+cards (auto-filled at a ~210px minimum, so a wide screen fits 7+ per row). The
+compact layout keeps every value: captions wrap instead of truncating and model
+names wrap inside the token table. The choice persists in `localStorage` under
+`quota-dashboard.card-density.v1`.

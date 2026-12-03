@@ -40,7 +40,10 @@ export function CapacityBar({ used_pct, fillClass, hidden, tickLabel }: Props) {
 
   return (
     <div>
-      <div className="relative h-2.5 w-full rounded-full bg-surface-700/60 overflow-hidden">
+      <div
+        className="relative h-2.5 w-full rounded-full bg-surface-700/60 overflow-hidden"
+        title={`${pct.toFixed(1)}% of this window's allowance is used`}
+      >
         <div
           className={`absolute inset-y-0 left-0 ${gradient} transition-all duration-700 ease-out ${fillClass ?? ''}`.trim()}
           style={{ width: `${pct}%` }}

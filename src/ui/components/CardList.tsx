@@ -311,6 +311,7 @@ export function CardList({
                     setNotice(null);
                     setEditing({ isNew: false, card });
                   }}
+                  title="Edit this card's label, palette, windows and billing date"
                   className="px-2 py-1 text-[11px] rounded border border-surface-700 bg-surface-800 hover:bg-surface-700 text-zinc-300 transition-colors"
                 >
                   Edit

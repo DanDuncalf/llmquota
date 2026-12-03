@@ -20,11 +20,18 @@
 //     "balance": { "amount": "1000000000", "amountLeft": "465710000",
 //                  "unit": "UNIT_CURRENCY" },
 //     "monthlyUsed": { "currency": "USD", "priceInCents": "513" },
+//     "grantMoneyLeft": { "currency": "USD", "priceInCents": "200" },
+//     "grantMoneyTotal": { "currency": "USD", "priceInCents": "200" },
 //     "allowTopup": true
 //   }
 //
 // We show amountLeft as a metered backup row so the pay-as-you-go fallback is
-// visible next to the plan windows.
+// visible next to the plan windows. `amountLeft` excludes `grantMoneyLeft`
+// (the promotional bonus — plain cents, unlike the micro-cent wallet), so the
+// bonus has to be added back or the card under-reports the usable balance.
+// The API omits zero-valued fields: a drained booster reports `amount` but no
+// `amountLeft`, which means $0 remaining (not "unavailable"); a still-funded
+// wallet always includes it.
 //
 // We prefer `usages` (used_ratio is already 0-1) and fall back to
 // `limits[]` + `usage` (string limit/used) for older/newer shapes.
@@ -97,6 +104,10 @@ interface BoosterWallet {
   allowTopup?: boolean;
   topupLimit?: Money;
   monthlyUsed?: Money;
+  // Promotional credits, tracked separately from balance.amountLeft and
+  // denominated in plain cents. They are spendable on top of the wallet.
+  grantMoneyLeft?: Money;
+  grantMoneyTotal?: Money;
 }
 
 // 1 unit = 1e-6 cent = 1e-8 USD  →  100,000,000 units per dollar.
@@ -414,12 +425,25 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
     walletBalance?.unit === 'UNIT_CURRENCY' &&
     (walletBalance.amountLeft !== undefined || walletBalance.amount !== undefined)
   ) {
-    const left = usdFromWalletUnits(walletBalance.amountLeft);
+    const walletLeft = usdFromWalletUnits(walletBalance.amountLeft);
     const reserved = usdFromWalletUnits(walletBalance.amount);
     const monthlyUsed = usdFromCents(wallet?.monthlyUsed?.priceInCents);
+    // Bonus grant is plain cents and sits outside balance.amountLeft.
+    const bonus = usdFromCents(wallet?.grantMoneyLeft?.priceInCents);
+    // Zero-valued proto fields are omitted: once the booster is drained the
+    // response carries `amount` but no `amountLeft` (an active wallet with cash
+    // still reports it). Treat the omission as $0 rather than losing the row —
+    // the grant may still leave something spendable.
+    const walletUsd = walletBalance.amountLeft === undefined ? 0 : walletLeft;
+    const left =
+      walletUsd === undefined || bonus === undefined
+        ? walletUsd
+        : Math.round((walletUsd + bonus) * 100) / 100;
 
     const details = [
       reserved !== undefined ? `$${usd(reserved)} reserved` : undefined,
+      walletBalance.amountLeft === undefined ? 'booster used up' : undefined,
+      bonus ? `incl. $${usd(bonus)} bonus` : undefined,
       monthlyUsed !== undefined ? `$${usd(monthlyUsed)} used ${currentPeriod()}` : undefined,
     ].filter(Boolean);
 

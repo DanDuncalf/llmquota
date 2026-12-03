@@ -72,7 +72,9 @@ relevant doc when detail matters.
   a live Kimi Code session, so keep the OAuth-file fallback and self-refresh in
   `kimi.ts`. See [`docs/setup.md#kimi--plan-windows--backup-balance`](docs/setup.md#kimi--plan-windows--backup-balance).
 - **Currency units differ.** Kimi's backup wallet is micro-cents
-  (`amount / 1e8`). DeepInfra reports monthly spend, not token usage. ChatGPT's
+  (`amount / 1e8`); its bonus grant (`grantMoneyLeft`) is plain cents and is
+  **additive** to `amountLeft`, so the card must include it. A drained booster
+  omits `amountLeft` (zero-valued field) — that means $0 left, not UNAVAILABLE. DeepInfra reports monthly spend, not token usage. ChatGPT's
   backup row is in **credits** (`capacity.balance_credits`), never converted to
   USD. Claude's `claude-backup` balance comes from
   `GET api.anthropic.com/api/oauth/organizations/{org}/prepaid/credits` — not
@@ -105,11 +107,18 @@ relevant doc when detail matters.
   `src/scraper/providers/` and register it in `SCRAPERS` under the card id.
 - **Declared windows are a promise.** `reconcileCardWindows()`
   (`src/scraper/cards.ts`) turns a missing measurement into an UNAVAILABLE row
-  rather than dropping it. It is skipped only when the scraper returned a
+  rather than dropping it. Windows marked `"optional": true` are the exception:
+  their absence means the plan does not have that cap (ChatGPT 5h on some
+  plans), so the row is hidden. It is skipped only when the scraper returned a
   provider-level placeholder (an unavailable bucket whose id is not a declared
   window) — that bucket is the card explaining itself. An unavailable *declared*
   window, such as Claude/ChatGPT's disabled backup row, does not suppress the
-  rest.
+  rest. **Summary panels are disjoint by provider**: `unavailable` lists only
+  providers with no usable window at all, so a provider in `available` never
+  appears there (same rule as the text renderer). `available` lists only
+  providers with a routable window (`!unavailable` and `routing_priority !== 999`)
+  or a usable metered backup row — a cooldown provider without a backup balance
+  is not available.
 - **`shown: false` means "hidden template, not capacity".** Hidden cards must
   be excluded from the scraper (`collectCardBuckets`), mock generation,
   catalog/usage build, the dashboard grid, `buildResponse()` summary numbers,

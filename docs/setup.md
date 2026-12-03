@@ -131,9 +131,14 @@ renders every populated window once. Don't reintroduce position-based naming.
 
 The Kimi Code usage response also carries `booster_wallet`, the pay-as-you-go
 balance Kimi charges after the plan windows are exhausted. Its balance
-amounts are in micro-cents (`amountLeft / 1e8`, so `1000000000` = $10.00), so
-the card adds a metered **backup balance** row with three figures: remaining
-backup balance, the reserved total, and month-to-date spend.
+amounts are in micro-cents (`amountLeft / 1e8`, so `1000000000` = $10.00), while
+the promotional bonus grant (`grantMoneyLeft`) is plain cents and sits outside
+`amountLeft` — both are added for the row's headline balance. The API omits
+zero-valued fields, so a drained booster reports `amount` without `amountLeft`;
+treat that as $0 remaining instead of UNAVAILABLE (the bonus may still leave a
+spendable balance). The card adds a metered **backup balance** row with three
+figures: remaining backup balance (wallet + unused bonus), the reserved total,
+and month-to-date spend.
 
 **The credential outlives the session.** `KIMI_API_KEY` only exists inside a
 live Kimi Code session, so the scraper falls back to the CLI's OAuth file

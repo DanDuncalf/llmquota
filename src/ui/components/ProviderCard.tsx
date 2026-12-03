@@ -41,6 +41,9 @@ const CATALOG_SCROLL_THRESHOLD = 9;
 
 function formatUsd(n: number | null | undefined): string {
   if (n == null) return '—';
+  // Exactly zero is a real, common balance (a drained wallet) — show $0.00,
+  // not the four-decimal form used for sub-cent tail balances.
+  if (n === 0) return '$0.00';
   if (n < 0.01) return `$${n.toFixed(4)}`;
   return `$${n.toFixed(2)}`;
 }
@@ -107,7 +110,10 @@ function ResetCredits({ credits }: { credits: UsageResetCredit[] }) {
         <span className="text-[10px] uppercase tracking-wider text-zinc-500">
           Usage limit resets
         </span>
-        <span className="chip bg-amber-400/10 text-amber-200 border border-amber-400/30 !px-1.5 !py-0 text-[10px]">
+        <span
+          title="Banked usage-limit resets available to redeem"
+          className="chip bg-amber-400/10 text-amber-200 border border-amber-400/30 !px-1.5 !py-0 text-[10px]"
+        >
           <span aria-hidden>↺</span> {credits.length} available
         </span>
       </div>
@@ -187,7 +193,10 @@ function RenewalLine({ renewal }: { renewal: ResolvedRenewal }) {
     .join(' · ');
 
   return (
-    <div className="mt-1 flex items-baseline gap-1 text-[10px] text-zinc-500" title={title}>
+    <div
+      className="mt-1 flex flex-wrap items-baseline gap-x-1 text-[10px] text-zinc-500"
+      title={title}
+    >
       <span aria-hidden className={when.urgent ? 'text-amber-300' : 'text-zinc-600'}>
         ⟳
       </span>
@@ -215,6 +224,7 @@ function NoRenewal({ onEdit }: { onEdit?: () => void }) {
         <button
           type="button"
           onClick={onEdit}
+          title="Set this card's billing date in the card editor"
           className="text-accent-400 hover:text-accent-500 transition-colors"
         >
           set
@@ -230,9 +240,11 @@ function NoRenewal({ onEdit }: { onEdit?: () => void }) {
 function CurrencyBody({
   bucket,
   caption,
+  compact,
 }: {
   bucket: NormalizedQuotaBucket;
   caption?: string;
+  compact?: boolean;
 }) {
   const m = summarizeMetered(bucket.capacity);
   const { balanceUsd: balance, spendUsd: spend, spendPeriod: period } = m;
@@ -251,7 +263,10 @@ function CurrencyBody({
           {/* Label and amount stay on one line: a lone right-aligned value
              under the balance reads as belonging to the balance above, not to
              the period it measures (DeepInfra's balance + spend window). */}
-          <div className="mt-1 truncate text-[11px]" title={caption}>
+          <div
+            className={`mt-1 text-[11px] ${compact ? 'leading-snug' : 'truncate'}`}
+            title={caption}
+          >
             <span className="text-zinc-500">{period ? `spent ${period}` : 'spent'}</span>
             <span className="font-mono text-zinc-300"> · {formatUsd(spend)}</span>
             {caption && <span className="text-zinc-600"> · {caption}</span>}
@@ -264,7 +279,12 @@ function CurrencyBody({
             <span className="text-[10px] uppercase tracking-wider text-zinc-500">credits</span>
           </div>
           {caption && (
-            <div className="mt-0.5 text-[10px] text-zinc-500 truncate" title={caption}>
+            <div
+              className={`mt-0.5 text-[10px] text-zinc-500 ${
+                compact ? 'leading-snug' : 'truncate'
+              }`}
+              title={caption}
+            >
               {caption}
             </div>
           )}
@@ -280,7 +300,12 @@ function CurrencyBody({
             </span>
           </div>
           {caption && (
-            <div className="mt-0.5 text-[10px] text-zinc-500 truncate" title={caption}>
+            <div
+              className={`mt-0.5 text-[10px] text-zinc-500 ${
+                compact ? 'leading-snug' : 'truncate'
+              }`}
+              title={caption}
+            >
               {caption}
             </div>
           )}
@@ -295,9 +320,11 @@ function CurrencyBody({
 function PercentBody({
   bucket,
   caption,
+  compact,
 }: {
   bucket: NormalizedQuotaBucket;
   caption?: string;
+  compact?: boolean;
 }) {
   return (
     <>
@@ -317,7 +344,12 @@ function PercentBody({
         </span>
       </div>
       {caption && (
-        <div className="mt-0.5 text-[10px] text-zinc-500 truncate" title={caption}>
+        <div
+          className={`mt-0.5 text-[10px] text-zinc-500 ${
+            compact ? 'leading-snug' : 'truncate'
+          }`}
+          title={caption}
+        >
           {caption}
         </div>
       )}
@@ -329,10 +361,12 @@ function WindowRow({
   spec,
   bucket,
   isNext,
+  compact,
 }: {
   spec: CardLike;
   bucket: NormalizedQuotaBucket;
   isNext: boolean;
+  compact?: boolean;
 }) {
   const isUnavailable = Boolean(bucket.unavailable);
   const isExhausted = bucket.routing_priority === 999 && !isUnavailable;
@@ -342,13 +376,16 @@ function WindowRow({
 
   return (
     <div className="py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-200 truncate">
+      <div className={`flex items-center justify-between gap-2 ${compact ? 'flex-wrap' : ''}`}>
+        <span className="text-xs font-medium text-zinc-200 truncate" title={labelOf(spec, bucket)}>
           {labelOf(spec, bucket)}
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
           {isNext && (
-            <span className="chip bg-amber-400/20 text-amber-200 border border-amber-400/50 !px-1.5 !py-0">
+            <span
+              title="Highest routing priority right now"
+              className="chip bg-amber-400/20 text-amber-200 border border-amber-400/50 !px-1.5 !py-0"
+            >
               ★ NEXT
             </span>
           )}
@@ -365,11 +402,11 @@ function WindowRow({
             {bucket.unavailable_reason ?? bucket.notes ?? 'unavailable'}
           </p>
         ) : display === 'currency' ? (
-          <CurrencyBody bucket={bucket} caption={caption} />
+          <CurrencyBody bucket={bucket} caption={caption} compact={compact} />
         ) : display === 'note' ? (
           <p className="text-[11px] text-zinc-400">{bucket.notes ?? caption ?? '—'}</p>
         ) : (
-          <PercentBody bucket={bucket} caption={caption} />
+          <PercentBody bucket={bucket} caption={caption} compact={compact} />
         )}
       </div>
     </div>
@@ -382,7 +419,7 @@ function WindowRow({
  * label instead of below it, keeping the row short enough that it stays above
  * the card's scroll fold. Cards whose only rows are metered keep WindowRow.
  */
-function MeteredLine({ spec, bucket }: { spec: CardLike; bucket: NormalizedQuotaBucket }) {
+function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: NormalizedQuotaBucket; compact?: boolean }) {
   const isUnavailable = Boolean(bucket.unavailable);
   const m = summarizeMetered(bucket.capacity);
   const caption = m.limitLabel ?? windowFor(spec, bucket)?.limit_label;
@@ -397,8 +434,15 @@ function MeteredLine({ spec, bucket }: { spec: CardLike; bucket: NormalizedQuota
           : null;
 
   return (
-    <div className="flex items-center gap-2 py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0">
-      <span className="shrink-0 text-xs font-medium text-zinc-200">
+    <div
+      className={`flex items-center gap-2 py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0 ${
+        compact ? 'flex-wrap gap-x-2' : ''
+      }`}
+    >
+      <span
+        className="shrink-0 text-xs font-medium text-zinc-200"
+        title={labelOf(spec, bucket)}
+      >
         {labelOf(spec, bucket)}
       </span>
       {isUnavailable ? (
@@ -417,7 +461,14 @@ function MeteredLine({ spec, bucket }: { spec: CardLike; bucket: NormalizedQuota
             </span>
           )}
           {caption && (
-            <span className="min-w-0 truncate text-[10px] text-zinc-500" title={caption}>
+            <span
+              className={
+                compact
+                  ? 'min-w-0 basis-full text-[10px] leading-snug text-zinc-500'
+                  : 'min-w-0 truncate text-[10px] text-zinc-500'
+              }
+              title={caption}
+            >
               · {caption}
             </span>
           )}
@@ -431,7 +482,7 @@ function MeteredLine({ spec, bucket }: { spec: CardLike; bucket: NormalizedQuota
   );
 }
 
-function UsageTable({ models }: { models: ProviderModels }) {
+function UsageTable({ models, compact }: { models: ProviderModels; compact?: boolean }) {
   const [showCatalog, setShowCatalog] = useState(false);
 
   const usedKeys = new Set(models.usage.map((u) => modelKey(u.model)));
@@ -477,35 +528,55 @@ function UsageTable({ models }: { models: ProviderModels }) {
           {models.note ? ` · ${models.note}` : ''}
         </p>
       ) : (
-        <table className="mt-2 w-full text-[11px]">
+        <table className={`mt-2 w-full text-[11px] ${compact ? 'table-fixed' : ''}`}>
           <thead>
             <tr className="text-[10px] uppercase tracking-wider text-zinc-500">
               <th className="text-left font-normal">model</th>
-              <th className="text-right font-normal w-12">1h</th>
-              <th className="text-right font-normal w-12">5h</th>
-              <th className="text-right font-normal w-14">24h</th>
+              <th
+                className={`text-right font-normal ${compact ? 'w-10' : 'w-12'}`}
+                title="Tokens used in the last hour"
+              >
+                1h
+              </th>
+              <th
+                className={`text-right font-normal ${compact ? 'w-10' : 'w-12'}`}
+                title="Tokens used in the last 5 hours"
+              >
+                5h
+              </th>
+              <th
+                className={`text-right font-normal ${compact ? 'w-11' : 'w-14'}`}
+                title="Tokens used in the last 24 hours"
+              >
+                24h
+              </th>
             </tr>
           </thead>
           <tbody>
             {models.usage.map((u) => (
               <tr key={u.model} className="border-t border-surface-700/40">
-                <td className="py-1 pr-2 text-zinc-300 truncate max-w-[9rem]" title={u.model}>
+                <td
+                  className={`py-1 pr-2 text-zinc-300 ${
+                    compact ? 'break-words leading-tight' : 'truncate max-w-[9rem]'
+                  }`}
+                  title={u.model}
+                >
                   {labelFor(u.model)}
                 </td>
                 <td
-                  className="py-1 text-right font-mono text-zinc-400"
+                  className={`py-1 pl-1 text-right font-mono text-zinc-400 ${compact ? 'text-[10px]' : ''}`}
                   title={tallyTitle(u.windows.h1)}
                 >
                   {fmtTokens(u.windows.h1.total)}
                 </td>
                 <td
-                  className="py-1 text-right font-mono text-zinc-300"
+                  className={`py-1 pl-1 text-right font-mono text-zinc-300 ${compact ? 'text-[10px]' : ''}`}
                   title={tallyTitle(u.windows.h5)}
                 >
                   {fmtTokens(u.windows.h5.total)}
                 </td>
                 <td
-                  className="py-1 text-right font-mono text-zinc-200"
+                  className={`py-1 pl-1 text-right font-mono text-zinc-200 ${compact ? 'text-[10px]' : ''}`}
                   title={tallyTitle(u.windows.h24)}
                 >
                   {fmtTokens(u.windows.h24.total)}
@@ -517,7 +588,10 @@ function UsageTable({ models }: { models: ProviderModels }) {
       )}
 
       {models.monthly && (
-        <div className="mt-2 text-[11px] text-zinc-400">
+        <div
+          className="mt-2 text-[11px] text-zinc-400"
+          title={`Total tokens recorded in ${models.monthly.period}`}
+        >
           <span className="text-zinc-500">monthly {models.monthly.period}: </span>
           <span className="font-mono text-zinc-200">{fmtTokens(models.monthly.total_tokens)}</span>
           <span className="text-zinc-500">
@@ -535,6 +609,7 @@ function UsageTable({ models }: { models: ProviderModels }) {
         <>
           <button
             onClick={() => setShowCatalog((v) => !v)}
+            title={showCatalog ? 'Hide the full model catalog' : 'Show every model the provider offers'}
             className="mt-2 text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
           >
             {showCatalog ? '▾' : '▸'} {showCatalog ? 'Hide' : 'Show'} all {models.catalog.length}{' '}
@@ -681,6 +756,8 @@ interface Props {
   drag?: DragProps;
   /** Hamburger actions (refresh / hide / edit / delete). */
   menu?: CardMenuProps;
+  /** Narrow layout: tighter padding, wrapping headers, smaller table columns. */
+  compact?: boolean;
 }
 
 export function ProviderCard({
@@ -692,6 +769,7 @@ export function ProviderCard({
   pending,
   drag,
   menu,
+  compact,
 }: Props) {
   const palette = paletteOf(spec.palette);
   const lead = leadBucket(spec, buckets);
@@ -790,11 +868,11 @@ export function ProviderCard({
             }
           : undefined
       }
-      className={`card relative overflow-hidden ${cardTop} ${accentBar} ${dragState} ${
+      className={`card relative overflow-hidden ${compact ? '!p-3' : ''} ${cardTop} ${accentBar} ${dragState} ${
         drag ? 'cursor-grab active:cursor-grabbing' : ''
       } before:content-[''] transition-[box-shadow,opacity]`}
     >
-      <header className="flex items-center justify-between gap-2">
+      <header className={`flex items-center justify-between gap-2 ${compact ? 'flex-wrap' : ''}`}>
         <div className="flex items-center gap-2 min-w-0">
           {drag && (
             <span
@@ -824,7 +902,10 @@ export function ProviderCard({
               {spec.label}
             </span>
           )}
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+          <span
+            title={`${buckets.length} quota window${buckets.length === 1 ? '' : 's'} reported for this card`}
+            className="text-[10px] uppercase tracking-wider text-zinc-500"
+          >
             {buckets.length} window{buckets.length === 1 ? '' : 's'}
           </span>
         </div>
@@ -849,7 +930,10 @@ export function ProviderCard({
         <NoRenewal onEdit={menu?.onEdit} />
       ) : null}
 
-      <div className="mt-3 max-h-80 overflow-y-auto overscroll-contain pr-1" data-no-drag>
+      <div
+        className={`mt-3 overflow-y-auto overscroll-contain pr-1 ${compact ? 'max-h-96' : 'max-h-80'}`}
+        data-no-drag
+      >
         {buckets.length === 0 ? (
           <p className="text-[11px] text-zinc-500 italic">
             {pending
@@ -859,13 +943,14 @@ export function ProviderCard({
         ) : (
           orderedBuckets.map((b) =>
             hasPlanWindows && displayOf(spec, b) === 'currency' ? (
-              <MeteredLine key={b.model_id} spec={spec} bucket={b} />
+              <MeteredLine key={b.model_id} spec={spec} bucket={b} compact={compact} />
             ) : (
               <WindowRow
                 key={b.model_id}
                 spec={spec}
                 bucket={b}
                 isNext={b.model_id === topRecommendationId}
+                compact={compact}
               />
             ),
           )
@@ -874,7 +959,7 @@ export function ProviderCard({
 
       {resetCredits.length > 0 && <ResetCredits credits={resetCredits} />}
 
-      {models && <UsageTable models={models} />}
+      {models && <UsageTable models={models} compact={compact} />}
 
       <footer className="mt-3 pt-2 border-t border-surface-700/50 flex items-center justify-between text-[10px]">
         <span className="text-zinc-600 truncate" title={spec.notes}>
@@ -885,6 +970,7 @@ export function ProviderCard({
             href={spec.url}
             target="_blank"
             rel="noopener noreferrer"
+            title={`Open the ${spec.label} console (${host}) in a new tab`}
             className="text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
           >
             open console ↗
