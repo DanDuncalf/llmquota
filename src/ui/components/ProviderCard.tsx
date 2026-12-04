@@ -11,7 +11,7 @@
 //   * banked usage-limit resets (ChatGPT)
 // =============================================================================
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   NormalizedQuotaBucket,
   ProviderModels,
@@ -26,7 +26,7 @@ import { fmtTokens, paletteOf, statusMeta } from '../lib/meta.js';
 import { modelKey } from '../../types/quota.js';
 import { summarizeMetered } from '../../lib/metered.js';
 import { formatDuration } from '../../lib/time.js';
-import { orderBuckets } from '../../lib/windows.js';
+import { classifyWindow, orderBuckets } from '../../lib/windows.js';
 import {
   displayOf,
   hostOf,
@@ -51,6 +51,48 @@ function formatUsd(n: number | null | undefined): string {
 function formatCredits(n: number | null | undefined): string {
   if (n == null) return '—';
   return Number.isInteger(n) ? n.toLocaleString() : n.toFixed(2);
+}
+
+/**
+ * Favicon candidates for the footer logo, in preference order: the provider's
+ * own domain first, then the Google favicon service as a last resort (some
+ * sites, e.g. chatgpt.com, only publish their icon at a hashed CDN path).
+ * A failed candidate simply advances to the next one.
+ */
+function faviconCandidates(spec: CardLike): string[] {
+  if (!spec.url) return [];
+  try {
+    const { origin, host } = new URL(spec.url);
+    return [
+      `${origin}/favicon.ico`,
+      `${origin}/favicon.svg`,
+      `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}`,
+    ];
+  } catch {
+    return [];
+  }
+}
+
+/** Small provider mark next to the footer's domain label. */
+function ProviderLogo({ spec }: { spec: CardLike }) {
+  const sources = useMemo(() => faviconCandidates(spec), [spec.url, spec.id]);
+  const [index, setIndex] = useState(0);
+  useEffect(() => setIndex(0), [sources]);
+  const src = sources[index];
+  if (!src) return null;
+  return (
+    <img
+      key={src}
+      src={src}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setIndex((i) => i + 1)}
+      className="h-3.5 w-3.5 shrink-0 rounded-[3px] object-contain opacity-80"
+    />
+  );
 }
 
 function tallyTitle(t: TokenTally): string {
@@ -255,7 +297,9 @@ function CurrencyBody({
       {hasBalance && hasSpend ? (
         <>
           <div className="flex items-baseline justify-between">
-            <span className="stat-num text-blue-300 text-lg">{formatUsd(balance)}</span>
+            <span className={compact ? 'stat-num text-base leading-none text-blue-300' : 'stat-num text-lg text-blue-300'}>
+              {formatUsd(balance)}
+            </span>
             <span className="text-[10px] uppercase tracking-wider text-zinc-500">
               prepaid credits
             </span>
@@ -275,7 +319,9 @@ function CurrencyBody({
       ) : m.headline.kind === 'credits' ? (
         <>
           <div className="flex items-baseline justify-between">
-            <span className="stat-num text-blue-300 text-lg">{formatCredits(m.credits)}</span>
+            <span className={compact ? 'stat-num text-base leading-none text-blue-300' : 'stat-num text-lg text-blue-300'}>
+              {formatCredits(m.credits)}
+            </span>
             <span className="text-[10px] uppercase tracking-wider text-zinc-500">credits</span>
           </div>
           {caption && (
@@ -292,7 +338,7 @@ function CurrencyBody({
       ) : hasBalance || hasSpend ? (
         <>
           <div className="flex items-baseline justify-between">
-            <span className="stat-num text-blue-300 text-lg">
+            <span className={compact ? 'stat-num text-base leading-none text-blue-300' : 'stat-num text-lg text-blue-300'}>
               {formatUsd(hasBalance ? balance : spend)}
             </span>
             <span className="text-[10px] uppercase tracking-wider text-zinc-500">
@@ -321,17 +367,31 @@ function PercentBody({
   bucket,
   caption,
   compact,
+  windowHours,
 }: {
   bucket: NormalizedQuotaBucket;
   caption?: string;
   compact?: boolean;
+  /** Declared window length, used when the scraper omitted limit_window_hours. */
+  windowHours?: number;
 }) {
+  // Position of "now" inside a rolling window: reset_in_seconds is the time
+  // left, so the elapsed share is 1 - remaining/window_length.
+  const windowSeconds =
+    (bucket.capacity.limit_window_hours ?? windowHours ?? 0) * 3600;
+  const elapsedPct =
+    windowSeconds > 0
+      ? ((windowSeconds - bucket.capacity.reset_in_seconds) / windowSeconds) * 100
+      : undefined;
+
   return (
     <>
-      <CapacityBar used_pct={bucket.capacity.used_pct} />
-      <div className="mt-1.5 flex items-baseline justify-between text-[11px]">
+      <CapacityBar used_pct={bucket.capacity.used_pct} elapsed_pct={elapsedPct} />
+      <div className={`flex items-baseline justify-between text-[11px] ${compact ? 'mt-1' : 'mt-1.5'}`}>
         <span className="text-zinc-300">
-          <span className="stat-num text-zinc-100">{bucket.capacity.used_pct.toFixed(1)}</span>
+          <span className={compact ? 'stat-num text-xl leading-none text-zinc-100' : 'stat-num text-zinc-100'}>
+            {bucket.capacity.used_pct.toFixed(1)}
+          </span>
           <span className="text-zinc-500"> % used</span>
         </span>
         <span className="text-zinc-500">
@@ -406,7 +466,12 @@ function WindowRow({
         ) : display === 'note' ? (
           <p className="text-[11px] text-zinc-400">{bucket.notes ?? caption ?? '—'}</p>
         ) : (
-          <PercentBody bucket={bucket} caption={caption} compact={compact} />
+          <PercentBody
+            bucket={bucket}
+            caption={caption}
+            compact={compact}
+            windowHours={windowFor(spec, bucket)?.hours}
+          />
         )}
       </div>
     </div>
@@ -435,8 +500,8 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
 
   return (
     <div
-      className={`flex items-center gap-2 py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0 ${
-        compact ? 'flex-wrap gap-x-2' : ''
+      className={`flex items-center gap-2 border-t border-surface-700/50 first:border-t-0 first:pt-0 ${
+        compact ? 'flex-wrap gap-x-2 py-2' : 'py-2.5'
       }`}
     >
       <span
@@ -454,7 +519,13 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
         </span>
       ) : stat ? (
         <>
-          <span className="stat-num shrink-0 text-lg text-blue-300">{stat.value}</span>
+          <span
+            className={`stat-num shrink-0 text-blue-300 ${
+              compact ? 'text-base leading-none' : 'text-lg'
+            }`}
+          >
+            {stat.value}
+          </span>
           {stat.unit && (
             <span className="shrink-0 text-[9px] uppercase tracking-wider text-zinc-500">
               {stat.unit}
@@ -464,7 +535,7 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
             <span
               className={
                 compact
-                  ? 'min-w-0 basis-full text-[10px] leading-snug text-zinc-500'
+                  ? 'min-w-0 basis-full text-[10px] leading-tight text-zinc-500'
                   : 'min-w-0 truncate text-[10px] text-zinc-500'
               }
               title={caption}
@@ -784,6 +855,19 @@ export function ProviderCard({
   // line (label and number side by side), so the backup balance stays above
   // the scroll fold without stealing width from the plan windows.
   const orderedBuckets = orderBuckets(spec, buckets);
+  // A 5h session at 0% tells you nothing when the weekly cap is already spent:
+  // the session has no headroom to use. Hide that row (per account, so a
+  // multi-account card keeps sessions whose own weekly still has room).
+  const visibleBuckets = orderedBuckets.filter((b) => {
+    if (b.unavailable || classifyWindow(spec, b) !== 'five_hour') return true;
+    if ((b.capacity.used_pct ?? 0) > 0) return true;
+    return !orderedBuckets.some(
+      (other) =>
+        other.account === b.account &&
+        classifyWindow(spec, other) === 'weekly' &&
+        (other.capacity.used_pct ?? 0) >= 100,
+    );
+  });
   const hasPlanWindows = orderedBuckets.some((b) => displayOf(spec, b) !== 'currency');
 
   // The whole card is draggable, but a drag that starts on a link, button or
@@ -868,7 +952,7 @@ export function ProviderCard({
             }
           : undefined
       }
-      className={`card relative overflow-hidden ${compact ? '!p-3' : ''} ${cardTop} ${accentBar} ${dragState} ${
+      className={`card relative overflow-hidden flex flex-col ${compact ? '!p-3' : ''} ${cardTop} ${accentBar} ${dragState} ${
         drag ? 'cursor-grab active:cursor-grabbing' : ''
       } before:content-[''] transition-[box-shadow,opacity]`}
     >
@@ -941,7 +1025,7 @@ export function ProviderCard({
               : 'no windows reported'}
           </p>
         ) : (
-          orderedBuckets.map((b) =>
+          visibleBuckets.map((b) =>
             hasPlanWindows && displayOf(spec, b) === 'currency' ? (
               <MeteredLine key={b.model_id} spec={spec} bucket={b} compact={compact} />
             ) : (
@@ -961,9 +1045,10 @@ export function ProviderCard({
 
       {models && <UsageTable models={models} compact={compact} />}
 
-      <footer className="mt-3 pt-2 border-t border-surface-700/50 flex items-center justify-between text-[10px]">
-        <span className="text-zinc-600 truncate" title={spec.notes}>
-          {host || spec.company || spec.id}
+      <footer className="mt-auto pt-2 border-t border-surface-700/50 flex items-center justify-between gap-2 text-[10px] shrink-0">
+        <span className="flex min-w-0 items-center gap-1.5 text-zinc-600" title={spec.notes}>
+          <ProviderLogo spec={spec} />
+          <span className="truncate">{spec.company || spec.label || host || spec.id}</span>
         </span>
         {spec.url ? (
           <a

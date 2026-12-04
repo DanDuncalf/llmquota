@@ -574,6 +574,8 @@ function poolBuckets(
         capacity: {
           used_pct: usedPct(b),
           reset_in_seconds: seconds,
+          // Antigravity pools reset weekly; the label drives duration, not position.
+          limit_window_hours: 168,
           resets_at: b.resetTime ?? futureIso(seconds),
           limit_label: [tier, remaining].filter(Boolean).join(' · '),
         },

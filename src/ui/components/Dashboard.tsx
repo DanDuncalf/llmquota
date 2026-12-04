@@ -359,7 +359,7 @@ export function Dashboard() {
               <EmptyState />
             ) : (
               <div
-                className={`mt-6 animate-fade-in grid items-start ${
+                className={`mt-6 animate-fade-in grid ${
                   density === 'compact'
                     ? 'gap-3'
                     : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4'
