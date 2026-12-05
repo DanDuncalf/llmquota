@@ -51,3 +51,6 @@ export type BillingCycle = (typeof BILLING_CYCLES)[number];
 /** Card ids double as the `provider` value in state.json, the join key for the
  *  UI's drag order, and the JSON filename. Keep them URL/filename safe. */
 export const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+/** YYYY-MM-DD — shared by the card schema (validation) and renewal.ts (parse). */
+export const BILLING_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

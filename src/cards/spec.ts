@@ -21,6 +21,7 @@
 
 import { z } from 'zod';
 import {
+  BILLING_DATE_PATTERN,
   BILLING_CYCLES,
   ID_PATTERN,
   PALETTE_NAMES,
@@ -91,10 +92,12 @@ const CardSpecObjectSchema = z.object({
   order: z.number().int().min(0).max(10_000).default(1000),
   aliases: z.array(z.string().min(1).max(48)).max(32).default([]),
   /**
-   * Shipped template cards default to hidden: they appear in the Cards view
-   * (with their identity, palette, URL and aliases) but stay off the dashboard
-   * until you show them or until the scraper reports buckets for them.
-   * Legacy name `enabled` is still accepted as an alias on input.
+   * Whether the card is visible on the dashboard. The zod default is `true`,
+   * so a card JSON without a `shown` key is visible. The "hidden template"
+   * convention lives in the shipped JSON files themselves: config/cards/*.json
+   * set `"shown": false` explicitly for templates that should stay off the
+   * dashboard (they still appear in the Cards view). Legacy name `enabled` is
+   * still accepted as an alias on input.
    */
   shown: z.boolean().default(true),
   /**
@@ -105,7 +108,7 @@ const CardSpecObjectSchema = z.object({
   billing: z
     .object({
       cycle: z.enum(BILLING_CYCLES),
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'billing date must be YYYY-MM-DD'),
+      date: z.string().regex(BILLING_DATE_PATTERN, 'billing date must be YYYY-MM-DD'),
       note: z.string().max(120).optional(),
     })
     .optional(),

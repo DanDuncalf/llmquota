@@ -14,18 +14,8 @@ interface Props {
   used_pct: number;
   /** Percent of the window's duration that has elapsed; renders the marker. */
   elapsed_pct?: number;
-  /** Optional extra class appended to the gradient fill (e.g. custom accent). */
-  fillClass?: string;
-  /** Hide entirely if true (e.g. metered buckets). */
-  hidden?: boolean;
-  /** Optional tick label rendered below the bar. */
-  tickLabel?: string;
   /** Hover explanation of the window (from describeWindow). */
   detail?: string;
-}
-
-function fillGradient(used_pct: number): string {
-  return bandFor(used_pct).fill;
 }
 
 /**
@@ -103,21 +93,10 @@ function markerColor(used_pct: number): string {
 export function CapacityBar({
   used_pct,
   elapsed_pct,
-  fillClass,
-  hidden,
-  tickLabel,
   detail,
 }: Props) {
-  if (hidden) {
-    return (
-      <div className="h-2 w-full rounded-full bg-surface-700/40 flex items-center justify-center">
-        <span className="text-[10px] uppercase tracking-wider text-zinc-500">balance-based</span>
-      </div>
-    );
-  }
-
   const pct = Math.max(0, Math.min(100, used_pct));
-  const gradient = fillGradient(pct);
+  const gradient = bandFor(pct).fill;
   const marker = markerColor(pct);
   const elapsed = elapsed_pct == null ? undefined : Math.max(0, Math.min(100, elapsed_pct));
 
@@ -133,7 +112,7 @@ export function CapacityBar({
           }
         >
           <div
-            className={`absolute inset-y-0 left-0 ${gradient} transition-all duration-700 ease-out ${fillClass ?? ''}`.trim()}
+            className={`absolute inset-y-0 left-0 ${gradient} transition-all duration-700 ease-out`}
             style={{ width: `${pct}%`, filter: 'brightness(0.8)' }}
           />
           {/* 100% guideline */}
@@ -169,9 +148,6 @@ export function CapacityBar({
           </div>
         )}
       </div>
-      {tickLabel && (
-        <div className="mt-1 text-[10px] uppercase tracking-wider text-zinc-500">{tickLabel}</div>
-      )}
     </div>
   );
 }

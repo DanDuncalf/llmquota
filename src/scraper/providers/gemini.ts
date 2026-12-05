@@ -35,8 +35,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket, HttpError, clamp, futureIso } from './base.js';
-import { writeJsonAtomic } from './credentials.js';
+import {
+  httpJson,
+  unavailableBucket,
+  HttpError,
+  clamp,
+  futureIso,
+  decodeJwt,
+  planWindowBucket,
+  resetSecondsFrom,
+} from './base.js';
+import { readJson, writeJsonAtomic } from './credentials.js';
 
 const HOME = os.homedir();
 const PROFILE_ROOT = process.env.GEMINI_PROFILE_ROOT ?? path.join(HOME, '.gemini-profiles');
@@ -140,23 +149,9 @@ interface RetrieveUserQuotaResponse {
 // -----------------------------------------------------------------------------
 // Discovery
 // -----------------------------------------------------------------------------
-function readJson<T>(file: string): T | null {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
-  } catch {
-    return null;
-  }
-}
-
 export function jwtPayload(token: string | undefined): Record<string, unknown> | null {
   if (!token) return null;
-  const part = token.split('.')[1];
-  if (!part) return null;
-  try {
-    return JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
+  return decodeJwt(token);
 }
 
 function emailFromCreds(creds: OauthCreds | null): string | undefined {
@@ -479,10 +474,7 @@ function windowLabel(bucket: BucketInfo): string {
 }
 
 function resetSeconds(iso: string | undefined): number {
-  if (!iso) return DEFAULT_RESET_SECONDS;
-  const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return DEFAULT_RESET_SECONDS;
-  return Math.max(0, Math.round((ts - Date.now()) / 1000));
+  return resetSecondsFrom({ iso, default: DEFAULT_RESET_SECONDS }).seconds;
 }
 
 function usedPct(bucket: BucketInfo): number {
@@ -513,24 +505,24 @@ function summaryBuckets(
       if (typeof bucket.remainingFraction !== 'number') continue;
       const label = windowLabel(bucket);
       const seconds = resetSeconds(bucket.resetTime);
-      out.push({
-        model_id: `gemini-${acct.id}-${pool.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${label
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')}`,
-        provider: 'gemini',
-        account: acct.email,
-        display_name: `Antigravity · ${pool} · ${label}`,
-        window_label: `${pool} · ${label}`,
-        tier_type: 'rolling_window',
-        capacity: {
+      out.push(
+        planWindowBucket({
+          model_id: `gemini-${acct.id}-${pool.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${label
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')}`,
+          provider: 'gemini',
+          account: acct.email,
+          display_name: `Antigravity · ${pool} · ${label}`,
+          window_label: `${pool} · ${label}`,
+          tier_type: 'rolling_window',
           used_pct: usedPct(bucket),
           reset_in_seconds: seconds,
           resets_at: bucket.resetTime ?? futureIso(seconds),
           limit_label: tier,
-        },
-        last_updated: nowIso,
-        notes: `${acct.email} · ${tier}`,
-      });
+          last_updated: nowIso,
+          notes: `${acct.email} · ${tier}`,
+        }),
+      );
     }
   }
 
@@ -564,24 +556,22 @@ function poolBuckets(
     .map(([pool, b]) => {
       const seconds = resetSeconds(b.resetTime);
       const remaining = b.remainingAmount ? `${b.remainingAmount} left` : undefined;
-      return {
+      return planWindowBucket({
         model_id: `gemini-${acct.id}-${pool.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-weekly`,
         provider: 'gemini',
         account: acct.email,
         display_name: `Antigravity · ${pool} · Weekly`,
         window_label: `${pool} · Weekly`,
         tier_type: 'rolling_window',
-        capacity: {
-          used_pct: usedPct(b),
-          reset_in_seconds: seconds,
-          // Antigravity pools reset weekly; the label drives duration, not position.
-          limit_window_hours: 168,
-          resets_at: b.resetTime ?? futureIso(seconds),
-          limit_label: [tier, remaining].filter(Boolean).join(' · '),
-        },
+        used_pct: usedPct(b),
+        reset_in_seconds: seconds,
+        // Antigravity pools reset weekly; the label drives duration, not position.
+        limit_window_hours: 168,
+        resets_at: b.resetTime ?? futureIso(seconds),
+        limit_label: [tier, remaining].filter(Boolean).join(' · '),
         last_updated: nowIso,
         notes: `${acct.email} · ${tier} · ${pool} pool`,
-      } satisfies RawBucket;
+      });
     });
 }
 

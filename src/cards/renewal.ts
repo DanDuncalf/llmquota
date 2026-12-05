@@ -16,6 +16,7 @@
 // =============================================================================
 
 import type { QuotaRenewal } from '../types/quota.js';
+import { BILLING_DATE_PATTERN } from './vocab.js';
 import type { BillingCycle } from './vocab.js';
 
 /** A card's declared billing schedule (config/cards/<id>.json → `billing`). */
@@ -59,11 +60,11 @@ export function nextRenewal(
   date: string,
   now: Date = new Date(),
 ): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  const m = BILLING_DATE_PATTERN.exec(date.trim());
   if (!m) return null;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
+  // The shared pattern has no capture groups, so pull the fields out of the
+  // full match instead of reading m[1..3].
+  const [year, month, day] = m[0].split('-').map(Number);
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
 
   const anchor = new Date(year, month - 1, day);

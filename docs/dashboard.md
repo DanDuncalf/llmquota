@@ -91,7 +91,7 @@ KIMI  (6 models · from provider API)
 ```
 
 Status pills: ⚡ HIGH PRIORITY · 🟧 HIGH · 🟢 ACTIVE · 🟦 LOW · 🔴 COOLDOWN ·
-🪙 METERED · ⚠️ UNAVAILABLE. The best window is marked **★ NEXT**.
+🪙 METERED STANDBY · ⚠️ UNAVAILABLE. The best window is marked **★ NEXT**.
 
 Where the numbers come from: [`usage.md`](usage.md).
 

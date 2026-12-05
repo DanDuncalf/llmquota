@@ -8,6 +8,7 @@
 // =============================================================================
 
 import type { NormalizedQuotaBucket } from '../types/quota.js';
+import { toFiniteNumber as num } from './numbers.js';
 
 export type MeteredHeadlineKind = 'balance' | 'credits' | 'spend' | 'none';
 
@@ -26,10 +27,6 @@ export interface MeteredSummary {
   limitLabel: string | null;
   /** The single value a one-line surface should show. */
   headline: MeteredHeadline;
-}
-
-function num(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
 /** Precedence for the one headline number: balance > credits > spend. */

@@ -19,6 +19,7 @@
 import type { ModelRollup } from './local-usage.js';
 import { emptyTally } from './local-usage.js';
 import { httpJson } from '../providers/base.js';
+import { toFiniteNumber } from '../../lib/numbers.js';
 
 interface UsageItem {
   type?: string;
@@ -65,11 +66,6 @@ function platformToken(): string | undefined {
   return token ? token : undefined;
 }
 
-function num(value: string | number | undefined): number {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
 /** YYYY-MM-DD in local time — the platform buckets use the account's day. */
 function dayKey(d: Date): string {
   return (
@@ -89,7 +85,7 @@ function tallyFor(items: UsageItem[]): { input: number; output: number; cacheRea
   let requests = 0;
 
   for (const item of items) {
-    const amount = num(item.amount);
+    const amount = toFiniteNumber(item.amount) ?? 0;
     switch (item.type) {
       case 'PROMPT_CACHE_HIT_TOKEN':
         cacheHit += amount;

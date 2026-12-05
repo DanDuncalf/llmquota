@@ -2,7 +2,7 @@
 // CountdownTimer — HH:MM:SS that ticks every second
 // =============================================================================
 // Receives a target ISO timestamp (or seconds-from-now). Updates every 1s and
-// shows zero when expired. Pure CSS, no extra deps.
+// renders "resetting…" when expired. Pure CSS, no extra deps.
 // =============================================================================
 
 import { useEffect, useState } from 'react';
@@ -12,8 +12,6 @@ interface Props {
   reset_in_seconds: number;
   /** Optional ISO timestamp to display as a tooltip on hover. */
   resets_at?: string;
-  /** Display variant — 'mono' (default) or 'plain'. */
-  variant?: 'mono' | 'plain';
   className?: string;
 }
 
@@ -27,7 +25,7 @@ function formatHMS(totalSeconds: number): string {
   return `${pad(m)}:${pad(sec)}`;
 }
 
-export function CountdownTimer({ reset_in_seconds, resets_at, variant = 'mono', className }: Props) {
+export function CountdownTimer({ reset_in_seconds, resets_at, className }: Props) {
   // Start with the value passed in, then decrement locally each second so the
   // card stays smooth between server polls.
   const [remaining, setRemaining] = useState(reset_in_seconds);
@@ -47,10 +45,7 @@ export function CountdownTimer({ reset_in_seconds, resets_at, variant = 'mono', 
   const isUrgent = remaining > 0 && remaining < 3600;
   const isExpired = remaining <= 0;
 
-  const base =
-    variant === 'mono'
-      ? 'font-mono tabular-nums tracking-tight'
-      : 'font-sans';
+  const base = 'font-mono tabular-nums tracking-tight';
 
   const color = isExpired
     ? 'text-zinc-500'

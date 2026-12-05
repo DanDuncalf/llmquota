@@ -2,7 +2,7 @@
 
 **One fuel gauge for every LLM subscription. You can see it, and so can your agents.**
 
-<sub>v0.10 · Untangling the AI mess.</sub>
+<sub>v0.11 · Untangling the AI mess.</sub>
 
 ![Threadbull dashboard: Claude, ChatGPT and Kimi cards with 5-hour and weekly windows, per-model token usage, and the next window to use](docs/images/dashboard.png)
 

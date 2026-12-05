@@ -8,16 +8,18 @@
 //   MiniMax    GET https://api.minimax.io/v1/models           (MINIMAX_API_KEY)
 //   DeepInfra  GET https://api.deepinfra.com/v1/openai/models  (public)
 //   ChatGPT    ~/.codex/models_cache.json     (written by the Codex CLI)
+//   Qwen       ~/.qwen/settings.json                (written by the Qwen CLI)
 //   Claude     GET https://api.anthropic.com/v1/models         (Claude Code OAuth token)
 //
 // Where an API returns `display_name` (Kimi, ChatGPT, Claude) we keep an
 // id → label map so the UI can show "K2.8 Preview" instead of
 // "kimi-for-coding".
 //
-// Gemini and Qwen have no catalog endpoint we can reach here, so their
-// "catalog" is the set of models observed in local logs — flagged as `observed`
-// so the UI can be honest about it. Claude falls back to the same when there is
-// no usable OAuth login.
+// Gemini has no catalog endpoint we can reach here, so its "catalog" is the set
+// of models observed in local logs — flagged as `observed` so the UI can be
+// honest about it. Qwen reads its plan + model list from the Qwen CLI's own
+// config (~/.qwen/settings.json), flagged as `local_config`. Claude falls back
+// to `observed` when there is no usable OAuth login.
 //
 // DeepInfra is also the only provider that exposes per-model TOKEN counts via
 // an API, but only at MONTH granularity:
@@ -119,8 +121,11 @@ async function fetchCatalogsUncached(): Promise<Record<Provider, CatalogResult>>
   ]);
 
   // Every registered card gets an entry, so a card added as JSON shows up in
-  // the usage table without touching this file. Only the fetchers below are
-  // provider-specific (quota/model endpoints are undocumented per vendor).
+  // the usage table without touching this file: cards that declare
+  // `usage.catalog` start as `unavailable`, the rest as `observed`. The
+  // `put(...)` calls below override that default with a real result for each
+  // provider that has a fetcher — those fetchers are the only provider-specific
+  // code here (quota/model endpoints are undocumented per vendor).
   const results: Record<Provider, CatalogResult> = {};
   for (const card of loadRegistry().cards) {
     if (!card.shown) continue;
@@ -136,7 +141,6 @@ async function fetchCatalogsUncached(): Promise<Record<Provider, CatalogResult>>
   put('deepinfra', deepinfra);
   put('anthropic', anthropic);
   put('openai', readCodexCatalog());
-  put('gemini', { models: [], source: 'observed' });
   put('qwen', readQwenPlanCatalog());
 
   return results;

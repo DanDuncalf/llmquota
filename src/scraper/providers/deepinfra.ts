@@ -63,19 +63,22 @@ function period(d: Date): string {
   return `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+const UNAVAILABLE_SPEC = {
+  model_id: 'deepinfra-spend',
+  provider: 'deepinfra',
+  display_name: 'DeepInfra',
+  window_label: 'metered spend',
+  tier_type: 'metered',
+} as const;
+
+function fail(reason: string): RawBucket[] {
+  return [unavailableBucket({ ...UNAVAILABLE_SPEC, reason })];
+}
+
 export async function scrapeDeepInfra(): Promise<RawBucket[]> {
   const apiKey = process.env.DEEPINFRA_API_KEY;
   if (!apiKey) {
-    return [
-      unavailableBucket({
-        model_id: 'deepinfra-spend',
-        provider: 'deepinfra',
-        display_name: 'DeepInfra',
-        window_label: 'metered spend',
-        tier_type: 'metered',
-        reason: 'no DEEPINFRA_API_KEY set',
-      }),
-    ];
+    return fail('no DEEPINFRA_API_KEY set');
   }
 
   const now = new Date();
@@ -94,16 +97,7 @@ export async function scrapeDeepInfra(): Promise<RawBucket[]> {
         ? 'DeepInfra key rejected'
         : `DeepInfra usage fetch failed — ${(err as Error).message}`;
     console.warn('[deepinfra]', reason);
-    return [
-      unavailableBucket({
-        model_id: 'deepinfra-spend',
-        provider: 'deepinfra',
-        display_name: 'DeepInfra',
-        window_label: 'metered spend',
-        tier_type: 'metered',
-        reason,
-      }),
-    ];
+    return fail(reason);
   }
 
   // Prefer the current month; if it has no usage yet, fall back to the most

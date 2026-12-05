@@ -34,13 +34,21 @@
 // token simply marks the card unavailable with "run `codex login`".
 // =============================================================================
 
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { QuotaRenewal } from '../../types/quota.js';
 import type { RawBucket } from './base.js';
-import { httpJson, parseNumeric, roundMoney, unavailableBucket, HttpError } from './base.js';
-import { writeJsonAtomic } from './credentials.js';
+import {
+  httpJson,
+  parseNumeric,
+  roundMoney,
+  unavailableBucket,
+  HttpError,
+  decodeJwt,
+  planWindowBucket,
+  resetSecondsFrom,
+} from './base.js';
+import { readJson, writeJsonAtomic } from './credentials.js';
 
 const authPath = () =>
   process.env.CODEX_AUTH_PATH ?? path.join(os.homedir(), '.codex', 'auth.json');
@@ -137,23 +145,15 @@ interface AuthFile {
 }
 
 function readAuth(): AuthFile | null {
-  try {
-    return JSON.parse(fs.readFileSync(authPath(), 'utf8')) as AuthFile;
-  } catch {
-    return null;
-  }
+  return readJson<AuthFile>(authPath());
 }
 
 /** Decode a JWT payload without verifying (we only need `exp`). */
 function jwtExpMs(token: string): number | null {
-  const part = token.split('.')[1];
-  if (!part) return null;
-  try {
-    const json = JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as { exp?: number };
-    return json.exp ? json.exp * 1000 : null;
-  } catch {
-    return null;
-  }
+  const json = decodeJwt(token);
+  if (!json) return null;
+  const exp = json.exp as number | undefined;
+  return exp ? exp * 1000 : null;
 }
 
 function isExpired(token: string): boolean {
@@ -201,15 +201,9 @@ async function refreshTokens(auth: AuthFile): Promise<AuthFile> {
 
 function resetInfo(w: Window | null | undefined): { seconds: number; at?: string } {
   if (!w) return { seconds: 0 };
-  if (typeof w.reset_at === 'number') {
-    const seconds = Math.max(0, w.reset_at - Math.floor(Date.now() / 1000));
-    return { seconds, at: new Date(w.reset_at * 1000).toISOString() };
-  }
+  if (typeof w.reset_at === 'number') return resetSecondsFrom({ epochSec: w.reset_at });
   if (typeof w.reset_after_seconds === 'number') {
-    return {
-      seconds: w.reset_after_seconds,
-      at: new Date(Date.now() + w.reset_after_seconds * 1000).toISOString(),
-    };
+    return resetSecondsFrom({ relativeSec: w.reset_after_seconds });
   }
   return { seconds: 0 };
 }
@@ -224,22 +218,19 @@ function windowBucket(
 ): RawBucket {
   const { seconds, at } = resetInfo(w);
   const hours = w.limit_window_seconds ? Math.round((w.limit_window_seconds / 3600) * 10) / 10 : undefined;
-  return {
-    model_id: modelId,
+  return planWindowBucket({
     provider: 'openai',
+    model_id: modelId,
     display_name: displayName,
     window_label: windowLabel,
     tier_type: tier,
-    capacity: {
-      used_pct: Math.round(Math.max(0, Math.min(100, w.used_percent)) * 10) / 10,
-      reset_in_seconds: seconds,
-      limit_window_hours: hours,
-      resets_at: at,
-      limit_label: note,
-    },
-    last_updated: new Date().toISOString(),
+    used_pct: Math.round(Math.max(0, Math.min(100, w.used_percent)) * 10) / 10,
+    reset_in_seconds: seconds,
+    limit_window_hours: hours,
+    resets_at: at,
+    limit_label: note,
     notes: note,
-  };
+  });
 }
 
 /**

@@ -19,6 +19,7 @@
     "gemini-login": "tsx src/scripts/gemini-login.ts",
     "query": "tsx src/agent/cli.ts",
     "mcp": "tsx src/agent/mcp-server.ts",
+    "test": "tsx --test test/unit.test.ts",
     "test:agent": "node test/agent-smoke.mjs",
     "typecheck": "tsc --noEmit"
   },

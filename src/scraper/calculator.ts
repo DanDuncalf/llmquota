@@ -28,12 +28,45 @@ export const PRIORITY = {
   EXHAUSTED: 999,
 } as const;
 
-const SECONDS_PER_HOUR = 3600;
+export const SECONDS_PER_HOUR = 3600;
+const ONE_SECOND_HOURS = 1 / 3600;
+/** A plan window at/above this % used is treated as exhausted (cooldown). */
+const EXHAUSTED_PCT = 99;
 
 export interface RiskComputation {
   waste_risk: WasteRiskLevel;
   routing_priority: number;
   waste_score: number;
+}
+
+/** Single status vocabulary shared by the text report and the UI chip. */
+export type BucketStatus = 'unavailable' | 'cooldown' | 'metered' | WasteRiskLevel;
+
+/** A cooled-down (exhausted or unavailable) bucket gets the canonical stamp. */
+export function markCooledDown<T extends object>(
+  bucket: T,
+): T & { waste_risk: WasteRiskLevel; routing_priority: number; waste_score: number } {
+  return {
+    ...bucket,
+    waste_risk: 'NONE',
+    routing_priority: PRIORITY.EXHAUSTED,
+    waste_score: 0,
+  };
+}
+
+/** "Cooldown" = the exhausted routing state, but not a missing credential. */
+export function isCooldown(
+  b: Pick<NormalizedQuotaBucket, 'unavailable' | 'routing_priority'>,
+): boolean {
+  return !b.unavailable && b.routing_priority === PRIORITY.EXHAUSTED;
+}
+
+/** Map a bucket to its single status word (precedence: unavailable → cooldown → metered → risk). */
+export function bucketStatus(b: NormalizedQuotaBucket): BucketStatus {
+  if (b.unavailable) return 'unavailable';
+  if (isCooldown(b)) return 'cooldown';
+  if (b.tier_type === 'metered') return 'metered';
+  return b.waste_risk;
 }
 
 /**
@@ -49,7 +82,7 @@ export interface RiskComputation {
  */
 export function computeWasteScore(used_pct: number, reset_in_seconds: number): number {
   const free_pct = Math.max(0, 100 - used_pct);
-  const hours_until_reset = Math.max(1 / 3600, reset_in_seconds / SECONDS_PER_HOUR);
+  const hours_until_reset = Math.max(ONE_SECOND_HOURS, reset_in_seconds / SECONDS_PER_HOUR);
   return free_pct / hours_until_reset;
 }
 
@@ -64,6 +97,12 @@ export function computeWasteScore(used_pct: number, reset_in_seconds: number): n
  *   5. else                                          MODERATE  priority 10
  *                                                   LOW       priority 20
  */
+/** "Expiring soon with lots left" rules, in descending urgency. */
+const RISK_RULES = [
+  { maxHours: 24, maxUsedPct: 40, risk: 'CRITICAL', priority: PRIORITY.CRITICAL },
+  { maxHours: 48, maxUsedPct: 60, risk: 'HIGH', priority: PRIORITY.HIGH },
+] as const;
+
 export function classifyRisk(
   used_pct: number,
   reset_in_seconds: number,
@@ -73,7 +112,7 @@ export function classifyRisk(
   const hours_until_reset = reset_in_seconds / SECONDS_PER_HOUR;
 
   // Rule 1: exhausted
-  if (used_pct >= 99) {
+  if (used_pct >= EXHAUSTED_PCT) {
     return { waste_risk: 'NONE', routing_priority: PRIORITY.EXHAUSTED, waste_score };
   }
 
@@ -82,14 +121,11 @@ export function classifyRisk(
     return { waste_risk: 'NONE', routing_priority: PRIORITY.METERED_FALLBACK, waste_score };
   }
 
-  // Rule 3: CRITICAL — lots of unused capacity expiring in under 24h
-  if (hours_until_reset < 24 && used_pct < 40) {
-    return { waste_risk: 'CRITICAL', routing_priority: PRIORITY.CRITICAL, waste_score };
-  }
-
-  // Rule 4: HIGH — meaningful unused capacity, expiring in under 48h
-  if (hours_until_reset < 48 && used_pct < 60) {
-    return { waste_risk: 'HIGH', routing_priority: PRIORITY.HIGH, waste_score };
+  // Rules 3-4: lots of unused capacity expiring soon (CRITICAL < 24h/40%, HIGH < 48h/60%).
+  for (const rule of RISK_RULES) {
+    if (hours_until_reset < rule.maxHours && used_pct < rule.maxUsedPct) {
+      return { waste_risk: rule.risk, routing_priority: rule.priority, waste_score };
+    }
   }
 
   // Rule 5: otherwise — default to MODERATE, drop to LOW if heavily used
@@ -115,12 +151,7 @@ export function enrichBucket(
   // Unavailable windows (missing credential, no active plan, provider error)
   // must never be routed to, and must not pollute the waste-risk signal.
   if (bucket.unavailable) {
-    return {
-      ...bucket,
-      waste_risk: 'NONE',
-      routing_priority: PRIORITY.EXHAUSTED,
-      waste_score: 0,
-    };
+    return markCooledDown(bucket);
   }
 
   const { waste_risk, routing_priority, waste_score } = classifyRisk(

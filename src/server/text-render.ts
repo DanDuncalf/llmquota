@@ -13,13 +13,15 @@
 //   curl -s 'http://127.0.0.1:8787/?color=1'  # with ANSI color
 // =============================================================================
 
-import { pickTopRecommendation } from '../scraper/calculator.js';
+import { bucketStatus, isCooldown } from '../scraper/calculator.js';
 import { cardLabel, cardRank, findCard, loadRegistry } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
 import { summarizeMetered } from '../lib/metered.js';
-import { nextPickEligible, providerAvailability } from '../lib/availability.js';
+import { providerAvailability } from '../lib/availability.js';
+import { fmtTokens } from '../lib/format.js';
+import { isFullyUnavailable, recommendedNext } from '../lib/recommend.js';
 import { formatDuration } from '../lib/time.js';
-import { isSuppressedWindow, orderBuckets } from '../lib/windows.js';
+import { isMetered, isPlanRow, isSuppressedWindow, orderBuckets } from '../lib/windows.js';
 import { APP_NAME, APP_VERSION_LABEL } from '../version.js';
 import { modelKey } from '../types/quota.js';
 import type {
@@ -92,15 +94,6 @@ function resetCreditsOf(buckets: NormalizedQuotaBucket[]): UsageResetCredit[] {
   });
 }
 
-/** Compact token counts: 1234 → 1.2k, 1_234_567 → 1.23M. */
-export function fmtTokens(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return '—';
-  if (n < 1000) return String(Math.round(n));
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
-  if (n < 1_000_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  return `${(n / 1_000_000_000).toFixed(2)}B`;
-}
-
 function capacityBar(usedPct: number, width = 10): string {
   const clamped = Math.min(100, Math.max(0, usedPct));
   const filled = Math.round((clamped / 100) * width);
@@ -108,10 +101,11 @@ function capacityBar(usedPct: number, width = 10): string {
 }
 
 function statusLabel(b: NormalizedQuotaBucket): string {
-  if (b.unavailable) return 'UNAVAILABLE';
-  if (b.routing_priority === 999) return 'COOLDOWN';
-  if (b.tier_type === 'metered') return 'METERED';
-  return b.waste_risk;
+  const status = bucketStatus(b);
+  if (status === 'unavailable') return 'UNAVAILABLE';
+  if (status === 'cooldown') return 'COOLDOWN';
+  if (status === 'metered') return 'METERED';
+  return status;
 }
 
 function meteredValue(b: NormalizedQuotaBucket): string {
@@ -141,7 +135,7 @@ function rowFor(b: NormalizedQuotaBucket, isNext: boolean, color: boolean): stri
   const statusCell = pad(statusLabel(b), ROW.risk);
   const painted = color ? `${RISK_COLOR[b.waste_risk]}${statusCell}${ANSI_RESET}` : statusCell;
 
-  if (b.tier_type === 'metered') {
+  if (isMetered(b)) {
     return `  ${label}  ${painted}  ${meteredValue(b)}${nextTag}`;
   }
 
@@ -231,16 +225,12 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
       !hidden.has(b.provider) &&
       !isSuppressedWindow(findCard(b.provider), b, state.buckets),
   );
-  const top = pickTopRecommendation(
-    buckets,
-    nextPickEligible((provider) => findCard(provider), buckets),
-  );
+  const top = recommendedNext(buckets, (provider) => findCard(provider));
 
   const isCrit = (b: NormalizedQuotaBucket) => !b.unavailable && b.waste_risk === 'CRITICAL';
   const isHigh = (b: NormalizedQuotaBucket) => !b.unavailable && b.waste_risk === 'HIGH';
-  const isCooldown = (b: NormalizedQuotaBucket) => !b.unavailable && b.routing_priority === 999;
-  const isMetered = (b: NormalizedQuotaBucket) => !b.unavailable && b.tier_type === 'metered';
   const isUnavail = (b: NormalizedQuotaBucket) => Boolean(b.unavailable);
+  const isUsableMetered = (b: NormalizedQuotaBucket) => !b.unavailable && isMetered(b);
 
   const providersOf = (pred: (b: NormalizedQuotaBucket) => boolean) =>
     [...new Set(buckets.filter(pred).map((b) => b.provider))];
@@ -252,10 +242,9 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   // usable window at all — a card whose plan windows work but whose backup row
   // is disabled (Claude) is not "unavailable" here. Per-row reasons stay in the
   // quota-window block below.
-  const fullyUnavailable = order.filter((provider) => {
-    const rows = buckets.filter((b) => b.provider === provider);
-    return rows.length > 0 && rows.every((b) => b.unavailable);
-  });
+  const fullyUnavailable = order.filter((provider) =>
+    isFullyUnavailable(buckets.filter((b) => b.provider === provider)),
+  );
   const lines: string[] = [];
 
   lines.push(`${APP_NAME.toUpperCase()}  ·  Multi-LLM Fleet  ·  ${APP_VERSION_LABEL}`);
@@ -279,7 +268,7 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
       ) === 'backup',
   );
   lines.push(`PAID BACKUP  ${providerNames({ count: 0, providers: backupProviders })}`);
-  lines.push(`METERED      ${providerNames({ count: 0, providers: providersOf(isMetered) })}`);
+  lines.push(`METERED      ${providerNames({ count: 0, providers: providersOf(isUsableMetered) })}`);
   lines.push(`UNAVAILABLE  ${providerNames({ count: fullyUnavailable.length, providers: fullyUnavailable })}`);
 
   // ---- Quota windows -------------------------------------------------------
@@ -311,7 +300,7 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
           `  ${renewal.auto_renew === false ? 'ends' : 'renews'} ${formatLocalDate(renewal.at)} (${when})` +
             `${renewal.cycle ? ` · ${renewal.cycle}` : ''}`,
         );
-      } else if (rows.some((b) => b.tier_type !== 'metered')) {
+      } else if (rows.some(isPlanRow)) {
         // Never leave a plan card silently date-less.
         lines.push('  renewal date not set');
       }
@@ -342,12 +331,12 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   lines.push(
     `summary: ${buckets.length} windows · ${buckets.filter(isCrit).length} critical · ` +
       `${buckets.filter(isHigh).length} high · ${buckets.filter(isCooldown).length} cooldown · ` +
-      `${buckets.filter(isUnavail).length} unavailable · ${buckets.filter(isMetered).length} metered`,
+      `${buckets.filter(isUnavail).length} unavailable · ${buckets.filter(isUsableMetered).length} metered`,
   );
 
   if (top) {
     const detail =
-      top.tier_type === 'metered'
+      isMetered(top)
         ? meteredValue(top)
         : `${(100 - top.capacity.used_pct).toFixed(1)}% free, resets in ${formatDuration(top.capacity.reset_in_seconds)}`;
     lines.push(`next   : -> ${top.display_name ?? top.model_id} (${top.provider}) — ${statusLabel(top)}, ${detail}`);

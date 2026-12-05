@@ -27,7 +27,7 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket, HttpError } from './base.js';
+import { httpJson, unavailableBucket, HttpError, planWindowBucket, resetSecondsFrom } from './base.js';
 
 const ENDPOINT =
   process.env.MINIMAX_USAGE_ENDPOINT ?? 'https://api.minimax.io/v1/token_plan/remains';
@@ -66,28 +66,27 @@ function usedPct(o: ModelRemain, kind: 'interval' | 'weekly'): number | null {
 }
 
 function resetFrom(ms: number | undefined, seconds: number | undefined): { seconds: number; at?: string } {
-  if (typeof ms === 'number' && ms > 0) {
-    return { seconds: Math.max(0, Math.round((ms - Date.now()) / 1000)), at: new Date(ms).toISOString() };
-  }
-  if (typeof seconds === 'number' && seconds > 0) {
-    return { seconds, at: new Date(Date.now() + seconds * 1000).toISOString() };
-  }
+  if (typeof ms === 'number' && ms > 0) return resetSecondsFrom({ epochMs: ms });
+  if (typeof seconds === 'number' && seconds > 0) return resetSecondsFrom({ relativeSec: seconds });
   return { seconds: 0 };
+}
+
+const UNAVAILABLE_SPEC = {
+  model_id: 'minimax-plan',
+  provider: 'minimax',
+  display_name: 'MiniMax',
+  window_label: 'coding plan',
+  tier_type: 'rolling_window',
+} as const;
+
+function fail(reason: string): RawBucket[] {
+  return [unavailableBucket({ ...UNAVAILABLE_SPEC, reason })];
 }
 
 export async function scrapeMiniMax(): Promise<RawBucket[]> {
   const apiKey = process.env.MINIMAX_API_KEY;
   if (!apiKey) {
-    return [
-      unavailableBucket({
-        model_id: 'minimax-plan',
-        provider: 'minimax',
-        display_name: 'MiniMax',
-        window_label: 'coding plan',
-        tier_type: 'rolling_window',
-        reason: 'no MINIMAX_API_KEY set',
-      }),
-    ];
+    return fail('no MINIMAX_API_KEY set');
   }
 
   let data: MiniMaxResponse;
@@ -100,16 +99,7 @@ export async function scrapeMiniMax(): Promise<RawBucket[]> {
       err instanceof HttpError && err.status === 401
         ? 'MiniMax key rejected — needs a coding-plan key (sk-cp-…)'
         : `MiniMax usage fetch failed — ${(err as Error).message}`;
-    return [
-      unavailableBucket({
-        model_id: 'minimax-plan',
-        provider: 'minimax',
-        display_name: 'MiniMax',
-        window_label: 'coding plan',
-        tier_type: 'rolling_window',
-        reason,
-      }),
-    ];
+    return fail(reason);
   }
 
   const status = data.base_resp?.status_code ?? 0;
@@ -117,16 +107,7 @@ export async function scrapeMiniMax(): Promise<RawBucket[]> {
 
   if (status !== 0 || !remains || remains.length === 0) {
     const msg = data.base_resp?.status_msg ?? 'no active token plan subscription';
-    return [
-      unavailableBucket({
-        model_id: 'minimax-plan',
-        provider: 'minimax',
-        display_name: 'MiniMax',
-        window_label: 'coding plan',
-        tier_type: 'rolling_window',
-        reason: msg,
-      }),
-    ];
+    return fail(msg);
   }
 
   // Prefer the chat-model entry (highest interval total).
@@ -140,55 +121,44 @@ export async function scrapeMiniMax(): Promise<RawBucket[]> {
 
   if (intervalUsed !== null) {
     const r = resetFrom(entry.end_time, entry.remains_time);
-    buckets.push({
-      model_id: 'minimax-5h',
-      provider: 'minimax',
-      display_name: `MiniMax · 5-hour session`,
-      window_label: '5h session',
-      tier_type: 'rolling_window',
-      capacity: {
+    buckets.push(
+      planWindowBucket({
+        provider: 'minimax',
+        model_id: 'minimax-5h',
+        display_name: 'MiniMax · 5-hour session',
+        window_label: '5h session',
+        tier_type: 'rolling_window',
         used_pct: intervalUsed,
         reset_in_seconds: r.seconds,
         limit_window_hours: 5,
         resets_at: r.at,
         limit_label: `${model} coding plan`,
-      },
-      last_updated: new Date().toISOString(),
-      notes: model,
-    });
+        notes: model,
+      }),
+    );
   }
 
   if (weeklyUsed !== null) {
     const r = resetFrom(entry.weekly_end_time, entry.weekly_remains_time);
-    buckets.push({
-      model_id: 'minimax-weekly',
-      provider: 'minimax',
-      display_name: `MiniMax · Weekly`,
-      window_label: 'Weekly',
-      tier_type: 'periodic_fixed',
-      capacity: {
+    buckets.push(
+      planWindowBucket({
+        provider: 'minimax',
+        model_id: 'minimax-weekly',
+        display_name: 'MiniMax · Weekly',
+        window_label: 'Weekly',
+        tier_type: 'periodic_fixed',
         used_pct: weeklyUsed,
         reset_in_seconds: r.seconds,
         limit_window_hours: 168,
         resets_at: r.at,
         limit_label: `${model} coding plan`,
-      },
-      last_updated: new Date().toISOString(),
-      notes: model,
-    });
+        notes: model,
+      }),
+    );
   }
 
   if (buckets.length === 0) {
-    return [
-      unavailableBucket({
-        model_id: 'minimax-plan',
-        provider: 'minimax',
-        display_name: 'MiniMax',
-        window_label: 'coding plan',
-        tier_type: 'rolling_window',
-        reason: 'MiniMax returned no usable usage fields',
-      }),
-    ];
+    return fail('MiniMax returned no usable usage fields');
   }
 
   return buckets;

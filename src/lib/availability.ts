@@ -10,9 +10,9 @@
 // future text/agent surface), so they live here.
 // =============================================================================
 
-import { PRIORITY } from '../scraper/calculator.js';
+import { PRIORITY, markCooledDown } from '../scraper/calculator.js';
 import type { NormalizedQuotaBucket, Provider } from '../types/quota.js';
-import { classifyWindow } from './windows.js';
+import { classifyWindow, isMetered, isPlanRow } from './windows.js';
 import type { BucketSpec } from './windows.js';
 
 /**
@@ -21,7 +21,7 @@ import type { BucketSpec } from './windows.js';
  * Claude backup still shows its purchased credits, but they cannot be spent.
  */
 export function usableBackup(b: NormalizedQuotaBucket): boolean {
-  if (b.unavailable || b.tier_type !== 'metered') return false;
+  if (b.unavailable || isPlanRow(b)) return false;
   if (b.capacity.backup_enabled !== true) return false;
   if ((b.capacity.balance_usd ?? 0) > 0 || (b.capacity.balance_credits ?? 0) > 0) return true;
   // "Unlimited credits" reports no number because there is no cap to report.
@@ -38,7 +38,7 @@ export const MIN_FREE_PCT = 10;
 
 /** A plan window with enough free headroom to take a request on its own. */
 export function hasRoutingHeadroom(b: NormalizedQuotaBucket): boolean {
-  if (b.unavailable || b.tier_type === 'metered') return false;
+  if (b.unavailable || isMetered(b)) return false;
   // The account gate below marks blocked windows 999 even when their own bar
   // still has room; never count those as headroom again.
   if (b.routing_priority === PRIORITY.EXHAUSTED) return false;
@@ -55,7 +55,7 @@ export function accountHasHeadroom(
   spec: BucketSpec | undefined,
   rows: NormalizedQuotaBucket[],
 ): boolean {
-  const plan = rows.filter((b) => !b.unavailable && b.tier_type !== 'metered');
+  const plan = rows.filter((b) => !b.unavailable && isPlanRow(b));
   if (plan.length === 0) return false;
 
   const byKind = new Map<string, NormalizedQuotaBucket[]>();
@@ -69,6 +69,36 @@ export function accountHasHeadroom(
     if (!group.some(hasRoutingHeadroom)) return false;
   }
   return true;
+}
+
+/** Stable key for one provider + account (account '' for single-login providers). */
+function accountKey(b: { provider: Provider; account?: string }): string {
+  return `${b.provider}\u0000${b.account ?? ''}`;
+}
+
+function groupByAccount(
+  buckets: NormalizedQuotaBucket[],
+): Map<string, NormalizedQuotaBucket[]> {
+  const byAccount = new Map<string, NormalizedQuotaBucket[]>();
+  for (const b of buckets) {
+    const key = accountKey(b);
+    const list = byAccount.get(key);
+    if (list) list.push(b);
+    else byAccount.set(key, [b]);
+  }
+  return byAccount;
+}
+
+/** Per-account plan headroom, so several callers don't re-derive it. */
+function accountHeadroomMap(
+  buckets: NormalizedQuotaBucket[],
+  specFor: (provider: Provider) => BucketSpec | undefined,
+): Map<string, boolean> {
+  const headroom = new Map<string, boolean>();
+  for (const [key, rows] of groupByAccount(buckets)) {
+    headroom.set(key, accountHasHeadroom(specFor(rows[0].provider), rows));
+  }
+  return headroom;
 }
 
 /**
@@ -87,30 +117,16 @@ export function gateBlockedPlanWindows(
   buckets: NormalizedQuotaBucket[],
   specFor: (provider: Provider) => BucketSpec | undefined,
 ): NormalizedQuotaBucket[] {
-  const keyOf = (b: NormalizedQuotaBucket): string => `${b.provider}\u0000${b.account ?? ''}`;
-  const byAccount = new Map<string, NormalizedQuotaBucket[]>();
-  for (const b of buckets) {
-    const key = keyOf(b);
-    const list = byAccount.get(key);
-    if (list) list.push(b);
-    else byAccount.set(key, [b]);
-  }
-
   const blocked = new Set<string>();
-  for (const [key, rows] of byAccount) {
-    if (!rows.some((b) => b.tier_type !== 'metered')) continue;
+  for (const [key, rows] of groupByAccount(buckets)) {
+    if (!rows.some(isPlanRow)) continue;
     if (!accountHasHeadroom(specFor(rows[0].provider), rows)) blocked.add(key);
   }
   if (blocked.size === 0) return buckets;
 
   return buckets.map((b) => {
-    if (b.unavailable || b.tier_type === 'metered' || !blocked.has(keyOf(b))) return b;
-    return {
-      ...b,
-      waste_risk: 'NONE',
-      routing_priority: PRIORITY.EXHAUSTED,
-      waste_score: 0,
-    };
+    if (b.unavailable || isMetered(b) || !blocked.has(accountKey(b))) return b;
+    return markCooledDown(b);
   });
 }
 
@@ -125,25 +141,11 @@ export function nextPickEligible(
   specFor: (provider: Provider) => BucketSpec | undefined,
   buckets: NormalizedQuotaBucket[],
 ): (b: NormalizedQuotaBucket) => boolean {
-  const byAccount = new Map<string, NormalizedQuotaBucket[]>();
-  for (const b of buckets) {
-    const key = `${b.provider}\u0000${b.account ?? ''}`;
-    const list = byAccount.get(key);
-    if (list) list.push(b);
-    else byAccount.set(key, [b]);
-  }
-
-  const headroom = new Map<string, boolean>();
-  for (const [key, rows] of byAccount) {
-    headroom.set(key, accountHasHeadroom(specFor(rows[0].provider), rows));
-  }
+  const headroom = accountHeadroomMap(buckets, specFor);
 
   return (b) => {
-    if (b.tier_type === 'metered') return !b.unavailable;
-    return (
-      hasRoutingHeadroom(b) &&
-      headroom.get(`${b.provider}\u0000${b.account ?? ''}`) === true
-    );
+    if (isMetered(b)) return !b.unavailable;
+    return hasRoutingHeadroom(b) && headroom.get(accountKey(b)) === true;
   };
 }
 
@@ -156,7 +158,7 @@ export function providerAvailability(
 ): ProviderAvailability {
   if (rows.length === 0) return 'unavailable';
 
-  const planRows = rows.filter((b) => b.tier_type !== 'metered');
+  const planRows = rows.filter((b) => isPlanRow(b));
   if (planRows.length === 0) {
     // Meter-only providers (DeepInfra, DeepSeek) are usable while a row reports.
     return rows.some((b) => !b.unavailable) ? 'available' : 'unavailable';

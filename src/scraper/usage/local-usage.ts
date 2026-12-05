@@ -39,7 +39,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import type { Provider, TokenTally } from '../../types/quota.js';
+import { modelKey, type Provider, type TokenTally } from '../../types/quota.js';
 
 const HOME = os.homedir();
 
@@ -70,7 +70,7 @@ export function attributeProvider(model: string, hint: Provider): Provider {
   if (m.startsWith('qwen')) return 'qwen';
   // DeepInfra model ids are "org/model" — checked last so family prefixes win.
   if (m.includes('/')) {
-    const tail = m.split('/').pop() ?? m;
+    const tail = modelKey(m);
     if (tail.startsWith('kimi') || tail.includes('moonshot')) return 'moonshot';
     if (tail.startsWith('qwen')) return 'qwen';
     if (tail.startsWith('deepseek')) return 'deepseek';
@@ -85,6 +85,8 @@ export function attributeProvider(model: string, hint: Provider): Provider {
 // -----------------------------------------------------------------------------
 interface Source {
   name: string;
+  /** Human-readable label, joined into the usage-source string in build.ts. */
+  label: string;
   hint: Provider;
   root: string;
   matchName: (name: string) => boolean;
@@ -178,6 +180,7 @@ function parseQwen(o: Record<string, unknown>): UsageEvent | null {
 const SOURCES: Source[] = [
   {
     name: 'claude',
+    label: 'Claude Code',
     hint: 'anthropic',
     root: path.join(HOME, '.claude', 'projects'),
     matchName: (n) => n.endsWith('.jsonl'),
@@ -185,6 +188,7 @@ const SOURCES: Source[] = [
   },
   {
     name: 'codex',
+    label: 'Codex',
     hint: 'openai',
     root: path.join(HOME, '.codex', 'sessions'),
     matchName: (n) => n.endsWith('.jsonl'),
@@ -192,6 +196,7 @@ const SOURCES: Source[] = [
   },
   {
     name: 'kimi',
+    label: 'Kimi Code',
     hint: 'moonshot',
     root: path.join(HOME, '.kimi-code', 'sessions'),
     matchName: (n) => n === 'wire.jsonl',
@@ -199,12 +204,16 @@ const SOURCES: Source[] = [
   },
   {
     name: 'qwen',
+    label: 'Qwen',
     hint: 'qwen',
     root: path.join(HOME, '.qwen', 'projects'),
     matchName: (n) => n.endsWith('.jsonl'),
     parse: parseQwen,
   },
 ];
+
+/** Comma-joined human labels of every log source, for the usage-source string. */
+export const LOG_SOURCE_LABEL = SOURCES.map((s) => s.label).join(', ');
 
 // -----------------------------------------------------------------------------
 // Filesystem walk

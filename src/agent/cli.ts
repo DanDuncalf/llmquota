@@ -11,9 +11,10 @@
 // Exit codes: 0 ok, 1 error, 2 bad usage.
 // =============================================================================
 
-import { loadState } from './source.js';
+import { loadState, attachLoaded } from './source.js';
 import { queryState, listState } from './normalize.js';
 import { meteredHeadline } from '../lib/metered.js';
+import { isMetered } from '../lib/windows.js';
 import type { ListPayload, NormalizedWindow, QueryPayload } from './normalize.js';
 
 interface Options {
@@ -144,7 +145,7 @@ function renderText(payload: QueryPayload | ListPayload, listMode: boolean): str
   if (payload.recommended_next) {
     const r = payload.recommended_next;
     lines.push(
-      r.tier_type === 'metered'
+      isMetered(r)
         ? `next: ${r.display_name} ${r.window} — metered fallback`
         : `next: ${r.display_name} ${r.window} — ${r.remaining_pct}% left, resets in ${r.reset_in}`,
     );
@@ -193,9 +194,7 @@ async function main(): Promise<void> {
     ? listState(loaded.state)
     : queryState(loaded.state, query, { includeModels: opts.models });
 
-  payload.data.source = loaded.source;
-  payload.data.refreshed = loaded.refreshed;
-  if (loaded.refresh_error) payload.warnings.push(`refresh failed: ${loaded.refresh_error}`);
+  attachLoaded(payload, loaded);
 
   process.stdout.write(
     opts.text ? `${renderText(payload, listMode)}\n` : `${JSON.stringify(payload, null, 2)}\n`,

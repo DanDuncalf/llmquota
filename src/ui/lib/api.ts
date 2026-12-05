@@ -26,13 +26,6 @@ export interface QuotaStateResponse {
   card_errors?: CardLoadError[];
 }
 
-export interface CardsResponse {
-  cards: LoadedCard[];
-  errors: CardLoadError[];
-  dirs: string[];
-  writable_dir?: string;
-}
-
 export class ApiError extends Error {
   status: number;
   details: string[];
@@ -65,12 +58,6 @@ export async function fetchQuotaState(): Promise<QuotaStateResponse> {
   const r = await fetch('/api/quota-state', { headers: { Accept: 'application/json' } });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as QuotaStateResponse;
-}
-
-export async function fetchCards(): Promise<CardsResponse> {
-  const r = await fetch('/api/cards', { headers: { Accept: 'application/json' } });
-  if (!r.ok) throw await failure(r);
-  return (await r.json()) as CardsResponse;
 }
 
 /** Create or update one card. Server validates and returns it. */

@@ -30,14 +30,18 @@ threadbull/
 ├── config/cards/*.json         ← card specifications (shipped)
 ├── data/cards/*.json           ← card specifications (yours, gitignored)
 ├── llmquota.cmd                ← PATH wrapper for the agent CLI
-├── test/agent-smoke.mjs        ← MCP handshake + query smoke test
+├── test/agent-smoke.mjs        ← MCP handshake + query smoke test (live data)
+├── test/unit.test.ts           ← pure-logic unit tests (node --test)
 └── src/
     ├── env.ts                  ← tiny dependency-free .env loader (OS env wins)
     ├── version.ts              ← wordmark name + release label (v0.11)
     ├── lib/                    ← pure cross-layer helpers (no I/O)
+    │   ├── format.ts           ← human number formatting (token counts)
     │   ├── metered.ts          ← headline metered number (balance > credits > spend)
+    │   ├── numbers.ts          ← tolerant finite-number coercion
+    │   ├── recommend.ts        ← shared "next pick" + availability predicates
     │   ├── time.ts             ← human duration formatting
-    │   └── windows.ts          ← 5h/weekly/metered classification + row order
+    │   └── windows.ts          ← window classification (kind + order) + row predicates
     ├── types/quota.ts          ← buckets, provider_models, TokenTally, modelKey()
     ├── cards/
     │   ├── vocab.ts            ← palette names, window kinds/tiers/displays (no zod)
@@ -57,7 +61,7 @@ threadbull/
     │   ├── calculator.ts       ← pure waste-risk + routing-priority rules
     │   ├── mock-generator.ts   ← drifting mock state with the same shape as real
     │   ├── providers/          ← one scraper per provider (base.ts has shared helpers;
-    │   │                         credentials.ts has the OAuth lock + atomic writes)
+    │   │                         credentials.ts has the OAuth refresh loop + atomic writes)
     │   │                         claude, chatgpt, gemini, kimi, minimax,
     │   │                         deepinfra, deepseek, qwen
     │   └── usage/
@@ -68,13 +72,13 @@ threadbull/
     ├── scripts/
     │   ├── gemini-login.ts     ← link a Google account (Antigravity OAuth)
     │   ├── cards-check.ts      ← validate cards + cross-check state.json
-    │   ├── calc-check.ts
     │   └── reset-state.ts
     ├── server/
     │   ├── index.ts            ← Express + Zod validation + card CRUD
     │   └── text-render.ts      ← grouped report for curl / text clients
     └── ui/
         ├── components/ProviderCard.tsx  ← spec-driven windows + usage table
+        ├── components/ProviderChip.tsx  ← shared palette badge (link/span)
         ├── components/CardList.tsx      ← card registry (add/edit/delete)
         ├── components/CardEditor.tsx    ← card spec form
         ├── components/Dashboard.tsx     ← status panels + view switch

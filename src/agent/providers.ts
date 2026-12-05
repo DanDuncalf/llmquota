@@ -19,7 +19,7 @@ export interface ProviderMeta {
   company: string;
   /** Set when quota is reached through a CLI harness (Gemini via Agy). */
   harness?: string;
-  /** Models the harness serves — used only for query matching. */
+  /** Model ids the harness advertises — used for query matching and surfaced as the provider's catalog. */
   catalog?: string[];
   /** Manual billing schedule declared on the card (no provider API needed). */
   billing?: CardBilling;

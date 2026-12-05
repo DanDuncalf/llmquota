@@ -14,11 +14,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteCard, fetchHealth, fetchQuotaState, refreshCard, saveCard, ApiError } from '../lib/api.js';
 import type { QuotaStateResponse } from '../lib/api.js';
 import { ProviderCard } from './ProviderCard.js';
+import { ProviderChip } from './ProviderChip.js';
 import { CardList } from './CardList.js';
 import { APP_TITLE, APP_NAME, APP_VERSION_LABEL } from '../../version.js';
-import { modelKey } from '../../types/quota.js';
 import type { NormalizedQuotaBucket, Provider, StatusGroup } from '../../types/quota.js';
-import { paletteOf } from '../lib/meta.js';
+import { LABEL_CLS, statusMeta } from '../lib/meta.js';
 import { isWeeklyWindow } from '../../lib/windows.js';
 import { specFor, specMap } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
@@ -770,7 +770,7 @@ function Header({
           className="w-full card !p-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 mt-2"
           title="The model the router would pick right now (lowest priority with at least 10% headroom in every cap)"
         >
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500">Next pick</span>
+          <span className={LABEL_CLS}>Next pick</span>
           <span className="text-sm font-medium text-emerald-300">
             ★ {summary.top_recommendation.display_name ?? summary.top_recommendation.model_id}
           </span>
@@ -817,34 +817,14 @@ function StatusStat({
       title={`${label}: ${n} provider${n === 1 ? '' : 's'}`}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[10px] uppercase tracking-wider text-zinc-500">{label}</span>
+        <span className={LABEL_CLS}>{label}</span>
         <span className={`stat-num text-lg ${accent}`}>{n}</span>
       </div>
       <div className="mt-1.5 flex flex-wrap gap-1">
         {list.length > 0 ? (
           list.map((p) => {
             const spec = specFor(specs, p);
-            const palette = paletteOf(spec.palette);
-            return spec.url ? (
-              <a
-                key={p}
-                href={spec.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={`Open ${spec.label} console in a new tab`}
-                className={`chip !px-1.5 !py-0 text-[10px] ${palette.badge} hover:brightness-125 focus:outline-none focus:ring-2 focus:ring-white/30 transition`}
-              >
-                {spec.label}
-              </a>
-            ) : (
-              <span
-                key={p}
-                className={`chip !px-1.5 !py-0 text-[10px] ${palette.badge}`}
-                title={spec.notes}
-              >
-                {spec.label}
-              </span>
-            );
+            return <ProviderChip key={p} spec={spec} className="!px-1.5 !py-0 text-[10px]" />;
           })
         ) : (
           <span className="text-[11px] text-zinc-600">none</span>
@@ -854,29 +834,38 @@ function StatusStat({
   );
 }
 
+/** Status words shown in the legend, with their accent tone. The emoji / label
+ *  / description come from `statusMeta` so they can't drift from the card chips. */
+const LEGEND: {
+  status: 'CRITICAL' | 'MODERATE' | 'cooldown' | 'metered' | 'unavailable';
+  tone: string;
+}[] = [
+  { status: 'CRITICAL', tone: 'text-amber-300' },
+  { status: 'MODERATE', tone: 'text-emerald-300' },
+  { status: 'cooldown', tone: 'text-red-300' },
+  { status: 'metered', tone: 'text-blue-300' },
+  { status: 'unavailable', tone: 'text-zinc-400' },
+];
+
 function Legend() {
-  const items: { emoji: string; label: string; tone: string; desc: string }[] = [
-    { emoji: '⚡', label: 'HIGH PRIORITY', tone: 'text-amber-300', desc: 'Expiring free capacity — use immediately' },
-    { emoji: '🟢', label: 'ACTIVE', tone: 'text-emerald-300', desc: 'Ready to accept requests' },
-    { emoji: '🔴', label: 'COOLDOWN', tone: 'text-red-300', desc: 'At max capacity — wait for reset' },
-    { emoji: '🪙', label: 'METERED', tone: 'text-blue-300', desc: 'Pay-as-you-go — last-resort fallback' },
-    { emoji: '⚠️', label: 'UNAVAILABLE', tone: 'text-zinc-400', desc: 'No credential / no active plan for this window' },
-  ];
   return (
     <footer className="mt-10 pt-6 border-t border-surface-700/60">
       <h2 className="text-xs uppercase tracking-wider text-zinc-500 mb-3">Status legend</h2>
       <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        {items.map((it) => (
-          <li key={it.label} className="card !p-3 flex items-start gap-3" title={it.desc}>
-            <span className="text-lg leading-none mt-0.5" aria-hidden>
-              {it.emoji}
-            </span>
-            <div>
-              <div className={`text-sm font-medium ${it.tone}`}>{it.label}</div>
-              <div className="text-xs text-zinc-500 mt-0.5">{it.desc}</div>
-            </div>
-          </li>
-        ))}
+        {LEGEND.map(({ status, tone }) => {
+          const meta = statusMeta(status);
+          return (
+            <li key={status} className="card !p-3 flex items-start gap-3" title={meta.description}>
+              <span className="text-lg leading-none mt-0.5" aria-hidden>
+                {meta.emoji}
+              </span>
+              <div>
+                <div className={`text-sm font-medium ${tone}`}>{meta.label}</div>
+                <div className="text-xs text-zinc-500 mt-0.5">{meta.description}</div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       <p className="text-[11px] text-zinc-600 mt-6">
         Auto-refresh every {POLL_INTERVAL_MS / 1000}s · routed to lowest routing_priority · token

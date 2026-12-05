@@ -27,3 +27,12 @@ export function formatDuration(
   if (m > 0) return `${m}m`;
   return withSeconds ? `${s}s` : '0m';
 }
+
+/** Seconds until the next Sunday 00:00 UTC — used by weekly-cap mock windows. */
+export function secondsUntilSundayUtc(now: Date = new Date()): number {
+  const next = new Date(now);
+  const daysUntilSunday = (7 - next.getUTCDay()) % 7;
+  next.setUTCDate(next.getUTCDate() + (daysUntilSunday === 0 ? 7 : daysUntilSunday));
+  next.setUTCHours(0, 0, 0, 0);
+  return Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
+}

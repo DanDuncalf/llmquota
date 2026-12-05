@@ -1,15 +1,27 @@
 // =============================================================================
 // Credential-file helpers
 // =============================================================================
-// Claude and Kimi both refresh OAuth tokens and write the rotated pair back to
-// a CLI-owned file. Refresh tokens rotate: two writers (the daemon and a
-// one-shot scrape) must not interleave, so the whole refresh runs under a lock
-// file and the write is atomic. Gemini and ChatGPT do the same write without
-// the lock. Keep that machinery here instead of copying it per provider.
+// Tolerant JSON read/write for CLI-owned credential files, plus the shared
+// self-refreshing OAuth loop. Claude and Kimi both refresh OAuth tokens and
+// write the rotated pair back: refresh tokens rotate, so two writers (the daemon
+// and a one-shot scrape) must not interleave — the whole refresh runs under a
+// lock file and the write is atomic. `refreshOauthToken` centralizes that loop
+// instead of copying it per provider; Gemini and ChatGPT refresh with client
+// secrets / no lock, so they keep their own thin wrappers. `readJson` is the
+// shared tolerant file read used by the providers.
 // =============================================================================
 
 import fs from 'node:fs';
 import path from 'node:path';
+
+/** Read and parse a JSON file, returning null when missing or unparseable. */
+export function readJson<T>(file: string): T | null {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Run `fn` while holding an exclusive lock file. `timeoutMessage` is the error
@@ -74,4 +86,83 @@ export function writeJsonAtomic(
     ...(mode !== undefined ? { mode } : {}),
   });
   fs.renameSync(tmp, file);
+}
+
+/** Per-provider pieces for the shared self-refreshing OAuth loop. */
+export interface OauthRefreshSpec<C> {
+  /** Read the stored login; null when there is none at all. */
+  read: () => C | null;
+  /** Persist the updated login (atomic). Must run BEFORE the token is used. */
+  write: (cred: C) => void;
+  /** Build the URL-encoded form body from the stored refresh token. */
+  buildForm: (cred: C) => string;
+  /** POST the form; returns the HTTP status and raw body. */
+  postForm: (form: string) => Promise<{ status: number; body: string }>;
+  /** True when the stored access token is still usable. */
+  isFresh: (cred: C) => boolean;
+  /** The stored access token. */
+  accessToken: (cred: C) => string | undefined;
+  /** The stored refresh token. */
+  refreshToken: (cred: C) => string | undefined;
+  /** Lock file guarding the refresh (rotating refresh tokens must not race). */
+  lockPath: string;
+  /** Error after waiting too long for the lock. */
+  lockTimeoutMessage: string;
+  /** Called when no usable login exists: return null, or throw to fail. */
+  noLogin: () => null;
+  /** Error when a login exists but has no refresh token. */
+  noRefreshTokenError: () => Error;
+  /** Error when the token endpoint rejects the refresh (400/401). */
+  rejectedError: (status: number) => Error;
+  /** Error for any other non-2xx status. */
+  httpError: (status: number) => Error;
+  /** Parse the raw response body into an updated login (throws if unusable). */
+  applyResponse: (cred: C, body: string) => C;
+  /** Provider tag for log lines, e.g. "claude". */
+  logTag: string;
+  /** ISO expiry string for the "refreshed" log line, from the new login. */
+  expiryLog: (cred: C) => string;
+}
+
+/**
+ * Shared self-refreshing OAuth loop for Claude and Kimi. Re-reads under the
+ * lock (a live CLI or a racing scrape may have refreshed first), refreshes only
+ * when still stale, and persists BEFORE returning the new access token because
+ * refresh tokens rotate (the old one is already dead).
+ */
+export async function refreshOauthToken<C>(
+  spec: OauthRefreshSpec<C>,
+  force: boolean,
+): Promise<string | null> {
+  const first = spec.read();
+  if (!first || (!spec.accessToken(first) && !spec.refreshToken(first))) {
+    return spec.noLogin();
+  }
+  if (!force && spec.isFresh(first)) return spec.accessToken(first)!;
+  if (!spec.refreshToken(first)) throw spec.noRefreshTokenError();
+  const staleAccess = spec.accessToken(first);
+
+  return withFileLock(spec.lockPath, spec.lockTimeoutMessage, async () => {
+    // Someone else may have refreshed while we waited for the lock.
+    const cur = spec.read();
+    if (!cur || !spec.refreshToken(cur)) throw spec.noRefreshTokenError();
+    if (spec.isFresh(cur) && (!force || spec.accessToken(cur) !== staleAccess)) {
+      return spec.accessToken(cur)!;
+    }
+
+    const form = spec.buildForm(cur);
+    const { status, body } = await spec.postForm(form);
+
+    if (status < 200 || status >= 300) {
+      console.warn(`[${spec.logTag}] token refresh failed: HTTP ${status}: ${body.slice(0, 200)}`);
+      if (status === 400 || status === 401) throw spec.rejectedError(status);
+      throw spec.httpError(status);
+    }
+
+    const next = spec.applyResponse(cur, body);
+    // Persist BEFORE using it: the old refresh token is already dead.
+    spec.write(next);
+    console.log(`[${spec.logTag}] OAuth token refreshed; expires ${spec.expiryLog(next)}`);
+    return spec.accessToken(next)!;
+  });
 }

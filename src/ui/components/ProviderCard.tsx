@@ -22,11 +22,14 @@ import { CapacityBar } from './CapacityBar.js';
 import { CountdownTimer } from './CountdownTimer.js';
 import { resolveRenewal } from '../../cards/renewal.js';
 import type { ResolvedRenewal } from '../../cards/renewal.js';
-import { fmtTokens, paletteOf, statusMeta } from '../lib/meta.js';
+import { fmtTokens, LABEL_CLS, plural, statusMeta } from '../lib/meta.js';
+import type { StatusMeta } from '../lib/meta.js';
 import { modelKey } from '../../types/quota.js';
 import { summarizeMetered } from '../../lib/metered.js';
 import { formatDuration } from '../../lib/time.js';
-import { classifyWindow, isSuppressedWindow, orderBuckets } from '../../lib/windows.js';
+import { isPlanRow, isSuppressedWindow, orderBuckets } from '../../lib/windows.js';
+import { bucketStatus } from '../../scraper/calculator.js';
+import { ProviderChip } from './ProviderChip.js';
 import {
   describeWindow,
   displayOf,
@@ -54,19 +57,90 @@ function formatCredits(n: number | null | undefined): string {
   return Number.isInteger(n) ? n.toLocaleString() : n.toFixed(2);
 }
 
+/** "Dec 5" (same year) or "Dec 5, 2024" — the card's short date form. */
+function shortDate(when: Date): string {
+  const sameYear = when.getFullYear() === new Date().getFullYear();
+  return when.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' as const }),
+  });
+}
+
+/** Map a bucket to its chip presentation via the shared `bucketStatus` word. */
+function statusOf(bucket: NormalizedQuotaBucket): StatusMeta {
+  return statusMeta(bucketStatus(bucket));
+}
+
+/** Status pill: emoji + label, chip-colored, with a hover explanation. */
+function StatusChip({
+  status,
+  detail,
+  className = '',
+}: {
+  status: StatusMeta;
+  detail?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`chip ${status.chip}${className ? ` ${className}` : ''}`}
+      title={detail ? `${status.description} · ${detail}` : status.description}
+    >
+      <span aria-hidden>{status.emoji}</span>
+      {status.label}
+    </span>
+  );
+}
+
+/** Small caption line under a row body; `inline` renders the metered variant. */
+function Caption({
+  caption,
+  compact,
+  inline,
+}: {
+  caption?: string;
+  compact?: boolean;
+  inline?: boolean;
+}) {
+  if (!caption) return null;
+  if (inline) {
+    return (
+      <span
+        className={
+          compact
+            ? 'min-w-0 basis-full text-[10px] leading-tight text-zinc-500'
+            : 'min-w-0 truncate text-[10px] text-zinc-500'
+        }
+        title={caption}
+      >
+        · {caption}
+      </span>
+    );
+  }
+  return (
+    <div
+      className={`mt-0.5 text-[10px] text-zinc-500 ${compact ? 'leading-snug' : 'truncate'}`}
+      title={caption}
+    >
+      {caption}
+    </div>
+  );
+}
+
 /**
  * Favicon candidates for the footer logo, in preference order: the provider's
  * own domain first, then the Google favicon service as a last resort (some
  * sites, e.g. chatgpt.com, only publish their icon at a hashed CDN path).
  * A failed candidate simply advances to the next one.
  */
-function faviconCandidates(spec: CardLike): string[] {
+function faviconCandidates(spec: CardLike, href?: string): string[] {
   // Prefer the company site (the logo sits next to the company name and links
   // there); consoles live on product domains like claude.ai / chatgpt.com.
-  const href = spec.website ?? spec.url;
-  if (!href) return [];
+  const target = href ?? spec.website ?? spec.url;
+  if (!target) return [];
   try {
-    const { origin, host } = new URL(href);
+    const { origin, host } = new URL(target);
     return [
       `${origin}/favicon.ico`,
       `${origin}/favicon.svg`,
@@ -78,10 +152,10 @@ function faviconCandidates(spec: CardLike): string[] {
 }
 
 /** Small provider mark next to the footer's domain label. */
-function ProviderLogo({ spec }: { spec: CardLike }) {
+function ProviderLogo({ spec, href }: { spec: CardLike; href?: string }) {
   const sources = useMemo(
-    () => faviconCandidates(spec),
-    [spec.website, spec.url, spec.id],
+    () => faviconCandidates(spec, href),
+    [href, spec.website, spec.url, spec.id],
   );
   const [index, setIndex] = useState(0);
   useEffect(() => setIndex(0), [sources]);
@@ -135,12 +209,7 @@ function creditExpiry(iso: string | undefined): {
   if (Number.isNaN(ts)) return { date: iso, remaining: '', urgent: false, title: iso };
 
   const when = new Date(ts);
-  const sameYear = when.getFullYear() === new Date().getFullYear();
-  const date = when.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' as const }),
-  });
+  const date = shortDate(when);
   const secs = Math.round((ts - Date.now()) / 1000);
 
   return {
@@ -156,7 +225,7 @@ function ResetCredits({ credits }: { credits: UsageResetCredit[] }) {
   return (
     <div className="mt-3 pt-3 border-t border-surface-700/50">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+        <span className={LABEL_CLS}>
           Usage limit resets
         </span>
         <span
@@ -201,12 +270,7 @@ function renewalWhen(iso: string): {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return null;
   const when = new Date(ts);
-  const sameYear = when.getFullYear() === new Date().getFullYear();
-  const date = when.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' as const }),
-  });
+  const date = shortDate(when);
   const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((start(when) - start(new Date())) / 86_400_000);
   return {
@@ -307,7 +371,7 @@ function CurrencyBody({
             <span className={compact ? 'stat-num text-base leading-none text-blue-300' : 'stat-num text-lg text-blue-300'}>
               {formatUsd(balance)}
             </span>
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+            <span className={LABEL_CLS}>
               prepaid credits
             </span>
           </div>
@@ -329,18 +393,9 @@ function CurrencyBody({
             <span className={compact ? 'stat-num text-base leading-none text-blue-300' : 'stat-num text-lg text-blue-300'}>
               {formatCredits(m.credits)}
             </span>
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500">credits</span>
+            <span className={LABEL_CLS}>credits</span>
           </div>
-          {caption && (
-            <div
-              className={`mt-0.5 text-[10px] text-zinc-500 ${
-                compact ? 'leading-snug' : 'truncate'
-              }`}
-              title={caption}
-            >
-              {caption}
-            </div>
-          )}
+          <Caption caption={caption} compact={compact} />
         </>
       ) : hasBalance || hasSpend ? (
         <>
@@ -348,20 +403,11 @@ function CurrencyBody({
             <span className={compact ? 'stat-num text-base leading-none text-blue-300' : 'stat-num text-lg text-blue-300'}>
               {formatUsd(hasBalance ? balance : spend)}
             </span>
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+            <span className={LABEL_CLS}>
               {hasBalance ? 'balance' : 'spent'}
             </span>
           </div>
-          {caption && (
-            <div
-              className={`mt-0.5 text-[10px] text-zinc-500 ${
-                compact ? 'leading-snug' : 'truncate'
-              }`}
-              title={caption}
-            >
-              {caption}
-            </div>
-          )}
+          <Caption caption={caption} compact={compact} />
         </>
       ) : (
         <p className="text-[11px] text-zinc-400">{caption ?? bucket.notes ?? '—'}</p>
@@ -413,16 +459,7 @@ function PercentBody({
           />
         </span>
       </div>
-      {caption && (
-        <div
-          className={`mt-0.5 text-[10px] text-zinc-500 ${
-            compact ? 'leading-snug' : 'truncate'
-          }`}
-          title={caption}
-        >
-          {caption}
-        </div>
-      )}
+      <Caption caption={caption} compact={compact} />
     </>
   );
 }
@@ -439,8 +476,7 @@ function WindowRow({
   compact?: boolean;
 }) {
   const isUnavailable = Boolean(bucket.unavailable);
-  const isExhausted = bucket.routing_priority === 999 && !isUnavailable;
-  const status = statusMeta(bucket.waste_risk, bucket.tier_type, isExhausted, isUnavailable);
+  const status = statusOf(bucket);
   const display = displayOf(spec, bucket);
   const label = labelOf(spec, bucket);
   const detail = describeWindow(spec, bucket);
@@ -464,10 +500,7 @@ function WindowRow({
               ★ NEXT
             </span>
           )}
-          <span className={`chip ${status.chip} !px-2 !py-0.5`} title={`${status.description} · ${detail}`}>
-            <span aria-hidden>{status.emoji}</span>
-            {status.label}
-          </span>
+          <StatusChip status={status} detail={detail} className="!px-2 !py-0.5" />
         </div>
       </div>
 
@@ -549,18 +582,7 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
               {stat.unit}
             </span>
           )}
-          {caption && (
-            <span
-              className={
-                compact
-                  ? 'min-w-0 basis-full text-[10px] leading-tight text-zinc-500'
-                  : 'min-w-0 truncate text-[10px] text-zinc-500'
-              }
-              title={caption}
-            >
-              · {caption}
-            </span>
-          )}
+          <Caption caption={caption} compact={compact} inline />
         </>
       ) : (
         <span className="min-w-0 truncate text-[11px] text-zinc-400">
@@ -595,9 +617,9 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
   return (
     <div className="mt-3 pt-3 border-t border-surface-700/50">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] uppercase tracking-wider text-zinc-500">Token usage</span>
+        <span className={LABEL_CLS}>Token usage</span>
         <span className="text-[10px] text-zinc-600">
-          {models.catalog.length} model{models.catalog.length === 1 ? '' : 's'} ·{' '}
+          {plural(models.catalog.length, 'model')} ·{' '}
           {models.catalog_source === 'provider_api'
             ? 'provider API'
             : models.catalog_source === 'local_config'
@@ -619,7 +641,7 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
       ) : (
         <table className={`mt-2 w-full text-[11px] ${compact ? 'table-fixed' : ''}`}>
           <thead>
-            <tr className="text-[10px] uppercase tracking-wider text-zinc-500">
+            <tr className={LABEL_CLS}>
               <th className="text-left font-normal">model</th>
               <th
                 className={`text-right font-normal ${compact ? 'w-10' : 'w-12'}`}
@@ -718,7 +740,8 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
               data-no-drag
             >
               {models.catalog.map((m) => {
-                const label = catalogLabels[m];
+                const label = labelFor(m);
+                const named = label !== m;
                 const used = usedKeys.has(modelKey(m));
                 return (
                   <span
@@ -729,14 +752,14 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
                         : 'bg-zinc-700/30 text-zinc-400 border border-zinc-600/40'
                     }`}
                     title={
-                      label
+                      named
                         ? `${label} · ${m} · ${used ? 'used in the last 24h' : 'no traffic in the last 24h'}`
                         : used
                           ? 'used in the last 24h'
                           : 'no traffic in the last 24h'
                     }
                   >
-                    {label ?? m}
+                    {label}
                   </span>
                 );
               })}
@@ -863,13 +886,12 @@ export function ProviderCard({
   menu,
   compact,
 }: Props) {
-  const palette = paletteOf(spec.palette);
   const lead = leadBucket(spec, buckets);
   const resetCredits = resetCreditsOf(buckets);
   const renewal = resolveRenewal(buckets, spec.billing);
   // Metered/prepaid cards have no renewal to report — say nothing rather than
   // nagging. Every card with a plan window gets a date or an explicit "not set".
-  const tracksRenewal = buckets.some((b) => b.tier_type !== 'metered');
+  const tracksRenewal = buckets.some((b) => isPlanRow(b));
   const anyNext = buckets.some((b) => b.model_id === topRecommendationId);
   const host = hostOf(spec.url);
   // Footer identity links to the company's own site when declared; a card that
@@ -887,27 +909,20 @@ export function ProviderCard({
   const visibleBuckets = orderedBuckets.filter(
     (b) => !isSuppressedWindow(spec, b, orderedBuckets),
   );
-  const hasPlanWindows = orderedBuckets.some((b) => displayOf(spec, b) !== 'currency');
+  const hasNonCurrencyRows = orderedBuckets.some((b) => displayOf(spec, b) !== 'currency');
   // The header count must match the rows actually rendered: a window can be
   // reported but suppressed (0%-used 5h behind a spent weekly cap), and
   // counting it made the header disagree with the card body.
   const windowCount = visibleBuckets.length;
   // Meter-only cards (DeepInfra, DeepSeek) already label their single row
   // METERED STANDBY; repeating the same chip in the header says nothing.
-  const hasPlanBuckets = buckets.some((b) => b.tier_type !== 'metered');
+  const hasPlanBuckets = buckets.some((b) => isPlanRow(b));
 
   // The whole card is draggable, but a drag that starts on a link, button or
   // the inner scrollbox must keep its native behaviour (click / scroll).
   const dragArmed = useRef(false);
 
-  const leadStatus = lead
-    ? statusMeta(
-        lead.waste_risk,
-        lead.tier_type,
-        lead.routing_priority === 999 && !lead.unavailable,
-        Boolean(lead.unavailable),
-      )
-    : null;
+  const leadStatus = lead ? statusOf(lead) : null;
 
   const cardTop = anyNext ? 'card-top ring-2 ring-amber-400/70' : '';
   const accentBar = `before:absolute before:left-0 before:top-0 before:bottom-0 before:w-0.5 ${
@@ -993,38 +1008,15 @@ export function ProviderCard({
               ⠿
             </span>
           )}
-          {spec.url ? (
-            <a
-              href={spec.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`Open ${spec.label} — ${host}`}
-              aria-label={`Open ${spec.label} console in a new tab (${host})`}
-              className={`chip ${palette.badge} hover:brightness-125 focus:outline-none focus:ring-2 focus:ring-white/30 transition`}
-            >
-              {spec.label}
-              <span aria-hidden className="ml-1 opacity-60">
-                ↗
-              </span>
-            </a>
-          ) : (
-            <span className={`chip ${palette.badge}`} title={spec.notes}>
-              {spec.label}
-            </span>
-          )}
+          <ProviderChip spec={spec} arrow host={host} />
           <span
-            title={`${windowCount} quota window${windowCount === 1 ? '' : 's'} shown for this card`}
-            className="text-[10px] uppercase tracking-wider text-zinc-500"
+            title={`${plural(windowCount, 'quota window')} shown for this card`}
+            className={LABEL_CLS}
           >
-            {windowCount} window{windowCount === 1 ? '' : 's'}
+            {plural(windowCount, 'window')}
           </span>
         </div>
-        {leadStatus && hasPlanBuckets && (
-          <span className={`chip ${leadStatus.chip} shrink-0`} title={leadStatus.description}>
-            <span aria-hidden>{leadStatus.emoji}</span>
-            {leadStatus.label}
-          </span>
-        )}
+        {leadStatus && hasPlanBuckets && <StatusChip status={leadStatus} className="shrink-0" />}
         {menu && <CardMenu {...menu} />}
       </header>
 
@@ -1052,7 +1044,7 @@ export function ProviderCard({
           </p>
         ) : (
           visibleBuckets.map((b) =>
-            hasPlanWindows && displayOf(spec, b) === 'currency' ? (
+            hasNonCurrencyRows && displayOf(spec, b) === 'currency' ? (
               <MeteredLine key={b.model_id} spec={spec} bucket={b} compact={compact} />
             ) : (
               <WindowRow
@@ -1081,12 +1073,12 @@ export function ProviderCard({
             aria-label={`Open ${companyName} in a new tab (${companyHost})`}
             className="flex min-w-0 items-center gap-1.5 text-zinc-600 hover:text-zinc-300 transition-colors"
           >
-            <ProviderLogo spec={spec} />
+            <ProviderLogo spec={spec} href={companyHref} />
             <span className="truncate">{companyName}</span>
           </a>
         ) : (
           <span className="flex min-w-0 items-center gap-1.5 text-zinc-600" title={spec.notes}>
-            <ProviderLogo spec={spec} />
+            <ProviderLogo spec={spec} href={companyHref} />
             <span className="truncate">{companyName}</span>
           </span>
         )}

@@ -48,14 +48,21 @@
 // platform.moonshot.ai key returns 401 here.
 // =============================================================================
 
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket, HttpError } from './base.js';
-import { withFileLock, writeJsonAtomic } from './credentials.js';
+import {
+  httpJson,
+  unavailableBucket,
+  HttpError,
+  parseNumeric,
+  planWindowBucket,
+  resetSecondsFrom,
+} from './base.js';
+import { readJson, refreshOauthToken, writeJsonAtomic } from './credentials.js';
+import type { OauthRefreshSpec } from './credentials.js';
 
 const ENDPOINT = process.env.KIMI_USAGE_ENDPOINT ?? 'https://api.kimi.com/coding/v1/usages';
 
@@ -135,21 +142,12 @@ function currentPeriod(): string {
 }
 
 function resetSeconds(iso: string | undefined): { seconds: number; at?: string } {
-  if (!iso) return { seconds: 0 };
-  const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return { seconds: 0 };
-  return { seconds: Math.max(0, Math.round((ts - Date.now()) / 1000)), at: iso };
-}
-
-function num(v: string | number | undefined): number {
-  if (v === undefined) return 0;
-  const n = typeof v === 'number' ? v : parseFloat(v);
-  return Number.isFinite(n) ? n : 0;
+  return resetSecondsFrom({ iso });
 }
 
 function rawToPct(w: RawWindow): number {
-  const limit = num(w.limit);
-  const used = num(w.used);
+  const limit = parseNumeric(w.limit) ?? 0;
+  const used = parseNumeric(w.used) ?? 0;
   if (limit <= 0) return 0;
   return Math.round(Math.max(0, Math.min(100, (used / limit) * 100)) * 10) / 10;
 }
@@ -169,22 +167,19 @@ function bucket(
   limitLabel = 'Code Plan',
 ): RawBucket {
   const { seconds, at } = resetSeconds(resetIso);
-  return {
-    model_id: modelId,
+  return planWindowBucket({
     provider: 'moonshot',
+    model_id: modelId,
     display_name: displayName,
     window_label: windowLabel,
     tier_type: tier,
-    capacity: {
-      used_pct: usedPct,
-      reset_in_seconds: seconds,
-      limit_window_hours: hours,
-      resets_at: at,
-      limit_label: limitLabel,
-    },
-    last_updated: new Date().toISOString(),
+    used_pct: usedPct,
+    reset_in_seconds: seconds,
+    limit_window_hours: hours,
+    resets_at: at,
+    limit_label: limitLabel,
     notes: limitLabel,
-  };
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -243,10 +238,8 @@ function kimiCredentialPaths(): string[] {
  *  nothing). */
 function readKimiCredential(): KimiCredentialFile | null {
   for (const file of kimiCredentialPaths()) {
-    try {
-      const data = JSON.parse(fs.readFileSync(file, 'utf8')) as KimiCredentialFile['data'];
-      if (data.access_token || data.refresh_token) return { file, data };
-    } catch { /* missing or unparseable — try the next candidate */ }
+    const data = readJson<KimiCredentialFile['data']>(file);
+    if (data && (data.access_token || data.refresh_token)) return { file, data };
   }
   return null;
 }
@@ -285,45 +278,28 @@ async function postRefreshForm(
   }
 }
 
-/**
- * Return a usable access token from the CLI's credential file, refreshing
- * (and persisting) it when expired or about to be. `force` refreshes even if
- * the stored token looks fresh — used after the usage API rejected it with
- * 401. Throws when a login exists but cannot be refreshed.
- */
-async function resolveKimiAccessToken(force: boolean): Promise<string> {
-  const first = readKimiCredential();
-  if (!first) throw new Error('no Kimi Code credential file found (run `kimi` to log in)');
-  if (!force && tokenIsFresh(first.data)) return first.data.access_token!;
-  if (!first.data.refresh_token) throw new Error(`${LOGIN_HINT} (no refresh token stored)`);
-  const staleAccess = first.data.access_token;
-
-  return withFileLock(
-    REFRESH_LOCK_PATH,
-    'timed out waiting for Kimi token refresh lock',
-    async () => {
-    // A live Kimi session (or a racing scrape) may have refreshed meanwhile.
-    const cur = readKimiCredential();
-    if (!cur?.data.refresh_token) throw new Error(`${LOGIN_HINT} (no refresh token stored)`);
-    if (tokenIsFresh(cur.data) && (!force || cur.data.access_token !== staleAccess)) {
-      return cur.data.access_token!;
-    }
-
-    const form = new URLSearchParams({
+const KIMI_OAUTH_REFRESH: OauthRefreshSpec<KimiCredentialFile> = {
+  read: readKimiCredential,
+  write: writeKimiCredential,
+  buildForm: (cred) =>
+    new URLSearchParams({
       client_id: OAUTH_CLIENT_ID,
       grant_type: 'refresh_token',
-      refresh_token: cur.data.refresh_token,
-    }).toString();
-    const { status, body } = await postRefreshForm(form);
-
-    if (status < 200 || status >= 300) {
-      console.warn(`[kimi] token refresh failed: HTTP ${status}: ${body.slice(0, 200)}`);
-      if (status === 400 || status === 401) {
-        throw new Error(`${LOGIN_HINT} (refresh rejected, HTTP ${status})`);
-      }
-      throw new Error(`Kimi token refresh failed: HTTP ${status}`);
-    }
-
+      refresh_token: cred.data.refresh_token!,
+    }).toString(),
+  postForm: postRefreshForm,
+  isFresh: (cred) => tokenIsFresh(cred.data),
+  accessToken: (cred) => cred.data.access_token,
+  refreshToken: (cred) => cred.data.refresh_token,
+  lockPath: REFRESH_LOCK_PATH,
+  lockTimeoutMessage: 'timed out waiting for Kimi token refresh lock',
+  noLogin: () => {
+    throw new Error('no Kimi Code credential file found (run `kimi` to log in)');
+  },
+  noRefreshTokenError: () => new Error(`${LOGIN_HINT} (no refresh token stored)`),
+  rejectedError: (status) => new Error(`${LOGIN_HINT} (refresh rejected, HTTP ${status})`),
+  httpError: (status) => new Error(`Kimi token refresh failed: HTTP ${status}`),
+  applyResponse: (cred, body) => {
     const tok = JSON.parse(body) as {
       access_token?: string;
       refresh_token?: string;
@@ -332,22 +308,32 @@ async function resolveKimiAccessToken(force: boolean): Promise<string> {
       token_type?: string;
     };
     if (!tok.access_token) throw new Error('Kimi token refresh returned no access_token');
-
-    cur.data = {
-      ...cur.data,
-      access_token: tok.access_token,
-      refresh_token: tok.refresh_token ?? cur.data.refresh_token,
-      // the CLI writes expires_at as float epoch seconds — keep that shape
-      expires_at: Date.now() / 1000 + (tok.expires_in ?? cur.data.expires_in ?? 900),
-      ...(tok.scope !== undefined ? { scope: tok.scope } : {}),
-      ...(tok.token_type !== undefined ? { token_type: tok.token_type } : {}),
-      ...(tok.expires_in !== undefined ? { expires_in: tok.expires_in } : {}),
+    return {
+      ...cred,
+      data: {
+        ...cred.data,
+        access_token: tok.access_token,
+        refresh_token: tok.refresh_token ?? cred.data.refresh_token,
+        // the CLI writes expires_at as float epoch seconds — keep that shape
+        expires_at: Date.now() / 1000 + (tok.expires_in ?? cred.data.expires_in ?? 900),
+        ...(tok.scope !== undefined ? { scope: tok.scope } : {}),
+        ...(tok.token_type !== undefined ? { token_type: tok.token_type } : {}),
+        ...(tok.expires_in !== undefined ? { expires_in: tok.expires_in } : {}),
+      },
     };
-    // Persist BEFORE using it: the old refresh token is already dead.
-    writeKimiCredential(cur);
-    console.log('[kimi] OAuth token refreshed; expires', new Date(cur.data.expires_at! * 1000).toISOString());
-    return cur.data.access_token!;
-  });
+  },
+  logTag: 'kimi',
+  expiryLog: (cred) => new Date(cred.data.expires_at! * 1000).toISOString(),
+};
+
+/**
+ * Return a usable access token from the CLI's credential file, refreshing
+ * (and persisting) it when expired or about to be. `force` refreshes even if
+ * the stored token looks fresh — used after the usage API rejected it with
+ * 401. Throws when a login exists but cannot be refreshed.
+ */
+async function resolveKimiAccessToken(force: boolean): Promise<string> {
+  return (await refreshOauthToken(KIMI_OAUTH_REFRESH, force))!;
 }
 
 export async function scrapeKimi(): Promise<RawBucket[]> {
@@ -356,14 +342,7 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
   if (!apiKey) {
     if (!readKimiCredential()) {
       return [
-        unavailableBucket({
-          model_id: 'kimi-usage',
-          provider: 'moonshot',
-          display_name: 'Kimi',
-          window_label: 'plan windows',
-          tier_type: 'rolling_window',
-          reason: 'no KIMI_API_KEY set and no Kimi Code credential file found (run `kimi` to log in)',
-        }),
+        fail('no KIMI_API_KEY set and no Kimi Code credential file found (run `kimi` to log in)'),
       ];
     }
     oauthMode = true;
@@ -372,16 +351,7 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       console.warn('[kimi]', reason);
-      return [
-        unavailableBucket({
-          model_id: 'kimi-usage',
-          provider: 'moonshot',
-          display_name: 'Kimi',
-          window_label: 'plan windows',
-          tier_type: 'rolling_window',
-          reason,
-        }),
-      ];
+      return [fail(reason)];
     }
   }
 
@@ -483,16 +453,7 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
   }
 
   if (buckets.length === 0) {
-    return [
-      unavailableBucket({
-        model_id: 'kimi-usage',
-        provider: 'moonshot',
-        display_name: 'Kimi',
-        window_label: 'plan windows',
-        tier_type: 'rolling_window',
-        reason: 'Kimi returned no usage windows for this account',
-      }),
-    ];
+    return [fail('Kimi returned no usage windows for this account')];
   }
 
   return buckets;
@@ -504,6 +465,18 @@ function fetchUsage(apiKey: string): Promise<KimiUsageResponse> {
   });
 }
 
+const KIMI_UNAVAILABLE_SPEC = {
+  model_id: 'kimi-usage',
+  provider: 'moonshot',
+  display_name: 'Kimi',
+  window_label: 'plan windows',
+  tier_type: 'rolling_window',
+} as const;
+
+function fail(reason: string): RawBucket {
+  return unavailableBucket({ ...KIMI_UNAVAILABLE_SPEC, reason });
+}
+
 function kimiUnavailable(err: unknown): RawBucket {
   const reason =
     err instanceof HttpError && err.status === 401 && !process.env.KIMI_API_KEY && !process.env.MOONSHOT_API_KEY
@@ -512,12 +485,5 @@ function kimiUnavailable(err: unknown): RawBucket {
         ? 'Kimi Code key rejected (need a Kimi Code key, sk-kimi-…)'
         : `Kimi usage fetch failed — ${(err as Error).message}`;
   console.warn('[kimi]', reason);
-  return unavailableBucket({
-    model_id: 'kimi-usage',
-    provider: 'moonshot',
-    display_name: 'Kimi',
-    window_label: 'plan windows',
-    tier_type: 'rolling_window',
-    reason,
-  });
+  return fail(reason);
 }

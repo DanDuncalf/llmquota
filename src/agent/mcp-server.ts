@@ -15,13 +15,44 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { loadState } from './source.js';
+import { loadState, attachLoaded } from './source.js';
 import { queryState, listState } from './normalize.js';
 import { APP_NAME, APP_VERSION } from '../version.js';
 import type { ListPayload, QueryPayload } from './normalize.js';
 import type { LoadedState } from './source.js';
+import { providers } from './providers.js';
+import { CONFIG } from './config.js';
 
 type Payload = QueryPayload | ListPayload;
+
+/** A few company-name examples ("label/alias/…") derived from the card registry. */
+function companyExamples(max = 6): string {
+  const out: string[] = [];
+  for (const p of providers()) {
+    if (out.length >= max) break;
+    const names = [p.label.toLowerCase()];
+    for (const a of p.aliases) {
+      const v = a.toLowerCase();
+      if (!names.includes(v) && v.length <= 12 && !v.includes(' ')) names.push(v);
+      if (names.length >= 3) break;
+    }
+    out.push(names.join('/'));
+  }
+  return out.join(', ');
+}
+
+/** A few example model names from providers that advertise a catalog. */
+function modelExamples(max = 3): string {
+  const names: string[] = [];
+  for (const p of providers()) {
+    for (const m of p.catalog ?? []) {
+      if (names.length >= max) break;
+      names.push(m);
+    }
+    if (names.length >= max) break;
+  }
+  return names.map((n) => `"${n}"`).join(', ');
+}
 
 const server = new McpServer({
   name: APP_NAME.toLowerCase(),
@@ -29,9 +60,7 @@ const server = new McpServer({
 });
 
 function finish(payload: Payload, loaded: LoadedState) {
-  payload.data.source = loaded.source;
-  payload.data.refreshed = loaded.refreshed;
-  if (loaded.refresh_error) payload.warnings.push(`refresh failed: ${loaded.refresh_error}`);
+  attachLoaded(payload, loaded);
   return {
     content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }],
   };
@@ -47,7 +76,7 @@ function failure(err: unknown) {
             ok: false,
             error: err instanceof Error ? err.message : String(err),
             hint:
-              'Check that the llmquota checkout exists and has node_modules installed, and, for fresh data, that the dashboard is running on 127.0.0.1:8787.',
+              `Check that the llmquota checkout exists and has node_modules installed, and, for fresh data, that the dashboard is running on ${CONFIG.apiBase}.`,
           },
           null,
           2,
@@ -64,8 +93,8 @@ server.registerTool(
     title: 'Get LLM quota',
     description:
       'Check how much LLM capacity or credit is left before starting (or continuing) a task. ' +
-      'Query by company name (claude, openai/chatgpt, gemini/agy/antigravity, kimi, minimax, deepinfra, deepseek, qwen), ' +
-      'by model name (e.g. "gpt-6.1-sol", "gemini-3.8-flash-high", "kimi-for-coding"), ' +
+      `Query by company name (${companyExamples()}), ` +
+      `by model name (e.g. ${modelExamples()}), ` +
       'or by account email/local-part (e.g. "you@example.com") for the multi-account Agy harness. ' +
       'Returns JSON containing dollars_left (prepaid USD) and credits_left (ChatGPT usage credits), ' +
       'five_hour and weekly windows (used_pct, remaining_pct, resets_at, reset_in), per-model token ' +
@@ -75,7 +104,7 @@ server.registerTool(
         .string()
         .min(1)
         .describe(
-          'Company ("claude", "openai", "gemini", "agy", "kimi"), model ("gpt-6.1-sol", "gemini-3.8-flash-high"), or account email/local-part ("you@example.com").',
+          `Company (${companyExamples()}), model (${modelExamples()}), or account email/local-part ("you@example.com").`,
         ),
       refresh: z
         .boolean()

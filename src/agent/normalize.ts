@@ -19,9 +19,9 @@ import { findCard } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
 import { formatDuration } from '../lib/time.js';
 import { MIN_FREE_PCT, nextPickEligible, providerAvailability } from '../lib/availability.js';
-import { classifyWindow, isSuppressedWindow } from '../lib/windows.js';
+import { classifyWindow, isMetered, isPlanRow, isSuppressedWindow } from '../lib/windows.js';
 import type { WindowKind } from '../lib/windows.js';
-import { pickTopRecommendation } from '../scraper/calculator.js';
+import { PRIORITY, pickTopRecommendation } from '../scraper/calculator.js';
 import { providers as providerList, providerMeta, aliasMatches } from './providers.js';
 import type { ProviderMeta } from './providers.js';
 import { stateAgeSeconds } from './source.js';
@@ -49,7 +49,6 @@ export interface AgentBucket {
     limit_label?: string;
   };
   waste_risk?: WasteRiskLevel;
-  waste_score?: number;
   routing_priority?: number;
   last_updated?: string;
   notes?: string;
@@ -59,10 +58,6 @@ export interface AgentBucket {
 }
 
 export interface AgentTokenTally {
-  input?: number;
-  output?: number;
-  cache_read?: number;
-  cache_write?: number;
   total?: number;
   requests?: number;
 }
@@ -77,9 +72,7 @@ export interface AgentModelUsage {
 
 export interface AgentProviderModels {
   provider: string;
-  account?: string;
   catalog?: string[];
-  catalog_labels?: Record<string, string>;
   usage?: AgentModelUsage[];
 }
 
@@ -242,7 +235,7 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
     dollars_spent: cap.spend_usd == null ? null : round(cap.spend_usd, 2),
     spend_period: cap.spend_period_label ?? null,
     risk: bucket.waste_risk ?? 'NONE',
-    routing_priority: bucket.routing_priority ?? 999,
+    routing_priority: bucket.routing_priority ?? PRIORITY.EXHAUSTED,
     available: !unavailable,
     unavailable_reason: bucket.unavailable_reason ?? null,
     notes: bucket.notes ?? null,
@@ -271,6 +264,24 @@ function normalizeModels(models: AgentProviderModels | undefined): NormalizedMod
   }));
 }
 
+/**
+ * First value across the provider's metered rows that passes `isValue`
+ * (default: non-null). Replaces the old per-field
+ * `metered.map(selector).find(predicate)` chains without materializing an
+ * intermediate array.
+ */
+function firstMeteredValue<T>(
+  metered: NormalizedWindow[],
+  selector: (w: NormalizedWindow) => T,
+  isValue: (v: T) => boolean = (v) => v != null,
+): T | null {
+  for (const w of metered) {
+    const v = selector(w);
+    if (isValue(v)) return v;
+  }
+  return null;
+}
+
 /** One normalized provider entry (per provider, or per account for Gemini). */
 function normalizeOne(
   meta: ProviderMeta,
@@ -287,10 +298,10 @@ function normalizeOne(
   const weekly = windows.find((w) => w.kind === 'weekly') ?? null;
   const metered = windows.filter((w) => w.kind === 'metered');
 
-  const dollarsLeft = metered.map((w) => w.dollars_left).find((v) => v != null) ?? null;
-  const creditsLeft = metered.map((w) => w.credits_left).find((v) => v != null) ?? null;
-  const dollarsSpent = metered.map((w) => w.dollars_spent).find((v) => v != null) ?? null;
-  const spendPeriod = metered.map((w) => w.spend_period).find(Boolean) ?? null;
+  const dollarsLeft = firstMeteredValue(metered, (w) => w.dollars_left);
+  const creditsLeft = firstMeteredValue(metered, (w) => w.credits_left);
+  const dollarsSpent = firstMeteredValue(metered, (w) => w.dollars_spent);
+  const spendPeriod = firstMeteredValue(metered, (w) => w.spend_period, Boolean);
   const renewal = resolveRenewal(own, meta.billing);
 
   // Same availability vocabulary as the dashboard panels, computed with the
@@ -299,7 +310,7 @@ function normalizeOne(
     card,
     own as unknown as NormalizedQuotaBucket[],
   );
-  const hasPlanRows = own.some((b) => b.tier_type !== 'metered');
+  const hasPlanRows = own.some((b) => isPlanRow(b));
   const status: ProviderStatus =
     availability === 'unavailable'
       ? 'unavailable'
@@ -329,7 +340,7 @@ function normalizeOne(
     auto_renew: renewal?.auto_renew ?? null,
     five_hour: fiveHour,
     weekly,
-    // Extra windows only (headline 5h/weekly already above; metered lives here):
+    // Every window except the headline 5h/weekly — metered and `other` rows live here:
     windows: windows.filter((w) => w !== fiveHour && w !== weekly),
     // Provider-level reason only when nothing is available. A partial miss (e.g.
     // Claude's disabled backup row) belongs to that window, not the provider.
@@ -344,8 +355,8 @@ function normalizeOne(
         ).risk
       : 'NONE',
     models: normalizeModels(models),
-    // Agy has no local token logs yet; expose its advertised model list so the
-    // caller knows what it can route through the harness.
+    // A harness without local token logs has no usage rows yet; expose its
+    // advertised model list so the caller knows what it can route through it.
     ...(meta.harness && meta.catalog ? { catalog: meta.catalog } : {}),
     catalog_size: models?.catalog?.length ?? meta.catalog?.length ?? 0,
   };
@@ -459,6 +470,17 @@ function exactModelMatches(
   return out;
 }
 
+/** Common payload metadata (generated_at + age/staleness). Caller adds `source`. */
+function buildMeta(state: AgentState): PayloadMeta {
+  const age = stateAgeSeconds(state);
+  return {
+    generated_at: state?.generated_at ?? null,
+    age_seconds: Number.isFinite(age) ? age : null,
+    age: Number.isFinite(age) ? formatDuration(age) : 'unknown',
+    stale: age > 300,
+  };
+}
+
 /** Query by company name, model name, or account email/local-part. */
 export function queryState(
   state: AgentState,
@@ -546,10 +568,7 @@ export function queryState(
     query: q || null,
     matched_by: matchedBy,
     data: {
-      generated_at: state?.generated_at ?? null,
-      age_seconds: Number.isFinite(age) ? age : null,
-      age: Number.isFinite(age) ? formatDuration(age) : 'unknown',
-      stale: age > 300,
+      ...buildMeta(state),
       source: state?.source ?? 'real',
     },
     providers,
@@ -580,7 +599,7 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
 
   const meta = providerMeta(top.provider ?? '');
   const account = top.account ?? null;
-  const metered = top.tier_type === 'metered';
+  const metered = isMetered(top);
   return {
     provider: top.provider ?? meta.id,
     ...(meta.harness ? { harness: meta.harness } : {}),
@@ -614,12 +633,7 @@ export function listState(state: AgentState): ListPayload {
   const age = stateAgeSeconds(state);
   return {
     ok: true,
-    data: {
-      generated_at: state?.generated_at ?? null,
-      age_seconds: Number.isFinite(age) ? age : null,
-      age: Number.isFinite(age) ? formatDuration(age) : 'unknown',
-      stale: age > 300,
-    },
+    data: buildMeta(state),
     providers,
     recommended_next: recommendedNext(state),
     warnings: age > 900 ? [`snapshot is ${formatDuration(age)} old`] : [],

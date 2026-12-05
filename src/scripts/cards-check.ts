@@ -6,9 +6,9 @@
 //
 //   npm run cards:check
 //
-// Exit code 1 when a card fails to load, declares duplicate window ids, or has
-// a window id that the scraper can never emit (informational orphans are not
-// failures — a JSON-only card is a supported state).
+// Exit code 1 when a card fails to load (bad JSON) or declares duplicate
+// window ids. Orphan buckets and cards with no data in the last snapshot are
+// informational, not failures — a JSON-only card is a supported state.
 // =============================================================================
 
 import '../env.js';

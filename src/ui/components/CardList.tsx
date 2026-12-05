@@ -14,8 +14,9 @@ import { useCallback, useEffect, useState } from 'react';
 import type { NormalizedQuotaBucket } from '../../types/quota.js';
 import type { ApiError, CardLoadError, LoadedCard } from '../lib/api.js';
 import { deleteCard, saveCard } from '../lib/api.js';
-import { paletteOf } from '../lib/meta.js';
+import { plural } from '../lib/meta.js';
 import { CardEditor } from './CardEditor.js';
+import { ProviderChip } from './ProviderChip.js';
 
 type Editing = { isNew: boolean; card?: LoadedCard; presetId?: string } | null;
 
@@ -144,9 +145,8 @@ export function CardList({
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Cards</h2>
           <p className="text-[11px] text-zinc-500 mt-0.5">
-            {cards.length} card{cards.length === 1 ? '' : 's'} · {shownCount} shown ·{' '}
-            {withData} with data · {cards.length - withData} waiting · {errors.length} load error
-            {errors.length === 1 ? '' : 's'}
+            {plural(cards.length, 'card')} · {shownCount} shown ·{' '}
+            {withData} with data · {cards.length - withData} waiting · {plural(errors.length, 'load error')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -236,16 +236,15 @@ export function CardList({
           const buckets = bucketsByProvider.get(card.id) ?? [];
           const measured = buckets.length > 0;
           const unavailable = measured && buckets.every((b) => b.unavailable);
-          const palette = paletteOf(card.palette);
           const state = !card.shown
             ? measured
-              ? `template · ${buckets.length} window${buckets.length === 1 ? '' : 's'}`
+              ? `template · ${plural(buckets.length, 'window')}`
               : 'template (off)'
             : !measured
             ? 'waiting for data'
             : unavailable
               ? 'unavailable'
-              : `${buckets.length} window${buckets.length === 1 ? '' : 's'}`;
+              : `${plural(buckets.length, 'window')}`;
 
           return (
             <div
@@ -253,9 +252,7 @@ export function CardList({
               className="grid grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_6rem_minmax(0,1fr)_8rem] gap-x-3 gap-y-1 px-4 py-2.5 border-b border-surface-700/40 last:border-b-0 items-center hover:bg-surface-800/40 transition-colors"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <span className={`chip ${palette.badge} !px-1.5 !py-0 text-[10px] shrink-0`}>
-                  {card.label}
-                </span>
+                <ProviderChip spec={card} className="!px-1.5 !py-0 text-[10px] shrink-0" plain />
                 {card.company && (
                   <span className="text-[11px] text-zinc-500 truncate">{card.company}</span>
                 )}

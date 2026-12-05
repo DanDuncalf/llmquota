@@ -3,7 +3,9 @@
 // =============================================================================
 // Usage:
 //   npm run reset-state         # regenerate once and exit
-//   npm run reset-state --keep  # regenerate but preserve balances
+//
+// `--keep` is accepted for compatibility but is a no-op — the mock generator
+// always produces a fresh random snapshot.
 // =============================================================================
 
 import { resetMockState } from '../scraper/mock-generator.js';

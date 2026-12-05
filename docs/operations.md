@@ -22,7 +22,8 @@ npm run cards:check           # validate card JSON + cross-check state.json
 npm run query -- kimi         # agent CLI, text (same as llmquota.cmd kimi)
 npm run query -- --json       # every vendor, JSON (add --json to any query)
 npm run mcp                   # MCP server on stdio (for an agent client)
-npm run test:agent            # MCP + CLI smoke test
+npm run test:agent            # MCP + CLI smoke test (live data)
+npm test                      # pure-logic unit tests (node --test)
 npm run typecheck             # tsc --noEmit
 ```
 
@@ -39,6 +40,7 @@ Verification for any non-trivial change: `npm run typecheck` must pass.
 | UI | `npm run ui:build` |
 | Scraper | `npm run scrape:mock -- --once --out=data/mock-state.json` — on a running install never omit `--out` (it would overwrite the daemon's real snapshot) |
 | Card JSON | `npm run cards:check` |
+| Pure logic (`src/lib/`, `src/scraper/calculator.ts`, `src/cards/renewal.ts`, …) | `npm test` |
 | `src/agent/` | `npm run test:agent` (needs the dashboard or a fresh `data/state.json`) |
 | Any card-related code | `npm run typecheck && npm run cards:check && npm run ui:build` |
 

@@ -15,7 +15,7 @@ import { modelKey } from '../../types/quota.js';
 import type { Provider, ProviderModels } from '../../types/quota.js';
 import { loadRegistry } from '../../cards/registry.js';
 import type { ModelRollup, LocalUsageResult } from './local-usage.js';
-import { emptyTally } from './local-usage.js';
+import { LOG_SOURCE_LABEL } from './local-usage.js';
 import type { CatalogResult, MonthlyUsage } from './catalogs.js';
 import type { DeepSeekPlatformUsage } from './deepseek-platform.js';
 
@@ -30,7 +30,7 @@ interface BuildInput {
 const EMPTY_CATALOG: CatalogResult = { models: [], source: 'unavailable' };
 
 function usageSourceFor(provider: Provider, hasLocal: boolean, hasMonthly: boolean): string {
-  const localLabel = 'local CLI logs (Claude Code, Codex, Kimi Code, Qwen)';
+  const localLabel = `local CLI logs (${LOG_SOURCE_LABEL})`;
   if (hasMonthly) return `${provider} billing API (monthly)`;
   if (hasLocal) return localLabel;
   return 'none';
@@ -147,4 +147,4 @@ export function buildProviderModels(input: BuildInput): ProviderModels[] {
 }
 
 /** Empty rollup helper re-exported for callers that need a zero tally. */
-export { emptyTally };
+export { emptyTally } from './local-usage.js';

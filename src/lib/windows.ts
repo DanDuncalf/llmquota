@@ -7,7 +7,9 @@
 // Gemini account) or orphan providers with no card.
 // =============================================================================
 
-export type WindowKind = 'five_hour' | 'weekly' | 'metered' | 'other';
+import { WINDOW_KINDS, type WindowKind } from '../cards/vocab.js';
+
+export type { WindowKind };
 
 export interface WindowSpec {
   id: string;
@@ -32,6 +34,16 @@ export interface OrderableBucket extends ClassifiableBucket {
   capacity?: { used_pct?: number; limit_window_hours?: number } | null;
 }
 
+/** True for a pay-as-you-go row (tier_type 'metered'). */
+export function isMetered(b: { tier_type?: string }): boolean {
+  return b.tier_type === 'metered';
+}
+
+/** True for a plan-cap row (rolling/periodic, not metered). */
+export function isPlanRow(b: { tier_type?: string }): boolean {
+  return b.tier_type !== 'metered';
+}
+
 function declaredWindow(
   spec: BucketSpec | undefined,
   bucket: { model_id?: string },
@@ -44,8 +56,8 @@ export function classifyWindow(
   bucket: ClassifiableBucket,
 ): WindowKind {
   const declared = declaredWindow(spec, bucket)?.kind;
-  if (declared === 'five_hour' || declared === 'weekly' || declared === 'metered') {
-    return declared;
+  if (declared && (WINDOW_KINDS as readonly string[]).includes(declared)) {
+    return declared as WindowKind;
   }
 
   const label = `${bucket.window_label ?? ''} ${bucket.display_name ?? ''}`.toLowerCase();
@@ -59,7 +71,7 @@ export function classifyWindow(
     return 'five_hour';
   }
   if (hours === 168 || /weekly|7\s*-?\s*(d|day)/.test(label)) return 'weekly';
-  if (bucket.tier_type === 'metered') return 'metered';
+  if (isMetered(bucket)) return 'metered';
   return 'other';
 }
 
@@ -121,8 +133,8 @@ export function orderBuckets<T extends OrderableBucket>(
     const oa = orderIndexOf(spec, a);
     const ob = orderIndexOf(spec, b);
     if (oa !== ob) return oa - ob;
-    const am = a.tier_type === 'metered' ? 1 : 0;
-    const bm = b.tier_type === 'metered' ? 1 : 0;
+    const am = isMetered(a) ? 1 : 0;
+    const bm = isMetered(b) ? 1 : 0;
     if (am !== bm) return am - bm;
     const ah = hoursOf(spec, a);
     const bh = hoursOf(spec, b);

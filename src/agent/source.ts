@@ -31,6 +31,20 @@ export interface LoadedState extends ReadStateResult {
   refresh_error: string | null;
 }
 
+/**
+ * Attach load provenance (`source`, `refreshed`) to a payload and surface a
+ * refresh failure as a warning. Shared by the CLI and MCP server so both
+ * annotate a payload the same way.
+ */
+export function attachLoaded<
+  T extends { data: { source?: string; refreshed?: boolean }; warnings: string[] },
+>(payload: T, loaded: LoadedState): T {
+  payload.data.source = loaded.source;
+  payload.data.refreshed = loaded.refreshed;
+  if (loaded.refresh_error) payload.warnings.push(`refresh failed: ${loaded.refresh_error}`);
+  return payload;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

@@ -33,8 +33,16 @@ import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { MinorMoney, RawBucket } from './base.js';
-import { httpJson, parseMinorMoney, roundMoney, unavailableBucket } from './base.js';
-import { withFileLock, writeJsonAtomic } from './credentials.js';
+import {
+  httpJson,
+  parseMinorMoney,
+  roundMoney,
+  unavailableBucket,
+  planWindowBucket,
+  resetSecondsFrom,
+} from './base.js';
+import { readJson, refreshOauthToken, writeJsonAtomic } from './credentials.js';
+import type { OauthRefreshSpec } from './credentials.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -142,12 +150,8 @@ const CACHE_MAX_AGE_MS = Math.max(
 );
 
 function readCache(): ClaudeUsageCache | null {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(CACHE_PATH, 'utf8')) as ClaudeUsageCache;
-    return parsed?.fetched_at ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = readJson<ClaudeUsageCache>(CACHE_PATH);
+  return parsed?.fetched_at ? parsed : null;
 }
 
 function writeCache(cache: ClaudeUsageCache): void {
@@ -216,13 +220,10 @@ interface StoredOauth {
 }
 
 function readCredsFile(): { raw: Record<string, unknown>; oauth: StoredOauth } | null {
-  try {
-    const raw = JSON.parse(fs.readFileSync(CLAUDE_CREDENTIALS(), 'utf8')) as Record<string, unknown>;
-    const oauth = raw.claudeAiOauth as StoredOauth | undefined;
-    return oauth ? { raw, oauth } : null;
-  } catch {
-    return null;
-  }
+  const raw = readJson<Record<string, unknown>>(CLAUDE_CREDENTIALS());
+  if (!raw) return null;
+  const oauth = raw.claudeAiOauth as StoredOauth | undefined;
+  return oauth ? { raw, oauth } : null;
 }
 
 function writeCredsFile(raw: Record<string, unknown>): void {
@@ -234,8 +235,9 @@ function tokenIsFresh(o: StoredOauth | undefined): boolean {
 }
 
 /** POST a form body to the OAuth endpoint with curl (body via stdin, so the
- *  refresh token never shows up in a process listing). curl is used because
- *  Cloudflare 403s Node's fetch TLS fingerprint on these hosts. */
+ *  refresh token never shows up in a process listing). Unlike the claude.ai web
+ *  endpoint, platform.claude.com is not behind the same Cloudflare
+ *  TLS-fingerprint filter; curl is kept here for the stdin body. */
 function curlPostForm(url: string, form: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -261,6 +263,48 @@ function curlPostForm(url: string, form: string): Promise<{ status: number; body
   });
 }
 
+const CLAUDE_OAUTH_REFRESH: OauthRefreshSpec<{ raw: Record<string, unknown>; oauth: StoredOauth }> = {
+  read: readCredsFile,
+  write: (cred) => writeCredsFile({ ...cred.raw, claudeAiOauth: cred.oauth }),
+  buildForm: (cred) =>
+    new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: cred.oauth.refreshToken!,
+      client_id: OAUTH_CLIENT_ID,
+    }).toString(),
+  postForm: (form) => curlPostForm(OAUTH_TOKEN_URL, form),
+  isFresh: (cred) => tokenIsFresh(cred.oauth),
+  accessToken: (cred) => cred.oauth.accessToken,
+  refreshToken: (cred) => cred.oauth.refreshToken,
+  lockPath: REFRESH_LOCK_PATH,
+  lockTimeoutMessage: 'timed out waiting for Claude token refresh lock',
+  noLogin: () => null,
+  noRefreshTokenError: () => new ClaudeAuthError(`${LOGIN_HINT} (no refresh token stored)`),
+  rejectedError: (status) =>
+    // invalid_grant: refresh token revoked/rotated elsewhere — needs a real login.
+    new ClaudeAuthError(`${LOGIN_HINT} (refresh rejected, HTTP ${status})`),
+  httpError: (status) => new Error(`Claude token refresh failed: HTTP ${status}`),
+  applyResponse: (cred, body) => {
+    const tok = JSON.parse(body) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      scope?: string;
+    };
+    if (!tok.access_token) throw new Error('Claude token refresh returned no access_token');
+    const next: StoredOauth = {
+      ...cred.oauth,
+      accessToken: tok.access_token,
+      refreshToken: tok.refresh_token ?? cred.oauth.refreshToken,
+      expiresAt: Date.now() + (tok.expires_in ?? 3600) * 1000,
+    };
+    if (tok.scope) next.scopes = tok.scope.split(' ').filter(Boolean);
+    return { raw: cred.raw, oauth: next };
+  },
+  logTag: 'claude',
+  expiryLog: (cred) => new Date(cred.oauth.expiresAt!).toISOString(),
+};
+
 /**
  * Return a usable OAuth access token, refreshing (and persisting) it when it is
  * expired or about to be. `force` refreshes even if the stored token looks
@@ -270,73 +314,14 @@ function curlPostForm(url: string, form: string): Promise<{ status: number; body
  */
 export async function getOauthToken(force = false): Promise<string | null> {
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return process.env.CLAUDE_CODE_OAUTH_TOKEN;
-
-  const first = readCredsFile();
-  if (!first?.oauth.accessToken && !first?.oauth.refreshToken) return null;
-  if (!force && tokenIsFresh(first.oauth)) return first.oauth.accessToken!;
-  if (!first.oauth.refreshToken) throw new ClaudeAuthError(`${LOGIN_HINT} (no refresh token stored)`);
-  const staleAccess = first.oauth.accessToken;
-
-  return withFileLock(
-    REFRESH_LOCK_PATH,
-    'timed out waiting for Claude token refresh lock',
-    async () => {
-    // Someone else may have refreshed while we waited for the lock.
-    const cur = readCredsFile();
-    if (!cur?.oauth.refreshToken) throw new ClaudeAuthError(`${LOGIN_HINT} (no refresh token stored)`);
-    if (tokenIsFresh(cur.oauth) && (!force || cur.oauth.accessToken !== staleAccess)) {
-      return cur.oauth.accessToken!;
-    }
-
-    const form = new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: cur.oauth.refreshToken,
-      client_id: OAUTH_CLIENT_ID,
-    }).toString();
-    const { status, body } = await curlPostForm(OAUTH_TOKEN_URL, form);
-
-    if (status < 200 || status >= 300) {
-      console.warn(`[claude] token refresh failed: HTTP ${status}: ${body.slice(0, 200)}`);
-      if (status === 400 || status === 401) {
-        // invalid_grant: refresh token revoked/rotated elsewhere — needs a real login.
-        throw new ClaudeAuthError(`${LOGIN_HINT} (refresh rejected, HTTP ${status})`);
-      }
-      throw new Error(`Claude token refresh failed: HTTP ${status}`);
-    }
-
-    const tok = JSON.parse(body) as {
-      access_token?: string;
-      refresh_token?: string;
-      expires_in?: number;
-      scope?: string;
-    };
-    if (!tok.access_token) throw new Error('Claude token refresh returned no access_token');
-
-    const next: StoredOauth = {
-      ...cur.oauth,
-      accessToken: tok.access_token,
-      refreshToken: tok.refresh_token ?? cur.oauth.refreshToken,
-      expiresAt: Date.now() + (tok.expires_in ?? 3600) * 1000,
-    };
-    if (tok.scope) next.scopes = tok.scope.split(' ').filter(Boolean);
-    // Persist BEFORE using it: the old refresh token is already dead.
-    writeCredsFile({ ...cur.raw, claudeAiOauth: next });
-    console.log('[claude] OAuth token refreshed; expires', new Date(next.expiresAt!).toISOString());
-    return next.accessToken!;
-  });
+  return refreshOauthToken(CLAUDE_OAUTH_REFRESH, force);
 }
 
 /** Read the Claude org UUID (needed for the claude.ai web endpoint). */
 function readOrgUuid(): string | null {
   if (process.env.CLAUDE_ORG_UUID) return process.env.CLAUDE_ORG_UUID;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(CLAUDE_CONFIG(), 'utf8')) as {
-      oauthAccount?: { organizationUuid?: string };
-    };
-    return parsed.oauthAccount?.organizationUuid ?? null;
-  } catch {
-    return null;
-  }
+  const parsed = readJson<{ oauthAccount?: { organizationUuid?: string } }>(CLAUDE_CONFIG());
+  return parsed?.oauthAccount?.organizationUuid ?? null;
 }
 
 async function fetchOauthUsage(token: string): Promise<ClaudeUsageResponse> {
@@ -415,10 +400,7 @@ async function fetchWebUsage(sessionKey: string, orgUuid: string): Promise<Claud
 }
 
 function resetSeconds(w: UsageWindow): number {
-  if (!w.resets_at) return 0;
-  const ts = Date.parse(w.resets_at);
-  if (Number.isNaN(ts)) return 0;
-  return Math.max(0, Math.round((ts - Date.now()) / 1000));
+  return resetSecondsFrom({ iso: w.resets_at ?? undefined }).seconds;
 }
 
 function windowBucket(
@@ -431,22 +413,20 @@ function windowBucket(
   note: string,
   lastUpdated: string = new Date().toISOString(),
 ): RawBucket {
-  return {
-    model_id: modelId,
+  return planWindowBucket({
     provider: 'anthropic',
+    model_id: modelId,
     display_name: displayName,
     window_label: windowLabel,
     tier_type: tier,
-    capacity: {
-      used_pct: Math.round(Math.max(0, Math.min(100, w.utilization)) * 10) / 10,
-      reset_in_seconds: resetSeconds(w),
-      limit_window_hours: hours,
-      resets_at: w.resets_at ?? undefined,
-      limit_label: note,
-    },
+    used_pct: Math.round(Math.max(0, Math.min(100, w.utilization)) * 10) / 10,
+    reset_in_seconds: resetSeconds(w),
+    limit_window_hours: hours,
+    resets_at: w.resets_at ?? undefined,
+    limit_label: note,
     last_updated: lastUpdated,
     notes: note,
-  };
+  });
 }
 
 function parseScaledUnits(
@@ -653,6 +633,17 @@ function buildBuckets(
   return buckets;
 }
 
+const USAGE_UNAVAILABLE_SPEC = {
+  model_id: 'claude-usage',
+  provider: 'anthropic',
+  display_name: 'Claude',
+  tier_type: 'rolling_window',
+} as const;
+
+function unavailable(reason: string, windowLabel?: string): RawBucket {
+  return unavailableBucket({ ...USAGE_UNAVAILABLE_SPEC, window_label: windowLabel, reason });
+}
+
 export async function scrapeClaude(): Promise<RawBucket[]> {
   const cache = readCache();
   const now = Date.now();
@@ -678,13 +669,9 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
       );
     }
     return [
-      unavailableBucket({
-        model_id: 'claude-usage',
-        provider: 'anthropic',
-        display_name: 'Claude',
-        tier_type: 'rolling_window',
-        reason: `${cache.last_error ?? 'Claude usage rate limited'} — retrying after ${shortTime(cache.retry_at!)}`,
-      }),
+      unavailable(
+        `${cache.last_error ?? 'Claude usage rate limited'} — retrying after ${shortTime(cache.retry_at!)}`,
+      ),
     ];
   }
 
@@ -705,16 +692,7 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
       : !orgUuid
       ? 'no Claude org UUID — log into Claude Code once, or set CLAUDE_ORG_UUID'
       : 'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN';
-    return [
-      unavailableBucket({
-        model_id: 'claude-usage',
-        provider: 'anthropic',
-        display_name: 'Claude',
-        window_label: 'plan windows',
-        tier_type: 'rolling_window',
-        reason,
-      }),
-    ];
+    return [unavailable(reason, 'plan windows')];
   }
 
   // 2. Poll at most once per MIN_FETCH_INTERVAL_MS, however often the scraper
@@ -791,27 +769,15 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
       );
     }
 
-    return [
-      unavailableBucket({
-        model_id: 'claude-usage',
-        provider: 'anthropic',
-        display_name: 'Claude',
-        tier_type: 'rolling_window',
-        reason: friendly ?? `Claude usage fetch failed — ${(err as Error).message}`,
-      }),
-    ];
+    return [unavailable(friendly ?? `Claude usage fetch failed — ${(err as Error).message}`)];
   }
 
   if (!usage) {
     return [
-      unavailableBucket({
-        model_id: 'claude-usage',
-        provider: 'anthropic',
-        display_name: 'Claude',
-        window_label: 'plan windows',
-        tier_type: 'rolling_window',
-        reason: 'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN',
-      }),
+      unavailable(
+        'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN',
+        'plan windows',
+      ),
     ];
   }
 
@@ -820,16 +786,7 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
 
   const buckets = buildBuckets(usage, source, fetchedAt);
   if (buckets.length === 0) {
-    return [
-      unavailableBucket({
-        model_id: 'claude-usage',
-        provider: 'anthropic',
-        display_name: 'Claude',
-        window_label: 'plan windows',
-        tier_type: 'rolling_window',
-        reason: 'Claude reported no plan windows for this account',
-      }),
-    ];
+    return [unavailable('Claude reported no plan windows for this account', 'plan windows')];
   }
 
   return buckets;

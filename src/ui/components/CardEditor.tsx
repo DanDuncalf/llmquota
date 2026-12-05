@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { BILLING_CYCLES, PALETTE_NAMES, WINDOW_DISPLAYS, WINDOW_KINDS, WINDOW_TIERS } from '../../cards/vocab.js';
 import type { BillingCycle } from '../../cards/vocab.js';
 import type { CardSpec, CardWindow } from '../../cards/spec.js';
-import { paletteOf } from '../lib/meta.js';
+import { LABEL_CLS, paletteOf } from '../lib/meta.js';
 
 interface WindowDraft {
   id: string;
@@ -138,7 +138,7 @@ function toPayload(d: Draft): Record<string, unknown> {
   };
 }
 
-const labelCls = 'block text-[10px] uppercase tracking-wider text-zinc-500 mb-1';
+const labelCls = `block ${LABEL_CLS} mb-1`;
 const inputCls =
   'w-full bg-surface-900 border border-surface-700 rounded-md px-2 py-1.5 text-xs text-zinc-200 ' +
   'placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:opacity-50';
@@ -363,7 +363,7 @@ export function CardEditor({
       {/* --- windows ------------------------------------------------------- */}
       <div className="mt-4">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+          <span className={LABEL_CLS}>
             quota windows ({draft.windows.length})
           </span>
           <button

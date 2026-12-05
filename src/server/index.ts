@@ -23,9 +23,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { pickTopRecommendation } from '../scraper/calculator.js';
-import { nextPickEligible, providerAvailability } from '../lib/availability.js';
-import { isSuppressedWindow } from '../lib/windows.js';
+import { isCooldown } from '../scraper/calculator.js';
+import { providerAvailability } from '../lib/availability.js';
+import { isSuppressedWindow, isMetered } from '../lib/windows.js';
+import { isFullyUnavailable, recommendedNext } from '../lib/recommend.js';
 import { renderQuotaText, wantsText, wantsColor } from './text-render.js';
 import {
   cardRank,
@@ -193,6 +194,9 @@ function group(buckets: NormalizedQuotaBucket[], pred: (b: NormalizedQuotaBucket
   return { count, providers: sortProviders(providers) };
 }
 
+/** A metered row that actually reported something (not unavailable). */
+const usableMetered = (b: NormalizedQuotaBucket): boolean => !b.unavailable && isMetered(b);
+
 interface DashboardResponse {
   state: QuotaStateFile;
   /** Card specs travel with the data so the UI can render without a rebuild. */
@@ -240,10 +244,7 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
   // backup row, or a plan that lacks an optional window). Text renderer already
   // uses the same "fully unavailable" rule.
   const unavailableProviders = sortProviders(
-    allProviders.filter((p) => {
-      const rows = buckets.filter((b) => b.provider === p);
-      return rows.length > 0 && rows.every((b) => b.unavailable);
-    }),
+    allProviders.filter((p) => isFullyUnavailable(buckets.filter((b) => b.provider === p))),
   );
 
   // Available is the routing view. A provider is usable when one of its accounts
@@ -280,7 +281,7 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
       high: group(countedBuckets, (b) => !b.unavailable && b.waste_risk === 'HIGH'),
       exhausted: group(
         countedBuckets,
-        (b) => !b.unavailable && b.routing_priority === 999,
+        isCooldown,
       ),
       unavailable: {
         count: countedBuckets.filter(
@@ -290,13 +291,10 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
       },
       metered: group(
         countedBuckets,
-        (b) => !b.unavailable && b.tier_type === 'metered',
+        usableMetered,
       ),
-      metered_fallback: countedBuckets.some((b) => !b.unavailable && b.tier_type === 'metered'),
-      top_recommendation: pickTopRecommendation(
-        countedBuckets,
-        nextPickEligible((provider) => findCard(provider), countedBuckets),
-      ),
+      metered_fallback: countedBuckets.some(usableMetered),
+      top_recommendation: recommendedNext(countedBuckets, (provider) => findCard(provider)),
     },
   };
 }

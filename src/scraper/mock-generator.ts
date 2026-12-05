@@ -15,8 +15,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { enrichBucket } from './calculator.js';
+import { enrichBucket, SECONDS_PER_HOUR } from './calculator.js';
 import { gateBlockedPlanWindows } from '../lib/availability.js';
+import { secondsUntilSundayUtc } from '../lib/time.js';
 import type {
   ModelUsage,
   NormalizedQuotaBucket,
@@ -32,8 +33,6 @@ import { synthesizeUnavailable } from './cards.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const STATE_PATH = path.resolve(__dirname, '../../data/state.json');
-
-const SECONDS_PER_HOUR = 3600;
 
 interface BucketTemplate {
   model_id: string;
@@ -106,14 +105,6 @@ function writeState(state: QuotaStateFile, pathname: string = STATE_PATH): void 
 // -----------------------------------------------------------------------------
 // Drift math
 // -----------------------------------------------------------------------------
-function secondsUntilSundayUtc(now: Date = new Date()): number {
-  const next = new Date(now);
-  const daysUntilSunday = (7 - next.getUTCDay()) % 7;
-  next.setUTCDate(next.getUTCDate() + (daysUntilSunday === 0 ? 7 : daysUntilSunday));
-  next.setUTCHours(0, 0, 0, 0);
-  return Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
-}
-
 function nextWindowSeconds(t: BucketTemplate): number {
   if (t.tier_type === 'periodic_fixed') return secondsUntilSundayUtc();
   return t.limit_window_hours * SECONDS_PER_HOUR;
@@ -418,5 +409,3 @@ export function resetMockState(): QuotaStateFile {
   if (fs.existsSync(STATE_PATH)) fs.unlinkSync(STATE_PATH);
   return generateMockState();
 }
-
-export const MOCK_STATE_PATH = STATE_PATH;

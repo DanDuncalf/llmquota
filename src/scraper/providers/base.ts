@@ -16,11 +16,6 @@ export type RawBucket = Omit<
 /** A provider scraper returns a list of raw buckets, possibly empty on error. */
 export type ProviderScraper = () => Promise<RawBucket[]>;
 
-export interface ProviderSpec {
-  provider: Provider;
-  default_tier_type: TierType;
-}
-
 /** Build a reset timestamp ISO string from now + offset seconds. */
 export function futureIso(offsetSeconds: number): string {
   return new Date(Date.now() + offsetSeconds * 1000).toISOString();
@@ -32,19 +27,48 @@ export function clamp(n: number, min: number, max: number): number {
 }
 
 /**
- * Tiny deterministic pseudo-random — useful for mock generators that should
- * produce stable-but-varied values across runs (seed from clock minute).
+ * Compute "seconds until reset" (plus an optional absolute reset timestamp)
+ * from any of the timestamp shapes providers return. Exactly one input should
+ * be set; `default` is the seconds returned when nothing usable is present.
+ * Rounding matches each provider's original helper (epoch-ms/ISO use round,
+ * epoch-sec keeps the integer difference, relative seconds pass through).
  */
-export function seededRng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    // Mulberry32
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+export function resetSecondsFrom(input: {
+  iso?: string;
+  epochMs?: number;
+  epochSec?: number;
+  relativeSec?: number;
+  default?: number;
+}): { seconds: number; at?: string } {
+  const fallback = input.default ?? 0;
+
+  if (typeof input.epochMs === 'number' && input.epochMs > 0) {
+    return {
+      seconds: Math.max(0, Math.round((input.epochMs - Date.now()) / 1000)),
+      at: new Date(input.epochMs).toISOString(),
+    };
+  }
+  if (typeof input.epochSec === 'number') {
+    return {
+      seconds: Math.max(0, input.epochSec - Math.floor(Date.now() / 1000)),
+      at: new Date(input.epochSec * 1000).toISOString(),
+    };
+  }
+  if (typeof input.relativeSec === 'number') {
+    return {
+      seconds: input.relativeSec,
+      at: new Date(Date.now() + input.relativeSec * 1000).toISOString(),
+    };
+  }
+  if (typeof input.iso === 'string') {
+    const ts = Date.parse(input.iso);
+    if (Number.isNaN(ts)) return { seconds: fallback };
+    return {
+      seconds: Math.max(0, Math.round((ts - Date.now()) / 1000)),
+      at: input.iso,
+    };
+  }
+  return { seconds: fallback };
 }
 
 // -----------------------------------------------------------------------------
@@ -96,22 +120,6 @@ export async function httpJson<T>(
   throw lastErr;
 }
 
-/** Seconds until the next Sunday 00:00 UTC — shared by weekly-cap providers. */
-export function secondsUntilSundayUtc(now: Date = new Date()): number {
-  const next = new Date(now);
-  const daysUntilSunday = (7 - next.getUTCDay()) % 7;
-  next.setUTCDate(next.getUTCDate() + (daysUntilSunday === 0 ? 7 : daysUntilSunday));
-  next.setUTCHours(0, 0, 0, 0);
-  return Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
-}
-
-/** Clamp a percentage into [0, 100] and round to one decimal. */
-export function pct(used: number, limit: number): number {
-  if (!Number.isFinite(limit) || limit <= 0) return 0;
-  const v = (used / limit) * 100;
-  return Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
-}
-
 export interface MinorMoney {
   amount_minor?: number | null;
   currency?: string | null;
@@ -147,6 +155,19 @@ export function parseNumeric(
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** Decode a JWT payload without verifying (we only need claims like `exp`). */
+export function decodeJwt(token: string): Record<string, unknown> | null {
+  const part = token.split('.')[1];
+  if (!part) return null;
+  try {
+    return JSON.parse(
+      Buffer.from(part, 'base64url').toString('utf8'),
+    ) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 /** Build an `unavailable` bucket so the UI can show *why* a window is missing. */
 export function unavailableBucket(args: {
   model_id: string;
@@ -172,5 +193,46 @@ export function unavailableBucket(args: {
     notes: args.reason,
     unavailable: true,
     unavailable_reason: args.reason,
+  };
+}
+
+/**
+ * Build a plan-window bucket (rolling_window / periodic_fixed) in the single
+ * shape every provider scraper returns, so providers don't hand-roll the same
+ * object. `used_pct` arrives pre-rounded; the calculator fills the risk fields.
+ */
+export function planWindowBucket(args: {
+  provider: Provider;
+  model_id: string;
+  display_name: string;
+  window_label: string;
+  tier_type: TierType;
+  used_pct: number;
+  reset_in_seconds: number;
+  account?: string;
+  resets_at?: string;
+  limit_window_hours?: number;
+  limit_label?: string;
+  last_updated?: string;
+  notes?: string;
+}): RawBucket {
+  return {
+    model_id: args.model_id,
+    provider: args.provider,
+    ...(args.account !== undefined ? { account: args.account } : {}),
+    display_name: args.display_name,
+    window_label: args.window_label,
+    tier_type: args.tier_type,
+    capacity: {
+      used_pct: args.used_pct,
+      reset_in_seconds: args.reset_in_seconds,
+      ...(args.limit_window_hours !== undefined
+        ? { limit_window_hours: args.limit_window_hours }
+        : {}),
+      resets_at: args.resets_at,
+      ...(args.limit_label !== undefined ? { limit_label: args.limit_label } : {}),
+    },
+    last_updated: args.last_updated ?? new Date().toISOString(),
+    ...(args.notes !== undefined ? { notes: args.notes } : {}),
   };
 }
