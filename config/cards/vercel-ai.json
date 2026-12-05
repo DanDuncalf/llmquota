@@ -3,6 +3,7 @@
   "label": "Vercel AI Gateway",
   "company": "Vercel",
   "url": "https://vercel.com/dashboard/ai-gateway",
+  "website": "https://vercel.com",
   "palette": "rose",
   "order": 430,
   "aliases": [

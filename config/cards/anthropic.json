@@ -3,6 +3,7 @@
   "label": "Claude",
   "company": "Anthropic",
   "url": "https://claude.ai/settings/usage",
+  "website": "https://www.anthropic.com",
   "palette": "orange",
   "order": 10,
   "aliases": ["anthropic", "claude", "claude code", "claudeai", "sonnet", "opus", "haiku"],
@@ -31,5 +32,5 @@
       "display": "currency"
     }
   ],
-  "usage": { "catalog": "observed", "logs": "claude" }
+  "usage": { "catalog": "api:anthropic", "logs": "claude" }
 }

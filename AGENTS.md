@@ -44,6 +44,13 @@ relevant doc when detail matters.
 - **`src/agent/` never re-derives quota numbers.** It only reshapes
   `data/state.json` (or the API copy of it) for agents. Anything computed there
   must already exist in the state file.
+- **Agent views must reuse the dashboard's shared rules.** `providerAvailability`
+  (status vocabulary), `isSuppressedWindow` (rows the card hides),
+  `pickTopRecommendation` + `nextPickEligible` (`recommended_next`) and
+  `accountHasHeadroom` must be imported from `src/lib/`/`src/scraper/calculator`,
+  never re-implemented. A local ranking in `normalize.ts` is how the CLI text
+  drifted from the web UI before (available vs cooldown, hidden 5h rows, a
+  different "next" pick).
 - **Keep the agent layer's JSON shape stable.** `get_quota` / `list_quota` and
   the CLI are consumed by orchestration scripts (e.g. mogcrew's
   `core-dispatch.py`) and by agent prompts; rename fields only with a repo-wide
@@ -80,7 +87,16 @@ relevant doc when detail matters.
   `GET api.anthropic.com/api/oauth/organizations/{org}/prepaid/credits` — not
   from `extra_usage`, which is blank while the extra-usage toggle is off. Show
   the real balance with an *extra usage off* label; only fall back to
-  UNAVAILABLE when no balance is reported.
+  UNAVAILABLE when no balance is reported. `claude-backup` also records the
+  toggle as `capacity.backup_enabled`, because purchased credits are not
+  spendable headroom while extra usage is off (ChatGPT credits and the Kimi
+  booster set the same flag).
+- **Claude's model catalog comes from the Anthropic Models API.**
+  `GET api.anthropic.com/v1/models` accepts the Claude Code OAuth token (same
+  login as the usage endpoint, with `anthropic-beta: oauth-2025-04-20`), so
+  `catalogs.ts` uses it instead of the observed logs. Any failure — no login,
+  revoked token, endpoint error — falls back to `observed`. Do not remove that
+  fallback: without it the card loses its model list whenever the login dies.
 - **DeepSeek token usage is day-granular** — see
   [`docs/usage.md`](docs/usage.md).
 - **Adding a usage log source** is an entry in `SOURCES`
@@ -90,6 +106,11 @@ relevant doc when detail matters.
 
 ### Cards
 
+- **Card identity links use two URLs.** `url` is the provider console (the
+  header chip and "open console" link); `website` is the company's own site and
+  is where the footer logo + company name link. Do not derive one from the
+  other — consoles sit on product domains (`claude.ai`, `chatgpt.com`, `grok.com`)
+  that differ from the org's homepage. No `website` falls back to `url`.
 - **Adding a card is a JSON edit, not a code change.** Personal cards live in
   `data/cards/<id>.json` (gitignored) or come from the Cards view /
   `PUT /api/cards/<id>`; `config/cards/<id>.json` is only for shipped defaults.
@@ -115,10 +136,26 @@ relevant doc when detail matters.
   window, such as Claude/ChatGPT's disabled backup row, does not suppress the
   rest. **Summary panels are disjoint by provider**: `unavailable` lists only
   providers with no usable window at all, so a provider in `available` never
-  appears there (same rule as the text renderer). `available` lists only
-  providers with a routable window (`!unavailable` and `routing_priority !== 999`)
-  or a usable metered backup row — a cooldown provider without a backup balance
-  is not available.
+  appears there (same rule as the text renderer). `available` requires at
+  least 10% free headroom (`MIN_FREE_PCT` in `src/lib/availability.ts`) in
+  every declared cap *kind* for at least one account — Claude's 5h and weekly
+  caps stack, so an exhausted 5h session blocks the account even when the weekly
+  row has room, while Antigravity's per-pool weeklies share a kind and only need
+  one routable pool — or a meter-only provider. A cooled-down plan remains
+  available only when a metered backup is both enabled
+  (`capacity.backup_enabled === true`) and funded; those providers are also
+  listed in `summary.backup` so the UI can flag paid overflow. The same
+  `hasRoutingHeadroom`/`accountHasHeadroom` rules gate `next_pick`
+  (`nextPickEligible`): a window behind an exhausted sibling cap, or with under
+  10% free itself, is never the next pick.
+- **A plan window can be priority 999 at 0% used.** `gateBlockedPlanWindows()`
+  (`src/lib/availability.ts`) runs after `enrichBucket()` in every pipeline
+  (daemon, per-card refresh, mock). When an account fails the 10%-in-every-kind
+  rule, all of its plan windows are stamped `waste_risk: 'NONE'` and
+  `routing_priority: 999` so the stacked cap, not the individual bar, decides
+  routability. Never assume `999` means `used_pct >= 99`; do not remove the gate
+  and reintroduce a CRITICAL 5h row behind an exhausted weekly cap. Metered rows
+  are exempt.
 - **`shown: false` means "hidden template, not capacity".** Hidden cards must
   be excluded from the scraper (`collectCardBuckets`), mock generation,
   catalog/usage build, the dashboard grid, `buildResponse()` summary numbers,
@@ -150,6 +187,23 @@ relevant doc when detail matters.
   and status chips). Cross-layer pure helpers (metered selection, durations,
   window classification) live in `src/lib/`. The Cards view is
   `components/CardList.tsx` + `components/CardEditor.tsx`.
+- **The catalog toggle only appears when it adds rows.** In `UsageTable`
+  (`ProviderCard.tsx`) the "Show all N models" button is hidden when
+  `noTraffic.length === 0` — every catalog model already has a usage row. An
+  `observed` catalog is built from those rows, so without this rule an
+  observed-only card would show a button that reveals nothing new.
+- **Hidden 5h rows are hidden from every count.** A 0%-used `five_hour`
+  row behind a fully spent weekly cap is dropped by the card body. The same
+  rule lives in `isSuppressedWindow()` (`src/lib/windows.ts`) and must be used
+  by the API summary and the text renderer, otherwise "Cooldown 4" will not
+  match the three red rows on screen (the fourth is that hidden row, gated to
+  999). Do not duplicate the condition in one layer only.
+- **Keep `server.watch.usePolling` in `vite.config.ts`.** Native fs events can
+  miss tool-written files (truncate/rewrite, atomic rename), leaving Vite's
+  transform cache serving a stale or 0-byte module; the browser then fails to
+  boot with "does not provide an export named …" and reusing the same `?t=` URL
+  never recovers. Polling makes every settled write invalidate its module. A
+  service restart clears a poisoned module graph.
 - Keep comments explaining *why* (provider quirks, endpoint behavior), matching
   the existing dense-header style.
 

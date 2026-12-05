@@ -101,3 +101,23 @@ agent sessions:
   `scripts\stop-service.cmd` (stops the task and kills the npm/node tree —
   stopping the task alone leaves the children running).
 - `run-service.cmd` refuses to start if `:8787` is already listening.
+
+## Troubleshooting: blank UI / "does not provide an export named …"
+
+The React app can fail to mount if Vite's dev module cache serves a stale or
+0-byte transform (a source write landing mid-transform that the native file
+watcher missed). Symptom: an empty `#root`, and a browser console error such as
+`does not provide an export named 'ProviderCard'`; reloading reuses the same
+cached `?t=` URL so it never recovers.
+
+`vite.config.ts` sets `server.watch.usePolling: true` so every settled write
+invalidates its module regardless of fs-event delivery. If the page is still
+blank, restart the task — that rebuilds Vite's module graph:
+
+```bash
+scripts\stop-service.cmd
+powershell -Command "Start-ScheduledTask -TaskName 'LLM Quota Dashboard'"
+```
+
+Do not remove the polling setting; file events are unreliable on this checkout
+(tool writes, non-system drive).

@@ -1,6 +1,6 @@
 {
   "name": "threadbull",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Threadbull — local LLM quota dashboard for multi-LLM fleets: rolling windows, weekly caps, and metered balances with a real-time Waste Risk Score.",
   "private": true,
   "type": "module",

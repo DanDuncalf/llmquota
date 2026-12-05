@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { enrichBucket } from './calculator.js';
+import { gateBlockedPlanWindows } from '../lib/availability.js';
 import type {
   ModelUsage,
   NormalizedQuotaBucket,
@@ -230,6 +231,7 @@ export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile
           next.spend_usd !== undefined ? Math.round(next.spend_usd * 10000) / 10000 : undefined,
         spend_period_label: t.metered_mode === 'spend' ? `${now.getUTCFullYear()}.${String(now.getUTCMonth() + 1).padStart(2, '0')}` : undefined,
         limit_label: t.limit_label,
+        backup_enabled: t.tier_type === 'metered' ? true : undefined,
       },
       last_updated: nowIso,
       notes: 'Mock generator',
@@ -249,19 +251,26 @@ export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile
 
   // Cards with no mock template still render: emit an UNAVAILABLE row per
   // declared window so adding a card works in --mock mode too.
+  const registry = loadRegistry();
   const templated = new Set(buckets.map((b) => b.provider));
-  for (const card of loadRegistry().cards) {
+  for (const card of registry.cards) {
     if (!card.shown || templated.has(card.id)) continue;
     for (const raw of synthesizeUnavailable(card, 'mock mode - no mock template for this card')) {
       buckets.push(enrichBucket(raw));
     }
   }
 
+  // Same account-level 10% gate as the real pipeline, so mock mode exercises
+  // the cooled-down-window rendering too.
+  const gated = gateBlockedPlanWindows(buckets, (provider) =>
+    registry.cards.find((c) => c.id === provider),
+  );
+
   const state: QuotaStateFile = {
     schema_version: 1,
     generated_at: nowIso,
     source: 'mock',
-    buckets,
+    buckets: gated,
     provider_models: generateMockProviderModels(),
   };
   writeState(state, pathname);

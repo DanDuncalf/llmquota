@@ -458,6 +458,7 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
           used_pct: 0,
           reset_in_seconds: 0,
           balance_usd: left,
+          backup_enabled: true,
           limit_label: details.join(' · '),
         },
         last_updated: new Date().toISOString(),

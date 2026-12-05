@@ -8,13 +8,16 @@
 //   MiniMax    GET https://api.minimax.io/v1/models           (MINIMAX_API_KEY)
 //   DeepInfra  GET https://api.deepinfra.com/v1/openai/models  (public)
 //   ChatGPT    ~/.codex/models_cache.json     (written by the Codex CLI)
+//   Claude     GET https://api.anthropic.com/v1/models         (Claude Code OAuth token)
 //
-// Where an API returns `display_name` (Kimi, ChatGPT) we keep an id → label map
-// so the UI can show "K2.8 Preview" instead of "kimi-for-coding".
+// Where an API returns `display_name` (Kimi, ChatGPT, Claude) we keep an
+// id → label map so the UI can show "K2.8 Preview" instead of
+// "kimi-for-coding".
 //
-// Claude and Qwen have no key-based public catalog here, so their "catalog" is
-// the set of models observed in local logs — flagged as `observed` so the UI
-// can be honest about it.
+// Gemini and Qwen have no catalog endpoint we can reach here, so their
+// "catalog" is the set of models observed in local logs — flagged as `observed`
+// so the UI can be honest about it. Claude falls back to the same when there is
+// no usable OAuth login.
 //
 // DeepInfra is also the only provider that exposes per-model TOKEN counts via
 // an API, but only at MONTH granularity:
@@ -28,6 +31,7 @@ import path from 'node:path';
 import type { Provider } from '../../types/quota.js';
 import { loadRegistry } from '../../cards/registry.js';
 import { httpJson } from '../providers/base.js';
+import { getOauthToken } from '../providers/claude.js';
 
 export interface CatalogResult {
   models: string[];
@@ -87,7 +91,7 @@ async function fetchCatalogsUncached(): Promise<Record<Provider, CatalogResult>>
   const byDisplayName = (row: Record<string, unknown>) =>
     typeof row.display_name === 'string' ? row.display_name : undefined;
 
-  const [kimi, deepseek, minimax, deepinfra] = await Promise.all([
+  const [kimi, deepseek, minimax, deepinfra, anthropic] = await Promise.all([
     process.env.KIMI_API_KEY
       ? listModels(
           'https://api.kimi.com/coding/v1/models',
@@ -111,6 +115,7 @@ async function fetchCatalogsUncached(): Promise<Record<Provider, CatalogResult>>
         )
       : Promise.resolve<CatalogResult>({ models: [], source: 'unavailable', error: 'no MINIMAX_API_KEY' }),
     listModels('https://api.deepinfra.com/v1/openai/models', {}, byId),
+    fetchAnthropicCatalog(byId, byDisplayName),
   ]);
 
   // Every registered card gets an entry, so a card added as JSON shows up in
@@ -129,13 +134,45 @@ async function fetchCatalogsUncached(): Promise<Record<Provider, CatalogResult>>
   put('deepseek', deepseek);
   put('minimax', minimax);
   put('deepinfra', deepinfra);
-  // No public catalog without a key — filled from observed usage instead.
-  put('anthropic', { models: [], source: 'observed' });
+  put('anthropic', anthropic);
   put('openai', readCodexCatalog());
   put('gemini', { models: [], source: 'observed' });
   put('qwen', readQwenPlanCatalog());
 
   return results;
+}
+
+/**
+ * Claude's model list, via the same OAuth login the usage endpoint uses.
+ * `api.anthropic.com/v1/models` is the documented Models API and accepts the
+ * Claude Code OAuth token with the oauth beta header, so no separate Anthropic
+ * API key is needed. On any failure (no login, revoked token, endpoint error)
+ * fall back to `observed` — local logs still union in the models actually used,
+ * which beats telling the card "no catalog".
+ */
+async function fetchAnthropicCatalog(
+  pick: (row: Record<string, unknown>) => string | undefined,
+  pickLabel?: (row: Record<string, unknown>) => string | undefined,
+): Promise<CatalogResult> {
+  let token: string | null = null;
+  try {
+    token = await getOauthToken();
+  } catch {
+    return { models: [], source: 'observed' };
+  }
+  if (!token) return { models: [], source: 'observed' };
+
+  const result = await listModels(
+    'https://api.anthropic.com/v1/models?limit=100',
+    {
+      Authorization: `Bearer ${token}`,
+      'anthropic-beta': 'oauth-2025-04-20',
+      'anthropic-version': '2023-06-01',
+    },
+    pick,
+    pickLabel,
+  );
+  return result.source === 'provider_api' ? result : { models: [], source: 'observed' };
 }
 
 /**

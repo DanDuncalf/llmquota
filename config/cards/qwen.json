@@ -3,6 +3,7 @@
   "label": "Qwen",
   "company": "Alibaba Cloud",
   "url": "https://modelstudio.console.alibabacloud.com/",
+  "website": "https://www.alibabacloud.com",
   "palette": "violet",
   "order": 80,
   "aliases": [

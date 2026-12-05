@@ -33,7 +33,7 @@ threadbull/
 ├── test/agent-smoke.mjs        ← MCP handshake + query smoke test
 └── src/
     ├── env.ts                  ← tiny dependency-free .env loader (OS env wins)
-    ├── version.ts              ← wordmark name + release label (v0.10)
+    ├── version.ts              ← wordmark name + release label (v0.11)
     ├── lib/                    ← pure cross-layer helpers (no I/O)
     │   ├── metered.ts          ← headline metered number (balance > credits > spend)
     │   ├── time.ts             ← human duration formatting

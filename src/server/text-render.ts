@@ -17,8 +17,9 @@ import { pickTopRecommendation } from '../scraper/calculator.js';
 import { cardLabel, cardRank, findCard, loadRegistry } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
 import { summarizeMetered } from '../lib/metered.js';
+import { nextPickEligible, providerAvailability } from '../lib/availability.js';
 import { formatDuration } from '../lib/time.js';
-import { orderBuckets } from '../lib/windows.js';
+import { isSuppressedWindow, orderBuckets } from '../lib/windows.js';
 import { APP_NAME, APP_VERSION_LABEL } from '../version.js';
 import { modelKey } from '../types/quota.js';
 import type {
@@ -225,8 +226,15 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
       .cards.filter((c) => !c.shown)
       .map((c) => c.id),
   );
-  const buckets = state.buckets.filter((b) => !hidden.has(b.provider));
-  const top = pickTopRecommendation(buckets);
+  const buckets = state.buckets.filter(
+    (b) =>
+      !hidden.has(b.provider) &&
+      !isSuppressedWindow(findCard(b.provider), b, state.buckets),
+  );
+  const top = pickTopRecommendation(
+    buckets,
+    nextPickEligible((provider) => findCard(provider), buckets),
+  );
 
   const isCrit = (b: NormalizedQuotaBucket) => !b.unavailable && b.waste_risk === 'CRITICAL';
   const isHigh = (b: NormalizedQuotaBucket) => !b.unavailable && b.waste_risk === 'HIGH';
@@ -261,6 +269,16 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   lines.push(`CRITICAL     ${providerNames({ count: 0, providers: providersOf(isCrit) })}`);
   lines.push(`HIGH         ${providerNames({ count: 0, providers: providersOf(isHigh) })}`);
   lines.push(`COOLDOWN     ${providerNames({ count: 0, providers: providersOf(isCooldown) })}`);
+  // Cooled-down plans that can still be used by paying: extra usage, credits,
+  // or a booster wallet must be enabled *and* funded.
+  const backupProviders = order.filter(
+    (provider) =>
+      providerAvailability(
+        findCard(provider),
+        buckets.filter((b) => b.provider === provider),
+      ) === 'backup',
+  );
+  lines.push(`PAID BACKUP  ${providerNames({ count: 0, providers: backupProviders })}`);
   lines.push(`METERED      ${providerNames({ count: 0, providers: providersOf(isMetered) })}`);
   lines.push(`UNAVAILABLE  ${providerNames({ count: fullyUnavailable.length, providers: fullyUnavailable })}`);
 

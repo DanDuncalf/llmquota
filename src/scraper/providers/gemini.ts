@@ -330,7 +330,7 @@ function requestHeaders(acct: GeminiAccount, token: string): Record<string, stri
   return {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
-    'User-Agent': acct.client === 'antigravity' ? 'antigravity' : 'threadbull/0.10',
+    'User-Agent': acct.client === 'antigravity' ? 'antigravity' : 'threadbull/0.11',
   };
 }
 

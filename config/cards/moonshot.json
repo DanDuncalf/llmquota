@@ -3,6 +3,7 @@
   "label": "Kimi",
   "company": "Moonshot AI",
   "url": "https://www.kimi.ai/settings/subscription?tab=quota",
+  "website": "https://www.moonshot.ai",
   "palette": "sky",
   "order": 40,
   "aliases": ["moonshot", "kimi", "kimi code", "kimi-code", "k2", "k3", "kimi-for-coding"],

@@ -37,14 +37,21 @@ and documentation index, see [`../README.md`](../README.md).
 ## Model catalogs
 
 Each card can show the provider's full model list behind a "Show all N models"
-toggle, with used models highlighted. The card's `usage.catalog` selects the
-source:
+toggle, with used models highlighted. The toggle is hidden when the catalog adds
+nothing — i.e. every catalog model already has a row in the usage table (always
+the case for `observed`, which is built from those rows). The card's
+`usage.catalog` selects the source:
 
 | Value | Meaning |
 |---|---|
 | `api:<provider>` | fetch the live catalog from the provider API (cached by `CATALOG_TTL_MS`, default 15 min) |
 | `local:<provider>` | read models from local CLI config, e.g. Qwen's `~/.qwen/settings.json` |
 | `observed` | list only models seen in local logs |
+
+Claude's catalog is fetched from the Anthropic Models API
+(`GET api.anthropic.com/v1/models`) using the Claude Code OAuth token, so most
+plans list their models without an Anthropic API key. No OAuth login (or a
+failed call) falls back to `observed`, exactly like Gemini/Qwen.
 
 `usage.monthly` adds the DeepInfra monthly spend line; `usage.platform` adds the
 DeepSeek platform usage source. Log sources are mapped to cards through the

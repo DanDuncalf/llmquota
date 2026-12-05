@@ -46,12 +46,23 @@ const kimi = await call('get_quota', { query: 'kimi' });
 const kimiProvider = kimi.providers[0];
 assert.equal(kimi.matched_by, 'provider');
 assert.equal(kimiProvider.provider, 'moonshot');
-assert.ok(kimiProvider.five_hour, 'Kimi should have a 5h window');
 assert.ok(kimiProvider.weekly, 'Kimi should have a weekly window');
-assert.ok(Number.isFinite(kimiProvider.five_hour.remaining_pct));
+// The card (and therefore the agent view) hides a 0%-used 5h session while the
+// weekly cap is fully spent, so five_hour is null exactly in that state.
+assert.ok(
+  kimiProvider.five_hour || kimiProvider.weekly.used_pct === 100,
+  'Kimi 5h window is only absent when the weekly cap is exhausted',
+);
+assert.ok(
+  kimiProvider.five_hour
+    ? Number.isFinite(kimiProvider.five_hour.remaining_pct)
+    : Number.isFinite(kimiProvider.weekly.remaining_pct),
+);
 console.log(
-  'get(kimi) ok: 5h left',
-  kimiProvider.five_hour.remaining_pct + '%',
+  'get(kimi) ok:',
+  kimiProvider.five_hour
+    ? '5h left ' + kimiProvider.five_hour.remaining_pct + '%'
+    : '5h hidden (weekly spent)',
   '| weekly left',
   kimiProvider.weekly.remaining_pct + '%',
 );

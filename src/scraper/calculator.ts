@@ -103,6 +103,11 @@ export function classifyRisk(
  * Enrich a raw bucket (used_pct + reset_in_seconds populated, waste_risk and
  * routing_priority not yet set) with computed risk fields. Returns a new object;
  * does not mutate the input.
+ *
+ * This is deliberately per-window. The scraper then runs
+ * `gateBlockedPlanWindows()` from `src/lib/availability.ts`, which cools down a
+ * plan whose account has an exhausted stacked cap — so a CRITICAL here is not
+ * necessarily CRITICAL in the stored snapshot.
  */
 export function enrichBucket(
   bucket: Omit<NormalizedQuotaBucket, 'waste_risk' | 'routing_priority' | 'waste_score'>,
@@ -152,14 +157,18 @@ export function sortByRoutingPriority(
  *   - lowest routing_priority
  *   - skip EXHAUSTED (999)
  *   - skip metered unless nothing else is available
+ *   - skip anything the caller's `isEligible` predicate rejects (the server
+ *     requires >= MIN_FREE_PCT headroom in every cap kind, so a 0%-used 5h
+ *     session behind an exhausted weekly cap is not a candidate)
  *
- * Returns undefined if every bucket is exhausted.
+ * Returns undefined if no bucket qualifies.
  */
 export function pickTopRecommendation(
   buckets: NormalizedQuotaBucket[],
+  isEligible: (b: NormalizedQuotaBucket) => boolean = () => true,
 ): NormalizedQuotaBucket | undefined {
   const candidates = sortByRoutingPriority(buckets).filter(
-    (b) => b.routing_priority < PRIORITY.EXHAUSTED,
+    (b) => b.routing_priority < PRIORITY.EXHAUSTED && isEligible(b),
   );
   return candidates[0];
 }

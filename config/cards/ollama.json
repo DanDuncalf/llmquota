@@ -3,6 +3,7 @@
   "label": "Ollama",
   "company": "Local",
   "url": "http://127.0.0.1:11434/",
+  "website": "https://ollama.com",
   "palette": "amber",
   "order": 440,
   "aliases": [

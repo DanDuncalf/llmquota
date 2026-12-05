@@ -242,7 +242,7 @@ function curlPostForm(url: string, form: string): Promise<{ status: number; body
       'curl',
       ['-sS', '-m', '20', '-w', '\n%{http_code}', '-X', 'POST', url,
        '-H', 'Content-Type: application/x-www-form-urlencoded',
-       '-H', 'User-Agent: threadbull/0.10 (personal local usage tracker)',
+       '-H', 'User-Agent: threadbull/0.11 (personal local usage tracker)',
        '--data-binary', '@-'],
       { stdio: ['pipe', 'pipe', 'pipe'] },
     );
@@ -385,7 +385,7 @@ async function curlGetJson<T>(url: string, sessionKey: string): Promise<T> {
       url,
       '-H', `Cookie: sessionKey=${sessionKey}`,
       '-H', 'Content-Type: application/json',
-      '-H', 'User-Agent: threadbull/0.10 (personal local usage tracker)',
+      '-H', 'User-Agent: threadbull/0.11 (personal local usage tracker)',
     ],
     { maxBuffer: 2 * 1024 * 1024 },
   );
@@ -527,6 +527,9 @@ function buildBackupBucket(usage: ClaudeUsageResponse, lastUpdated: string): Raw
         used_pct: 0,
         reset_in_seconds: 0,
         balance_usd: balanceUsd,
+        // The toggle decides whether the balance can actually be spent; the
+        // dashboard must not count off-balance credits as paid headroom.
+        backup_enabled: enabled,
         // Spend only makes sense while extra usage is on; off-balance credits
         // are a balance, not a spend.
         ...(enabled && spendUsd !== undefined ? { spend_usd: spendUsd } : {}),
@@ -554,6 +557,7 @@ function buildBackupBucket(usage: ClaudeUsageResponse, lastUpdated: string): Raw
         used_pct: 0,
         reset_in_seconds: 0,
         spend_usd: used,
+        backup_enabled: true,
         limit_label: [capPart, leftPart].filter(Boolean).join(' · '),
       },
       last_updated: lastUpdated,

@@ -8,6 +8,7 @@
 
 import { reconcileCardWindows, synthesizeUnavailable } from './cards.js';
 import { enrichBucket, sortByRoutingPriority } from './calculator.js';
+import { gateBlockedPlanWindows } from '../lib/availability.js';
 import { scrapeClaude } from './providers/claude.js';
 import { scrapeChatGPT } from './providers/chatgpt.js';
 import { scrapeGemini } from './providers/gemini.js';
@@ -74,5 +75,9 @@ export async function collectCardBuckets(cards: LoadedCard[]): Promise<RawBucket
  */
 export async function scrapeCardNow(card: LoadedCard): Promise<NormalizedQuotaBucket[]> {
   const raw = await scrapeOneCard(card);
-  return sortByRoutingPriority(raw.map(enrichBucket));
+  return sortByRoutingPriority(
+    gateBlockedPlanWindows(raw.map(enrichBucket), (provider) =>
+      provider === card.id ? card : undefined,
+    ),
+  );
 }

@@ -3,6 +3,7 @@
   "label": "Groq",
   "company": "Groq",
   "url": "https://console.groq.com/",
+  "website": "https://groq.com",
   "palette": "zinc",
   "order": 200,
   "aliases": [

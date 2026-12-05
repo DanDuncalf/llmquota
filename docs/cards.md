@@ -31,6 +31,7 @@ data/cards/*.json     ← yours (gitignored); same id overrides the shipped card
 | `id` | join key with `state.json` `provider` and the JSON filename; also the UI's drag-order key |
 | `label`, `company` | card title and provider name |
 | `url` | console/usage page opened by the card's badge and footer link |
+| `website` | the company's own site (e.g. `https://www.anthropic.com` for Claude); the footer logo + company name link here. Falls back to `url` when omitted |
 | `windows[]` | the rows the card should have. `id` must match the scraper's `model_id`. Empty array = render whatever arrives (per-account cards like Gemini) |
 | `windows[].kind` | `five_hour` \| `weekly` \| `daily` \| `monthly` \| `metered` \| `other` — used for headline windows and the "weekly capacity" sort |
 | `windows[].tier` | `rolling_window` \| `periodic_fixed` \| `metered` |

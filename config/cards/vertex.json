@@ -3,6 +3,7 @@
   "label": "Vertex AI",
   "company": "Google Cloud",
   "url": "https://console.cloud.google.com/vertex-ai",
+  "website": "https://cloud.google.com",
   "palette": "zinc",
   "order": 310,
   "aliases": [

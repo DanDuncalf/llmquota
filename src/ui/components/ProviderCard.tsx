@@ -26,8 +26,9 @@ import { fmtTokens, paletteOf, statusMeta } from '../lib/meta.js';
 import { modelKey } from '../../types/quota.js';
 import { summarizeMetered } from '../../lib/metered.js';
 import { formatDuration } from '../../lib/time.js';
-import { classifyWindow, orderBuckets } from '../../lib/windows.js';
+import { classifyWindow, isSuppressedWindow, orderBuckets } from '../../lib/windows.js';
 import {
+  describeWindow,
   displayOf,
   hostOf,
   labelOf,
@@ -60,9 +61,12 @@ function formatCredits(n: number | null | undefined): string {
  * A failed candidate simply advances to the next one.
  */
 function faviconCandidates(spec: CardLike): string[] {
-  if (!spec.url) return [];
+  // Prefer the company site (the logo sits next to the company name and links
+  // there); consoles live on product domains like claude.ai / chatgpt.com.
+  const href = spec.website ?? spec.url;
+  if (!href) return [];
   try {
-    const { origin, host } = new URL(spec.url);
+    const { origin, host } = new URL(href);
     return [
       `${origin}/favicon.ico`,
       `${origin}/favicon.svg`,
@@ -75,7 +79,10 @@ function faviconCandidates(spec: CardLike): string[] {
 
 /** Small provider mark next to the footer's domain label. */
 function ProviderLogo({ spec }: { spec: CardLike }) {
-  const sources = useMemo(() => faviconCandidates(spec), [spec.url, spec.id]);
+  const sources = useMemo(
+    () => faviconCandidates(spec),
+    [spec.website, spec.url, spec.id],
+  );
   const [index, setIndex] = useState(0);
   useEffect(() => setIndex(0), [sources]);
   const src = sources[index];
@@ -368,12 +375,15 @@ function PercentBody({
   caption,
   compact,
   windowHours,
+  detail,
 }: {
   bucket: NormalizedQuotaBucket;
   caption?: string;
   compact?: boolean;
   /** Declared window length, used when the scraper omitted limit_window_hours. */
   windowHours?: number;
+  /** Hover explanation of the window (from describeWindow). */
+  detail?: string;
 }) {
   // Position of "now" inside a rolling window: reset_in_seconds is the time
   // left, so the elapsed share is 1 - remaining/window_length.
@@ -386,7 +396,7 @@ function PercentBody({
 
   return (
     <>
-      <CapacityBar used_pct={bucket.capacity.used_pct} elapsed_pct={elapsedPct} />
+      <CapacityBar used_pct={bucket.capacity.used_pct} elapsed_pct={elapsedPct} detail={detail} />
       <div className={`flex items-baseline justify-between text-[11px] ${compact ? 'mt-1' : 'mt-1.5'}`}>
         <span className="text-zinc-300">
           <span className={compact ? 'stat-num text-xl leading-none text-zinc-100' : 'stat-num text-zinc-100'}>
@@ -432,13 +442,18 @@ function WindowRow({
   const isExhausted = bucket.routing_priority === 999 && !isUnavailable;
   const status = statusMeta(bucket.waste_risk, bucket.tier_type, isExhausted, isUnavailable);
   const display = displayOf(spec, bucket);
+  const label = labelOf(spec, bucket);
+  const detail = describeWindow(spec, bucket);
   const caption = bucket.capacity.limit_label ?? windowFor(spec, bucket)?.limit_label;
 
   return (
-    <div className="py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0">
+    <div
+      className="py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0"
+      title={`${label} — ${detail}`}
+    >
       <div className={`flex items-center justify-between gap-2 ${compact ? 'flex-wrap' : ''}`}>
-        <span className="text-xs font-medium text-zinc-200 truncate" title={labelOf(spec, bucket)}>
-          {labelOf(spec, bucket)}
+        <span className="text-xs font-medium text-zinc-200 truncate cursor-help" title={`${label} — ${detail}`}>
+          {label}
         </span>
         <div className="flex items-center gap-1.5 shrink-0">
           {isNext && (
@@ -449,7 +464,7 @@ function WindowRow({
               ★ NEXT
             </span>
           )}
-          <span className={`chip ${status.chip} !px-2 !py-0.5`} title={status.description}>
+          <span className={`chip ${status.chip} !px-2 !py-0.5`} title={`${status.description} · ${detail}`}>
             <span aria-hidden>{status.emoji}</span>
             {status.label}
           </span>
@@ -471,6 +486,7 @@ function WindowRow({
             caption={caption}
             compact={compact}
             windowHours={windowFor(spec, bucket)?.hours}
+            detail={detail}
           />
         )}
       </div>
@@ -487,6 +503,7 @@ function WindowRow({
 function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: NormalizedQuotaBucket; compact?: boolean }) {
   const isUnavailable = Boolean(bucket.unavailable);
   const m = summarizeMetered(bucket.capacity);
+  const label = labelOf(spec, bucket);
   const caption = m.limitLabel ?? windowFor(spec, bucket)?.limit_label;
   const headline = m.headline;
   const stat =
@@ -503,12 +520,13 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
       className={`flex items-center gap-2 border-t border-surface-700/50 first:border-t-0 first:pt-0 ${
         compact ? 'flex-wrap gap-x-2 py-2' : 'py-2.5'
       }`}
+      title={`${label} — ${describeWindow(spec, bucket)}`}
     >
       <span
-        className="shrink-0 text-xs font-medium text-zinc-200"
-        title={labelOf(spec, bucket)}
+        className="shrink-0 text-xs font-medium text-zinc-200 cursor-help"
+        title={`${label} — ${describeWindow(spec, bucket)}`}
       >
-        {labelOf(spec, bucket)}
+        {label}
       </span>
       {isUnavailable ? (
         <span
@@ -676,7 +694,10 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
         </div>
       )}
 
-      {models.catalog.length > 0 && (
+      {/* Only offer the full catalog when it adds rows. When every catalog
+          model already has a usage row, "Show all" would just repeat the
+          table — and for an observed catalog that is always the case. */}
+      {noTraffic.length > 0 && (
         <>
           <button
             onClick={() => setShowCatalog((v) => !v)}
@@ -851,6 +872,11 @@ export function ProviderCard({
   const tracksRenewal = buckets.some((b) => b.tier_type !== 'metered');
   const anyNext = buckets.some((b) => b.model_id === topRecommendationId);
   const host = hostOf(spec.url);
+  // Footer identity links to the company's own site when declared; a card that
+  // only has a console URL still gets a working link rather than dead text.
+  const companyName = spec.company || spec.label || host || spec.id;
+  const companyHref = spec.website ?? spec.url;
+  const companyHost = hostOf(companyHref);
   // Metered rows on a card that also has plan windows render as one compact
   // line (label and number side by side), so the backup balance stays above
   // the scroll fold without stealing width from the plan windows.
@@ -858,17 +884,17 @@ export function ProviderCard({
   // A 5h session at 0% tells you nothing when the weekly cap is already spent:
   // the session has no headroom to use. Hide that row (per account, so a
   // multi-account card keeps sessions whose own weekly still has room).
-  const visibleBuckets = orderedBuckets.filter((b) => {
-    if (b.unavailable || classifyWindow(spec, b) !== 'five_hour') return true;
-    if ((b.capacity.used_pct ?? 0) > 0) return true;
-    return !orderedBuckets.some(
-      (other) =>
-        other.account === b.account &&
-        classifyWindow(spec, other) === 'weekly' &&
-        (other.capacity.used_pct ?? 0) >= 100,
-    );
-  });
+  const visibleBuckets = orderedBuckets.filter(
+    (b) => !isSuppressedWindow(spec, b, orderedBuckets),
+  );
   const hasPlanWindows = orderedBuckets.some((b) => displayOf(spec, b) !== 'currency');
+  // The header count must match the rows actually rendered: a window can be
+  // reported but suppressed (0%-used 5h behind a spent weekly cap), and
+  // counting it made the header disagree with the card body.
+  const windowCount = visibleBuckets.length;
+  // Meter-only cards (DeepInfra, DeepSeek) already label their single row
+  // METERED STANDBY; repeating the same chip in the header says nothing.
+  const hasPlanBuckets = buckets.some((b) => b.tier_type !== 'metered');
 
   // The whole card is draggable, but a drag that starts on a link, button or
   // the inner scrollbox must keep its native behaviour (click / scroll).
@@ -987,13 +1013,13 @@ export function ProviderCard({
             </span>
           )}
           <span
-            title={`${buckets.length} quota window${buckets.length === 1 ? '' : 's'} reported for this card`}
+            title={`${windowCount} quota window${windowCount === 1 ? '' : 's'} shown for this card`}
             className="text-[10px] uppercase tracking-wider text-zinc-500"
           >
-            {buckets.length} window{buckets.length === 1 ? '' : 's'}
+            {windowCount} window{windowCount === 1 ? '' : 's'}
           </span>
         </div>
-        {leadStatus && (
+        {leadStatus && hasPlanBuckets && (
           <span className={`chip ${leadStatus.chip} shrink-0`} title={leadStatus.description}>
             <span aria-hidden>{leadStatus.emoji}</span>
             {leadStatus.label}
@@ -1046,10 +1072,24 @@ export function ProviderCard({
       {models && <UsageTable models={models} compact={compact} />}
 
       <footer className="mt-auto pt-2 border-t border-surface-700/50 flex items-center justify-between gap-2 text-[10px] shrink-0">
-        <span className="flex min-w-0 items-center gap-1.5 text-zinc-600" title={spec.notes}>
-          <ProviderLogo spec={spec} />
-          <span className="truncate">{spec.company || spec.label || host || spec.id}</span>
-        </span>
+        {companyHref ? (
+          <a
+            href={companyHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Open ${companyName} — ${companyHost}`}
+            aria-label={`Open ${companyName} in a new tab (${companyHost})`}
+            className="flex min-w-0 items-center gap-1.5 text-zinc-600 hover:text-zinc-300 transition-colors"
+          >
+            <ProviderLogo spec={spec} />
+            <span className="truncate">{companyName}</span>
+          </a>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5 text-zinc-600" title={spec.notes}>
+            <ProviderLogo spec={spec} />
+            <span className="truncate">{companyName}</span>
+          </span>
+        )}
         {spec.url ? (
           <a
             href={spec.url}

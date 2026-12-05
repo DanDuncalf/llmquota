@@ -144,7 +144,9 @@ function renderText(payload: QueryPayload | ListPayload, listMode: boolean): str
   if (payload.recommended_next) {
     const r = payload.recommended_next;
     lines.push(
-      `next: ${r.display_name} ${r.window} — ${r.remaining_pct}% left, resets in ${r.reset_in}`,
+      r.tier_type === 'metered'
+        ? `next: ${r.display_name} ${r.window} — metered fallback`
+        : `next: ${r.display_name} ${r.window} — ${r.remaining_pct}% left, resets in ${r.reset_in}`,
     );
   }
   for (const w of payload.warnings) lines.push(`warning: ${w}`);

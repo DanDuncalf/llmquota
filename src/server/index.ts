@@ -24,6 +24,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { pickTopRecommendation } from '../scraper/calculator.js';
+import { nextPickEligible, providerAvailability } from '../lib/availability.js';
+import { isSuppressedWindow } from '../lib/windows.js';
 import { renderQuotaText, wantsText, wantsColor } from './text-render.js';
 import {
   cardRank,
@@ -94,6 +96,7 @@ const BucketSchema = z.object({
     spend_usd: z.number().optional(),
     spend_period_label: z.string().optional(),
     limit_label: z.string().optional(),
+    backup_enabled: z.boolean().optional(),
   }),
   waste_risk: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'NONE']),
   routing_priority: z.number(),
@@ -200,6 +203,7 @@ interface DashboardResponse {
     total_providers: number;
     providers: Provider[];
     available: StatusGroup;
+    backup: StatusGroup;
     critical: StatusGroup;
     high: StatusGroup;
     exhausted: StatusGroup;
@@ -217,6 +221,12 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
   // Hidden cards are templates, not capacity: exclude them (and any stale
   // buckets they left in the snapshot) from every summary number.
   const buckets = state.buckets.filter((b) => !hidden.has(b.provider));
+  // The card body suppresses a 0%-used 5h row whose weekly cap is already
+  // spent; do the same here so the status-panel counts match the rows on
+  // screen (e.g. "Cooldown 3" and three red rows, not 4).
+  const countedBuckets = buckets.filter(
+    (b) => !isSuppressedWindow(findCard(b.provider), b, buckets),
+  );
   const models = (state.provider_models ?? []).filter((m) => !hidden.has(m.provider));
 
   const allProviders = sortProviders([
@@ -236,11 +246,19 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
     }),
   );
 
-  // Available is the routing view: a provider in cooldown only belongs here if
-  // it still has a usable metered backup row (routing_priority 99 vs 999).
-  const availableBuckets = buckets.filter(
-    (b) => !b.unavailable && b.routing_priority !== 999,
-  );
+  // Available is the routing view. A provider is usable when one of its accounts
+  // has headroom in every cap kind (5h AND weekly), or when a cooled-down plan
+  // can spill into a funded, enabled backup. Backup-only availability is listed
+  // separately so the dashboard can flag that using it costs money.
+  const availableProviders: Provider[] = [];
+  const backupProviders: Provider[] = [];
+
+  for (const provider of allProviders) {
+    const rows = buckets.filter((b) => b.provider === provider);
+    const status = providerAvailability(findCard(provider), rows);
+    if (status === 'available' || status === 'backup') availableProviders.push(provider);
+    if (status === 'backup') backupProviders.push(provider);
+  }
 
   return {
     state,
@@ -251,21 +269,34 @@ function buildResponse(state: QuotaStateFile): DashboardResponse {
       total_providers: allProviders.length,
       providers: allProviders,
       available: {
-        count: availableBuckets.length,
-        providers: sortProviders(availableBuckets.map((b) => b.provider)),
+        count: availableProviders.length,
+        providers: sortProviders(availableProviders),
       },
-      critical: group(buckets, (b) => !b.unavailable && b.waste_risk === 'CRITICAL'),
-      high: group(buckets, (b) => !b.unavailable && b.waste_risk === 'HIGH'),
-      exhausted: group(buckets, (b) => !b.unavailable && b.routing_priority === 999),
+      backup: {
+        count: backupProviders.length,
+        providers: sortProviders(backupProviders),
+      },
+      critical: group(countedBuckets, (b) => !b.unavailable && b.waste_risk === 'CRITICAL'),
+      high: group(countedBuckets, (b) => !b.unavailable && b.waste_risk === 'HIGH'),
+      exhausted: group(
+        countedBuckets,
+        (b) => !b.unavailable && b.routing_priority === 999,
+      ),
       unavailable: {
-        count: buckets.filter(
+        count: countedBuckets.filter(
           (b) => b.unavailable && unavailableProviders.includes(b.provider),
         ).length,
         providers: unavailableProviders,
       },
-      metered: group(buckets, (b) => !b.unavailable && b.tier_type === 'metered'),
-      metered_fallback: buckets.some((b) => !b.unavailable && b.tier_type === 'metered'),
-      top_recommendation: pickTopRecommendation(buckets),
+      metered: group(
+        countedBuckets,
+        (b) => !b.unavailable && b.tier_type === 'metered',
+      ),
+      metered_fallback: countedBuckets.some((b) => !b.unavailable && b.tier_type === 'metered'),
+      top_recommendation: pickTopRecommendation(
+        countedBuckets,
+        nextPickEligible((provider) => findCard(provider), countedBuckets),
+      ),
     },
   };
 }

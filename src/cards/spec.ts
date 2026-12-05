@@ -4,7 +4,7 @@
 // A card is DATA, not code. One JSON file per card (see src/cards/registry.ts)
 // declares everything the dashboard needs to render it:
 //
-//   identity  → id, label, company, console url, palette, sort order
+//   identity  → id, label, company, console url, company website, palette, sort order
 //   windows[] → the quota rows the card expects, in display order
 //   usage     → where model catalogs / token logs come from
 //   agent     → query aliases + CLI harness hints for the `llmquota` agent
@@ -78,7 +78,14 @@ const CardSpecObjectSchema = z.object({
     .max(64),
   label: z.string().min(1).max(64),
   company: z.string().max(64).optional(),
+  /** Console/usage page the card's badges and footer link open. */
   url: z.string().url().max(300).optional(),
+  /**
+   * The company's own site (e.g. anthropic.com for Claude). Separate from
+   * `url` because consoles live on product domains (claude.ai, chatgpt.com).
+   * The footer logo + company name link here.
+   */
+  website: z.string().url().max(300).optional(),
   palette: z.enum(PALETTE_NAMES).default('zinc'),
   /** Ascending sort rank. Ties fall back to label. Lower = further left. */
   order: z.number().int().min(0).max(10_000).default(1000),
@@ -153,6 +160,7 @@ export function toFileJson(card: CardSpec): Record<string, unknown> {
   const out: Record<string, unknown> = { id: card.id, label: card.label };
   if (card.company) out.company = card.company;
   if (card.url) out.url = card.url;
+  if (card.website) out.website = card.website;
   out.palette = card.palette;
   out.order = card.order;
   out.aliases = card.aliases;

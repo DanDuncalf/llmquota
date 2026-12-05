@@ -15,7 +15,7 @@ import { deleteCard, fetchHealth, fetchQuotaState, refreshCard, saveCard, ApiErr
 import type { QuotaStateResponse } from '../lib/api.js';
 import { ProviderCard } from './ProviderCard.js';
 import { CardList } from './CardList.js';
-import { APP_NAME, APP_VERSION_LABEL } from '../../version.js';
+import { APP_TITLE, APP_NAME, APP_VERSION_LABEL } from '../../version.js';
 import { modelKey } from '../../types/quota.js';
 import type { NormalizedQuotaBucket, Provider, StatusGroup } from '../../types/quota.js';
 import { paletteOf } from '../lib/meta.js';
@@ -567,15 +567,13 @@ function Header({
   cardCount: number;
 }) {
   const availableProviders = summary?.available.providers ?? [];
+  const backupProviders = summary?.backup?.providers ?? [];
 
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-accent-400">
-          // quota dashboard
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold tracking-tight">
             <a
               href="https://threadbull.com"
               target="_blank"
@@ -585,12 +583,12 @@ function Header({
               className="-ml-1.5 flex items-center gap-2 rounded-lg px-1.5 py-1 text-zinc-100 transition-colors hover:bg-surface-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/60"
             >
               <svg
-                width="22"
-                height="22"
+                width="28"
+                height="28"
                 viewBox="0 0 24 24"
                 fill="none"
                 aria-hidden="true"
-                className="text-accent-400"
+                className="self-center text-accent-400"
               >
                 <path
                   d="M3 7c5 0 6 10 11 10 3 0 4-3 7-3"
@@ -606,7 +604,14 @@ function Header({
                   opacity=".55"
                 />
               </svg>
-              {APP_NAME}
+              <span className="flex flex-col">
+                <span className="text-xl font-semibold leading-tight tracking-tight">
+                  {APP_TITLE}
+                </span>
+                <span className="text-xs font-medium text-zinc-400">
+                  {APP_NAME}
+                </span>
+              </span>
             </a>
           </h1>
           <span
@@ -727,13 +732,24 @@ function Header({
       </div>
 
       {summary && view === 'dashboard' && (
-        <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2 mt-4">
+        <div className="w-full mt-4 overflow-x-auto">
+          <div
+            className="grid grid-cols-4 2xl:grid-cols-7 gap-2"
+            style={{ minWidth: '600px' }}
+          >
           <StatusStat
             label="Available"
             count={availableProviders.length}
             providers={availableProviders}
             specs={specs}
             accent="text-zinc-100"
+          />
+          <StatusStat
+            label="Paid backup"
+            count={backupProviders.length}
+            providers={backupProviders}
+            specs={specs}
+            accent="text-sky-300"
           />
           <StatusStat label="Critical" group={summary.critical} specs={specs} accent="text-amber-300" />
           <StatusStat label="High" group={summary.high} specs={specs} accent="text-orange-300" />
@@ -745,13 +761,14 @@ function Header({
             accent="text-zinc-400"
           />
           <StatusStat label="Metered" group={summary.metered} specs={specs} accent="text-blue-300" />
+          </div>
         </div>
       )}
 
       {summary?.top_recommendation && view === 'dashboard' && (
         <div
           className="w-full card !p-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 mt-2"
-          title="The model the router would pick right now (lowest routing priority with capacity)"
+          title="The model the router would pick right now (lowest priority with at least 10% headroom in every cap)"
         >
           <span className="text-[10px] uppercase tracking-wider text-zinc-500">Next pick</span>
           <span className="text-sm font-medium text-emerald-300">

@@ -3,6 +3,7 @@
   "label": "AWS Bedrock",
   "company": "AWS",
   "url": "https://console.aws.amazon.com/bedrock",
+  "website": "https://aws.amazon.com",
   "palette": "rose",
   "order": 320,
   "aliases": [

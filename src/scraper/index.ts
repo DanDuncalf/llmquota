@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { enrichBucket, sortByRoutingPriority } from './calculator.js';
+import { gateBlockedPlanWindows } from '../lib/availability.js';
 import { generateMockState } from './mock-generator.js';
 import { collectCardBuckets } from './collect.js';
 import { loadRegistry } from '../cards/registry.js';
@@ -94,7 +95,13 @@ async function collectReal(): Promise<QuotaStateFile> {
   ]);
 
   const raw = quotaResults;
-  const buckets = sortByRoutingPriority(raw.map(enrichBucket));
+  // enrichBucket() scores each window in isolation; the account-level 10% gate
+  // then cools down plan windows whose stacked cap cannot serve traffic.
+  const buckets = sortByRoutingPriority(
+    gateBlockedPlanWindows(raw.map(enrichBucket), (provider) =>
+      registry.cards.find((c) => c.id === provider),
+    ),
+  );
 
   const provider_models = catalogs
     ? buildProviderModels({

@@ -70,6 +70,35 @@ export function isWeeklyWindow(
   return classifyWindow(spec, bucket) === 'weekly';
 }
 
+export interface SuppressibleBucket extends ClassifiableBucket {
+  provider?: string;
+  account?: string;
+  unavailable?: boolean;
+  capacity?: { used_pct?: number; limit_window_hours?: number } | null;
+}
+
+/**
+ * Rows the card body deliberately hides: a 0%-used 5h session behind a fully
+ * spent weekly cap says nothing (the weekly row already explains the cooldown),
+ * so the card drops it. Shared with the summary/text counters so "Cooldown 3"
+ * always matches the three red rows on screen.
+ */
+export function isSuppressedWindow(
+  spec: BucketSpec | undefined,
+  bucket: SuppressibleBucket,
+  rows: SuppressibleBucket[],
+): boolean {
+  if (bucket.unavailable || classifyWindow(spec, bucket) !== 'five_hour') return false;
+  if ((bucket.capacity?.used_pct ?? 0) > 0) return false;
+  return rows.some(
+    (other) =>
+      (other.provider ?? '') === (bucket.provider ?? '') &&
+      (other.account ?? '') === (bucket.account ?? '') &&
+      classifyWindow(spec, other) === 'weekly' &&
+      (other.capacity?.used_pct ?? 0) >= 100,
+  );
+}
+
 function orderIndexOf(spec: BucketSpec | undefined, bucket: OrderableBucket): number {
   const index = spec?.windows.findIndex((w) => w.id === bucket.model_id) ?? -1;
   return index === -1 ? (spec?.windows.length ?? 0) : index;

@@ -3,6 +3,7 @@
   "label": "Together AI",
   "company": "Together",
   "url": "https://api.together.xyz/settings/billing",
+  "website": "https://www.together.ai",
   "palette": "rose",
   "order": 210,
   "aliases": [

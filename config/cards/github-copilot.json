@@ -3,6 +3,7 @@
   "label": "GitHub Copilot",
   "company": "GitHub",
   "url": "https://github.com/settings/copilot",
+  "website": "https://github.com",
   "palette": "teal",
   "order": 140,
   "aliases": [

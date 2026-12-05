@@ -119,6 +119,12 @@ export interface NormalizedQuotaBucket {
     spend_period_label?: string;
     /** Soft / hard limit label, e.g. "160 msgs / 3h". */
     limit_label?: string;
+    /**
+     * Metered backup is spendable right now (Claude extra usage on, ChatGPT
+     * credits, Kimi booster wallet). Scrapers set this; absent means the
+     * dashboard must not treat the row as paid overflow capacity.
+     */
+    backup_enabled?: boolean;
   };
 
   /** Computed by calculator.ts — see Waste Risk rules. */
@@ -259,11 +265,17 @@ export interface DashboardSummary {
   /** All providers present in the state, in display order. */
   providers: Provider[];
   /**
-   * Providers with usable capacity right now: at least one window that is not
-   * unavailable and not exhausted, or a metered backup row (which routes at 99,
-   * not 999). A cooldown provider with no backup balance is NOT available.
+   * Providers with usable capacity right now: at least one window per cap kind
+   * has headroom (so an exhausted 5h cap blocks the account even when the
+   * weekly cap still has room), or a metered-only provider with a usable row.
    */
   available: StatusGroup;
+  /**
+   * Providers that are still in cooldown but can be used by paying through a
+   * backup balance (extra usage, credits, booster wallet). A subset of
+   * `available`, surfaced separately so the cost is visible.
+   */
+  backup?: StatusGroup;
   critical: StatusGroup;
   high: StatusGroup;
   exhausted: StatusGroup;

@@ -383,6 +383,7 @@ async function buildBackupBucket(
       capacity: {
         used_pct: 0,
         reset_in_seconds: 0,
+        backup_enabled: true,
         limit_label: 'Unlimited credits',
       },
       last_updated: nowIso,
@@ -423,6 +424,7 @@ async function buildBackupBucket(
         used_pct: 0,
         reset_in_seconds: 0,
         balance_credits: balance,
+        backup_enabled: true,
         limit_label: [statusPart, capPart].filter(Boolean).join(' · ') || undefined,
       },
       last_updated: nowIso,
@@ -485,7 +487,7 @@ export async function scrapeChatGPT(): Promise<RawBucket[]> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
     ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}),
-    'User-Agent': 'threadbull/0.10 (personal local usage tracker)',
+    'User-Agent': 'threadbull/0.11 (personal local usage tracker)',
   };
 
   let usage: WhamUsage;

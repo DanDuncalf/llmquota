@@ -28,6 +28,7 @@ interface Draft {
   label: string;
   company: string;
   url: string;
+  website: string;
   palette: string;
   order: string;
   aliases: string;
@@ -49,6 +50,7 @@ function toDraft(spec: Partial<CardSpec> | undefined, id = ''): Draft {
     label: s?.label ?? id,
     company: s?.company ?? '',
     url: s?.url ?? '',
+    website: s?.website ?? '',
     palette: s?.palette ?? 'zinc',
     order: String(s?.order ?? 500),
     aliases: (s?.aliases ?? []).join(', '),
@@ -121,6 +123,7 @@ function toPayload(d: Draft): Record<string, unknown> {
     label: d.label.trim(),
     ...(d.company.trim() ? { company: d.company.trim() } : {}),
     ...(d.url.trim() ? { url: d.url.trim() } : {}),
+    ...(d.website.trim() ? { website: d.website.trim() } : {}),
     palette: d.palette,
     order: Number(d.order) || 0,
     aliases: d.aliases
@@ -239,6 +242,16 @@ export function CardEditor({
             value={draft.url}
             placeholder="https://…"
             onChange={(e) => set('url', e.target.value)}
+          />
+        </label>
+        <label>
+          <span className={labelCls}>company website</span>
+          <input
+            className={inputCls}
+            value={draft.website}
+            placeholder="https://…"
+            title="The company's own site; the footer logo and name link here"
+            onChange={(e) => set('website', e.target.value)}
           />
         </label>
         <label>

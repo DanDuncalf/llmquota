@@ -3,6 +3,7 @@
   "label": "Hugging Face",
   "company": "Hugging Face",
   "url": "https://huggingface.co/settings/billing",
+  "website": "https://huggingface.co",
   "palette": "emerald",
   "order": 370,
   "aliases": [

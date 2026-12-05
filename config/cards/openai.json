@@ -3,6 +3,7 @@
   "label": "ChatGPT",
   "company": "OpenAI",
   "url": "https://chatgpt.com/",
+  "website": "https://openai.com",
   "palette": "emerald",
   "order": 20,
   "aliases": ["openai", "open ai", "chatgpt", "chat gpt", "codex", "gpt", "o1", "o3", "o4", "o5"],

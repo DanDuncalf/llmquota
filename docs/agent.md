@@ -17,7 +17,13 @@ product overview and documentation index, see [`../README.md`](../README.md).
 | `weekly` | weekly window: same shape |
 | `windows` | metered / other windows — plan, backup balance, and unavailable placeholders — each with its own `available` / `unavailable_reason` |
 | `models` | per-model token usage over rolling 1 h / 5 h / 24 h |
-| `recommended_next` | the plan window whose capacity expires soonest |
+| `recommended_next` | the exact window the dashboard's **Next pick** shows (shared `pickTopRecommendation` + `nextPickEligible`; metered fallback included) |
+
+`status` uses the dashboard's vocabulary: `available`, `backup` (plan spent but
+a funded, enabled paid backup exists), `cooldown`, `metered` (meter-only card),
+or `unavailable`. Rows the card hides — a 0%-used 5h session behind a fully
+spent weekly cap — are omitted from `five_hour`/`windows` here too, so CLI text
+and MCP JSON match the web UI.
 
 Queries work by **company** (`claude`, `openai`, `gemini`/`agy`, `kimi`,
 `deepseek`, …), by **model** (`gpt-6.1-sol`, `gemini-3.8-flash-high`,
@@ -51,7 +57,7 @@ ChatGPT (OpenAI)  [available]
   models (24h tokens):
     gpt-6.1-sol                           107822891  311 reqs
 
-next: Kimi 5h session — 75.4% left, resets in 1h 54m
+next: ChatGPT Weekly — 70.0% left, resets in 5d 5h
 ```
 
 ## MCP tools

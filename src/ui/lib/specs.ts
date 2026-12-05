@@ -9,6 +9,7 @@
 
 import type { CardSpec, CardWindow, WindowDisplay } from '../../cards/spec.js';
 import type { NormalizedQuotaBucket } from '../../types/quota.js';
+import { classifyWindow } from '../../lib/windows.js';
 import type { LoadedCard } from './api.js';
 
 export interface CardLike extends CardSpec {
@@ -69,6 +70,28 @@ export function hostOf(url: string | undefined): string {
     return new URL(url).host.replace(/^www\./, '');
   } catch {
     return url;
+  }
+}
+
+/**
+ * Hover explanation for one quota window: what the row actually measures and
+ * how it refills. Provider-specific specifics live in the card's label and
+ * caption; this is the generic semantics of the window kind.
+ */
+export function describeWindow(spec: CardLike, bucket: NormalizedQuotaBucket): string {
+  switch (classifyWindow(spec, bucket)) {
+    case 'five_hour':
+      return 'Rolling session allowance: the clock starts with your first request and the full allowance returns when the session expires. Unused capacity does not carry over.';
+    case 'weekly':
+      return 'Seven-day cap on total plan usage. It refills when the week rolls over — using less early does not start a new window.';
+    case 'metered':
+      return 'Pay-as-you-go balance used only after the plan\'s included quota is spent. It drains with usage and does not refill on a timer.';
+    default: {
+      const hours = windowFor(spec, bucket)?.hours ?? bucket.capacity.limit_window_hours;
+      return hours
+        ? `Rolling ${hours}-hour allowance: resets ${hours} hours after the window starts; unused capacity does not carry over.`
+        : 'Quota window reported by the provider; the card does not declare its length.';
+    }
   }
 }
 

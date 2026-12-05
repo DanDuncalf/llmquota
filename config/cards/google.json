@@ -3,6 +3,7 @@
   "label": "Gemini",
   "company": "Google",
   "url": "https://aistudio.google.com/",
+  "website": "https://www.google.com",
   "palette": "amber",
   "order": 110,
   "aliases": [

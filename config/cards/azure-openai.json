@@ -3,6 +3,7 @@
   "label": "Azure OpenAI",
   "company": "Microsoft",
   "url": "https://portal.azure.com/",
+  "website": "https://www.microsoft.com",
   "palette": "orange",
   "order": 300,
   "aliases": [

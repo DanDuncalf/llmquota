@@ -12,16 +12,23 @@ PROVIDERS    Claude, ChatGPT, Antigravity, Kimi, MiniMax, DeepInfra, DeepSeek, Q
 CRITICAL     ChatGPT
 HIGH         Kimi
 COOLDOWN     —
+PAID BACKUP  —
 METERED      DeepInfra, DeepSeek
 UNAVAILABLE  Claude, MiniMax, Qwen
 ```
 
-The panels are **disjoint by provider**: `UNAVAILABLE` only names providers with
-no usable window at all. A card whose plan windows work but whose backup row is
-disabled — or whose plan simply lacks an optional cap — belongs to `AVAILABLE`,
-not to `UNAVAILABLE`. Conversely, a provider entirely in `COOLDOWN` only appears
-in `AVAILABLE` if it still has a usable metered backup balance; exhausted with
-no backup means it is not available.
+The panels are **disjoint by provider** where it matters: `UNAVAILABLE` only
+names providers with no usable window at all. A provider is `AVAILABLE` only
+when at least one account has at least **10% free** headroom in every declared
+cap *kind* — Claude's 5h and weekly caps stack, so a drained 5h session blocks it
+even while the weekly row still shows room, while Antigravity's per-pool weeklies
+are independent and one routable pool is enough. The `Next pick` line uses the
+same rule: it never recommends a window with under 10% free or one whose
+sibling cap is exhausted. A cooled-down plan is still
+available only through a **funded, enabled backup** (extra usage, credits or a
+booster wallet), and those providers are also listed in `PAID BACKUP` so it is
+clear that using them costs money. With the backup off or empty they stay in
+`COOLDOWN` only.
 
 ## 2. One card per subscription, one row per quota window
 
@@ -59,6 +66,10 @@ DEEPSEEK  (deepseek)                1 window            [METERED]
                               Pay-as-you-go · prepaid
 ```
 
+The card footer shows the company logo + name and links to the company's own
+`website` (falling back to the console `url` when no website is declared). The
+header chip and the `open console ↗` link still open the usage console.
+
 When a billing date is known, the card header adds a line such as
 `⟳ renews Dec 8 · monthly · in 10d` (provider-reported or declared on the card).
 Plan cards without a date say `⟳ renewal date not set` instead of hiding the
@@ -68,6 +79,8 @@ field — see [`cards.md#renewal--billing-dates`](cards.md#renewal--billing-date
 
 Inside each card: a `model × 1h / 5h / 24h` table, plus a **"Show all N models"**
 toggle revealing the provider's whole catalog (used models highlighted green).
+The toggle only appears when the catalog has models that are not already rows in
+the table; otherwise it would just repeat them.
 
 ```
 KIMI  (6 models · from provider API)
@@ -119,8 +132,17 @@ Waste Score = (100 - used_pct) / max(1, hours_until_reset)
 | otherwise | MODERATE | 10 |
 
 Sorted by `routing_priority` ascending, `waste_score` descending; ★ NEXT is the
-top of that list, skipping exhausted and unavailable windows. The rules live in
-`classifyRisk()` in `src/scraper/calculator.ts`.
+top of that list, skipping exhausted windows and requiring **≥10% free in every
+cap kind** of the same account. The rules live in `classifyRisk()` in
+`src/scraper/calculator.ts`.
+
+`classifyRisk()` is per-window, so the scraper applies one more step before
+writing the snapshot: `gateBlockedPlanWindows()` in `src/lib/availability.ts`.
+If an account has no window with ≥10% free in some cap kind (e.g. Kimi's weekly
+cap is 100% used), **all** of its plan windows become `NONE` / priority `999` —
+cooled down — even if one bar still shows 0% used. That is why such a window is
+not listed as CRITICAL and never becomes the next pick. Metered backup rows are
+never gated.
 
 ## Card order (drag & drop)
 

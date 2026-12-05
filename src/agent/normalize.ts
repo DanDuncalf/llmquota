@@ -14,12 +14,14 @@
 // still answers rather than throwing.
 // =============================================================================
 
-import type { QuotaRenewal, TierType, WasteRiskLevel } from '../types/quota.js';
+import type { NormalizedQuotaBucket, Provider, QuotaRenewal, TierType, WasteRiskLevel } from '../types/quota.js';
 import { findCard } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
 import { formatDuration } from '../lib/time.js';
-import { classifyWindow } from '../lib/windows.js';
+import { MIN_FREE_PCT, nextPickEligible, providerAvailability } from '../lib/availability.js';
+import { classifyWindow, isSuppressedWindow } from '../lib/windows.js';
 import type { WindowKind } from '../lib/windows.js';
+import { pickTopRecommendation } from '../scraper/calculator.js';
 import { providers as providerList, providerMeta, aliasMatches } from './providers.js';
 import type { ProviderMeta } from './providers.js';
 import { stateAgeSeconds } from './source.js';
@@ -131,13 +133,20 @@ export interface NormalizedModel {
   };
 }
 
+export type ProviderStatus =
+  | 'available'
+  | 'backup'
+  | 'cooldown'
+  | 'metered'
+  | 'unavailable';
+
 export interface NormalizedProvider {
   provider: string;
   harness?: string;
   account?: string;
   company: string;
   display_name: string;
-  status: 'available' | 'metered' | 'unavailable';
+  status: ProviderStatus;
   dollars_left: number | null;
   credits_left: number | null;
   dollars_spent: number | null;
@@ -163,6 +172,7 @@ export interface RecommendedNext {
   account?: string;
   display_name: string;
   window: string;
+  tier_type?: TierType;
   used_pct: number | null;
   remaining_pct: number | null;
   resets_at: string | null;
@@ -268,7 +278,11 @@ function normalizeOne(
   models: AgentProviderModels | undefined,
   account: string | null,
 ): NormalizedProvider {
-  const windows = own.map(normalizeWindow);
+  const card = findCard(meta.id);
+  // Hide the same rows the dashboard card hides (a 0%-used 5h session behind a
+  // spent weekly cap) so CLI/MCP output matches what the web UI shows.
+  const visible = own.filter((b) => !isSuppressedWindow(card, b, own));
+  const windows = visible.map(normalizeWindow);
   const fiveHour = windows.find((w) => w.kind === 'five_hour') ?? null;
   const weekly = windows.find((w) => w.kind === 'weekly') ?? null;
   const metered = windows.filter((w) => w.kind === 'metered');
@@ -279,7 +293,23 @@ function normalizeOne(
   const spendPeriod = metered.map((w) => w.spend_period).find(Boolean) ?? null;
   const renewal = resolveRenewal(own, meta.billing);
 
-  const available = own.some((b) => b.unavailable !== true);
+  // Same availability vocabulary as the dashboard panels, computed with the
+  // shared 10%-in-every-cap-kind rule — never re-derived here.
+  const availability = providerAvailability(
+    card,
+    own as unknown as NormalizedQuotaBucket[],
+  );
+  const hasPlanRows = own.some((b) => b.tier_type !== 'metered');
+  const status: ProviderStatus =
+    availability === 'unavailable'
+      ? 'unavailable'
+      : availability === 'cooldown'
+        ? 'cooldown'
+        : availability === 'backup'
+          ? 'backup'
+          : hasPlanRows
+            ? 'available'
+            : 'metered';
   const planWindows = windows.filter((w) => w.kind === 'five_hour' || w.kind === 'weekly');
 
   return {
@@ -288,11 +318,7 @@ function normalizeOne(
     ...(account ? { account } : {}),
     company: meta.company,
     display_name: account ? `${meta.label} — ${account}` : meta.label,
-    status: !available
-      ? 'unavailable'
-      : dollarsLeft != null || dollarsSpent != null
-        ? 'metered'
-        : 'available',
+    status,
     // Headline numbers an agent asks for:
     dollars_left: dollarsLeft,
     credits_left: creditsLeft,
@@ -307,7 +333,7 @@ function normalizeOne(
     windows: windows.filter((w) => w !== fiveHour && w !== weekly),
     // Provider-level reason only when nothing is available. A partial miss (e.g.
     // Claude's disabled backup row) belongs to that window, not the provider.
-    unavailable_reason: available
+    unavailable_reason: availability !== 'unavailable'
       ? null
       : (own.find((b) => b.unavailable_reason)?.unavailable_reason ?? null),
     // Expiring-capacity hint from the dashboard calculator.
@@ -532,37 +558,40 @@ export function queryState(
   };
 }
 
-/** Lowest routing_priority plan window — the capacity that expires soonest. */
+/**
+ * The exact pick the dashboard makes: shared pickTopRecommendation +
+ * nextPickEligible over the visible snapshot (hidden cards and suppressed
+ * rows removed). Never re-rank here.
+ */
 export function recommendedNext(state: AgentState): RecommendedNext | null {
-  const buckets = Array.isArray(state?.buckets) ? state.buckets : [];
-  const candidates = buckets
-    .filter(
-      (b) =>
-        b.unavailable !== true &&
-        b.tier_type !== 'metered' &&
-        (b.routing_priority ?? 999) < 99 &&
-        (b.capacity?.used_pct ?? 0) < 100,
-    )
-    .sort(
-      (a, b) =>
-        (a.routing_priority ?? 999) - (b.routing_priority ?? 999) ||
-        (b.waste_score ?? 0) - (a.waste_score ?? 0),
-    );
+  const all = Array.isArray(state?.buckets) ? state.buckets : [];
+  const visible = all.filter((b) => {
+    const card = findCard(b.provider ?? '');
+    if (card?.shown === false) return false;
+    return !isSuppressedWindow(card, b, all);
+  });
 
-  const top = candidates[0];
+  const rows = visible as unknown as NormalizedQuotaBucket[];
+  const top = pickTopRecommendation(
+    rows,
+    nextPickEligible((provider) => findCard(provider), rows),
+  );
   if (!top) return null;
+
   const meta = providerMeta(top.provider ?? '');
   const account = top.account ?? null;
+  const metered = top.tier_type === 'metered';
   return {
     provider: top.provider ?? meta.id,
     ...(meta.harness ? { harness: meta.harness } : {}),
     ...(account ? { account } : {}),
     display_name: account ? `${meta.label} — ${account}` : meta.label,
     window: top.window_label ?? top.display_name ?? '',
-    used_pct: round(top.capacity?.used_pct, 1),
-    remaining_pct: round(100 - (top.capacity?.used_pct ?? 0), 1),
-    resets_at: top.capacity?.resets_at ?? null,
-    reset_in: formatDuration(top.capacity?.reset_in_seconds),
+    tier_type: top.tier_type,
+    used_pct: metered ? null : round(top.capacity.used_pct, 1),
+    remaining_pct: metered ? null : round(100 - top.capacity.used_pct, 1),
+    resets_at: metered ? null : (top.capacity.resets_at ?? null),
+    reset_in: metered ? '' : formatDuration(top.capacity.reset_in_seconds),
     risk: top.waste_risk ?? 'NONE',
   };
 }
