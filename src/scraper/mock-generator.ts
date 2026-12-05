@@ -112,6 +112,24 @@ function nextWindowSeconds(t: BucketTemplate): number {
 
 const clampPct = (n: number) => Math.max(0, Math.min(100, n));
 
+/**
+ * A fresh (non-metered) window's representative starting point: a position
+ * inside the cycle (rolling windows get a random elapsed share; periodic ones
+ * use the real "where in the week" position), with the used share roughly on
+ * pace with elapsed time. A one-shot mock therefore shows a believable spread
+ * of critical / active / cooldown windows instead of every bar at 0%.
+ */
+function freshWindow(t: BucketTemplate): { used_pct: number; reset_in_seconds: number } {
+  const windowSec = t.limit_window_hours * SECONDS_PER_HOUR;
+  const remaining =
+    t.tier_type === 'periodic_fixed'
+      ? secondsUntilSundayUtc()
+      : Math.round(Math.random() * windowSec);
+  const elapsedPct = clampPct(((windowSec - remaining) / windowSec) * 100);
+  const used_pct = clampPct(elapsedPct + (Math.random() * 30 - 15));
+  return { used_pct, reset_in_seconds: remaining };
+}
+
 interface BucketState {
   used_pct: number;
   reset_in_seconds: number;
@@ -122,10 +140,13 @@ interface BucketState {
 
 function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketState {
   if (!prev) {
+    const fresh =
+      t.tier_type === 'metered'
+        ? { used_pct: 0, reset_in_seconds: 0 }
+        : freshWindow(t);
     return {
-      used_pct:
-        t.reset_floor + Math.random() * (t.reset_ceiling - t.reset_floor || 0),
-      reset_in_seconds: nextWindowSeconds(t),
+      used_pct: fresh.used_pct,
+      reset_in_seconds: fresh.reset_in_seconds,
       balance_usd: t.metered_mode === 'balance' || t.metered_mode === 'both' ? (t.metered_start ?? 20) : undefined,
       balance_credits: t.metered_mode === 'credits' ? (t.metered_start ?? 0) : undefined,
       spend_usd: t.metered_mode === 'spend' ? (t.metered_start ?? 0) : t.metered_mode === 'both' ? 0.05 : undefined,
@@ -207,10 +228,7 @@ export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile
       capacity: {
         used_pct: Math.round(next.used_pct * 10) / 10,
         reset_in_seconds: resetInSeconds,
-        limit_window_hours:
-          t.tier_type === 'periodic_fixed'
-            ? Math.round((resetInSeconds / SECONDS_PER_HOUR) * 10) / 10
-            : t.limit_window_hours,
+        limit_window_hours: t.limit_window_hours,
         resets_at: new Date(now.getTime() + resetInSeconds * 1000).toISOString(),
         balance_usd:
           next.balance_usd !== undefined ? Math.round(next.balance_usd * 10000) / 10000 : undefined,
