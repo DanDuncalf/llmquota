@@ -113,21 +113,61 @@ function nextWindowSeconds(t: BucketTemplate): number {
 const clampPct = (n: number) => Math.max(0, Math.min(100, n));
 
 /**
- * A fresh (non-metered) window's representative starting point: a position
- * inside the cycle (rolling windows get a random elapsed share; periodic ones
- * use the real "where in the week" position), with the used share roughly on
- * pace with elapsed time. A one-shot mock therefore shows a believable spread
- * of critical / active / cooldown windows instead of every bar at 0%.
+ * Card scenarios for the one-shot demo. `cooldown` exhausts the plan with no
+ * spendable metered fallback; `backup` exhausts the plan but keeps a funded,
+ * enabled metered fallback; everything else is `active`. Two cooldowns and one
+ * paid backup make the summary panels representative.
+ */
+type CardScenario = 'cooldown' | 'backup' | 'active';
+const SCENARIO: Partial<Record<Provider, CardScenario>> = {
+  anthropic: 'cooldown',
+  moonshot: 'cooldown',
+  openai: 'backup',
+};
+function scenarioFor(provider: Provider): CardScenario {
+  return SCENARIO[provider] ?? 'active';
+}
+
+/**
+ * Per-card cumulative usage (the weekly level), cached so every window of a
+ * card agrees. Rolling windows derive from this so a 5h session can never be
+ * MORE used than the weekly window it feeds into (20% of a 5h session with a
+ * 0% weekly is nonsense). Cleared at the start of each one-shot generation.
+ */
+const freshCardLevel = new Map<string, number>();
+function cardLevel(t: BucketTemplate): number {
+  const key = `${t.provider}\u0000${t.account ?? ''}`;
+  let level = freshCardLevel.get(key);
+  if (level === undefined) {
+    const s = scenarioFor(t.provider);
+    level = s === 'cooldown' || s === 'backup' ? 97 + Math.random() * 3 : 20 + Math.random() * 60;
+    freshCardLevel.set(key, level);
+  }
+  return level;
+}
+
+/**
+ * A fresh window's representative starting point. Weekly rows take the card's
+ * cumulative level and reset at the real Sunday boundary; rolling rows sit at
+ * or below that level and track how much of their own cycle has elapsed.
  */
 function freshWindow(t: BucketTemplate): { used_pct: number; reset_in_seconds: number } {
-  const windowSec = t.limit_window_hours * SECONDS_PER_HOUR;
-  const remaining =
-    t.tier_type === 'periodic_fixed'
-      ? secondsUntilSundayUtc()
-      : Math.round(Math.random() * windowSec);
-  const elapsedPct = clampPct(((windowSec - remaining) / windowSec) * 100);
-  const used_pct = clampPct(elapsedPct + (Math.random() * 30 - 15));
-  return { used_pct, reset_in_seconds: remaining };
+  if (t.tier_type === 'periodic_fixed') {
+    return { used_pct: cardLevel(t), reset_in_seconds: secondsUntilSundayUtc() };
+  }
+  if (t.tier_type === 'rolling_window') {
+    const level = cardLevel(t);
+    const s = scenarioFor(t.provider);
+    const windowSec = t.limit_window_hours * SECONDS_PER_HOUR;
+    const elapsed = s === 'cooldown' || s === 'backup' ? 0.7 + Math.random() * 0.28 : Math.random();
+    const remaining = Math.round(windowSec * (1 - elapsed));
+    const used_pct =
+      s === 'cooldown' || s === 'backup'
+        ? clampPct(level * (0.85 + Math.random() * 0.14))
+        : clampPct(Math.min(level, elapsed * 100 + (Math.random() * 30 - 15)));
+    return { used_pct, reset_in_seconds: remaining };
+  }
+  return { used_pct: 0, reset_in_seconds: 0 };
 }
 
 interface BucketState {
@@ -196,6 +236,7 @@ function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketSta
 // Public entrypoint
 // -----------------------------------------------------------------------------
 export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile {
+  freshCardLevel.clear();
   const prev = readState(pathname);
   const prevById = new Map<string, NormalizedQuotaBucket>();
   for (const b of prev?.buckets ?? []) prevById.set(b.model_id, b);
@@ -240,7 +281,8 @@ export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile
           next.spend_usd !== undefined ? Math.round(next.spend_usd * 10000) / 10000 : undefined,
         spend_period_label: t.metered_mode === 'spend' ? `${now.getUTCFullYear()}.${String(now.getUTCMonth() + 1).padStart(2, '0')}` : undefined,
         limit_label: t.limit_label,
-        backup_enabled: t.tier_type === 'metered' ? true : undefined,
+        backup_enabled:
+          t.tier_type === 'metered' ? scenarioFor(t.provider) !== 'cooldown' : undefined,
       },
       last_updated: nowIso,
       notes: 'Mock generator',
