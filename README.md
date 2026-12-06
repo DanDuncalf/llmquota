@@ -41,13 +41,6 @@ two places:
 - **One click to each provider's console**, drag-and-drop card order, and a
   **Cards** tab to switch on any of the 44 provider templates.
 
-<details>
-<summary>Full dashboard (all cards + status legend)</summary>
-
-![Full Threadbull dashboard](docs/images/dashboard-full.png)
-
-</details>
-
 Screenshots use the built-in demo data (`npm run dev:mock`).
 
 ## Same data in your terminal
