@@ -34,7 +34,7 @@ threadbull/
 ├── test/unit.test.ts           ← pure-logic unit tests (node --test)
 └── src/
     ├── env.ts                  ← tiny dependency-free .env loader (OS env wins)
-    ├── version.ts              ← wordmark name + release label (v0.11)
+    ├── version.ts              ← wordmark name + release label (v0.11.1)
     ├── lib/                    ← pure cross-layer helpers (no I/O)
     │   ├── format.ts           ← human number formatting (token counts)
     │   ├── metered.ts          ← headline metered number (balance > credits > spend)

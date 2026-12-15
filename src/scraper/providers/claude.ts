@@ -244,7 +244,7 @@ function curlPostForm(url: string, form: string): Promise<{ status: number; body
       'curl',
       ['-sS', '-m', '20', '-w', '\n%{http_code}', '-X', 'POST', url,
        '-H', 'Content-Type: application/x-www-form-urlencoded',
-       '-H', 'User-Agent: threadbull/0.11 (personal local usage tracker)',
+       '-H', 'User-Agent: threadbull/0.11.1 (personal local usage tracker)',
        '--data-binary', '@-'],
       { stdio: ['pipe', 'pipe', 'pipe'] },
     );
@@ -370,7 +370,7 @@ async function curlGetJson<T>(url: string, sessionKey: string): Promise<T> {
       url,
       '-H', `Cookie: sessionKey=${sessionKey}`,
       '-H', 'Content-Type: application/json',
-      '-H', 'User-Agent: threadbull/0.11 (personal local usage tracker)',
+      '-H', 'User-Agent: threadbull/0.11.1 (personal local usage tracker)',
     ],
     { maxBuffer: 2 * 1024 * 1024 },
   );

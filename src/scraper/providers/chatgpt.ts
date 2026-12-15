@@ -478,7 +478,7 @@ export async function scrapeChatGPT(): Promise<RawBucket[]> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
     ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}),
-    'User-Agent': 'threadbull/0.11 (personal local usage tracker)',
+    'User-Agent': 'threadbull/0.11.1 (personal local usage tracker)',
   };
 
   let usage: WhamUsage;
