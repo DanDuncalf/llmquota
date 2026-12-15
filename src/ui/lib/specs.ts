@@ -101,6 +101,10 @@ export function leadBucket(
   buckets: NormalizedQuotaBucket[],
 ): NormalizedQuotaBucket | undefined {
   const routable = buckets.filter((b) => !b.unavailable);
-  const pool = routable.length > 0 ? routable : buckets;
+  const base = routable.length > 0 ? routable : buckets;
+  // Plan windows headline a plan card: a metered backup row has a lower priority
+  // number than a cooled-down plan (99 vs 999) but is not the card's plan status.
+  const plan = base.filter((b) => b.tier_type !== 'metered');
+  const pool = plan.length > 0 ? plan : base;
   return [...pool].sort((a, b) => a.routing_priority - b.routing_priority)[0];
 }

@@ -17,7 +17,7 @@
 import type { NormalizedQuotaBucket, Provider, QuotaRenewal, TierType, WasteRiskLevel } from '../types/quota.js';
 import { findCard } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
-import { formatDuration } from '../lib/time.js';
+import { formatDuration, secondsUntilIso } from '../lib/time.js';
 import { MIN_FREE_PCT, nextPickEligible, providerAvailability } from '../lib/availability.js';
 import { classifyWindow, isMetered, isPlanRow, isSuppressedWindow } from '../lib/windows.js';
 import type { WindowKind } from '../lib/windows.js';
@@ -218,6 +218,9 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
   const cap = bucket.capacity ?? {};
   const unavailable = bucket.unavailable === true;
   const used = unavailable ? null : round(cap.used_pct, 1);
+  // `resets_at` is an absolute instant, so prefer it over the snapshot's
+  // reset_in_seconds (which is stale by the snapshot's age).
+  const resetIn = secondsUntilIso(cap.resets_at) ?? cap.reset_in_seconds ?? null;
   return {
     id: bucket.model_id ?? '',
     label: bucket.window_label ?? bucket.display_name ?? bucket.model_id ?? '',
@@ -228,8 +231,8 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
     limit_window_hours: cap.limit_window_hours ?? null,
     limit_label: cap.limit_label ?? null,
     resets_at: cap.resets_at ?? null,
-    reset_in_seconds: cap.reset_in_seconds ?? null,
-    reset_in: formatDuration(cap.reset_in_seconds),
+    reset_in_seconds: resetIn,
+    reset_in: formatDuration(resetIn),
     dollars_left: cap.balance_usd == null ? null : round(cap.balance_usd, 2),
     credits_left: cap.balance_credits == null ? null : round(cap.balance_credits, 2),
     dollars_spent: cap.spend_usd == null ? null : round(cap.spend_usd, 2),
@@ -288,8 +291,10 @@ function normalizeOne(
   own: AgentBucket[],
   models: AgentProviderModels | undefined,
   account: string | null,
-): NormalizedProvider {
+): NormalizedProvider | null {
   const card = findCard(meta.id);
+  // Hidden cards are templates, not capacity — never expose them to agents.
+  if (card?.shown === false) return null;
   // Hide the same rows the dashboard card hides (a 0%-used 5h session behind a
   // spent weekly cap) so CLI/MCP output matches what the web UI shows.
   const visible = own.filter((b) => !isSuppressedWindow(card, b, own));
@@ -321,7 +326,9 @@ function normalizeOne(
           : hasPlanRows
             ? 'available'
             : 'metered';
-  const planWindows = windows.filter((w) => w.kind === 'five_hour' || w.kind === 'weekly');
+  // Every non-metered row is a plan cap, including dynamic pools (Gemini) and
+  // daily/monthly windows; their risk is already stored on the bucket.
+  const planWindows = windows.filter((w) => isPlanRow(w));
 
   return {
     provider: meta.id,
@@ -378,13 +385,17 @@ export function normalizeProviders(state: AgentState): NormalizedProvider[] {
     const accounts = [...new Set(ownAll.map((b) => b.account ?? null))];
 
     if (accounts.length === 0) {
-      if (models) out.push(normalizeOne(meta, [], models, null));
+      if (models) {
+        const normalized = normalizeOne(meta, [], models, null);
+        if (normalized) out.push(normalized);
+      }
       continue;
     }
 
     for (const account of accounts) {
       const own = ownAll.filter((b) => (b.account ?? null) === account);
-      out.push(normalizeOne(meta, own, models, account));
+      const normalized = normalizeOne(meta, own, models, account);
+      if (normalized) out.push(normalized);
     }
   }
 
@@ -600,6 +611,7 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
   const meta = providerMeta(top.provider ?? '');
   const account = top.account ?? null;
   const metered = isMetered(top);
+  const resetIn = secondsUntilIso(top.capacity.resets_at) ?? top.capacity.reset_in_seconds;
   return {
     provider: top.provider ?? meta.id,
     ...(meta.harness ? { harness: meta.harness } : {}),
@@ -610,7 +622,7 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
     used_pct: metered ? null : round(top.capacity.used_pct, 1),
     remaining_pct: metered ? null : round(100 - top.capacity.used_pct, 1),
     resets_at: metered ? null : (top.capacity.resets_at ?? null),
-    reset_in: metered ? '' : formatDuration(top.capacity.reset_in_seconds),
+    reset_in: metered ? '' : formatDuration(resetIn),
     risk: top.waste_risk ?? 'NONE',
   };
 }

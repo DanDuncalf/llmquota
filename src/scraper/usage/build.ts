@@ -38,7 +38,7 @@ function usageSourceFor(provider: Provider, hasLocal: boolean, hasMonthly: boole
 
 export function buildProviderModels(input: BuildInput): ProviderModels[] {
   const { catalogs, rollups, monthly, local, deepseekPlatform } = input;
-  const cards = loadRegistry().cards;
+  const cards = loadRegistry().cards.filter((card) => card.shown);
 
   /** log family → card id, from each card's `usage.logs`. */
   const sourceMap: Record<string, Provider> = {};
@@ -55,7 +55,6 @@ export function buildProviderModels(input: BuildInput): ProviderModels[] {
   // cards (Gemini) declare none, so their per-account quota rows are the whole
   // story.
   const providers = cards
-    .filter((c) => c.shown)
     .filter((c) => c.usage.catalog || c.usage.logs || c.usage.monthly || c.usage.platform)
     .map((c) => c.id);
 

@@ -244,7 +244,14 @@ export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile
   const now = new Date();
   const nowIso = now.toISOString();
 
-  const buckets: NormalizedQuotaBucket[] = TEMPLATES.map((t) => {
+  // Hidden cards are templates, not part of the mock fleet.
+  const registry = loadRegistry();
+  const shownProviders = new Set(
+    registry.cards.filter((card) => card.shown).map((card) => card.id),
+  );
+  const buckets: NormalizedQuotaBucket[] = TEMPLATES.filter((t) =>
+    shownProviders.has(t.provider),
+  ).map((t) => {
     const pb = prevById.get(t.model_id);
     const prevState: BucketState | undefined = pb
       ? {
@@ -302,7 +309,6 @@ export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile
 
   // Cards with no mock template still render: emit an UNAVAILABLE row per
   // declared window so adding a card works in --mock mode too.
-  const registry = loadRegistry();
   const templated = new Set(buckets.map((b) => b.provider));
   for (const card of registry.cards) {
     if (!card.shown || templated.has(card.id)) continue;

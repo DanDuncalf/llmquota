@@ -28,6 +28,14 @@ export function formatDuration(
   return withSeconds ? `${s}s` : '0m';
 }
 
+/** Seconds from now until an ISO timestamp; null when missing or unparseable. */
+export function secondsUntilIso(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return null;
+  return Math.max(0, Math.floor((ts - Date.now()) / 1000));
+}
+
 /** Seconds until the next Sunday 00:00 UTC — used by weekly-cap mock windows. */
 export function secondsUntilSundayUtc(now: Date = new Date()): number {
   const next = new Date(now);

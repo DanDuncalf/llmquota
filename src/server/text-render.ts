@@ -20,7 +20,7 @@ import { summarizeMetered } from '../lib/metered.js';
 import { providerAvailability } from '../lib/availability.js';
 import { fmtTokens } from '../lib/format.js';
 import { isFullyUnavailable, recommendedNext } from '../lib/recommend.js';
-import { formatDuration } from '../lib/time.js';
+import { formatDuration, secondsUntilIso } from '../lib/time.js';
 import { isMetered, isPlanRow, isSuppressedWindow, orderBuckets } from '../lib/windows.js';
 import { APP_NAME, APP_VERSION_LABEL } from '../version.js';
 import { modelKey } from '../types/quota.js';
@@ -141,7 +141,9 @@ function rowFor(b: NormalizedQuotaBucket, isNext: boolean, color: boolean): stri
 
   const used = pad(`${b.capacity.used_pct.toFixed(1)}%`, ROW.used, 'right');
   const bar = capacityBar(b.capacity.used_pct);
-  const reset = pad(formatDuration(b.capacity.reset_in_seconds), ROW.reset, 'right');
+  const resetSeconds =
+    secondsUntilIso(b.capacity.resets_at) ?? b.capacity.reset_in_seconds;
+  const reset = pad(formatDuration(resetSeconds), ROW.reset, 'right');
   return `  ${label}  ${painted}  ${used} ${bar} ${reset}  ${b.capacity.limit_label ?? ''}${nextTag}`;
 }
 
@@ -152,12 +154,18 @@ function providerNames(sg: StatusGroup): string {
 }
 
 function providerOrder(state: QuotaStateFile): Provider[] {
+  // Hidden cards are templates: never count them as providers.
+  const hidden = new Set(
+    loadRegistry()
+      .cards.filter((c) => !c.shown)
+      .map((c) => c.id),
+  );
   const present = [
     ...new Set<Provider>([
       ...state.buckets.map((b) => b.provider),
       ...(state.provider_models ?? []).map((m) => m.provider),
     ]),
-  ];
+  ].filter((p) => !hidden.has(p));
   return present.sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
 }
 
@@ -323,6 +331,7 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   lines.push('');
   lines.push('-- token usage per model (rolling 1h / 5h / 24h) ' + '-'.repeat(WIDTH - 48));
   for (const pm of state.provider_models ?? []) {
+    if (hidden.has(pm.provider)) continue;
     lines.push(...usageSection(pm));
   }
 
@@ -335,10 +344,12 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   );
 
   if (top) {
+    const topReset =
+      secondsUntilIso(top.capacity.resets_at) ?? top.capacity.reset_in_seconds;
     const detail =
       isMetered(top)
         ? meteredValue(top)
-        : `${(100 - top.capacity.used_pct).toFixed(1)}% free, resets in ${formatDuration(top.capacity.reset_in_seconds)}`;
+        : `${(100 - top.capacity.used_pct).toFixed(1)}% free, resets in ${formatDuration(topReset)}`;
     lines.push(`next   : -> ${top.display_name ?? top.model_id} (${top.provider}) — ${statusLabel(top)}, ${detail}`);
   } else {
     lines.push('next   : no routable window — everything is exhausted or unavailable');

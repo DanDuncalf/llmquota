@@ -44,7 +44,7 @@ import {
 import type { BucketSpec, OrderableBucket } from '../src/lib/windows.js';
 
 import { meteredHeadline, summarizeMetered } from '../src/lib/metered.js';
-import { formatDuration, secondsUntilSundayUtc } from '../src/lib/time.js';
+import { formatDuration, secondsUntilIso, secondsUntilSundayUtc } from '../src/lib/time.js';
 import { toFiniteNumber } from '../src/lib/numbers.js';
 import { fmtTokens } from '../src/lib/format.js';
 import { isFullyUnavailable, recommendedNext } from '../src/lib/recommend.js';
@@ -462,6 +462,15 @@ test('formatDuration zero/null handling', () => {
   assert.equal(formatDuration(NaN), 'now');
   assert.equal(formatDuration(-5), 'now');
   assert.equal(formatDuration(0, { zero: 'expired' }), 'expired');
+});
+
+test('secondsUntilIso clamps past instants and rejects missing dates', () => {
+  const now = Date.now();
+  assert.equal(secondsUntilIso(new Date(now + 90_000).toISOString()), 90);
+  assert.equal(secondsUntilIso(new Date(now - 90_000).toISOString()), 0);
+  assert.equal(secondsUntilIso(null), null);
+  assert.equal(secondsUntilIso(undefined), null);
+  assert.equal(secondsUntilIso('not-a-date'), null);
 });
 
 test('secondsUntilSundayUtc range and fixed date', () => {
