@@ -2,7 +2,7 @@
 
 **One fuel gauge for every LLM subscription. You can see it, and so can your agents.**
 
-<sub>v0.11.1 · Untangling the AI mess.</sub>
+<sub>v0.11.2 · Untangling the AI mess.</sub>
 
 ![Threadbull dashboard: Claude, ChatGPT and Kimi cards with 5-hour and weekly windows, per-model token usage, and the next window to use](docs/images/dashboard.png)
 
@@ -249,6 +249,16 @@ becomes `recommended_next`. The rules are in
 | [`docs/operations.md`](docs/operations.md) | npm scripts, running as a service (systemd, launchd, cron, Windows logon task), verification |
 | [`docs/architecture.md`](docs/architecture.md) | Data flow, module layout, state contract, adding scrapers |
 | [`AGENTS.md`](AGENTS.md) | Rules for coding agents working on this repo |
+
+## Version history
+
+| Version | Date | Highlights |
+|---|---|---|
+| 0.11.2 | 2026-12-18 | Kimi monthly total quota window — reads `limit_month_total` from the Code API or `subscriptionBalance` from Kimi web stats; monthly cap now gates availability and renders on the card. |
+| 0.11.1 | 2026-12-15 | Fixed CLI/web status and countdown drift; consolidated quota logic with unit tests; coherent mock cooldown/backup scenarios. |
+| 0.11.0 | 2026-12-05 | LLMQuota wordmark and 2-row summary strip; window pace marker; compact cards and tooltips; backup balances and billing/renewal dates. |
+| 0.10.0 | 2026-12-03 | Backup balances, shared quota helpers, text CLI default, and the cards-as-data registry. |
+| 0.1.0 | 2026-11-10 | Initial import: quota dashboard, provider scrapers, local usage logs, and cards. |
 
 ## License
 

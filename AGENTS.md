@@ -12,6 +12,10 @@ relevant doc when detail matters.
 (UI build, mock scrape smoke test, `cards:check`, `test:agent`) are listed in
 [`docs/operations.md#verification`](docs/operations.md#verification).
 
+When bumping the version, update `package.json`, `package-lock.json`,
+`src/version.ts`, the README version subtitle, and the README **Version history**
+table together.
+
 ## Invariants
 
 ### Data contract
