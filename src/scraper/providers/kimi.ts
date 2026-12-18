@@ -8,8 +8,17 @@
 //
 //   "usages": {
 //     "limit_5h": { "used_ratio": 0.3281, "reset_time": "…Z" },
-//     "limit_7d": { "used_ratio": 0.152,  "reset_time": "…Z" }
+//     "limit_7d": { "used_ratio": 0.152,  "reset_time": "…Z" },
+//     "limit_month_total": { "used_ratio": 0.42, "reset_time": "…Z" },
+//     "limit_month_code":  { "used_ratio": 0.11, "reset_time": "…Z" }
 //   }
+//
+// Legacy plans also carry a monthly cap (`limit_month_total`; `limit_month_code`
+// is its Code-only share). It stacks with the 5h/weekly barriers: when the
+// monthly bar is spent the account is cooled down even if both shorter bars
+// still have room. The Code endpoint does not always include that field, so we
+// fall back to the Kimi web Subscription page endpoint (`GetSubscriptionStats`,
+// whose `subscriptionBalance.amountUsedRatio` is the shared monthly total).
 //
 // The same response also carries the backup wallet used when the plan runs
 // out (booster_wallet). Its balance amounts are micro-cents, i.e. 1e-8 USD
@@ -54,6 +63,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { RawBucket } from './base.js';
 import {
+  decodeJwt,
   httpJson,
   unavailableBucket,
   HttpError,
@@ -61,7 +71,7 @@ import {
   planWindowBucket,
   resetSecondsFrom,
 } from './base.js';
-import { readJson, refreshOauthToken, writeJsonAtomic } from './credentials.js';
+import { readJson, refreshOauthToken, withFileLock, writeJsonAtomic } from './credentials.js';
 import type { OauthRefreshSpec } from './credentials.js';
 
 const ENDPOINT = process.env.KIMI_USAGE_ENDPOINT ?? 'https://api.kimi.com/coding/v1/usages';
@@ -82,6 +92,8 @@ interface KimiUsageResponse {
   usages?: {
     limit_5h?: RatioWindow;
     limit_7d?: RatioWindow;
+    limit_month_total?: RatioWindow;
+    limit_month_code?: RatioWindow;
     [key: string]: RatioWindow | undefined;
   };
   usage?: RawWindow;
@@ -208,6 +220,218 @@ const REFRESH_LOCK_PATH = path.resolve(
   '../../../data/kimi-refresh.lock',
 );
 const LOGIN_HINT = 'Kimi login expired — run `kimi` and /login once';
+
+// -----------------------------------------------------------------------------
+// Monthly total quota — Kimi web subscription stats
+// -----------------------------------------------------------------------------
+// The CLI `/usages` endpoint reports 5h + weekly (+ wallet) for this account,
+// while the monthly total cap shared with Kimi web lives behind the membership
+// gateway. It authenticates with the kimi.ai web user token, not the CLI OAuth
+// token. A refresh token (from kimi.ai localStorage `refresh_token`) is enough:
+// we exchange it at auth.kimi.com and cache the pair in `kimi-web.json` when a
+// credential file exists. `KIMI_WEB_TOKEN` is the env-seeded escape hatch.
+const WEB_HOST = (process.env.KIMI_WEB_HOST ?? 'https://www.kimi.ai').replace(/\/+$/, '');
+const WEB_AUTH_HOST = (process.env.KIMI_WEB_AUTH_HOST ?? 'https://auth.kimi.com').replace(/\/+$/, '');
+const WEB_STATS_URL = `${WEB_HOST}/apiv2/kimi.gateway.membership.v2.MembershipService/GetSubscriptionStats`;
+const WEB_REFRESH_URL = `${WEB_AUTH_HOST}/api/account.gateway.v1.AuthService/RefreshToken`;
+const WEB_REFRESH_LOCK_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../data/kimi-web-refresh.lock',
+);
+
+interface KimiWebCredential {
+  access_token?: string;
+  refresh_token?: string;
+  expires_at?: number;
+}
+
+interface KimiWebBalance {
+  amountUsedRatio?: number | string;
+  kimiCodeUsedRatio?: number | string;
+  expireTime?: string;
+  upcomingExpiration?: { timestamp?: string };
+  amount_used_ratio?: number | string;
+  kimi_code_used_ratio?: number | string;
+  expire_time?: string;
+  upcoming_expiration?: { timestamp?: string };
+}
+
+interface KimiWebStats {
+  subscriptionBalance?: KimiWebBalance;
+  subscription_balance?: KimiWebBalance;
+  notice?: { resetTime?: string; reset_time?: string };
+}
+
+let webCredentialCache: KimiWebCredential | null = null;
+
+function kimiWebCredentialPaths(): string[] {
+  if (process.env.KIMI_WEB_CREDENTIALS_PATH) return [process.env.KIMI_WEB_CREDENTIALS_PATH];
+  const dirs: string[] = [];
+  if (process.env.KIMI_CODE_HOME) dirs.push(process.env.KIMI_CODE_HOME);
+  dirs.push(path.join(os.homedir(), '.kimi-code'), path.join(os.homedir(), '.kimi'));
+  return dirs.map((dir) => path.join(dir, 'credentials', 'kimi-web.json'));
+}
+
+function readKimiWebCredential(): { cred: KimiWebCredential; file?: string } | null {
+  for (const file of kimiWebCredentialPaths()) {
+    const data = readJson<KimiWebCredential>(file);
+    if (data && (data.access_token || data.refresh_token)) return { cred: data, file };
+  }
+  return null;
+}
+
+function jwtExpiry(token: string): number | undefined {
+  const exp = decodeJwt(token)?.exp;
+  return typeof exp === 'number' ? exp : undefined;
+}
+
+function webAccessFresh(cred: KimiWebCredential): boolean {
+  if (!cred.access_token) return false;
+  const exp = cred.expires_at ?? jwtExpiry(cred.access_token);
+  return exp !== undefined && exp * 1000 - 60_000 > Date.now();
+}
+
+/** Web refresh tokens live months (vs 15-minute access tokens); their iat/exp
+ *  span tells us which one an env token is. */
+function looksLikeRefreshToken(token: string): boolean {
+  const claims = decodeJwt(token);
+  return (
+    typeof claims?.iat === 'number' &&
+    typeof claims?.exp === 'number' &&
+    claims.exp - claims.iat > 86_400
+  );
+}
+
+function envWebToken(): string | undefined {
+  const token = (process.env.KIMI_WEB_TOKEN ?? process.env.KIMI_WEB_REFRESH_TOKEN)?.trim();
+  return token || undefined;
+}
+
+async function postWebTokenRefresh(refreshToken: string): Promise<KimiWebCredential> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
+  try {
+    const res = await fetch(WEB_REFRESH_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'x-msh-platform': 'web',
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new HttpError(res.status, WEB_REFRESH_URL, text.slice(0, 400));
+    const body = JSON.parse(text) as {
+      accessToken?: string;
+      access_token?: string;
+      refreshToken?: string;
+      refresh_token?: string;
+    };
+    const access = body.accessToken ?? body.access_token;
+    if (!access) throw new Error('Kimi web token refresh returned no access token');
+    const refresh = body.refreshToken ?? body.refresh_token ?? refreshToken;
+    const expiresAt = jwtExpiry(access) ?? Math.floor(Date.now() / 1000) + 900;
+    return { access_token: access, refresh_token: refresh, expires_at: expiresAt };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function refreshWebCredential(
+  refreshToken: string,
+  file: string | undefined,
+): Promise<KimiWebCredential> {
+  if (!file) {
+    webCredentialCache = await postWebTokenRefresh(refreshToken);
+    return webCredentialCache;
+  }
+  return withFileLock(
+    WEB_REFRESH_LOCK_PATH,
+    'timed out waiting for Kimi web token refresh lock',
+    async () => {
+      const current = readKimiWebCredential();
+      if (current && webAccessFresh(current.cred)) {
+        webCredentialCache = current.cred;
+        return current.cred;
+      }
+      const next = await postWebTokenRefresh(current?.cred.refresh_token ?? refreshToken);
+      writeJsonAtomic(file, next, { mode: 0o600 });
+      webCredentialCache = next;
+      return next;
+    },
+  );
+}
+
+async function resolveKimiWebAccessToken(force = false): Promise<string> {
+  if (!force && webCredentialCache && webAccessFresh(webCredentialCache)) {
+    return webCredentialCache.access_token!;
+  }
+  const envToken = envWebToken();
+  const stored = readKimiWebCredential();
+  if (!force && stored && webAccessFresh(stored.cred)) {
+    webCredentialCache = stored.cred;
+    return stored.cred.access_token!;
+  }
+  const storedRefresh = stored?.cred.refresh_token;
+  const envRefresh = envToken && looksLikeRefreshToken(envToken) ? envToken : undefined;
+  const refreshToken = storedRefresh ?? envRefresh;
+  if (refreshToken) {
+    const next = await refreshWebCredential(refreshToken, stored?.file);
+    return next.access_token!;
+  }
+  if (envToken) return envToken;
+  throw new Error(
+    'no Kimi web session token — set KIMI_WEB_TOKEN (refresh_token from kimi.ai localStorage) or write ~/.kimi/credentials/kimi-web.json',
+  );
+}
+
+async function fetchKimiWebStats(token: string): Promise<KimiWebStats> {
+  return httpJson<KimiWebStats>(WEB_STATS_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'x-msh-platform': 'web',
+    },
+    body: '{}',
+  });
+}
+
+async function fetchKimiWebMonthly(): Promise<{
+  usedPct: number;
+  resetIso: string | undefined;
+  codePct: number | undefined;
+}> {
+  let token = await resolveKimiWebAccessToken();
+  let stats: KimiWebStats;
+  try {
+    stats = await fetchKimiWebStats(token);
+  } catch (err) {
+    if (!(err instanceof HttpError && err.status === 401)) throw err;
+    token = await resolveKimiWebAccessToken(true);
+    stats = await fetchKimiWebStats(token);
+  }
+  const bal = stats.subscriptionBalance ?? stats.subscription_balance;
+  if (!bal) throw new Error('Kimi web stats returned no subscription balance');
+  // Proto JSON omits zero-valued fields: a present balance with no ratio means
+  // 0% used, not an unavailable row.
+  const ratio = parseNumeric(bal.amountUsedRatio ?? bal.amount_used_ratio) ?? 0;
+  const codeRatio = parseNumeric(bal.kimiCodeUsedRatio ?? bal.kimi_code_used_ratio);
+  return {
+    usedPct: ratioToPct(ratio),
+    resetIso:
+      bal.expireTime ??
+      bal.expire_time ??
+      bal.upcomingExpiration?.timestamp ??
+      bal.upcoming_expiration?.timestamp ??
+      stats.notice?.resetTime ??
+      stats.notice?.reset_time,
+    codePct: codeRatio !== undefined ? ratioToPct(codeRatio) : undefined,
+  };
+}
 
 interface KimiCredentialFile {
   file: string;
@@ -386,6 +610,16 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
       bucket('kimi-weekly', 'Weekly', 'Moonshot · Weekly', 'periodic_fixed', 168, ratioToPct(u.limit_7d.used_ratio), u.limit_7d.reset_time, 'Code Plan'),
     );
   }
+  // Legacy plans expose a monthly cap alongside 5h/weekly. Prefer the total;
+  // if only the Code share is reported, use that so the cap is never ignored.
+  const monthly = u?.limit_month_total ?? u?.limit_month_code;
+  let monthlyReported = false;
+  if (monthly) {
+    buckets.push(
+      bucket('kimi-monthly', 'Monthly', 'Moonshot · Monthly', 'periodic_fixed', 720, ratioToPct(monthly.used_ratio), monthly.reset_time, 'Code Plan'),
+    );
+    monthlyReported = true;
+  }
 
   // Fallback for shapes without `usages`.
   // Backup wallet: the USD balance Kimi uses after the plan allowance is spent.
@@ -449,6 +683,43 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
       buckets.push(
         bucket('kimi-weekly', 'Weekly', 'Moonshot · Weekly', 'periodic_fixed', 168, rawToPct(data.usage), data.usage.resetTime, 'Code Plan'),
       );
+    }
+  }
+
+  // The Code endpoint does not always carry the shared monthly total; fill it
+  // from the Kimi web subscription stats endpoint when it is missing.
+  if (!monthlyReported) {
+    try {
+      const web = await fetchKimiWebMonthly();
+      buckets.push(
+        bucket(
+          'kimi-monthly',
+          'Monthly',
+          'Moonshot · Monthly',
+          'periodic_fixed',
+          720,
+          web.usedPct,
+          web.resetIso,
+          web.codePct !== undefined ? `Code Plan · Code ${web.codePct}%` : 'Code Plan',
+        ),
+      );
+      monthlyReported = true;
+    } catch (err) {
+      const reason = `Kimi monthly quota unavailable — ${err instanceof Error ? err.message : String(err)}`;
+      console.warn('[kimi]', reason);
+      if (buckets.length > 0) {
+        buckets.push(
+          unavailableBucket({
+            model_id: 'kimi-monthly',
+            provider: 'moonshot',
+            display_name: 'Moonshot · Monthly',
+            window_label: 'Monthly',
+            tier_type: 'periodic_fixed',
+            reason,
+            limit_label: 'Code Plan',
+          }),
+        );
+      }
     }
   }
 

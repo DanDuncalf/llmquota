@@ -77,7 +77,12 @@ relevant doc when detail matters.
   [`docs/setup.md#chatgpt--codex-tokens-expire-and-rotate`](docs/setup.md#chatgpt--codex-tokens-expire-and-rotate).
 - **Kimi's credential outlives the session.** `KIMI_API_KEY` only exists inside
   a live Kimi Code session, so keep the OAuth-file fallback and self-refresh in
-  `kimi.ts`. See [`docs/setup.md#kimi--plan-windows--backup-balance`](docs/setup.md#kimi--plan-windows--backup-balance).
+  `kimi.ts`. Legacy plans also have a monthly total cap: prefer
+  `usages.limit_month_total`, else read `subscriptionBalance.amountUsedRatio`
+  from the Kimi web `GetSubscriptionStats` endpoint (authed by `KIMI_WEB_TOKEN`
+  refresh token or `kimi-web.json`). Keep it as the declared `kimi-monthly`
+  window so it stacks with 5h/weekly in the availability gate. See
+  [`docs/setup.md#kimi--plan-windows--backup-balance`](docs/setup.md#kimi--plan-windows--backup-balance).
 - **Currency units differ.** Kimi's backup wallet is micro-cents
   (`amount / 1e8`); its bonus grant (`grantMoneyLeft`) is plain cents and is
   **additive** to `amountLeft`, so the card must include it. A drained booster

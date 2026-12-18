@@ -84,6 +84,8 @@ export function describeWindow(spec: CardLike, bucket: NormalizedQuotaBucket): s
       return 'Rolling session allowance: the clock starts with your first request and the full allowance returns when the session expires. Unused capacity does not carry over.';
     case 'weekly':
       return 'Seven-day cap on total plan usage. It refills when the week rolls over — using less early does not start a new window.';
+    case 'monthly':
+      return 'Monthly cap on total plan usage. It refills at the start of the next billing period — using less early does not start a new window.';
     case 'metered':
       return 'Pay-as-you-go balance used only after the plan\'s included quota is spent. It drains with usage and does not refill on a timer.';
     default: {

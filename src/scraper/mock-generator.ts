@@ -3,7 +3,7 @@
 // =============================================================================
 // Used only when running with --mock / USE_REAL_SCRAPERS=0. It produces the
 // same provider/window shape as real mode (Claude 5h+weekly, ChatGPT 5h+weekly,
-// Kimi 5h+weekly, MiniMax 5h+weekly, DeepSeek balance, DeepInfra monthly spend)
+// Kimi 5h+weekly+monthly, MiniMax 5h+weekly, DeepSeek balance, DeepInfra monthly spend)
 // so the UI can be exercised without credentials or network access.
 //
 // On every tick it:
@@ -68,6 +68,7 @@ const TEMPLATES: BucketTemplate[] = [
   // --- Moonshot (Code Plan) ---
   { model_id: 'kimi-5h', provider: 'moonshot', display_name: 'Moonshot · 5-hour session', window_label: '5h session', tier_type: 'rolling_window', limit_window_hours: 5, limit_label: 'Code Plan', reset_floor: 5, reset_ceiling: 30, drift_per_tick: 0.7 },
   { model_id: 'kimi-weekly', provider: 'moonshot', display_name: 'Moonshot · Weekly', window_label: 'Weekly', tier_type: 'periodic_fixed', limit_window_hours: 168, limit_label: 'Code Plan', reset_floor: 8, reset_ceiling: 25, drift_per_tick: 0.05 },
+  { model_id: 'kimi-monthly', provider: 'moonshot', display_name: 'Moonshot · Monthly', window_label: 'Monthly', tier_type: 'periodic_fixed', limit_window_hours: 720, limit_label: 'Code Plan', reset_floor: 5, reset_ceiling: 20, drift_per_tick: 0.01 },
   { model_id: 'kimi-backup', provider: 'moonshot', display_name: 'Moonshot · Booster wallet (backup)', window_label: 'backup balance', tier_type: 'metered', limit_window_hours: 0, limit_label: '$10.00 reserved · $5.13 used 2026-10', reset_floor: 0, reset_ceiling: 0, drift_per_tick: 0, metered_mode: 'balance', metered_start: 4.87 },
   // --- MiniMax (plan) ---
   { model_id: 'minimax-5h', provider: 'minimax', display_name: 'MiniMax · 5-hour session', window_label: '5h session', tier_type: 'rolling_window', limit_window_hours: 5, limit_label: 'coding plan', reset_floor: 5, reset_ceiling: 30, drift_per_tick: 0.6 },
@@ -105,8 +106,15 @@ function writeState(state: QuotaStateFile, pathname: string = STATE_PATH): void 
 // -----------------------------------------------------------------------------
 // Drift math
 // -----------------------------------------------------------------------------
+function secondsUntilMonthUtc(now = new Date()): number {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
+}
+
 function nextWindowSeconds(t: BucketTemplate): number {
-  if (t.tier_type === 'periodic_fixed') return secondsUntilSundayUtc();
+  if (t.tier_type === 'periodic_fixed') {
+    return t.limit_window_hours > 168 ? secondsUntilMonthUtc() : secondsUntilSundayUtc();
+  }
   return t.limit_window_hours * SECONDS_PER_HOUR;
 }
 
@@ -153,7 +161,7 @@ function cardLevel(t: BucketTemplate): number {
  */
 function freshWindow(t: BucketTemplate): { used_pct: number; reset_in_seconds: number } {
   if (t.tier_type === 'periodic_fixed') {
-    return { used_pct: cardLevel(t), reset_in_seconds: secondsUntilSundayUtc() };
+    return { used_pct: cardLevel(t), reset_in_seconds: nextWindowSeconds(t) };
   }
   if (t.tier_type === 'rolling_window') {
     const level = cardLevel(t);

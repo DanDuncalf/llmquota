@@ -249,6 +249,24 @@ test('Claude stacking: 5h headroom + weekly at 100% blocks the account', () => {
   assert.equal(gatedFive.waste_risk, 'NONE');
 });
 
+test('monthly cap stacks with 5h/weekly and blocks the account when spent', () => {
+  const spec: BucketSpec = {
+    windows: [
+      { id: 'five_hour', kind: 'five_hour', hours: 5 },
+      { id: 'weekly', kind: 'weekly', hours: 168 },
+      { id: 'monthly', kind: 'monthly', hours: 720 },
+    ],
+  };
+  const five = mkBucket({ model_id: 'five_hour', provider: 'moonshot', tier_type: 'rolling_window', capacity: { used_pct: 0, reset_in_seconds: 3600 * 5 }, routing_priority: PRIORITY.CRITICAL });
+  const weekly = mkBucket({ model_id: 'weekly', provider: 'moonshot', tier_type: 'periodic_fixed', capacity: { used_pct: 5, reset_in_seconds: 3600 * 168 }, routing_priority: PRIORITY.MODERATE });
+  const monthly = mkBucket({ model_id: 'monthly', provider: 'moonshot', tier_type: 'periodic_fixed', capacity: { used_pct: 100, reset_in_seconds: 3600 * 720 }, routing_priority: PRIORITY.EXHAUSTED });
+
+  assert.equal(accountHasHeadroom(spec, [five, weekly, monthly]), false);
+  assert.equal(providerAvailability(spec, [five, weekly, monthly]), 'cooldown');
+  const gated = gateBlockedPlanWindows([five, weekly, monthly], () => spec);
+  assert.ok(gated.every((b) => b.routing_priority === PRIORITY.EXHAUSTED));
+});
+
 test('hasRoutingHeadroom requires >= MIN_FREE_PCT free', () => {
   assert.equal(MIN_FREE_PCT, 10);
 

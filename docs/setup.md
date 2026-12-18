@@ -15,7 +15,7 @@ Environment variables already present in your OS/user environment always win, so
 | `anthropic` | Claude | OAuth or claude.ai session | `~/.claude/.credentials.json` or `CLAUDE_SESSION_KEY` | `api.anthropic.com/api/oauth/usage` · `claude.ai/api/organizations/{org}/usage` |
 | `openai` | ChatGPT | Codex session | `~/.codex/auth.json` (`codex login`) | `chatgpt.com/backend-api/wham/usage` |
 | `gemini` | Antigravity | Antigravity / Code Assist OAuth, one card per account | `~/.gemini-profiles/<slug>/.gemini/oauth_creds.json` (`npm run gemini-login`) | `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` |
-| `moonshot` | Kimi | Kimi Code Plan + backup wallet | `KIMI_API_KEY` (`sk-kimi-…`) or the Kimi Code OAuth credential file (self-refreshed) | `api.kimi.com/coding/v1/usages` |
+| `moonshot` | Kimi | Kimi Code Plan + backup wallet | `KIMI_API_KEY` (`sk-kimi-…`) or the Kimi Code OAuth credential file (self-refreshed); optional `KIMI_WEB_TOKEN` web refresh token for the monthly total cap | `api.kimi.com/coding/v1/usages` · `www.kimi.ai/apiv2/.../GetSubscriptionStats` |
 | `minimax` | MiniMax | MiniMax coding plan | `MINIMAX_API_KEY` (`sk-cp-…`) | `api.minimax.io/v1/token_plan/remains` |
 | `deepinfra` | DeepInfra | API key (metered spend) | `DEEPINFRA_API_KEY` | `api.deepinfra.com/payment/usage` |
 | `deepseek` | DeepSeek | API key (metered balance) | `DEEPSEEK_API_KEY` | `api.deepseek.com/user/balance` |
@@ -128,6 +128,17 @@ the label from `limit_window_seconds` (`>= 6d` → *Weekly* / `chatgpt-weekly`,
 renders every populated window once. Don't reintroduce position-based naming.
 
 ### Kimi — plan windows + backup balance
+
+Legacy plans also have a monthly total cap shared with Kimi web. The Code
+endpoint sometimes returns `usages.limit_month_total` (with `limit_month_code`
+as the Code-only share); when it omits the field the scraper reads
+`subscriptionBalance.amountUsedRatio` from the Kimi web membership endpoint
+(`GetSubscriptionStats`), which needs a kimi.ai web token. `KIMI_WEB_TOKEN` (or
+`~/.kimi*/credentials/kimi-web.json`) holds the web `refresh_token`; it is
+exchanged at `auth.kimi.com/api/account.gateway.v1.AuthService/RefreshToken`
+and refreshed automatically. Either source is emitted as the declared
+**Monthly** window so a spent monthly cap blocks the account in the shared
+10%-in-every-cap-kind availability rule.
 
 The Kimi Code usage response also carries `booster_wallet`, the pay-as-you-go
 balance Kimi charges after the plan windows are exhausted. Its balance

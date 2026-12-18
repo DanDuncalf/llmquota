@@ -25,6 +25,14 @@
       "display": "percent"
     },
     {
+      "id": "kimi-monthly",
+      "label": "Monthly",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "hours": 720,
+      "display": "percent"
+    },
+    {
       "id": "kimi-backup",
       "label": "backup balance",
       "kind": "metered",
