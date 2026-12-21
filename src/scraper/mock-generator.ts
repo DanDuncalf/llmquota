@@ -26,9 +26,14 @@ import type {
   QuotaStateFile,
   TierType,
   TokenTally,
+  UsagePulse,
+  UsagePulseModel,
+  UsagePulseProvider,
+  UsagePulseView,
 } from '../types/quota.js';
 import { loadRegistry } from '../cards/registry.js';
 import { synthesizeUnavailable } from './cards.js';
+import { PULSE_RANGES } from '../lib/pulse.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -98,7 +103,7 @@ function readState(pathname: string = STATE_PATH): QuotaStateFile | null {
 
 function writeState(state: QuotaStateFile, pathname: string = STATE_PATH): void {
   fs.mkdirSync(path.dirname(pathname), { recursive: true });
-  const tmp = pathname + '.tmp';
+  const tmp = `${pathname}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
   fs.renameSync(tmp, pathname);
 }
@@ -337,9 +342,167 @@ export function generateMockState(pathname: string = STATE_PATH): QuotaStateFile
     source: 'mock',
     buckets: gated,
     provider_models: generateMockProviderModels(),
+    usage_pulse: generateMockPulse(now.getTime()),
   };
   writeState(state, pathname);
   return state;
+}
+
+// -----------------------------------------------------------------------------
+// Mock token pulse
+// -----------------------------------------------------------------------------
+// Synthetic 15s/60-bucket series plus 1h/8h/24h views so --mock exercises the
+// card sparkline, the expanded graph ranges and the pulse settings UI without
+// any local agent transcripts. Each provider has its own burst pattern and
+// peak per range so the cards do not look cloned, and the shapes follow the
+// mock quota scenarios: cooled-down cards burned hard earlier and are quiet
+// now, the backup card is still active, metered cards stay light. Shapes are
+// deterministic (no Math.random) so a screenshot from the demo data repeats.
+interface MockPulseRange {
+  /** Burst centres as a fraction of the window (0 = oldest, 1 = now). */
+  bursts: number[];
+  /** Peak tokens/s at a burst centre. */
+  peak: number;
+  /** Burst half-width as a fraction of the window. */
+  width: number;
+}
+
+interface MockPulseProfile {
+  provider: Provider;
+  models: Array<{ id: string; share: number }>;
+  /** One entry per PULSE_RANGES item, in order: 15m, 1h, 8h, 24h. */
+  ranges: MockPulseRange[];
+}
+
+const PULSE_PROFILES: MockPulseProfile[] = [
+  {
+    provider: 'anthropic', // cooldown: big push earlier, idle now
+    models: [
+      { id: 'claude-opus-5', share: 0.68 },
+      { id: 'claude-sonnet-5', share: 0.32 },
+    ],
+    ranges: [
+      { bursts: [0.14], peak: 120, width: 0.1 },
+      { bursts: [0.12, 0.34, 0.56], peak: 110, width: 0.07 },
+      { bursts: [0.2, 0.45, 0.66, 0.82], peak: 180, width: 0.05 },
+      { bursts: [0.15, 0.3, 0.5, 0.68, 0.82], peak: 220, width: 0.035 },
+    ],
+  },
+  {
+    provider: 'openai', // backup: plan almost spent, still working
+    models: [{ id: 'gpt-6-astra', share: 1 }],
+    ranges: [
+      { bursts: [0.5, 0.82], peak: 95, width: 0.08 },
+      { bursts: [0.3, 0.55, 0.86], peak: 100, width: 0.055 },
+      { bursts: [0.15, 0.35, 0.55, 0.74, 0.9], peak: 140, width: 0.045 },
+      { bursts: [0.1, 0.3, 0.45, 0.62, 0.78, 0.9], peak: 190, width: 0.03 },
+    ],
+  },
+  {
+    provider: 'moonshot', // cooldown: spent the cap early, quiet since
+    models: [{ id: 'k3', share: 1 }],
+    ranges: [
+      { bursts: [0.05], peak: 70, width: 0.06 },
+      { bursts: [0.08, 0.22], peak: 75, width: 0.05 },
+      { bursts: [0.1, 0.22, 0.35], peak: 130, width: 0.04 },
+      { bursts: [0.12, 0.25, 0.38, 0.55], peak: 170, width: 0.03 },
+    ],
+  },
+  {
+    provider: 'gemini', // active: steady scattered work
+    models: [
+      { id: 'gemini-2.5-pro', share: 0.6 },
+      { id: 'gemini-2.5-flash', share: 0.4 },
+    ],
+    ranges: [
+      { bursts: [0.32, 0.62], peak: 48, width: 0.085 },
+      { bursts: [0.2, 0.5, 0.78], peak: 42, width: 0.07 },
+      { bursts: [0.24, 0.46, 0.62, 0.84], peak: 55, width: 0.05 },
+      { bursts: [0.18, 0.36, 0.52, 0.7, 0.88], peak: 80, width: 0.035 },
+    ],
+  },
+  {
+    provider: 'deepseek', // metered: light, occasional use
+    models: [{ id: 'deepseek-v4-pro', share: 1 }],
+    ranges: [
+      { bursts: [0.72], peak: 15, width: 0.06 },
+      { bursts: [0.42, 0.74], peak: 12, width: 0.055 },
+      { bursts: [0.3, 0.64], peak: 14, width: 0.045 },
+      { bursts: [0.15, 0.4, 0.6, 0.82], peak: 20, width: 0.03 },
+    ],
+  },
+  {
+    provider: 'deepinfra', // metered: idle now, small background use
+    models: [
+      { id: 'moonshotai/Kimi-K3', share: 0.7 },
+      { id: 'deepseek-ai/DeepSeek-V4', share: 0.3 },
+    ],
+    ranges: [
+      { bursts: [], peak: 0, width: 0.05 },
+      { bursts: [0.3], peak: 10, width: 0.05 },
+      { bursts: [0.3, 0.72], peak: 16, width: 0.045 },
+      { bursts: [0.2, 0.55, 0.8], peak: 30, width: 0.03 },
+    ],
+  },
+];
+
+function mockPulseModels(
+  profile: MockPulseProfile,
+  range: MockPulseRange,
+  buckets: number,
+  bucketMs: number,
+  seed: number,
+): UsagePulseModel[] {
+  const bucketSec = bucketMs / 1000;
+  return profile.models.map((m, mi) => {
+    const cached: number[] = [];
+    const output: number[] = [];
+    const uncached: number[] = [];
+    for (let i = 0; i < buckets; i++) {
+      const t = buckets > 1 ? (i + 0.5) / buckets : 0.5;
+      let act = 0;
+      for (const c of range.bursts) {
+        act += Math.exp(-Math.pow((t - c) / range.width, 2));
+      }
+      // Deterministic bucket-level variation so bars are not a smooth bell.
+      const jitter = 0.55 + 0.45 * Math.abs(Math.sin(seed * 3.1 + i * 2.3 + mi * 1.7));
+      const rate = act * jitter * range.peak * m.share; // tokens/s
+      cached.push(Math.round(rate * bucketSec * 0.82));
+      uncached.push(Math.round(rate * bucketSec * 0.1));
+      output.push(Math.round(rate * bucketSec * 0.08));
+    }
+    return { model: m.id, cached, output, uncached };
+  });
+}
+
+function generateMockPulse(nowMs: number): UsagePulse {
+  const base = PULSE_RANGES[0];
+  const end = (Math.floor(nowMs / base.bucket_ms) + 1) * base.bucket_ms;
+  const providers: UsagePulseProvider[] = PULSE_PROFILES.map((profile, idx) => {
+    const bursts = profile.ranges[0].bursts;
+    const lastBurst = bursts[bursts.length - 1];
+    const lastActivityMs =
+      lastBurst === undefined
+        ? nowMs - 3 * 3600_000
+        : nowMs - Math.round((1 - lastBurst) * base.range_ms);
+    const views: UsagePulseView[] = PULSE_RANGES.slice(1).map((spec, ri) => {
+      const viewEnd = (Math.floor(nowMs / spec.bucket_ms) + 1) * spec.bucket_ms;
+      return {
+        range_ms: spec.range_ms,
+        bucket_ms: spec.bucket_ms,
+        end_ms: viewEnd,
+        models: mockPulseModels(profile, profile.ranges[ri + 1], spec.buckets, spec.bucket_ms, idx + 1),
+      };
+    });
+    return {
+      provider: profile.provider,
+      end_ms: end,
+      last_activity_ms: lastActivityMs,
+      models: mockPulseModels(profile, profile.ranges[0], base.buckets, base.bucket_ms, idx + 1),
+      views,
+    };
+  });
+  return { bucket_ms: base.bucket_ms, buckets: base.buckets, providers };
 }
 
 // -----------------------------------------------------------------------------

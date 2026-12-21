@@ -70,6 +70,10 @@ import {
   parseNumeric,
   planWindowBucket,
   resetSecondsFrom,
+  meteredBucket,
+  roundPct,
+  jwtExpSeconds,
+  unavailableFactory,
 } from './base.js';
 import { readJson, refreshOauthToken, withFileLock, writeJsonAtomic } from './credentials.js';
 import type { OauthRefreshSpec } from './credentials.js';
@@ -161,11 +165,11 @@ function rawToPct(w: RawWindow): number {
   const limit = parseNumeric(w.limit) ?? 0;
   const used = parseNumeric(w.used) ?? 0;
   if (limit <= 0) return 0;
-  return Math.round(Math.max(0, Math.min(100, (used / limit) * 100)) * 10) / 10;
+  return roundPct((used / limit) * 100);
 }
 
 function ratioToPct(r: number): number {
-  return Math.round(Math.max(0, Math.min(100, r * 100)) * 10) / 10;
+  return roundPct(r * 100);
 }
 
 function bucket(
@@ -280,10 +284,7 @@ function readKimiWebCredential(): { cred: KimiWebCredential; file?: string } | n
   return null;
 }
 
-function jwtExpiry(token: string): number | undefined {
-  const exp = decodeJwt(token)?.exp;
-  return typeof exp === 'number' ? exp : undefined;
-}
+const jwtExpiry = jwtExpSeconds;
 
 function webAccessFresh(cred: KimiWebCredential): boolean {
   if (!cred.access_token) return false;
@@ -652,22 +653,18 @@ export async function scrapeKimi(): Promise<RawBucket[]> {
     ].filter(Boolean);
 
     if (left !== undefined) {
-      buckets.push({
-        model_id: 'kimi-backup',
-        provider: 'moonshot',
-        display_name: 'Kimi · Booster wallet (backup)',
-        window_label: 'backup balance',
-        tier_type: 'metered',
-        capacity: {
-          used_pct: 0,
-          reset_in_seconds: 0,
+      buckets.push(
+        meteredBucket({
+          model_id: 'kimi-backup',
+          provider: 'moonshot',
+          display_name: 'Kimi · Booster wallet (backup)',
+          window_label: 'backup balance',
           balance_usd: left,
           backup_enabled: true,
           limit_label: details.join(' · '),
-        },
-        last_updated: new Date().toISOString(),
-        notes: 'Kimi backup balance (used after the plan quota)',
-      });
+          notes: 'Kimi backup balance (used after the plan quota)',
+        }),
+      );
     }
   }
 
@@ -744,9 +741,7 @@ const KIMI_UNAVAILABLE_SPEC = {
   tier_type: 'rolling_window',
 } as const;
 
-function fail(reason: string): RawBucket {
-  return unavailableBucket({ ...KIMI_UNAVAILABLE_SPEC, reason });
-}
+const fail = unavailableFactory(KIMI_UNAVAILABLE_SPEC);
 
 function kimiUnavailable(err: unknown): RawBucket {
   const reason =

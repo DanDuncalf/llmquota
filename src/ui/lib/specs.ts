@@ -9,7 +9,7 @@
 
 import type { CardSpec, CardWindow, WindowDisplay } from '../../cards/spec.js';
 import type { NormalizedQuotaBucket } from '../../types/quota.js';
-import { classifyWindow } from '../../lib/windows.js';
+import { classifyWindow, windowFor as sharedWindowFor, windowHours, windowLabel } from '../../lib/windows.js';
 import type { LoadedCard } from './api.js';
 
 export interface CardLike extends CardSpec {
@@ -42,7 +42,7 @@ export function specFor(map: Map<string, CardLike>, provider: string): CardLike 
 
 /** The declared window a bucket belongs to, if any. */
 export function windowFor(spec: CardLike, bucket: NormalizedQuotaBucket): CardWindow | undefined {
-  return spec.windows.find((w) => w.id === bucket.model_id);
+  return sharedWindowFor(spec, bucket);
 }
 
 /**
@@ -55,12 +55,7 @@ export function displayOf(spec: CardLike, bucket: NormalizedQuotaBucket): Window
 
 /** Row label: declared window label wins, then the scraper's own label. */
 export function labelOf(spec: CardLike, bucket: NormalizedQuotaBucket): string {
-  return (
-    windowFor(spec, bucket)?.label ??
-    bucket.window_label ??
-    bucket.display_name ??
-    bucket.model_id
-  );
+  return windowLabel(spec, bucket) || bucket.model_id;
 }
 
 /** "deepinfra.com" for a console URL; empty string when the card has none. */
@@ -89,7 +84,7 @@ export function describeWindow(spec: CardLike, bucket: NormalizedQuotaBucket): s
     case 'metered':
       return 'Pay-as-you-go balance used only after the plan\'s included quota is spent. It drains with usage and does not refill on a timer.';
     default: {
-      const hours = windowFor(spec, bucket)?.hours ?? bucket.capacity.limit_window_hours;
+      const hours = windowHours(spec, bucket);
       return hours
         ? `Rolling ${hours}-hour allowance: resets ${hours} hours after the window starts; unused capacity does not carry over.`
         : 'Quota window reported by the provider; the card does not declare its length.';

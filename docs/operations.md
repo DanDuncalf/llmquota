@@ -58,10 +58,14 @@ file's header comment:
 
 The systemd unit and the launchd agent both run
 [`../scripts/run-service.sh`](../scripts/run-service.sh), which starts the
-scraper daemon and the API server (:8787) — the same pair the Windows
-`run-service.cmd` starts via `npm run dev`, minus the Vite dev UI, which is
-dev-only. Like the Windows script, it refuses to start a second copy when
-:8787 is already served.
+scraper daemon and the API server (:8787). On Windows,
+[`../scripts/run-service.cmd`](../scripts/run-service.cmd) starts
+[`../scripts/service.mjs`](../scripts/service.mjs), a lean Node launcher that
+spawns the scraper, API server and Vite dev UI directly (`node --import tsx`,
+no npm/concurrently wrapper chain) — 10 processes instead of ~22. Backend code
+changes need a service restart on Windows; the Linux/macOS units load the code
+the same way and Vite still hot-reloads the UI. Every launcher refuses to start
+a second copy when :8787 is already served.
 
 Or roll your own — cron with a one-shot scrape:
 
@@ -95,14 +99,16 @@ The dashboard is registered as a hidden logon task so it outlives terminals and
 agent sessions:
 
 - Task: **`LLM Quota Dashboard`** — trigger AtLogOn for the current user.
-- Action: `wscript.exe scripts/start-service.vbs` → `scripts/run-service.cmd` →
-  `npm run dev`, logging to `data/service.log`.
+- Action: `wscript.exe scripts/start-service.vbs` → `node scripts/service.mjs`
+  (spawns scraper + API + Vite UI directly), logging to `data/service.log`.
 - Register or refresh the task:
   `powershell -ExecutionPolicy Bypass -File scripts/register-startup-task.ps1`
 - Start/stop: `Start-ScheduledTask -TaskName 'LLM Quota Dashboard'` /
-  `scripts\stop-service.cmd` (stops the task and kills the npm/node tree —
-  stopping the task alone leaves the children running).
-- `run-service.cmd` refuses to start if `:8787` is already listening.
+  `scripts\stop-service.cmd` (stops the task and kills the `service.mjs` node
+  tree — stopping the task alone leaves the children running).
+- The service launcher refuses to start if `:8787` is already listening.
+  `npm run dev` remains the heavier developer stack (~22 processes, with
+  `tsx watch` and npm/concurrently wrappers).
 
 ## Troubleshooting: blank UI / "does not provide an export named …"
 

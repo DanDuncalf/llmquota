@@ -8,7 +8,7 @@
 // =============================================================================
 
 import type { PaletteName } from '../../cards/vocab.js';
-import type { BucketStatus } from '../../scraper/calculator.js';
+import type { BucketStatus } from '../../lib/status.js';
 import { fmtTokens } from '../../lib/format.js';
 
 export { fmtTokens };
@@ -56,7 +56,7 @@ export interface StatusMeta {
 
 /**
  * Map a bucket's single status word (from `bucketStatus`) to its presentation.
- * The status precedence lives in `src/scraper/calculator.ts`; this function
+ * The status precedence lives in `src/lib/status.ts`; this function
  * only chooses emoji/chip/label/description for a word already decided.
  */
 export function statusMeta(status: BucketStatus): StatusMeta {

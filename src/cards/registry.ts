@@ -181,6 +181,11 @@ export function cardRank(id: string): number {
   return index === -1 ? cards.length : index;
 }
 
+/** Deduplicated provider ids in card display order, unknown ids last. */
+export function sortProviders(providers: Iterable<string>): string[] {
+  return [...new Set(providers)].sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
+}
+
 export interface CardSaveResult {
   ok: boolean;
   status: number;

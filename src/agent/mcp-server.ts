@@ -98,7 +98,9 @@ server.registerTool(
       'or by account email/local-part (e.g. "you@example.com") for the multi-account Agy harness. ' +
       'Returns JSON containing dollars_left (prepaid USD) and credits_left (ChatGPT usage credits), ' +
       'five_hour and weekly windows (used_pct, remaining_pct, resets_at, reset_in), per-model token ' +
-      'usage, and which provider/window should be used next.',
+      'usage, and which provider/window should be used next. ' +
+      'Pass sort="available" for most remaining plan capacity first, or ' +
+      'sort="underutilized" for lowest burn vs. elapsed window time first.',
     inputSchema: {
       query: z
         .string()
@@ -116,13 +118,22 @@ server.registerTool(
         .boolean()
         .optional()
         .describe('Include per-model 1h/5h/24h token usage (default true).'),
+      sort: z
+        .enum(['default', 'available', 'underutilized'])
+        .optional()
+        .describe(
+          'Provider order: default (card order), available (most remaining plan capacity first), or underutilized (lowest burn vs. elapsed window first). Metered/exhausted then unavailable go last.',
+        ),
     },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
-  async ({ query, refresh, include_models }) => {
+  async ({ query, refresh, include_models, sort }) => {
     try {
       const loaded = await loadState({ refresh });
-      const payload = queryState(loaded.state, query, { includeModels: include_models !== false });
+      const payload = queryState(loaded.state, query, {
+        includeModels: include_models !== false,
+        sort,
+      });
       return finish(payload, loaded);
     } catch (err) {
       return failure(err);
@@ -137,19 +148,27 @@ server.registerTool(
     description:
       'List every provider that has an active (shown) card, with its remaining 5-hour/weekly quota and prepaid dollar balance. ' +
       'Gemini via the Agy harness appears once per linked Google account. ' +
-      'Use when you do not know which provider, account, or model name to ask for.',
+      'Use when you do not know which provider, account, or model name to ask for. ' +
+      'Pass sort="available" for most remaining plan capacity first, or ' +
+      'sort="underutilized" for lowest burn vs. elapsed window time first.',
     inputSchema: {
       refresh: z
         .boolean()
         .optional()
         .describe('Force a fresh scrape before answering (default: auto when stale).'),
+      sort: z
+        .enum(['default', 'available', 'underutilized'])
+        .optional()
+        .describe(
+          'Provider order: default (card order), available (most remaining plan capacity first), or underutilized (lowest burn vs. elapsed window first). Metered/exhausted then unavailable go last.',
+        ),
     },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
-  async ({ refresh }) => {
+  async ({ refresh, sort }) => {
     try {
       const loaded = await loadState({ refresh });
-      return finish(listState(loaded.state), loaded);
+      return finish(listState(loaded.state, { sort }), loaded);
     } catch (err) {
       return failure(err);
     }

@@ -36,7 +36,7 @@ clear that using them costs money. With the backup off or empty they stay in
 CLAUDE  (anthropic)                          [UNAVAILABLE]
   plan windows    UNAVAILABLE  no Claude credential — set CLAUDE_SESSION_KEY …
 
-CHATGPT  (openai)                   2 windows           [CRITICAL]
+CHATGPT  (openai)                                    [CRITICAL]
   5h session      CRITICAL     0.0% [----------]   5h 0m   Plus plan · 3 banked resets  ★ NEXT
   Weekly          MODERATE     0.0% [----------]   7d 0h   Plus plan
   usage-limit resets: 3 available
@@ -44,24 +44,24 @@ CHATGPT  (openai)                   2 windows           [CRITICAL]
     Full reset (Weekly + 5 hr)     expires 2026-10-29 (in 10d 0h)
     Full reset (Weekly + 5 hr)     expires 2026-11-06 (in 18d 3h)
 
-ANTIGRAVITY · you@example.com  (gemini)             2 windows   [MODERATE]
+ANTIGRAVITY · you@example.com  (gemini)                        [MODERATE]
   Gemini · Weekly   MODERATE   16.8% [##--------]  6d 22h  Antigravity Starter Quota  ★ NEXT
   Claude · Weekly   MODERATE    1.1% [----------]  6d 23h  Antigravity Starter Quota
 
-ANTIGRAVITY · second@example.com  (gemini)          2 windows   [MODERATE]
+ANTIGRAVITY · second@example.com  (gemini)                    [MODERATE]
   Claude · Weekly   MODERATE    0.0% [----------]  7d 0h   Antigravity Starter Quota
   Gemini · Weekly   MODERATE    0.0% [----------]  7d 0h   Antigravity Starter Quota
 
-KIMI  (moonshot)                    3 windows           [HIGH]
+KIMI  (moonshot)                                     [HIGH]
   5h session      HIGH        45.1% [#####-----]   1h 24m  Kimi Code Plan
   Weekly          MODERATE    17.7% [##--------]   2d 22h  Kimi Code Plan
   backup balance  METERED     $487.30 balance · $1,000.00 reserved · $5.13 used 2026-10
 
-DEEPINFRA  (deepinfra)              1 window            [METERED]
+DEEPINFRA  (deepinfra)                               [METERED]
   balance & spend METERED     $3.18 prepaid credits
                               spent 2026.11 · $1.75 · month to date
 
-DEEPSEEK  (deepseek)                1 window            [METERED]
+DEEPSEEK  (deepseek)                                 [METERED]
   metered balance METERED     $20.02 balance
                               Pay-as-you-go · prepaid
 ```
@@ -69,6 +69,66 @@ DEEPSEEK  (deepseek)                1 window            [METERED]
 The card footer shows the company logo + name and links to the company's own
 `website` (falling back to the console `url` when no website is declared). The
 header chip and the `open console ↗` link still open the usage console.
+
+### Header token pulse
+
+Where the old quota-window count chip used to sit, each card header shows a small
+**stacked token-rate sparkline** over the last **15 minutes** (60 buckets of 15
+seconds, sampled locally from the local agent transcripts — no provider API
+calls). Each card's **☰** menu has a *Graph view* section (and the dashboard
+header's own **☰** menu a *Global graph view* section) to show **15 min**, **1
+hour**, **8 hours** or **24 hours**: the scraper retains 24h of pulse events and
+attaches the longer ranges
+to each provider as pre-aggregated `views` on coarser grids (1 min / 8 min / 24
+min buckets, still 60 bars). Three disjoint stacks are drawn from the bottom up:
+**output** (orange, including reasoning where reported), **uncached input** (sky
+blue, fresh input + cache writes), and **cached input** on top (bluish green,
+`cache_read`). Colors are the Okabe–Ito colorblind-safe palette. Idle buckets
+stay black; bar **elevation** is linear total tokens/s relative to the peak
+bucket in the selected window, while each bar's three **segments** split that
+height by square-root weight (with a minimum visible segment) so the tiny
+output/uncached shares stay visible. Hover or focus opens a larger graph with a
+dynamic **tokens/s y-axis** (quarter gridlines up to the window peak), **time
+ticks** across the range (every 5 minutes for 15 min, quarters for longer
+views, with faint vertical gridlines at the interior ticks), the peak/current
+tokens/s, window totals per stack, and a per-model breakdown. Apps/browser tabs
+that do not write local transcripts (e.g. Claude Desktop web chat) are not
+visible to this graph.
+
+Quota windows are still the rows in the card body; the header count is gone so
+the two concepts are not conflated.
+
+### Refresh rate
+
+The card's refresh cadence (dashboard polling **and** pulse sampling) is stored
+in seconds in `data/settings.json` and defaults to **20s**. Options are 10s,
+20s, 1 min, 2 min and 5 min. Each card's **☰** menu has a *Refresh rate*
+section: **Default (global)** or a specific rate; the chosen rate is that
+card's override. The **☰** menu in the dashboard header (next to the sort and
+density buttons) holds the global defaults: *Global refresh*, *Global graph
+view* and the *Smart quiet* toggle, using the same radio-section interface as
+the card menus (the Cards view no longer carries a settings panel). A value
+hand-edited into `settings.json` that is not in the option list (e.g. 15s or
+30s, which the API still accepts) is shown as a checked `(settings.json)` row
+instead of leaving nothing selected.
+
+The graph range is stored the same way (`view_seconds`, default **15 min**,
+options 15 min / 1 hour / 8 hours / 24 hours) with per-card overrides
+(`card_views`) set from the card's **☰** → *Graph view* section and the global
+default from the header **☰** → *Global graph view*. Both menus share
+`HamburgerMenu`, which renders in a portal so the card's `overflow-hidden`
+cannot clip the lower options (8 hours / 24 hours).
+
+**Smart quiet** is on by default: when a card's local token pulse has had no
+movement for 5 minutes it temporarily drops to a 5-minute refresh cadence
+(shown as *quiet* in the card menu and hover graph). Any new token movement —
+detected on the next check — returns it to its configured rate, and pressing
+**Refresh** on the card resets it immediately to the configured rate. Every
+shown card gets an idle pulse entry, so every card renders the header sparkline
+(black while idle) even before its local transcript source has reported tokens.
+
+Each visible card is polled on its own schedule (`GET /api/quota-state?provider=<id>`),
+so a slow or quiet card does not hold back the others.
 
 When a billing date is known, the card header adds a line such as
 `⟳ renews Dec 8 · monthly · in 10d` (provider-reported or declared on the card).
@@ -150,10 +210,50 @@ Cards can be dragged into any arrangement; that arrangement becomes the
 **custom** order and is remembered in `localStorage`
 (`quota-dashboard.card-order.v1`, mode in `quota-dashboard.card-sort.v1`).
 
-The order button cycles **A→Z → ⚡ Best first → ✋ Custom order** (custom only
-appears once you've dragged something). A drag always ends in custom mode, and
-positions are computed from what's on screen, so you can drag while in either
-A→Z or Best-first and the result is still "put it where I dropped it".
+The **Card order** list box selects between **A→Z**, **⚡ Most available**,
+**📉 Most underutilized**, and **✋ Custom order**. Custom order appears once
+you have dragged a card; a drag always switches to and updates custom mode, and
+positions are computed from what's on screen, so you can drag while in any mode
+and the result is still "put it where I dropped it".
+
+### Most available (plan capacity)
+
+Plan quotas are reported as percentages, not token counts, so the honest
+comparable metric is the **remaining % of the highest-level plan window**
+(monthly over weekly over 5h) — the share of the period's budget still unused.
+For multi-pool cards (Antigravity weeklies), the most free usable pool wins.
+Cards whose plan is gated/blocked count as exhausted; meter-only cards are
+ranked next by largest balance; unavailable cards are last. No token number is
+fabricated because providers do not expose plan token caps.
+
+### Most underutilized (pace-adjusted)
+
+Raw used% is misleading because a weekly cap that is almost over matters more
+than a fresh one. This sort ranks cards by how far **behind the window clock**
+their highest-level plan bar is on the same scale:
+
+```
+gap = elapsed% of window - used%
+elapsed% = 1 - reset_in_seconds / (window_hours * 3600)
+```
+
+- **Highest-level bar** = the longest plan window on the card (monthly over
+  weekly over 5h). If a card has several pools at that level (Antigravity's
+  Gemini/Claude weeklies), the most underutilized usable pool is the card's
+  score.
+- **Example:** weekly on Claude is 35% used with half the week gone → `50 - 35
+  = +15`. ChatGPT weekly is 20% used with only 3% gone → `3 - 20 = -17`. Claude
+  sorts first even though its raw used% is higher.
+- **Last:** metered-balance cards (highest balance first), then cards whose
+  highest-level plan bar is fully used (≥99%) or whose account is gated, then
+  unavailable cards.
+- When a window has no declared/reported duration (dynamic card), the score
+  falls back to raw free capacity (`100 - used%`).
+
+The elapsed marker on each bar shows the same comparison visually: fill behind
+the marker = underutilized. Use this sort (or the CLI/MCP `--sort
+underutilized`) before a reset to spend capacity that would otherwise expire
+unused; see [`agent.md#maximizing-token-utilization`](agent.md#maximizing-token-utilization).
 
 - Drag from anywhere on a card; starting on a link/button or on a scroll box
   that genuinely overflows keeps the native click/scroll behaviour.

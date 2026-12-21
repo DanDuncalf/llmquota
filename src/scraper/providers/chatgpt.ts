@@ -43,8 +43,11 @@ import {
   parseNumeric,
   roundMoney,
   unavailableBucket,
+  failBuckets,
+  meteredBucket,
+  roundPct,
+  jwtExpSeconds,
   HttpError,
-  decodeJwt,
   planWindowBucket,
   resetSecondsFrom,
 } from './base.js';
@@ -148,11 +151,8 @@ function readAuth(): AuthFile | null {
   return readJson<AuthFile>(authPath());
 }
 
-/** Decode a JWT payload without verifying (we only need `exp`). */
 function jwtExpMs(token: string): number | null {
-  const json = decodeJwt(token);
-  if (!json) return null;
-  const exp = json.exp as number | undefined;
+  const exp = jwtExpSeconds(token);
   return exp ? exp * 1000 : null;
 }
 
@@ -224,7 +224,7 @@ function windowBucket(
     display_name: displayName,
     window_label: windowLabel,
     tier_type: tier,
-    used_pct: Math.round(Math.max(0, Math.min(100, w.used_percent)) * 10) / 10,
+    used_pct: roundPct(w.used_percent),
     reset_in_seconds: seconds,
     limit_window_hours: hours,
     resets_at: at,
@@ -365,21 +365,16 @@ async function buildBackupBucket(
   const nowIso = new Date().toISOString();
 
   if (credits?.unlimited) {
-    return {
+    return meteredBucket({
       model_id: 'chatgpt-backup',
       provider: 'openai',
       display_name: 'ChatGPT · Credits (backup)',
       window_label: 'backup balance',
-      tier_type: 'metered',
-      capacity: {
-        used_pct: 0,
-        reset_in_seconds: 0,
-        backup_enabled: true,
-        limit_label: 'Unlimited credits',
-      },
+      backup_enabled: true,
+      limit_label: 'Unlimited credits',
       last_updated: nowIso,
       notes: 'ChatGPT unlimited extra usage credits',
-    };
+    });
   }
 
   let balance = parseCreditNumber(credits?.balance);
@@ -405,22 +400,17 @@ async function buildBackupBucket(
         ? 'extra usage credits'
         : undefined;
 
-    return {
+    return meteredBucket({
       model_id: 'chatgpt-backup',
       provider: 'openai',
       display_name: 'ChatGPT · Credits (backup)',
       window_label: 'backup balance',
-      tier_type: 'metered',
-      capacity: {
-        used_pct: 0,
-        reset_in_seconds: 0,
-        balance_credits: balance,
-        backup_enabled: true,
-        limit_label: [statusPart, capPart].filter(Boolean).join(' · ') || undefined,
-      },
+      balance_credits: balance,
+      backup_enabled: true,
+      limit_label: [statusPart, capPart].filter(Boolean).join(' · ') || undefined,
       last_updated: nowIso,
       notes: 'ChatGPT backup credits (used after the plan quota)',
-    };
+    });
   }
 
   return unavailableBucket({
@@ -433,18 +423,13 @@ async function buildBackupBucket(
   });
 }
 
-function fail(reason: string): RawBucket[] {
-  return [
-    unavailableBucket({
-      model_id: 'chatgpt-usage',
-      provider: 'openai',
-      display_name: 'ChatGPT',
-      window_label: 'rate limits',
-      tier_type: 'rolling_window',
-      reason,
-    }),
-  ];
-}
+const fail = failBuckets({
+  model_id: 'chatgpt-usage',
+  provider: 'openai',
+  display_name: 'ChatGPT',
+  window_label: 'rate limits',
+  tier_type: 'rolling_window',
+});
 
 export async function scrapeChatGPT(): Promise<RawBucket[]> {
   let auth = readAuth();

@@ -36,6 +36,14 @@ export function secondsUntilIso(iso: string | null | undefined): number | null {
   return Math.max(0, Math.floor((ts - Date.now()) / 1000));
 }
 
+/** Seconds until a bucket resets: absolute resets_at wins over the snapshot's reset_in_seconds. */
+export function resetSeconds(capacity: {
+  resets_at?: string;
+  reset_in_seconds?: number;
+}): number {
+  return secondsUntilIso(capacity.resets_at) ?? capacity.reset_in_seconds ?? 0;
+}
+
 /** Seconds until the next Sunday 00:00 UTC — used by weekly-cap mock windows. */
 export function secondsUntilSundayUtc(now: Date = new Date()): number {
   const next = new Date(now);

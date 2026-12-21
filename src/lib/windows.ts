@@ -13,6 +13,7 @@ export type { WindowKind };
 
 export interface WindowSpec {
   id: string;
+  label?: string;
   kind?: string;
   hours?: number;
 }
@@ -44,18 +45,48 @@ export function isPlanRow(b: { tier_type?: string }): boolean {
   return b.tier_type !== 'metered';
 }
 
-function declaredWindow(
-  spec: BucketSpec | undefined,
+/** The declared window a bucket belongs to, if any. */
+export function windowFor<T extends { id: string }>(
+  spec: { windows: readonly T[] } | undefined,
   bucket: { model_id?: string },
-): WindowSpec | undefined {
+): T | undefined {
   return spec?.windows.find((w) => w.id === bucket.model_id);
+}
+
+/** Row label: declared window label wins, then the scraper's own label. */
+export function windowLabel(
+  spec: BucketSpec | undefined,
+  bucket: { model_id?: string; window_label?: string; display_name?: string },
+): string {
+  return (
+    windowFor(spec, bucket)?.label ??
+    bucket.window_label ??
+    bucket.display_name ??
+    bucket.model_id ??
+    ''
+  );
+}
+
+/** Window length in hours: declared on the card first, then the reported capacity. */
+export function windowHours(
+  spec: BucketSpec | undefined,
+  bucket: { model_id?: string; capacity?: { limit_window_hours?: number } | null },
+): number | undefined {
+  return windowFor(spec, bucket)?.hours ?? bucket.capacity?.limit_window_hours;
+}
+
+/** Ids of hidden cards (`shown: false`): templates, never capacity. */
+export function hiddenProviderIds(
+  cards: readonly { id: string; shown?: boolean }[],
+): Set<string> {
+  return new Set(cards.filter((c) => c.shown === false).map((c) => c.id));
 }
 
 export function classifyWindow(
   spec: BucketSpec | undefined,
   bucket: ClassifiableBucket,
 ): WindowKind {
-  const declared = declaredWindow(spec, bucket)?.kind;
+  const declared = windowFor(spec, bucket)?.kind;
   if (declared && (WINDOW_KINDS as readonly string[]).includes(declared)) {
     return declared as WindowKind;
   }
@@ -111,17 +142,24 @@ export function isSuppressedWindow(
   );
 }
 
+/** Rows a card renders and the counters count: suppressed rows removed. */
+export function visibleRows<T extends SuppressibleBucket>(
+  rows: T[],
+  specFor: (provider: string) => BucketSpec | undefined,
+  context: T[] = rows,
+): T[] {
+  return rows.filter(
+    (b) => !isSuppressedWindow(specFor(b.provider ?? ''), b, context),
+  );
+}
+
 function orderIndexOf(spec: BucketSpec | undefined, bucket: OrderableBucket): number {
   const index = spec?.windows.findIndex((w) => w.id === bucket.model_id) ?? -1;
   return index === -1 ? (spec?.windows.length ?? 0) : index;
 }
 
 function hoursOf(spec: BucketSpec | undefined, bucket: OrderableBucket): number {
-  return (
-    declaredWindow(spec, bucket)?.hours ??
-    bucket.capacity?.limit_window_hours ??
-    999
-  );
+  return windowHours(spec, bucket) ?? 999;
 }
 
 /** Declared windows first (JSON order), then metered, then by window length. */

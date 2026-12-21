@@ -1,8 +1,9 @@
 // =============================================================================
 // Shared provider helpers
 // =============================================================================
-// Common types and utilities used by every provider scraper. Keep this file
-// dependency-free (no fs, no fetch) so it can be unit-tested in isolation.
+// Common types and utilities used by every provider scraper. Only imports
+// types (plus global fetch/Buffer for the HTTP and JWT helpers) so it can be
+// unit-tested in isolation.
 // =============================================================================
 
 import type { NormalizedQuotaBucket, Provider, TierType } from '../../types/quota.js';
@@ -24,6 +25,11 @@ export function futureIso(offsetSeconds: number): string {
 /** Clamp a value into [min, max]. */
 export function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
+}
+
+/** Clamp a percentage to [0, 100] and round to one decimal place (0.1%). */
+export function roundPct(n: number): number {
+  return Math.round(clamp(n, 0, 100) * 10) / 10;
 }
 
 /**
@@ -168,6 +174,12 @@ export function decodeJwt(token: string): Record<string, unknown> | null {
   }
 }
 
+/** JWT `exp` claim in epoch seconds, or undefined when absent/unparseable. */
+export function jwtExpSeconds(token: string): number | undefined {
+  const exp = decodeJwt(token)?.exp;
+  return typeof exp === 'number' ? exp : undefined;
+}
+
 /** Build an `unavailable` bucket so the UI can show *why* a window is missing. */
 export function unavailableBucket(args: {
   model_id: string;
@@ -177,10 +189,12 @@ export function unavailableBucket(args: {
   tier_type: TierType;
   reason: string;
   limit_label?: string;
+  account?: string;
 }): RawBucket {
   return {
     model_id: args.model_id,
     provider: args.provider,
+    ...(args.account !== undefined ? { account: args.account } : {}),
     display_name: args.display_name,
     window_label: args.window_label,
     tier_type: args.tier_type,
@@ -193,6 +207,73 @@ export function unavailableBucket(args: {
     notes: args.reason,
     unavailable: true,
     unavailable_reason: args.reason,
+  };
+}
+
+/** Identity fields of a provider's provider-level unavailable placeholder. */
+export interface UnavailableSpec {
+  model_id: string;
+  provider: Provider;
+  display_name: string;
+  window_label?: string;
+  tier_type: TierType;
+  limit_label?: string;
+}
+
+/** Build a one-arg factory for a provider's unavailable placeholder bucket. */
+export function unavailableFactory(
+  spec: UnavailableSpec,
+): (reason: string, overrides?: { window_label?: string; account?: string }) => RawBucket {
+  return (reason, overrides) => unavailableBucket({ ...spec, ...overrides, reason });
+}
+
+/** Array-returning `unavailableFactory` for entrypoints that fail as a whole. */
+export function failBuckets(spec: UnavailableSpec): (reason: string) => RawBucket[] {
+  const one = unavailableFactory(spec);
+  return (reason) => [one(reason)];
+}
+
+/**
+ * Build a metered / backup-balance bucket in the single shape every provider
+ * scraper returns. used_pct and reset_in_seconds are fixed at 0: metered rows
+ * show money, not a percentage.
+ */
+export function meteredBucket(args: {
+  provider: Provider;
+  model_id: string;
+  display_name: string;
+  window_label: string;
+  account?: string;
+  balance_usd?: number;
+  balance_credits?: number;
+  spend_usd?: number;
+  spend_period_label?: string;
+  backup_enabled?: boolean;
+  limit_label?: string;
+  last_updated?: string;
+  notes?: string;
+}): RawBucket {
+  return {
+    model_id: args.model_id,
+    provider: args.provider,
+    ...(args.account !== undefined ? { account: args.account } : {}),
+    display_name: args.display_name,
+    window_label: args.window_label,
+    tier_type: 'metered',
+    capacity: {
+      used_pct: 0,
+      reset_in_seconds: 0,
+      ...(args.balance_usd !== undefined ? { balance_usd: args.balance_usd } : {}),
+      ...(args.balance_credits !== undefined ? { balance_credits: args.balance_credits } : {}),
+      ...(args.spend_usd !== undefined ? { spend_usd: args.spend_usd } : {}),
+      ...(args.spend_period_label !== undefined
+        ? { spend_period_label: args.spend_period_label }
+        : {}),
+      ...(args.backup_enabled !== undefined ? { backup_enabled: args.backup_enabled } : {}),
+      ...(args.limit_label !== undefined ? { limit_label: args.limit_label } : {}),
+    },
+    last_updated: args.last_updated ?? new Date().toISOString(),
+    ...(args.notes !== undefined ? { notes: args.notes } : {}),
   };
 }
 

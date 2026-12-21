@@ -10,7 +10,8 @@
 // future text/agent surface), so they live here.
 // =============================================================================
 
-import { PRIORITY, markCooledDown } from '../scraper/calculator.js';
+import { PRIORITY, markCooledDown } from './status.js';
+import { freePct } from './format.js';
 import type { NormalizedQuotaBucket, Provider } from '../types/quota.js';
 import { classifyWindow, isMetered, isPlanRow } from './windows.js';
 import type { BucketSpec } from './windows.js';
@@ -42,7 +43,7 @@ export function hasRoutingHeadroom(b: NormalizedQuotaBucket): boolean {
   // The account gate below marks blocked windows 999 even when their own bar
   // still has room; never count those as headroom again.
   if (b.routing_priority === PRIORITY.EXHAUSTED) return false;
-  return 100 - (b.capacity.used_pct ?? 0) >= MIN_FREE_PCT;
+  return freePct(b.capacity.used_pct) >= MIN_FREE_PCT;
 }
 
 /**
@@ -72,7 +73,7 @@ export function accountHasHeadroom(
 }
 
 /** Stable key for one provider + account (account '' for single-login providers). */
-function accountKey(b: { provider: Provider; account?: string }): string {
+export function accountKey(b: { provider: Provider; account?: string }): string {
   return `${b.provider}\u0000${b.account ?? ''}`;
 }
 

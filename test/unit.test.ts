@@ -49,6 +49,27 @@ import { toFiniteNumber } from '../src/lib/numbers.js';
 import { fmtTokens } from '../src/lib/format.js';
 import { isFullyUnavailable, recommendedNext } from '../src/lib/recommend.js';
 import { nextRenewal, resolveRenewal } from '../src/cards/renewal.js';
+import { buildUsagePulse, parseAgyRecord } from '../src/scraper/usage/pulse.js';
+import {
+  compareAvailability,
+  compareUtilization,
+  elapsedPctOf,
+  rankAvailability,
+  rankUtilization,
+} from '../src/lib/utilization.js';
+import { attributeProvider } from '../src/scraper/usage/local-usage.js';
+import {
+  formatPulseView,
+  isValidPulseView,
+  PULSE_BUCKET_MS,
+  PULSE_BUCKETS,
+  PULSE_DOMAIN_MS,
+} from '../src/lib/pulse.js';
+import {
+  applyPulseSettingsPatch,
+  computeCardSchedule,
+  defaultPulseSettings,
+} from '../src/settings/pulseSettings.js';
 
 import type { NormalizedQuotaBucket, Provider } from '../src/types/quota.js';
 
@@ -628,4 +649,289 @@ test('resolveRenewal derived fallback', () => {
 
   const rNoSource = resolveRenewal([{ renewal: { at: '2026-06-01T00:00:00.000Z' } }], null, new Date(2026, 0, 1));
   assert.equal(rNoSource?.source, 'derived');
+});
+
+// ---------------------------------------------------------------------------
+// Token-rate pulse buckets
+// ---------------------------------------------------------------------------
+
+test('buildUsagePulse buckets events on the 15s grid over the 15m domain', () => {
+  const now = 1_700_000_000_000;
+  const end = (Math.floor(now / PULSE_BUCKET_MS) + 1) * PULSE_BUCKET_MS;
+  const start = end - PULSE_DOMAIN_MS;
+  const pulse = buildUsagePulse(
+    [
+      { ts: end - PULSE_BUCKET_MS + 1000, provider: 'anthropic', model: 'claude-a', cached: 100, output: 10, uncached: 5 },
+      { ts: end - PULSE_BUCKET_MS + 2000, provider: 'anthropic', model: 'claude-b', cached: 0, output: 7, uncached: 0 },
+      { ts: start + 500, provider: 'anthropic', model: 'claude-a', cached: 1, output: 2, uncached: 3 },
+      // outside the domain on both ends - must be ignored
+      { ts: start - 1, provider: 'anthropic', model: 'claude-a', cached: 999, output: 0, uncached: 0 },
+      { ts: end - 10, provider: 'openai', model: 'gpt-x', cached: 999, output: 0, uncached: 0 },
+    ],
+    now,
+  );
+
+  assert.equal(pulse.bucket_ms, PULSE_BUCKET_MS);
+  assert.equal(pulse.buckets, PULSE_BUCKETS);
+  assert.deepEqual(pulse.providers.map((p) => p.provider), ['anthropic', 'openai']);
+
+  const anthropic = pulse.providers[0];
+  assert.equal(anthropic.end_ms, end);
+  assert.equal(anthropic.last_activity_ms, end - 13_000);
+  assert.deepEqual(anthropic.models.map((m) => m.model).sort(), ['claude-a', 'claude-b']);
+  const a = anthropic.models.find((m) => m.model === 'claude-a')!;
+  assert.equal(a.cached.length, PULSE_BUCKETS);
+  assert.equal(a.cached[0], 1);
+  assert.equal(a.output[0], 2);
+  assert.equal(a.uncached[0], 3);
+  assert.equal(a.cached[PULSE_BUCKETS - 1], 100);
+  assert.equal(a.output[PULSE_BUCKETS - 1], 10);
+  assert.equal(a.uncached[PULSE_BUCKETS - 1], 5);
+  assert.equal(a.cached.reduce((s, n) => s + n, 0), 101);
+
+  const openai = pulse.providers[1];
+  assert.equal(openai.models[0].cached[PULSE_BUCKETS - 1], 999);
+});
+
+test('buildUsagePulse drops zero providers/models', () => {
+  const now = 1_700_000_000_000;
+  const pulse = buildUsagePulse(
+    [{ ts: now, provider: 'anthropic', model: 'claude-a', cached: 0, output: 0, uncached: 0 }],
+    now,
+  );
+  assert.equal(pulse.providers.length, 0);
+});
+
+test('buildUsagePulse keeps quiet providers with last_activity and zero arrays', () => {
+  const now = 1_700_000_000_000;
+  const old = now - 30 * 60 * 1000;
+  const pulse = buildUsagePulse([], now, { anthropic: old });
+  assert.equal(pulse.providers.length, 1);
+  const p = pulse.providers[0];
+  assert.equal(p.provider, 'anthropic');
+  assert.equal(p.models.length, 0);
+  assert.equal(p.last_activity_ms, old);
+});
+
+test('buildUsagePulse attaches 1h/8h/24h views on coarser grids', () => {
+  const now = 1_700_000_000_000;
+  const past = (minutesAgo: number): number => now - minutesAgo * 60_000;
+  const pulse = buildUsagePulse(
+    [
+      { ts: past(40), provider: 'anthropic', model: 'claude-a', cached: 0, output: 10, uncached: 0 },
+      { ts: past(180), provider: 'anthropic', model: 'claude-b', cached: 0, output: 20, uncached: 0 },
+      { ts: past(1200), provider: 'anthropic', model: 'claude-c', cached: 0, output: 30, uncached: 0 },
+      { ts: past(3000), provider: 'anthropic', model: 'claude-d', cached: 0, output: 40, uncached: 0 },
+    ],
+    now,
+  );
+  const p = pulse.providers.find((x) => x.provider === 'anthropic')!;
+  // Nothing inside the 15-minute base window, but views still carry the day.
+  assert.equal(p.models.length, 0);
+  assert.equal(p.last_activity_ms, past(40));
+  const views = p.views ?? [];
+  assert.deepEqual(views.map((v) => v.range_ms), [3_600_000, 28_800_000, 86_400_000]);
+
+  const hour = views[0];
+  assert.equal(hour.bucket_ms, 60_000);
+  assert.equal(hour.end_ms, (Math.floor(now / 60_000) + 1) * 60_000);
+  assert.deepEqual(hour.models.map((m) => m.model), ['claude-a']);
+  assert.equal(hour.models[0].output.length, 60);
+  assert.equal(hour.models[0].output.reduce((s, n) => s + n, 0), 10);
+
+  const eight = views[1];
+  assert.equal(eight.bucket_ms, 480_000);
+  assert.deepEqual(eight.models.map((m) => m.model), ['claude-b', 'claude-a']);
+
+  const day = views[2];
+  assert.equal(day.bucket_ms, 1_440_000);
+  assert.deepEqual(day.models.map((m) => m.model), ['claude-c', 'claude-b', 'claude-a']);
+  // The 50-hour-old event is older than every view.
+  assert.ok(day.models.every((m) => m.model !== 'claude-d'));
+});
+
+test('parseAgyRecord maps Antigravity transcript usage into the three stacks', () => {
+  const rec = parseAgyRecord({
+    type: 'PLANNER_RESPONSE',
+    created_at: '2026-12-18T17:45:22Z',
+    model: 'gemini-4-neon-high',
+    input_tokens: 5693,
+    cache_read_tokens: 30970,
+    output_tokens: 217,
+  });
+  assert.ok(rec);
+  assert.equal(rec.ts, Date.parse('2026-12-18T17:45:22Z'));
+  // input_tokens is fresh input (excludes cache reads) in the agy transcript.
+  assert.equal(rec.uncached, 5693);
+  assert.equal(rec.cached, 30970);
+  assert.equal(rec.output, 217);
+  assert.equal(parseAgyRecord({ type: 'USER_INPUT', input_tokens: 10 }), null);
+  assert.equal(
+    parseAgyRecord({ type: 'PLANNER_RESPONSE', created_at: '2026-12-18T17:45:22Z', input_tokens: 0, cache_read_tokens: 0, output_tokens: 0 }),
+    null,
+  );
+});
+
+test('attributeProvider maps DeepInfra org/model ids to deepinfra', () => {
+  assert.equal(attributeProvider('zai-org/GLM-5.2', 'deepinfra'), 'deepinfra');
+  assert.equal(attributeProvider('claude-sonnet-5-5', 'deepinfra'), 'anthropic');
+});
+
+test('elapsedPctOf computes the elapsed share of a window', () => {
+  assert.equal(elapsedPctOf(168, (168 * 3600) / 2), 50);
+  assert.equal(elapsedPctOf(5, 0), 100);
+  assert.equal(elapsedPctOf(undefined, 60), null);
+});
+
+test('rankUtilization: burn relative to the clock beats raw used%', () => {
+  // Claude weekly 35% used at half-week vs ChatGPT weekly 20% used at 3%.
+  const claude = rankUtilization([{ hours: 168, usedPct: 35, elapsedPct: 50 }]);
+  const chatgpt = rankUtilization([{ hours: 168, usedPct: 20, elapsedPct: 3 }]);
+  assert.deepEqual(claude, { tier: 'plan', score: 15 });
+  assert.deepEqual(chatgpt, { tier: 'plan', score: -17 });
+  assert.ok(compareUtilization(claude, chatgpt) < 0);
+});
+
+test('rankUtilization uses the highest-level plan window', () => {
+  const rank = rankUtilization([
+    { hours: 5, usedPct: 0, elapsedPct: 90 },
+    { hours: 168, usedPct: 35, elapsedPct: 50 },
+  ]);
+  assert.deepEqual(rank, { tier: 'plan', score: 15 });
+});
+
+test('rankUtilization orders metered/exhausted before unavailable', () => {
+  const plan = rankUtilization([{ hours: 168, usedPct: 35, elapsedPct: 50 }]);
+  const metered = rankUtilization([{ metered: true, usedPct: 0, balanceUsd: 12.5 }]);
+  const exhausted = rankUtilization([
+    { hours: 5, usedPct: 0, elapsedPct: 20 },
+    { hours: 720, usedPct: 100, elapsedPct: 90 },
+  ]);
+  const unavailable = rankUtilization([{ unavailable: true, usedPct: 0 }]);
+  assert.equal(metered.tier, 'metered');
+  assert.equal(exhausted.tier, 'exhausted');
+  assert.equal(unavailable.tier, 'unavailable');
+  assert.ok(compareUtilization(plan, exhausted) < 0);
+  assert.ok(compareUtilization(metered, exhausted) < 0);
+  assert.ok(compareUtilization(metered, unavailable) < 0);
+  assert.ok(compareUtilization(exhausted, unavailable) < 0);
+});
+
+test('rankAvailability picks most free capacity on the highest-level plan window', () => {
+  const a = rankAvailability([
+    { hours: 5, usedPct: 0, elapsedPct: 80 },
+    { hours: 168, usedPct: 20, elapsedPct: 10 },
+  ]);
+  const b = rankAvailability([{ hours: 168, usedPct: 50 }]);
+  assert.deepEqual(a, { tier: 'plan', score: 80 });
+  assert.deepEqual(b, { tier: 'plan', score: 50 });
+  assert.ok(compareAvailability(a, b) < 0);
+});
+
+test('rankAvailability/rankUtilization treat gated plan windows as last', () => {
+  const blocked = rankAvailability([
+    { hours: 720, usedPct: 20, routingPriority: 999 },
+    { hours: 5, usedPct: 0, routingPriority: 999 },
+  ]);
+  assert.equal(blocked.tier, 'unavailable');
+  const withBackup = rankAvailability([
+    { hours: 168, usedPct: 100, routingPriority: 999 },
+    { metered: true, balanceUsd: 5 },
+  ]);
+  assert.equal(withBackup.tier, 'metered');
+  const util = rankUtilization([
+    { hours: 720, usedPct: 20, routingPriority: 999, elapsedPct: 50 },
+  ]);
+  assert.equal(util.tier, 'exhausted');
+});
+
+// ---------------------------------------------------------------------------
+// Pulse refresh settings + smart quiet
+// ---------------------------------------------------------------------------
+
+test('pulse settings default to 20s with smart quiet on', () => {
+  const s = defaultPulseSettings();
+  assert.equal(s.refresh_seconds, 20);
+  assert.equal(s.smart_quiet, true);
+  assert.deepEqual(s.cards, {});
+});
+
+test('computeCardSchedule: override, smart-quiet and refresh reset', () => {
+  const now = 1_700_000_000_000;
+  const base = applyPulseSettingsPatch(defaultPulseSettings(), { cards: { anthropic: 30 } });
+
+  // Active card -> configured override.
+  const active = computeCardSchedule(base, 'anthropic', {
+    eligible: true,
+    lastActivityMs: now - 60_000,
+    now,
+  });
+  assert.equal(active.configured_seconds, 30);
+  assert.equal(active.effective_seconds, 30);
+  assert.equal(active.quiet, false);
+
+  // Quiet >=5m -> temporary 5-minute cadence.
+  const quiet = computeCardSchedule(base, 'anthropic', {
+    eligible: true,
+    lastActivityMs: now - 6 * 60_000,
+    now,
+  });
+  assert.equal(quiet.effective_seconds, 300);
+  assert.equal(quiet.quiet, true);
+
+  // Manual Refresh within 5m resets back to the configured rate.
+  const reset = computeCardSchedule(base, 'anthropic', {
+    eligible: true,
+    lastActivityMs: now - 6 * 60_000,
+    now,
+    resets: { anthropic: now - 60_000 },
+  });
+  assert.equal(reset.effective_seconds, 30);
+  assert.equal(reset.quiet, false);
+
+  // No local token telemetry -> smart quiet never applies.
+  const ineligible = computeCardSchedule(base, 'gemini', {
+    eligible: false,
+    lastActivityMs: 0,
+    now,
+  });
+  assert.equal(ineligible.effective_seconds, 20);
+  assert.equal(ineligible.quiet, false);
+});
+
+test('applyPulseSettingsPatch: null clears a card override', () => {
+  const withCard = applyPulseSettingsPatch(defaultPulseSettings(), {
+    refresh_seconds: 30,
+    smart_quiet: false,
+    cards: { anthropic: 60 },
+  });
+  assert.equal(withCard.refresh_seconds, 30);
+  assert.equal(withCard.smart_quiet, false);
+  assert.equal(withCard.cards.anthropic, 60);
+  const cleared = applyPulseSettingsPatch(withCard, { cards: { anthropic: null } });
+  assert.equal('anthropic' in cleared.cards, false);
+});
+
+test('pulse settings: graph view default and per-card overrides', () => {
+  const s = defaultPulseSettings();
+  assert.equal(s.view_seconds, 900);
+  assert.deepEqual(s.card_views, {});
+
+  const updated = applyPulseSettingsPatch(s, {
+    view_seconds: 86_400,
+    card_views: { anthropic: 3600, openai: 28_800 },
+  });
+  assert.equal(updated.view_seconds, 86_400);
+  assert.deepEqual(updated.card_views, { anthropic: 3600, openai: 28_800 });
+
+  const cleared = applyPulseSettingsPatch(updated, { card_views: { anthropic: null } });
+  assert.equal('anthropic' in cleared.card_views, false);
+  assert.equal(cleared.card_views.openai, 28_800);
+
+  assert.equal(formatPulseView(900), '15 min');
+  assert.equal(formatPulseView(3600), '1 hour');
+  assert.equal(formatPulseView(28_800), '8 hours');
+  assert.equal(formatPulseView(86_400), '24 hours');
+  assert.equal(isValidPulseView(900), true);
+  assert.equal(isValidPulseView(1234), false);
 });

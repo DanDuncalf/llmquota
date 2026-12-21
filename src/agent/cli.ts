@@ -15,15 +15,24 @@ import { loadState, attachLoaded } from './source.js';
 import { queryState, listState } from './normalize.js';
 import { meteredHeadline } from '../lib/metered.js';
 import { isMetered } from '../lib/windows.js';
-import type { ListPayload, NormalizedWindow, QueryPayload } from './normalize.js';
+import { formatCredits, formatUsd } from '../lib/format.js';
+import { unavailableReason } from '../lib/status.js';
+import type { AgentSort, ListPayload, NormalizedWindow, QueryPayload } from './normalize.js';
 
 interface Options {
   list: boolean;
   text: boolean;
   refresh: boolean | undefined;
   models: boolean;
+  sort: AgentSort;
   help: boolean;
   words: string[];
+}
+
+function parseSort(value: string | undefined): AgentSort {
+  if (value === 'default' || value === 'available' || value === 'underutilized') return value;
+  console.error(`unknown sort: ${value ?? ''} (use default, available or underutilized)`);
+  process.exit(2);
 }
 
 function parseArgs(argv: string[]): Options {
@@ -33,10 +42,20 @@ function parseArgs(argv: string[]): Options {
     text: true,
     refresh: undefined,
     models: true,
+    sort: 'default',
     help: false,
     words: [],
   };
-  for (const arg of argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--sort') {
+      opts.sort = parseSort(argv[++i]);
+      continue;
+    }
+    if (arg.startsWith('--sort=')) {
+      opts.sort = parseSort(arg.slice('--sort='.length));
+      continue;
+    }
     switch (arg) {
       case '--list':
       case '-l':
@@ -77,20 +96,20 @@ function parseArgs(argv: string[]): Options {
 function pctLine(label: string, w: NormalizedWindow): string {
   const padded = label.padEnd(14);
   if (w.kind === 'metered') {
-    if (!w.available) return `  ${padded}  UNAVAILABLE — ${w.unavailable_reason ?? 'unknown'}`;
+    if (!w.available) return `  ${padded}  UNAVAILABLE — ${unavailableReason(w, 'unknown')}`;
     const m = meteredHeadline({
       balanceUsd: w.dollars_left,
       credits: w.credits_left,
       spendUsd: w.dollars_spent,
     });
-    if (m.kind === 'balance') return `  ${padded}  $${(m.value ?? 0).toFixed(2)} left`;
-    if (m.kind === 'credits') return `  ${padded}  ${m.value ?? 0} credits`;
+    if (m.kind === 'balance') return `  ${padded}  ${formatUsd(m.value)} left`;
+    if (m.kind === 'credits') return `  ${padded}  ${formatCredits(m.value)} credits`;
     if (m.kind === 'spend') {
-      return `  ${padded}  $${(m.value ?? 0).toFixed(2)} spent (${w.spend_period ?? 'current period'})`;
+      return `  ${padded}  ${formatUsd(m.value)} spent (${w.spend_period ?? 'current period'})`;
     }
     return `  ${padded}  ${w.limit_label ?? w.notes ?? 'metered'}`;
   }
-  if (!w.available) return `  ${padded}  UNAVAILABLE — ${w.unavailable_reason ?? 'unknown'}`;
+  if (!w.available) return `  ${padded}  UNAVAILABLE — ${unavailableReason(w, 'unknown')}`;
   return (
     `  ${padded}  used ${String(w.used_pct).padStart(5)}%` +
     `  left ${String(w.remaining_pct).padStart(5)}%` +
@@ -161,7 +180,8 @@ async function main(): Promise<void> {
     console.log(
       [
         'usage: llmquota [company|model] [--json] [--refresh|--no-refresh] [--no-models]',
-        '       llmquota --list',
+        '                [--sort default|available|underutilized]',
+        '       llmquota --list [--sort default|available|underutilized]',
         '',
         'With no query, llmquota lists every vendor that has an active card.',
         'Output is human-readable text by default; --json prints the full payload.',
@@ -172,6 +192,8 @@ async function main(): Promise<void> {
         '  llmquota gpt-6.1-sol',
         '  llmquota kimi --json',
         '  llmquota --list --refresh --json',
+        '  llmquota --list --sort available       # most remaining plan capacity first',
+        '  llmquota --list --sort underutilized   # lowest burn vs. elapsed window first',
         '',
         'env:',
         '  LLMQUOTA_STATE              explicit state.json path',
@@ -191,8 +213,8 @@ async function main(): Promise<void> {
 
   const loaded = await loadState({ refresh: opts.refresh });
   const payload = listMode
-    ? listState(loaded.state)
-    : queryState(loaded.state, query, { includeModels: opts.models });
+    ? listState(loaded.state, { sort: opts.sort })
+    : queryState(loaded.state, query, { includeModels: opts.models, sort: opts.sort });
 
   attachLoaded(payload, loaded);
 

@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { useEffect, useState } from 'react';
+import { secondsUntilIso } from '../../lib/time.js';
 
 interface Props {
   /** Seconds remaining until reset at snapshot time; fallback when no ISO instant. */
@@ -29,11 +30,7 @@ function formatHMS(totalSeconds: number): string {
 
 /** Prefer the absolute reset instant over the snapshot's second count. */
 function remainingSeconds(resetInSeconds: number, resetsAt?: string): number {
-  if (resetsAt) {
-    const ts = Date.parse(resetsAt);
-    if (Number.isFinite(ts)) return Math.max(0, Math.floor((ts - Date.now()) / 1000));
-  }
-  return resetInSeconds;
+  return secondsUntilIso(resetsAt) ?? resetInSeconds;
 }
 
 export function CountdownTimer({ reset_in_seconds, resets_at, className }: Props) {

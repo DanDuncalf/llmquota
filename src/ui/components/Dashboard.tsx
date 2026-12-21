@@ -1,9 +1,11 @@
 // =============================================================================
 // Dashboard — top-level layout
 // =============================================================================
-// Polls /api/quota-state every 15s. That single response carries both the
-// measurements (buckets) and the card specifications, so a card added on disk
-// appears here without a rebuild.
+// Loads /api/quota-state once, then polls each visible card with
+// /api/quota-state?provider=<id> on that card's own effective refresh cadence
+// (card override -> global default -> smart-quiet 5m). Responses carry the
+// measurements (buckets), card specifications and refresh schedule, so a card
+// added on disk appears here on the next full fetch without a rebuild.
 //
 // Two views:
 //   dashboard — one card per provider/account, drag to reorder
@@ -11,15 +13,49 @@
 // =============================================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { deleteCard, fetchHealth, fetchQuotaState, refreshCard, saveCard, ApiError } from '../lib/api.js';
-import type { QuotaStateResponse } from '../lib/api.js';
+import {
+  deleteCard,
+  fetchHealth,
+  fetchQuotaState,
+  refreshCard,
+  saveCard,
+  updatePulseSettings,
+  ApiError,
+} from '../lib/api.js';
+import type { PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
 import { ProviderCard } from './ProviderCard.js';
+import type { CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
+import { HamburgerMenu } from './HamburgerMenu.js';
 import { ProviderChip } from './ProviderChip.js';
 import { CardList } from './CardList.js';
 import { APP_TITLE, APP_NAME, APP_VERSION_LABEL } from '../../version.js';
-import type { NormalizedQuotaBucket, Provider, StatusGroup } from '../../types/quota.js';
+import type {
+  NormalizedQuotaBucket,
+  Provider,
+  QuotaStateFile,
+  StatusGroup,
+} from '../../types/quota.js';
+import {
+  formatPulseRefresh,
+  formatPulseView,
+  PULSE_REFRESH_DEFAULT,
+  PULSE_REFRESH_OPTIONS,
+  PULSE_VIEW_DEFAULT,
+  PULSE_VIEW_OPTIONS,
+} from '../../lib/pulse.js';
 import { LABEL_CLS, statusMeta } from '../lib/meta.js';
-import { isWeeklyWindow } from '../../lib/windows.js';
+import { hiddenProviderIds, windowHours } from '../../lib/windows.js';
+import { accountKey } from '../../lib/availability.js';
+import { resetSeconds } from '../../lib/time.js';
+import {
+  compareAvailability,
+  compareUtilization,
+  elapsedPctOf,
+  rankAvailability,
+  rankUtilization,
+} from '../../lib/utilization.js';
+import type { UtilizationWindow } from '../../lib/utilization.js';
+import { freePct, fmtPct } from '../../lib/format.js';
 import { specFor, specMap } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
 import {
@@ -34,19 +70,64 @@ import {
 } from '../lib/cardOrder.js';
 import type { CardDensity, SortMode } from '../lib/cardOrder.js';
 
-const POLL_INTERVAL_MS = 15_000;
+const PULSE_SCHEDULER_MS = 1000;
 
-const SORT_LABEL: Record<SortMode, string> = {
-  alpha: 'A→Z',
-  availability: '⚡ Best first',
-  custom: '✋ Custom order',
-};
+/**
+ * Merge a per-card `?provider=` slice into the full state the UI already has.
+ * Only that provider's buckets/models/pulse are replaced; summary/cards/settings
+ * come from the slice (computed server-side over the full snapshot).
+ */
+function mergeProviderSlice(
+  prev: QuotaStateResponse,
+  slice: QuotaStateResponse,
+  provider: string,
+): QuotaStateResponse {
+  const prevState = prev.state;
+  const nextBuckets = [
+    ...prevState.buckets.filter((b) => b.provider !== provider),
+    ...slice.state.buckets,
+  ];
+  const prevModels = prevState.provider_models ?? [];
+  const nextModels = [
+    ...prevModels.filter((m) => m.provider !== provider),
+    ...(slice.state.provider_models ?? []),
+  ];
+  const prevPulse = prevState.usage_pulse;
+  const slicePulse = slice.state.usage_pulse;
+  let nextPulse: QuotaStateFile['usage_pulse'];
+  if (prevPulse || slicePulse) {
+    const incoming = slicePulse?.providers ?? [];
+    const others = (prevPulse?.providers ?? []).filter((p) => p.provider !== provider);
+    nextPulse = {
+      bucket_ms: slicePulse?.bucket_ms ?? prevPulse?.bucket_ms ?? 15_000,
+      buckets: slicePulse?.buckets ?? prevPulse?.buckets ?? 60,
+      providers: [...others, ...incoming].sort((a, b) =>
+        a.provider.localeCompare(b.provider),
+      ),
+    };
+  }
+  return {
+    ...prev,
+    ...slice,
+    state: {
+      ...slice.state,
+      buckets: nextBuckets,
+      provider_models: nextModels.length > 0 ? nextModels : undefined,
+      usage_pulse: nextPulse,
+    },
+    cards: slice.cards ?? prev.cards,
+    card_errors: slice.card_errors ?? prev.card_errors,
+    pulse_settings: slice.pulse_settings ?? prev.pulse_settings,
+  };
+}
 
 const SORT_TITLE: Record<SortMode, string> = {
-  alpha: 'Sorted alphabetically — click for availability order',
+  alpha: 'A→Z — alphabetical by provider label',
   availability:
-    'Weekly capacity left → metered balance → unavailable — click for your custom order',
-  custom: 'Your drag-and-drop order — click for alphabetical order',
+    'Most available — highest remaining % on the plan\'s highest-level window, then metered balance, then unavailable',
+  underutilized:
+    'Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable',
+  custom: 'Your drag-and-drop order',
 };
 
 interface State {
@@ -81,10 +162,17 @@ export function Dashboard() {
   // request to open the Cards view with a given card in the editor (the nonce
   // re-triggers the editor even for the same card twice in a row).
   const [menuBusy, setMenuBusy] = useState<string | null>(null);
+  const [globalBusy, setGlobalBusy] = useState(false);
   const [editRequest, setEditRequest] = useState<{ id: string; n: number } | null>(null);
   // The source card is tracked in a ref as well as state: a drop can arrive in
   // the same task as dragstart, before React has re-rendered with the new key.
   const dragKeyRef = useRef<string | null>(null);
+  // Per-card polling: each visible provider is fetched on its own effective
+  // cadence (card override -> global default -> smart-quiet 5m).
+  const stateRef = useRef<State | null>(null);
+  const providersRef = useRef<string[]>([]);
+  const lastPolledRef = useRef(new Map<string, number>());
+  const inflightRef = useRef(new Set<string>());
 
   const [state, setState] = useState<State>({
     data: null,
@@ -93,6 +181,7 @@ export function Dashboard() {
     lastFetch: null,
     health: null,
   });
+  stateRef.current = state;
 
   const load = useCallback(async () => {
     try {
@@ -119,9 +208,7 @@ export function Dashboard() {
   }, []);
 
   useEffect(() => {
-    load();
-    const id = window.setInterval(load, POLL_INTERVAL_MS);
-    return () => window.clearInterval(id);
+    void load();
   }, [load]);
 
   // Re-render every second so "last fetched Xs ago" stays current.
@@ -142,6 +229,9 @@ export function Dashboard() {
       try {
         await action();
         await load();
+        // The menu action already returned fresh data; restart this card's
+        // polling clock instead of immediately polling it again.
+        lastPolledRef.current.set(provider, Date.now());
       } catch (err) {
         const msg = err instanceof ApiError ? err.message : String(err);
         setState((s) => ({ ...s, error: msg }));
@@ -156,6 +246,34 @@ export function Dashboard() {
     (provider: string) => withMenuBusy(provider, () => refreshCard(provider)),
     [withMenuBusy],
   );
+
+  const handleCardRateChange = useCallback(
+    (provider: string, seconds: number | null) =>
+      withMenuBusy(provider, () => updatePulseSettings({ cards: { [provider]: seconds } })),
+    [withMenuBusy],
+  );
+
+  const handleCardViewChange = useCallback(
+    (provider: string, seconds: number | null) =>
+      withMenuBusy(provider, () => updatePulseSettings({ card_views: { [provider]: seconds } })),
+    [withMenuBusy],
+  );
+
+  // The header's global menu (refresh rate / graph view / smart quiet).
+  const handleGlobalSettings = useCallback(async (patch: PulseSettingsPatch) => {
+    setGlobalBusy(true);
+    try {
+      const view = await updatePulseSettings(patch);
+      setState((s) =>
+        s.data ? { ...s, data: { ...s.data, pulse_settings: view }, error: null } : s,
+      );
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : String(err);
+      setState((s) => ({ ...s, error: msg }));
+    } finally {
+      setGlobalBusy(false);
+    }
+  }, []);
 
   const handleCardHide = useCallback(
     (provider: string) => {
@@ -203,10 +321,10 @@ export function Dashboard() {
     const groups = new Map<string, ProviderGroup>();
     // A hidden card is not available capacity — ignore its buckets until the
     // next scrape drops them from the snapshot.
-    const hidden = new Set(cards.filter((c) => !c.shown).map((c) => c.id));
+    const hidden = hiddenProviderIds(cards);
     for (const b of buckets) {
       if (hidden.has(b.provider)) continue;
-      const key = `${b.provider}\u0000${b.account ?? ''}`;
+      const key = accountKey(b);
       const existing = groups.get(key);
       if (existing) existing.buckets.push(b);
       else groups.set(key, { provider: b.provider, account: b.account, buckets: [b] });
@@ -216,7 +334,7 @@ export function Dashboard() {
       // Hidden cards are templates: they live in the Cards view, and only
       // reach the dashboard once something actually reports buckets for them.
       if (!hasGroup && card.shown) {
-        groups.set(`${card.id}\u0000`, { provider: card.id, buckets: [], pending: true });
+        groups.set(accountKey({ provider: card.id }), { provider: card.id, buckets: [], pending: true });
       }
     }
     return [...groups.values()].sort((a, b) => {
@@ -235,6 +353,67 @@ export function Dashboard() {
     () => sortGroups(grouped, sortMode, customOrder, specs),
     [grouped, sortMode, customOrder, specs],
   );
+
+  const visibleProviders = useMemo(
+    () => [...new Set(ordered.map((g) => g.provider))],
+    [ordered],
+  );
+  useEffect(() => {
+    providersRef.current = visibleProviders;
+  }, [visibleProviders]);
+
+  const pollCard = useCallback(async (provider: string) => {
+    inflightRef.current.add(provider);
+    try {
+      const slice = await fetchQuotaState(provider);
+      setState((prev) =>
+        prev.data
+          ? {
+              ...prev,
+              data: mergeProviderSlice(prev.data, slice, provider),
+              lastFetch: new Date(),
+              error: null,
+              loading: false,
+            }
+          : prev,
+      );
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : String(err);
+      setState((prev) => ({ ...prev, error: msg }));
+    } finally {
+      lastPolledRef.current.set(provider, Date.now());
+      inflightRef.current.delete(provider);
+    }
+  }, []);
+
+  const schedulerTick = useCallback(() => {
+    const data = stateRef.current?.data;
+    if (!data) return;
+    const now = Date.now();
+    const view = data.pulse_settings;
+    const defaultSec = view?.settings.refresh_seconds ?? PULSE_REFRESH_DEFAULT;
+    for (const provider of providersRef.current) {
+      if (inflightRef.current.has(provider)) continue;
+      const last = lastPolledRef.current.get(provider);
+      if (last === undefined) {
+        lastPolledRef.current.set(provider, now);
+        continue;
+      }
+      const eff = view?.schedule[provider]?.effective_seconds ?? defaultSec;
+      if (now - last >= eff * 1000) void pollCard(provider);
+    }
+  }, [pollCard]);
+
+  useEffect(() => {
+    const id = window.setInterval(schedulerTick, PULSE_SCHEDULER_MS);
+    return () => window.clearInterval(id);
+  }, [schedulerTick]);
+
+  const handleFullRefresh = useCallback(async () => {
+    await load();
+    const now = Date.now();
+    for (const p of providersRef.current) lastPolledRef.current.set(p, now);
+  }, [load]);
 
   /** Persist an order and make it the active one. */
   const commitOrder = useCallback((keys: string[]) => {
@@ -287,26 +466,53 @@ export function Dashboard() {
     });
   }, []);
 
-  const cycleSort = useCallback(() => {
-    setSortMode((mode) => {
-      const modes: SortMode[] = customOrder.length > 0
-        ? ['alpha', 'availability', 'custom']
-        : ['alpha', 'availability'];
-      const next = modes[(modes.indexOf(mode) + 1) % modes.length];
-      saveSortMode(next);
-      return next;
-    });
-  }, [customOrder.length]);
+  const handleSortChange = useCallback((mode: SortMode) => {
+    setSortMode(mode);
+    saveSortMode(mode);
+  }, []);
 
   const modelsByProvider = useMemo(() => {
     const map = new Map<string, import('../../types/quota.js').ProviderModels>();
     for (const pm of state.data?.state.provider_models ?? []) {
-      map.set(`${pm.provider}\u0000${pm.account ?? ''}`, pm);
+      map.set(accountKey(pm), pm);
     }
     return map;
   }, [state.data]);
 
-  const topId = state.data?.summary.top_recommendation?.model_id;
+  const pulseByProvider = useMemo(() => {
+    const map = new Map<string, import('../../types/quota.js').UsagePulseProvider>();
+    for (const p of state.data?.state.usage_pulse?.providers ?? []) map.set(p.provider, p);
+    return map;
+  }, [state.data]);
+
+  const topRecommendation = state.data?.summary.top_recommendation;
+  const pulseSettings = state.data?.pulse_settings;
+  const defaultRefreshSeconds =
+    pulseSettings?.settings.refresh_seconds ?? PULSE_REFRESH_DEFAULT;
+  const defaultViewSeconds = pulseSettings?.settings.view_seconds ?? PULSE_VIEW_DEFAULT;
+  const refreshInfoFor = (provider: string): CardRefreshInfo => {
+    const sched = pulseSettings?.schedule[provider];
+    const overrideSeconds = pulseSettings?.settings.cards?.[provider] ?? null;
+    const configuredSeconds =
+      sched?.configured_seconds ?? overrideSeconds ?? defaultRefreshSeconds;
+    return {
+      globalSeconds: defaultRefreshSeconds,
+      overrideSeconds,
+      configuredSeconds,
+      effectiveSeconds: sched?.effective_seconds ?? configuredSeconds,
+      quiet: Boolean(sched?.quiet),
+      onChange: (seconds) => handleCardRateChange(provider, seconds),
+    };
+  };
+  const viewInfoFor = (provider: string): CardViewInfo => {
+    const overrideSeconds = pulseSettings?.settings.card_views?.[provider] ?? null;
+    return {
+      globalSeconds: defaultViewSeconds,
+      overrideSeconds,
+      effectiveSeconds: overrideSeconds ?? defaultViewSeconds,
+      onChange: (seconds) => handleCardViewChange(provider, seconds),
+    };
+  };
 
   if (state.loading && !state.data) {
     return <LoadingScreen />;
@@ -323,10 +529,20 @@ export function Dashboard() {
         summary={state.data?.summary}
         specs={specs}
         error={state.error}
-        onRefresh={load}
+        onRefresh={handleFullRefresh}
+        defaultRefreshSeconds={defaultRefreshSeconds}
+        defaultViewSeconds={defaultViewSeconds}
+        smartQuiet={pulseSettings?.settings.smart_quiet ?? true}
+        globalBusy={globalBusy}
+        onGlobalRefreshChange={(seconds) => void handleGlobalSettings({ refresh_seconds: seconds })}
+        onGlobalViewChange={(seconds) => void handleGlobalSettings({ view_seconds: seconds })}
+        onSmartQuietToggle={() =>
+          void handleGlobalSettings({ smart_quiet: !(pulseSettings?.settings.smart_quiet ?? true) })
+        }
         loading={state.loading}
         sortMode={sortMode}
-        onToggleSort={cycleSort}
+        onSortChange={handleSortChange}
+        hasCustomOrder={customOrder.length > 0}
         density={density}
         onToggleDensity={toggleDensity}
         view={view}
@@ -350,7 +566,7 @@ export function Dashboard() {
           errors={cardErrors}
           bucketsByProvider={bucketsByProvider}
           editRequest={editRequest}
-          onChanged={load}
+          onChanged={handleFullRefresh}
         />
       ) : (
         state.data && (
@@ -378,8 +594,11 @@ export function Dashboard() {
                       spec={specFor(specs, provider)}
                       account={account}
                       buckets={buckets}
-                      models={modelsByProvider.get(`${provider}\u0000${account ?? ''}`)}
-                      topRecommendationId={topId}
+                      models={modelsByProvider.get(accountKey({ provider, account }))}
+                      pulse={pulseByProvider.get(provider)}
+                      refresh={refreshInfoFor(provider)}
+                      view={viewInfoFor(provider)}
+                      topRecommendation={topRecommendation}
                       pending={pending}
                       compact={density === 'compact'}
                       menu={{
@@ -406,7 +625,7 @@ export function Dashboard() {
               </div>
             )}
 
-            <Legend />
+            <Legend defaultRefreshSeconds={defaultRefreshSeconds} />
           </>
         )
       )}
@@ -426,44 +645,8 @@ interface ProviderGroup {
   pending?: boolean;
 }
 
-type GroupTier = 'available' | 'metered' | 'unavailable';
-
-const TIER_RANK: Record<GroupTier, number> = { available: 0, metered: 1, unavailable: 2 };
-
 function labelOfProvider(specs: Map<string, CardLike>, provider: Provider): string {
   return specFor(specs, provider).label;
-}
-
-/**
- * Percentage of the weekly window still unused. Falls back to the bucket with
- * the most headroom when a provider has no weekly window, so subscription
- * cards still sort sensibly. The card spec decides which windows are weekly.
- */
-function weeklyRemainingPct(
-  specs: Map<string, CardLike>,
-  provider: Provider,
-  buckets: NormalizedQuotaBucket[],
-): number {
-  const spec = specFor(specs, provider);
-  const routable = buckets.filter((b) => !b.unavailable && b.tier_type !== 'metered');
-  if (routable.length === 0) return Number.NEGATIVE_INFINITY;
-  const weekly = routable.filter((b) => isWeeklyWindow(spec, b));
-  const pool = weekly.length > 0 ? weekly : routable;
-  return Math.max(...pool.map((b) => 100 - b.capacity.used_pct));
-}
-
-/** Highest prepaid balance on the card; -Infinity when none is reported. */
-function balanceUsd(buckets: NormalizedQuotaBucket[]): number {
-  const balances = buckets
-    .map((b) => b.capacity.balance_usd)
-    .filter((n): n is number => typeof n === 'number');
-  return balances.length > 0 ? Math.max(...balances) : Number.NEGATIVE_INFINITY;
-}
-
-function groupTier(buckets: NormalizedQuotaBucket[]): GroupTier {
-  if (buckets.some((b) => !b.unavailable && b.tier_type !== 'metered')) return 'available';
-  if (buckets.some((b) => !b.unavailable)) return 'metered';
-  return 'unavailable';
 }
 
 function groupLabel(specs: Map<string, CardLike>, group: ProviderGroup): string {
@@ -478,6 +661,25 @@ function byLabel(specs: Map<string, CardLike>, a: ProviderGroup, b: ProviderGrou
     groupLabel(specs, a).localeCompare(groupLabel(specs, b)) ||
     a.provider.localeCompare(b.provider)
   );
+}
+
+function utilizationWindowsForGroup(
+  specs: Map<string, CardLike>,
+  group: ProviderGroup,
+): UtilizationWindow[] {
+  const spec = specFor(specs, group.provider);
+  return group.buckets.map((b) => {
+    const hours = windowHours(spec, b);
+    return {
+      hours: hours ?? null,
+      metered: b.tier_type === 'metered',
+      unavailable: Boolean(b.unavailable),
+      usedPct: b.capacity.used_pct ?? null,
+      elapsedPct: elapsedPctOf(hours, resetSeconds(b.capacity)),
+      balanceUsd: b.capacity.balance_usd ?? null,
+      routingPriority: b.routing_priority,
+    };
+  });
 }
 
 function sortGroups(
@@ -503,36 +705,166 @@ function sortGroups(
 
   if (mode === 'alpha') return list.sort((a, b) => byLabel(specs, a, b));
 
+  const windows = new Map(
+    list.map((g) => [cardKey(g.provider, g.account), utilizationWindowsForGroup(specs, g)]),
+  );
+
+  if (mode === 'underutilized') {
+    const ranks = new Map(
+      list.map((g) => [
+        cardKey(g.provider, g.account),
+        rankUtilization(windows.get(cardKey(g.provider, g.account))!),
+      ]),
+    );
+    return list.sort((a, b) => {
+      const ra = ranks.get(cardKey(a.provider, a.account))!;
+      const rb = ranks.get(cardKey(b.provider, b.account))!;
+      return compareUtilization(ra, rb) || byLabel(specs, a, b);
+    });
+  }
+
+  // availability: most free plan capacity first, then metered balance, then unavailable.
+  const ranks = new Map(
+    list.map((g) => [
+      cardKey(g.provider, g.account),
+      rankAvailability(windows.get(cardKey(g.provider, g.account))!),
+    ]),
+  );
   return list.sort((a, b) => {
-    const ta = groupTier(a.buckets);
-    const tb = groupTier(b.buckets);
-    if (ta !== tb) return TIER_RANK[ta] - TIER_RANK[tb];
-
-    if (ta === 'available') {
-      const ra = weeklyRemainingPct(specs, a.provider, a.buckets);
-      const rb = weeklyRemainingPct(specs, b.provider, b.buckets);
-      if (ra !== rb) {
-        if (ra === Number.NEGATIVE_INFINITY) return 1;
-        if (rb === Number.NEGATIVE_INFINITY) return -1;
-        return rb - ra;
-      }
-    } else if (ta === 'metered') {
-      const ba = balanceUsd(a.buckets);
-      const bb = balanceUsd(b.buckets);
-      if (ba !== bb) {
-        if (ba === Number.NEGATIVE_INFINITY) return 1;
-        if (bb === Number.NEGATIVE_INFINITY) return -1;
-        return bb - ba;
-      }
-    }
-
-    return byLabel(specs, a, b);
+    const ra = ranks.get(cardKey(a.provider, a.account))!;
+    const rb = ranks.get(cardKey(b.provider, b.account))!;
+    return compareAvailability(ra, rb) || byLabel(specs, a, b);
   });
 }
 
 // -----------------------------------------------------------------------------
 // Sub-components
 // -----------------------------------------------------------------------------
+/** Header ☰ menu: the global refresh rate, graph range and smart-quiet toggle.
+ *  Same radio-section interface as the card menus, minus the per-card bits. */
+function GlobalMenu({
+  refreshSeconds,
+  viewSeconds,
+  smartQuiet,
+  busy,
+  onRefreshChange,
+  onViewChange,
+  onSmartQuietChange,
+}: {
+  refreshSeconds: number;
+  viewSeconds: number;
+  smartQuiet: boolean;
+  busy: boolean;
+  onRefreshChange: (seconds: number) => void;
+  onViewChange: (seconds: number) => void;
+  onSmartQuietChange: (enabled: boolean) => void;
+}) {
+  const itemCls =
+    'block w-full text-left px-3 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
+  const optionCls = (active: boolean) =>
+    `${itemCls} flex items-center justify-between gap-3 ${active ? 'text-emerald-300' : ''}`;
+  const refreshCustom = !(PULSE_REFRESH_OPTIONS as readonly number[]).includes(refreshSeconds)
+    ? refreshSeconds
+    : null;
+  const viewCustom = !(PULSE_VIEW_OPTIONS as readonly number[]).includes(viewSeconds)
+    ? viewSeconds
+    : null;
+  const sectionCls = 'px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500';
+
+  return (
+    <HamburgerMenu
+      busy={busy}
+      label="Global settings"
+      title="Global refresh rate, graph view and smart quiet"
+      buttonClassName="p-1.5 rounded-md border border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 disabled:opacity-50 transition-colors text-sm leading-none"
+    >
+      {(close) => {
+        const run = (fn: () => void) => () => {
+          close();
+          fn();
+        };
+        return (
+          <>
+            <div className={sectionCls}>Global refresh</div>
+            {refreshCustom != null && (
+              <button
+                role="menuitemradio"
+                aria-checked
+                className={optionCls(true)}
+                disabled={busy}
+                title="Refresh rate set in data/settings.json"
+                onClick={run(() => onRefreshChange(refreshCustom))}
+              >
+                <span>{formatPulseRefresh(refreshCustom)} (settings.json)</span>
+                <span aria-hidden>✓</span>
+              </button>
+            )}
+            {PULSE_REFRESH_OPTIONS.map((seconds) => {
+              const active = refreshSeconds === seconds;
+              return (
+                <button
+                  key={seconds}
+                  role="menuitemradio"
+                  aria-checked={active}
+                  className={optionCls(active)}
+                  disabled={busy}
+                  onClick={run(() => onRefreshChange(seconds))}
+                >
+                  <span>{formatPulseRefresh(seconds)}</span>
+                  {active && <span aria-hidden>✓</span>}
+                </button>
+              );
+            })}
+            <div className="my-1 border-t border-surface-700/60" />
+            <div className={sectionCls}>Global graph view</div>
+            {viewCustom != null && (
+              <button
+                role="menuitemradio"
+                aria-checked
+                className={optionCls(true)}
+                disabled={busy}
+                title="Graph view set in data/settings.json"
+                onClick={run(() => onViewChange(viewCustom))}
+              >
+                <span>{formatPulseView(viewCustom)} (settings.json)</span>
+                <span aria-hidden>✓</span>
+              </button>
+            )}
+            {PULSE_VIEW_OPTIONS.map((seconds) => {
+              const active = viewSeconds === seconds;
+              return (
+                <button
+                  key={seconds}
+                  role="menuitemradio"
+                  aria-checked={active}
+                  className={optionCls(active)}
+                  disabled={busy}
+                  onClick={run(() => onViewChange(seconds))}
+                >
+                  <span>{formatPulseView(seconds)}</span>
+                  {active && <span aria-hidden>✓</span>}
+                </button>
+              );
+            })}
+            <div className="my-1 border-t border-surface-700/60" />
+            <button
+              role="menuitemcheckbox"
+              aria-checked={smartQuiet}
+              className={optionCls(smartQuiet)}
+              disabled={busy}
+              title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
+              onClick={run(() => onSmartQuietChange(!smartQuiet))}
+            >
+              <span>Smart quiet (5 min when idle)</span>
+              {smartQuiet && <span aria-hidden>✓</span>}
+            </button>
+          </>
+        );
+      }}
+    </HamburgerMenu>
+  );
+}
+
 function Header({
   source,
   generatedAt,
@@ -541,9 +873,17 @@ function Header({
   specs,
   error,
   onRefresh,
+  defaultRefreshSeconds,
+  defaultViewSeconds,
+  smartQuiet,
+  globalBusy,
+  onGlobalRefreshChange,
+  onGlobalViewChange,
+  onSmartQuietToggle,
   loading,
   sortMode,
-  onToggleSort,
+  onSortChange,
+  hasCustomOrder,
   density,
   onToggleDensity,
   view,
@@ -557,9 +897,17 @@ function Header({
   specs: Map<string, CardLike>;
   error: string | null;
   onRefresh: () => void;
+  defaultRefreshSeconds: number;
+  defaultViewSeconds: number;
+  smartQuiet: boolean;
+  globalBusy: boolean;
+  onGlobalRefreshChange: (seconds: number) => void;
+  onGlobalViewChange: (seconds: number) => void;
+  onSmartQuietToggle: () => void;
   loading: boolean;
   sortMode: SortMode;
-  onToggleSort: () => void;
+  onSortChange: (mode: SortMode) => void;
+  hasCustomOrder: boolean;
   density: CardDensity;
   onToggleDensity: () => void;
   view: 'dashboard' | 'cards';
@@ -682,19 +1030,29 @@ function Header({
               >
                 <RefreshIcon spinning={loading} />
               </button>
-              <button
-                onClick={onToggleSort}
+              <label
+                className="relative inline-flex items-center"
                 title={SORT_TITLE[sortMode]}
-                aria-label={`Card order: ${SORT_TITLE[sortMode]}`}
-                aria-pressed={sortMode === 'availability'}
-                className={`px-2.5 py-1.5 text-xs rounded-md border transition-colors ${
-                  sortMode === 'availability'
-                    ? 'border-amber-400/50 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20'
-                    : 'border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700'
-                }`}
               >
-                {SORT_LABEL[sortMode]}
-              </button>
+                <span className="sr-only">Card order</span>
+                <select
+                  value={sortMode}
+                  onChange={(e) => onSortChange(e.target.value as SortMode)}
+                  aria-label={`Card order: ${SORT_TITLE[sortMode]}`}
+                  className="appearance-none cursor-pointer rounded-md border border-surface-700 bg-surface-800 py-1.5 pl-2.5 pr-7 text-xs text-zinc-200 transition-colors hover:bg-surface-700 focus:outline-none focus:ring-1 focus:ring-accent-500/60"
+                >
+                  <option value="alpha">A→Z</option>
+                  <option value="availability">⚡ Most available</option>
+                  <option value="underutilized">📉 Most underutilized</option>
+                  {hasCustomOrder && <option value="custom">✋ Custom order</option>}
+                </select>
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute right-2 text-[10px] text-zinc-500"
+                >
+                  ▾
+                </span>
+              </label>
               <button
                 onClick={onToggleDensity}
                 aria-pressed={density === 'compact'}
@@ -712,12 +1070,21 @@ function Header({
               >
                 <DensityIcon compact={density === 'compact'} />
               </button>
+              <GlobalMenu
+                refreshSeconds={defaultRefreshSeconds}
+                viewSeconds={defaultViewSeconds}
+                smartQuiet={smartQuiet}
+                busy={globalBusy}
+                onRefreshChange={onGlobalRefreshChange}
+                onViewChange={onGlobalViewChange}
+                onSmartQuietChange={onSmartQuietToggle}
+              />
             </div>
           ) : null}
         </div>
         <div
           className="text-xs text-zinc-500 text-right"
-          title={`Auto-refreshes every ${POLL_INTERVAL_MS / 1000}s`}
+          title={`Each card auto-refreshes on its own schedule (global default ${defaultRefreshSeconds}s; override per card in its ☰ menu, or change the global defaults in the ☰ next to it)`}
         >
           <div>
             fetched: <span className="text-zinc-300 font-mono">{timeSince(lastFetch)}</span>
@@ -777,7 +1144,7 @@ function Header({
           <span className="text-[11px] text-zinc-500">
             {labelOfProvider(specs, summary.top_recommendation.provider)}
             {summary.top_recommendation.tier_type !== 'metered' &&
-              ` · ${(100 - summary.top_recommendation.capacity.used_pct).toFixed(1)}% free`}
+              ` · ${fmtPct(freePct(summary.top_recommendation.capacity.used_pct))} free`}
           </span>
         </div>
       )}
@@ -847,7 +1214,7 @@ const LEGEND: {
   { status: 'unavailable', tone: 'text-zinc-400' },
 ];
 
-function Legend() {
+function Legend({ defaultRefreshSeconds }: { defaultRefreshSeconds: number }) {
   return (
     <footer className="mt-10 pt-6 border-t border-surface-700/60">
       <h2 className="text-xs uppercase tracking-wider text-zinc-500 mb-3">Status legend</h2>
@@ -868,8 +1235,8 @@ function Legend() {
         })}
       </ul>
       <p className="text-[11px] text-zinc-600 mt-6">
-        Auto-refresh every {POLL_INTERVAL_MS / 1000}s · routed to lowest routing_priority · token
-        usage read from local CLI logs (Claude Code, Codex, Kimi Code, Qwen)
+        Per-card auto-refresh (default {defaultRefreshSeconds}s) · routed to lowest routing_priority ·
+        token usage read from local CLI logs (Claude Code, Codex, Kimi Code, Qwen)
       </p>
     </footer>
   );
@@ -889,7 +1256,8 @@ function RefreshIcon({ spinning }: { spinning: boolean }) {
       aria-hidden="true"
       className={spinning ? 'animate-spin' : undefined}
     >
-      <path d="M21 12a9 9 0 1 1-3.2-6.9" />
+      {/* Arc stops short of the arrowhead on both ends so the round caps keep a gap. */}
+      <path d="M19.1 17.5A9 9 0 1 1 12.3 3" />
       <path d="M21 3v6h-6" />
     </svg>
   );

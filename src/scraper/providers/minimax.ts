@@ -27,7 +27,7 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket, HttpError, planWindowBucket, resetSecondsFrom } from './base.js';
+import { failBuckets, httpJson, HttpError, planWindowBucket, resetSecondsFrom, roundPct } from './base.js';
 
 const ENDPOINT =
   process.env.MINIMAX_USAGE_ENDPOINT ?? 'https://api.minimax.io/v1/token_plan/remains';
@@ -55,12 +55,12 @@ function usedPct(o: ModelRemain, kind: 'interval' | 'weekly'): number | null {
   const remaining =
     kind === 'interval' ? o.current_interval_remaining_percent : o.current_weekly_remaining_percent;
   if (typeof remaining === 'number' && Number.isFinite(remaining)) {
-    return Math.round(Math.max(0, Math.min(100, 100 - remaining)) * 10) / 10;
+    return roundPct(100 - remaining);
   }
   const total = o.current_interval_total_count;
   const used = o.current_interval_usage_count;
   if (typeof total === 'number' && total > 0 && typeof used === 'number') {
-    return Math.round(Math.max(0, Math.min(100, (used / total) * 100)) * 10) / 10;
+    return roundPct((used / total) * 100);
   }
   return null;
 }
@@ -79,9 +79,7 @@ const UNAVAILABLE_SPEC = {
   tier_type: 'rolling_window',
 } as const;
 
-function fail(reason: string): RawBucket[] {
-  return [unavailableBucket({ ...UNAVAILABLE_SPEC, reason })];
-}
+const fail = failBuckets(UNAVAILABLE_SPEC);
 
 export async function scrapeMiniMax(): Promise<RawBucket[]> {
   const apiKey = process.env.MINIMAX_API_KEY;

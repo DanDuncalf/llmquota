@@ -195,20 +195,3 @@ export function toFileJson(card: CardSpec): Record<string, unknown> {
   return out;
 }
 
-/** A brand-new card as the editor opens it. */
-export function draftCard(id = ''): CardSpecInput {
-  return {
-    id,
-    label: id,
-    palette: 'zinc',
-    order: 500,
-    aliases: [],
-    windows: [],
-    usage: {},
-  };
-}
-
-/** One empty window row, for the editor's "add window" button. */
-export function draftWindow(): CardWindow {
-  return { id: '', label: '', kind: 'other', tier: 'rolling_window', display: 'percent' };
-}

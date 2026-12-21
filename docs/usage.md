@@ -10,6 +10,7 @@ and documentation index, see [`../README.md`](../README.md).
 | Codex CLI | `~/.codex/sessions/**/*.jsonl` | `token_count` → `info.last_token_usage` (per-turn delta) |
 | Kimi Code | `~/.kimi-code/sessions/**/wire.jsonl` | `usage.record` → `{inputOther, output, inputCacheRead, inputCacheCreation}` |
 | Qwen CLI | `~/.qwen/projects/**/chats/*.jsonl` | `usageMetadata.{promptTokenCount,candidatesTokenCount,thoughtsTokenCount,cachedContentTokenCount}` |
+| Antigravity (pulse) | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` | `PLANNER_RESPONSE` → `input_tokens`, `cache_read_tokens`, `output_tokens` |
 | DeepSeek platform | `DEEPSEEK_PLATFORM_TOKEN` (not a log) | daily per-model `PROMPT_CACHE_HIT_TOKEN` / `PROMPT_CACHE_MISS_TOKEN` / `RESPONSE_TOKEN` |
 
 ## Notes and caveats
@@ -33,6 +34,42 @@ and documentation index, see [`../README.md`](../README.md).
 - If a provider has no traffic in 24h the card says so and shows when its logs
   were last written (e.g. *"no usage in the last 24h · logs last written
   2026-10-05"*).
+
+## Header token pulse (live 15-minute rate)
+
+Each card header's sparkline is built by the scraper daemon's pulse scheduler
+from the same local transcripts (Claude Code, Codex, Kimi Code, Qwen) plus the
+Antigravity CLI/desktop conversation transcripts, not from provider APIs. It
+reads only appended bytes after a one-time baseline walk,
+buckets records into 60 × 15s slots, and splits each model's tokens into three
+disjoint stacks: `cached` (`cache_read`, drawn on top, bluish green), `output`
+(generation + reasoning where reported, orange), and `uncached` (fresh input +
+cache writes, sky blue) — the Okabe–Ito colorblind-safe palette. Bar elevation
+is linear total tokens/s (the hover graph has a tokens/s y-axis scaled to the
+window peak); the segment split inside each bar uses square-root weights so the
+small output/uncached bands stay visible. Events are attributed by
+model name, so a Kimi Code window running `deepseek-v4-flash` appears on the
+DeepSeek card. Kimi's current CLI writes the new `StatusUpdate` format under
+`~/.kimi/sessions/**/wire.jsonl` (the legacy `~/.kimi-code` path above is still
+what the 1h/5h/24h usage scanner reads); the pulse matches its model from the
+`Using LLM model` startup line in `~/.kimi/logs/kimi.log` (subagent sessions
+inherit the parent session's model), so a Kimi model configured with provider
+`deepinfra` (e.g. `zai-org/GLM-5.2`) paints the DeepInfra graph. Antigravity
+transcripts (`PLANNER_RESPONSE` records) paint the Antigravity card for every
+model id the harness serves — Gemini, Claude and GPT models all draw on the
+linked Antigravity account's pools. Every shown card gets an idle pulse entry
+when the daemon starts, so its sparkline renders black instead of disappearing
+before that source reports tokens. GUI/browser chat that does not write one of
+these transcripts is not covered.
+
+Each card publishes its pulse on its own refresh cadence from
+`data/settings.json` (global default **20s**, per-card overrides in the card's
+☰ menu, valid range 10s–5m). **Smart quiet** (on by default) slows a card with no
+token movement for 5 minutes to 5-minute checks until movement returns or a
+manual card Refresh resets it. The
+UI polls each card separately at the same effective cadence. The graph stays
+60 × 15s bars regardless of cadence — a slower card simply updates less often
+(and its `end_ms` reflects its last refresh).
 
 ## Model catalogs
 

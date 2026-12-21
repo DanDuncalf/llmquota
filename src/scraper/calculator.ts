@@ -17,16 +17,25 @@ import type {
   TierType,
   WasteRiskLevel,
 } from '../types/quota.js';
+import {
+  PRIORITY,
+  isCooldown,
+  markCooledDown,
+  bucketStatus,
+  sortByRoutingPriority,
+  pickTopRecommendation,
+} from '../lib/status.js';
+import type { BucketStatus } from '../lib/status.js';
 
-/** Routing priority constants — exported so the UI can render them consistently. */
-export const PRIORITY = {
-  CRITICAL: 1,
-  HIGH: 5,
-  MODERATE: 10,
-  LOW: 20,
-  METERED_FALLBACK: 99,
-  EXHAUSTED: 999,
-} as const;
+export {
+  PRIORITY,
+  isCooldown,
+  markCooledDown,
+  bucketStatus,
+  sortByRoutingPriority,
+  pickTopRecommendation,
+};
+export type { BucketStatus };
 
 export const SECONDS_PER_HOUR = 3600;
 const ONE_SECOND_HOURS = 1 / 3600;
@@ -37,36 +46,6 @@ export interface RiskComputation {
   waste_risk: WasteRiskLevel;
   routing_priority: number;
   waste_score: number;
-}
-
-/** Single status vocabulary shared by the text report and the UI chip. */
-export type BucketStatus = 'unavailable' | 'cooldown' | 'metered' | WasteRiskLevel;
-
-/** A cooled-down (exhausted or unavailable) bucket gets the canonical stamp. */
-export function markCooledDown<T extends object>(
-  bucket: T,
-): T & { waste_risk: WasteRiskLevel; routing_priority: number; waste_score: number } {
-  return {
-    ...bucket,
-    waste_risk: 'NONE',
-    routing_priority: PRIORITY.EXHAUSTED,
-    waste_score: 0,
-  };
-}
-
-/** "Cooldown" = the exhausted routing state, but not a missing credential. */
-export function isCooldown(
-  b: Pick<NormalizedQuotaBucket, 'unavailable' | 'routing_priority'>,
-): boolean {
-  return !b.unavailable && b.routing_priority === PRIORITY.EXHAUSTED;
-}
-
-/** Map a bucket to its single status word (precedence: unavailable → cooldown → metered → risk). */
-export function bucketStatus(b: NormalizedQuotaBucket): BucketStatus {
-  if (b.unavailable) return 'unavailable';
-  if (isCooldown(b)) return 'cooldown';
-  if (b.tier_type === 'metered') return 'metered';
-  return b.waste_risk;
 }
 
 /**
@@ -166,40 +145,4 @@ export function enrichBucket(
     routing_priority,
     waste_score,
   };
-}
-
-/**
- * Sort buckets by routing_priority ascending (1 = top), with waste_score as a
- * tie-breaker (higher waste score wins within the same priority bucket).
- */
-export function sortByRoutingPriority(
-  buckets: NormalizedQuotaBucket[],
-): NormalizedQuotaBucket[] {
-  return [...buckets].sort((a, b) => {
-    if (a.routing_priority !== b.routing_priority) {
-      return a.routing_priority - b.routing_priority;
-    }
-    return b.waste_score - a.waste_score;
-  });
-}
-
-/**
- * Pick the single best bucket to route the next request to:
- *   - lowest routing_priority
- *   - skip EXHAUSTED (999)
- *   - skip metered unless nothing else is available
- *   - skip anything the caller's `isEligible` predicate rejects (the server
- *     requires >= MIN_FREE_PCT headroom in every cap kind, so a 0%-used 5h
- *     session behind an exhausted weekly cap is not a candidate)
- *
- * Returns undefined if no bucket qualifies.
- */
-export function pickTopRecommendation(
-  buckets: NormalizedQuotaBucket[],
-  isEligible: (b: NormalizedQuotaBucket) => boolean = () => true,
-): NormalizedQuotaBucket | undefined {
-  const candidates = sortByRoutingPriority(buckets).filter(
-    (b) => b.routing_priority < PRIORITY.EXHAUSTED && isEligible(b),
-  );
-  return candidates[0];
 }

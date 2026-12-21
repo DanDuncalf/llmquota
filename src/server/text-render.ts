@@ -13,15 +13,25 @@
 //   curl -s 'http://127.0.0.1:8787/?color=1'  # with ANSI color
 // =============================================================================
 
-import { bucketStatus, isCooldown } from '../scraper/calculator.js';
-import { cardLabel, cardRank, findCard, loadRegistry } from '../cards/registry.js';
+import { bucketStatus, bucketStatusLabel, unavailableReason } from '../lib/status.js';
+import type { BucketStatus } from '../lib/status.js';
+import { cardLabel, findCard } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
 import { summarizeMetered } from '../lib/metered.js';
-import { providerAvailability } from '../lib/availability.js';
-import { fmtTokens } from '../lib/format.js';
-import { isFullyUnavailable, recommendedNext } from '../lib/recommend.js';
-import { formatDuration, secondsUntilIso } from '../lib/time.js';
-import { isMetered, isPlanRow, isSuppressedWindow, orderBuckets } from '../lib/windows.js';
+import {
+  catalogSourceLabel,
+  fmtTokens,
+  formatCredits,
+  formatUsd,
+  fmtPct,
+  freePct,
+  shortModelId,
+} from '../lib/format.js';
+import { resetCreditsOf } from '../lib/credits.js';
+import { isNextPick } from '../lib/recommend.js';
+import { formatDuration, resetSeconds } from '../lib/time.js';
+import { isMetered, isPlanRow, orderBuckets, windowLabel } from '../lib/windows.js';
+import { summarizeState } from './summary.js';
 import { APP_NAME, APP_VERSION_LABEL } from '../version.js';
 import { modelKey } from '../types/quota.js';
 import type {
@@ -29,14 +39,15 @@ import type {
   Provider,
   ProviderModels,
   QuotaStateFile,
-  StatusGroup,
-  UsageResetCredit,
 } from '../types/quota.js';
 
 const ROW = { window: 16, risk: 11, used: 7, bar: 12, reset: 9 };
 
 const ANSI_RESET = '\x1b[0m';
-const RISK_COLOR: Record<NormalizedQuotaBucket['waste_risk'], string> = {
+const STATUS_COLOR: Record<BucketStatus, string> = {
+  unavailable: '\x1b[1;90m',
+  cooldown: '\x1b[1;91m',
+  metered: '\x1b[1;34m',
   CRITICAL: '\x1b[1;91m',
   HIGH: '\x1b[1;33m',
   MODERATE: '\x1b[1;32m',
@@ -83,105 +94,62 @@ function formatUntil(iso: string | undefined): string {
   return seconds > 0 ? `in ${formatDuration(seconds)}` : 'expired';
 }
 
-/** Banked resets, deduped across buckets and sorted by expiry. */
-function resetCreditsOf(buckets: NormalizedQuotaBucket[]): UsageResetCredit[] {
-  const byId = new Map<string, UsageResetCredit>();
-  for (const b of buckets) for (const c of b.reset_credits ?? []) byId.set(c.id, c);
-  return [...byId.values()].sort((a, b) => {
-    const at = a.expires_at ? Date.parse(a.expires_at) : Number.POSITIVE_INFINITY;
-    const bt = b.expires_at ? Date.parse(b.expires_at) : Number.POSITIVE_INFINITY;
-    return at - bt;
-  });
-}
-
 function capacityBar(usedPct: number, width = 10): string {
   const clamped = Math.min(100, Math.max(0, usedPct));
   const filled = Math.round((clamped / 100) * width);
   return `[${'#'.repeat(filled)}${'-'.repeat(width - filled)}]`;
 }
 
-function statusLabel(b: NormalizedQuotaBucket): string {
-  const status = bucketStatus(b);
-  if (status === 'unavailable') return 'UNAVAILABLE';
-  if (status === 'cooldown') return 'COOLDOWN';
-  if (status === 'metered') return 'METERED';
-  return status;
-}
+const statusLabel = (b: NormalizedQuotaBucket): string => bucketStatusLabel(bucketStatus(b));
 
 function meteredValue(b: NormalizedQuotaBucket): string {
   const m = summarizeMetered(b.capacity);
   const suffix = m.limitLabel ? ` · ${m.limitLabel}` : '';
   if (m.balanceUsd !== null && m.spendUsd !== null) {
     const period = m.spendPeriod ? ` (${m.spendPeriod})` : '';
-    return `$${m.balanceUsd.toFixed(2)} available · $${m.spendUsd.toFixed(2)} spent${period}${suffix}`;
+    return `${formatUsd(m.balanceUsd)} available · ${formatUsd(m.spendUsd)} spent${period}${suffix}`;
   }
-  if (m.balanceUsd !== null) return `$${m.balanceUsd.toFixed(2)} balance${suffix}`;
-  if (m.credits !== null) return `${m.credits} credits${suffix}`;
+  if (m.balanceUsd !== null) return `${formatUsd(m.balanceUsd)} balance${suffix}`;
+  if (m.credits !== null) return `${formatCredits(m.credits)} credits${suffix}`;
   if (m.spendUsd !== null) {
     const period = m.spendPeriod ? ` (${m.spendPeriod})` : '';
-    return `$${m.spendUsd.toFixed(2)} spent${period}${suffix}`;
+    return `${formatUsd(m.spendUsd)} spent${period}${suffix}`;
   }
   return m.limitLabel ?? '—';
 }
 
 function rowFor(b: NormalizedQuotaBucket, isNext: boolean, color: boolean): string {
-  const label = pad(b.window_label ?? b.display_name ?? b.model_id, ROW.window);
+  const label = pad(windowLabel(findCard(b.provider), b) || b.model_id, ROW.window);
   const nextTag = isNext ? '  <== NEXT' : '';
 
   if (b.unavailable) {
-    return `  ${label}  ${pad('UNAVAILABLE', ROW.risk)}  ${b.unavailable_reason ?? 'unavailable'}${nextTag}`;
+    return `  ${label}  ${pad('UNAVAILABLE', ROW.risk)}  ${unavailableReason(b)}${nextTag}`;
   }
 
+  const status = bucketStatus(b);
   const statusCell = pad(statusLabel(b), ROW.risk);
-  const painted = color ? `${RISK_COLOR[b.waste_risk]}${statusCell}${ANSI_RESET}` : statusCell;
+  const painted = color ? `${STATUS_COLOR[status]}${statusCell}${ANSI_RESET}` : statusCell;
 
   if (isMetered(b)) {
     return `  ${label}  ${painted}  ${meteredValue(b)}${nextTag}`;
   }
 
-  const used = pad(`${b.capacity.used_pct.toFixed(1)}%`, ROW.used, 'right');
+  const used = pad(fmtPct(b.capacity.used_pct), ROW.used, 'right');
   const bar = capacityBar(b.capacity.used_pct);
-  const resetSeconds =
-    secondsUntilIso(b.capacity.resets_at) ?? b.capacity.reset_in_seconds;
-  const reset = pad(formatDuration(resetSeconds), ROW.reset, 'right');
+  const reset = pad(formatDuration(resetSeconds(b.capacity)), ROW.reset, 'right');
   return `  ${label}  ${painted}  ${used} ${bar} ${reset}  ${b.capacity.limit_label ?? ''}${nextTag}`;
 }
 
 /** "Kimi, ChatGPT" or "—". Labels come from the card registry. */
-function providerNames(sg: StatusGroup): string {
-  if (sg.providers.length === 0) return '—';
-  return sg.providers.map((p) => cardLabel(p)).join(', ');
-}
-
-function providerOrder(state: QuotaStateFile): Provider[] {
-  // Hidden cards are templates: never count them as providers.
-  const hidden = new Set(
-    loadRegistry()
-      .cards.filter((c) => !c.shown)
-      .map((c) => c.id),
-  );
-  const present = [
-    ...new Set<Provider>([
-      ...state.buckets.map((b) => b.provider),
-      ...(state.provider_models ?? []).map((m) => m.provider),
-    ]),
-  ].filter((p) => !hidden.has(p));
-  return present.sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
+function providerNames(providers: Provider[]): string {
+  if (providers.length === 0) return '—';
+  return providers.map((p) => cardLabel(p)).join(', ');
 }
 
 function usageSection(pm: ProviderModels): string[] {
   const out: string[] = [];
   const label = cardLabel(pm.provider);
-  const srcLabel =
-    pm.catalog_source === 'provider_api'
-      ? 'from provider API'
-      : pm.catalog_source === 'local_config'
-        ? 'from local CLI config'
-        : pm.catalog_source === 'mixed'
-          ? 'provider API + observed'
-          : pm.catalog_source === 'observed'
-            ? 'observed in local logs'
-            : 'catalog unavailable';
+  const srcLabel = catalogSourceLabel(pm.catalog_source, true);
 
   out.push('');
   out.push(`${label.toUpperCase()}  (${pm.catalog.length} model${pm.catalog.length === 1 ? '' : 's'} · ${srcLabel})`);
@@ -213,7 +181,7 @@ function usageSection(pm: ProviderModels): string[] {
   if (pm.monthly) {
     out.push(
       `  monthly (${pm.monthly.period}): ${fmtTokens(pm.monthly.total_tokens)} tokens · ` +
-        `${pm.monthly.models.map((m) => `${m.model.replace(/^.*\//, '')} ${fmtTokens(m.tokens)}`).slice(0, 4).join(', ')}`,
+        `${pm.monthly.models.map((m) => `${shortModelId(m.model)} ${fmtTokens(m.tokens)}`).slice(0, 4).join(', ')}`,
     );
   }
   if (pm.usage.length > 0 && pm.note) out.push(`  note: ${pm.note}`);
@@ -222,37 +190,12 @@ function usageSection(pm: ProviderModels): string[] {
 
 export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean } = {}): string {
   const color = opts.color ?? false;
-  // Hidden cards are templates: never list them as providers or capacity.
-  const hidden = new Set(
-    loadRegistry()
-      .cards.filter((c) => !c.shown)
-      .map((c) => c.id),
-  );
-  const buckets = state.buckets.filter(
-    (b) =>
-      !hidden.has(b.provider) &&
-      !isSuppressedWindow(findCard(b.provider), b, state.buckets),
-  );
-  const top = recommendedNext(buckets, (provider) => findCard(provider));
-
-  const isCrit = (b: NormalizedQuotaBucket) => !b.unavailable && b.waste_risk === 'CRITICAL';
-  const isHigh = (b: NormalizedQuotaBucket) => !b.unavailable && b.waste_risk === 'HIGH';
-  const isUnavail = (b: NormalizedQuotaBucket) => Boolean(b.unavailable);
-  const isUsableMetered = (b: NormalizedQuotaBucket) => !b.unavailable && isMetered(b);
-
-  const providersOf = (pred: (b: NormalizedQuotaBucket) => boolean) =>
-    [...new Set(buckets.filter(pred).map((b) => b.provider))];
+  const s = summarizeState(state);
+  const buckets = s.countedBuckets;
+  const top = s.topRecommendation;
+  const order = s.providers;
 
   const rule = '='.repeat(WIDTH);
-  const order = providerOrder(state);
-
-  // The UNAVAILABLE panel is a routing signal, so it lists providers with no
-  // usable window at all — a card whose plan windows work but whose backup row
-  // is disabled (Claude) is not "unavailable" here. Per-row reasons stay in the
-  // quota-window block below.
-  const fullyUnavailable = order.filter((provider) =>
-    isFullyUnavailable(buckets.filter((b) => b.provider === provider)),
-  );
   const lines: string[] = [];
 
   lines.push(`${APP_NAME.toUpperCase()}  ·  Multi-LLM Fleet  ·  ${APP_VERSION_LABEL}`);
@@ -262,22 +205,15 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
       `providers: ${order.length}    windows: ${buckets.length}`,
   );
   lines.push('');
-  lines.push(`PROVIDERS    ${providerNames({ count: order.length, providers: order })}`);
-  lines.push(`CRITICAL     ${providerNames({ count: 0, providers: providersOf(isCrit) })}`);
-  lines.push(`HIGH         ${providerNames({ count: 0, providers: providersOf(isHigh) })}`);
-  lines.push(`COOLDOWN     ${providerNames({ count: 0, providers: providersOf(isCooldown) })}`);
+  lines.push(`PROVIDERS    ${providerNames(order)}`);
+  lines.push(`CRITICAL     ${providerNames(s.critical.providers)}`);
+  lines.push(`HIGH         ${providerNames(s.high.providers)}`);
+  lines.push(`COOLDOWN     ${providerNames(s.exhausted.providers)}`);
   // Cooled-down plans that can still be used by paying: extra usage, credits,
   // or a booster wallet must be enabled *and* funded.
-  const backupProviders = order.filter(
-    (provider) =>
-      providerAvailability(
-        findCard(provider),
-        buckets.filter((b) => b.provider === provider),
-      ) === 'backup',
-  );
-  lines.push(`PAID BACKUP  ${providerNames({ count: 0, providers: backupProviders })}`);
-  lines.push(`METERED      ${providerNames({ count: 0, providers: providersOf(isUsableMetered) })}`);
-  lines.push(`UNAVAILABLE  ${providerNames({ count: fullyUnavailable.length, providers: fullyUnavailable })}`);
+  lines.push(`PAID BACKUP  ${providerNames(s.backup.providers)}`);
+  lines.push(`METERED      ${providerNames(s.metered.providers)}`);
+  lines.push(`UNAVAILABLE  ${providerNames(s.unavailable.providers)}`);
 
   // ---- Quota windows -------------------------------------------------------
   lines.push('');
@@ -292,8 +228,8 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
         findCard(provider),
         providerRows.filter((b) => (b.account ?? '') === account),
       );
-      const anyNext = rows.some((r) => r.model_id === top?.model_id);
-      const names = providerNames({ count: 0, providers: [provider] });
+      const anyNext = rows.some((r) => isNextPick(r, top));
+      const names = providerNames([provider]);
       const accountTag = account ? ` · ${account}` : '';
       lines.push('');
       lines.push(`${names.toUpperCase()}${accountTag}  (${provider})${anyNext ? '   * has next pick' : ''}`);
@@ -313,7 +249,7 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
         lines.push('  renewal date not set');
       }
 
-      for (const b of rows) lines.push(rowFor(b, b.model_id === top?.model_id, color));
+      for (const b of rows) lines.push(rowFor(b, isNextPick(b, top), color));
 
       const credits = resetCreditsOf(rows);
       if (credits.length > 0) {
@@ -331,25 +267,23 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   lines.push('');
   lines.push('-- token usage per model (rolling 1h / 5h / 24h) ' + '-'.repeat(WIDTH - 48));
   for (const pm of state.provider_models ?? []) {
-    if (hidden.has(pm.provider)) continue;
+    if (s.hidden.has(pm.provider)) continue;
     lines.push(...usageSection(pm));
   }
 
   lines.push('');
   lines.push(rule);
   lines.push(
-    `summary: ${buckets.length} windows · ${buckets.filter(isCrit).length} critical · ` +
-      `${buckets.filter(isHigh).length} high · ${buckets.filter(isCooldown).length} cooldown · ` +
-      `${buckets.filter(isUnavail).length} unavailable · ${buckets.filter(isUsableMetered).length} metered`,
+    `summary: ${buckets.length} windows · ${s.critical.count} critical · ` +
+      `${s.high.count} high · ${s.exhausted.count} cooldown · ` +
+      `${buckets.filter((b) => b.unavailable).length} unavailable · ${s.metered.count} metered`,
   );
 
   if (top) {
-    const topReset =
-      secondsUntilIso(top.capacity.resets_at) ?? top.capacity.reset_in_seconds;
     const detail =
       isMetered(top)
         ? meteredValue(top)
-        : `${(100 - top.capacity.used_pct).toFixed(1)}% free, resets in ${formatDuration(topReset)}`;
+        : `${fmtPct(freePct(top.capacity.used_pct))} free, resets in ${formatDuration(resetSeconds(top.capacity))}`;
     lines.push(`next   : -> ${top.display_name ?? top.model_id} (${top.provider}) — ${statusLabel(top)}, ${detail}`);
   } else {
     lines.push('next   : no routable window — everything is exhausted or unavailable');

@@ -10,7 +10,7 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket, HttpError } from './base.js';
+import { failBuckets, httpJson, meteredBucket, HttpError } from './base.js';
 
 const ENDPOINT = process.env.DEEPSEEK_BALANCE_ENDPOINT ?? 'https://api.deepseek.com/user/balance';
 
@@ -25,18 +25,13 @@ interface DeepSeekBalanceResponse {
   }>;
 }
 
-function fail(reason: string): RawBucket[] {
-  return [
-    unavailableBucket({
-      model_id: 'deepseek-balance',
-      provider: 'deepseek',
-      display_name: 'DeepSeek',
-      window_label: 'metered balance',
-      tier_type: 'metered',
-      reason,
-    }),
-  ];
-}
+const fail = failBuckets({
+  model_id: 'deepseek-balance',
+  provider: 'deepseek',
+  display_name: 'DeepSeek',
+  window_label: 'metered balance',
+  tier_type: 'metered',
+});
 
 export async function scrapeDeepSeek(): Promise<RawBucket[]> {
   const apiKey = process.env.DEEPSEEK_API_KEY;
@@ -65,23 +60,17 @@ export async function scrapeDeepSeek(): Promise<RawBucket[]> {
   const cnyVal = cny ? parseFloat(cny.available_balance ?? cny.total_balance ?? '') : NaN;
 
   return [
-    {
+    meteredBucket({
       model_id: 'deepseek-balance',
       provider: 'deepseek',
       display_name: 'DeepSeek · Metered balance',
       window_label: 'metered balance',
-      tier_type: 'metered',
-      capacity: {
-        used_pct: 0, // not meaningful for metered — UI shows the balance
-        reset_in_seconds: 0,
-        balance_usd: safe,
-        limit_label: 'Pay-as-you-go · prepaid',
-      },
-      last_updated: new Date().toISOString(),
+      balance_usd: safe,
+      limit_label: 'Pay-as-you-go · prepaid',
       notes:
         `$${safe.toFixed(2)} ${usd.currency} available` +
         (Number.isFinite(cnyVal) ? ` · ¥${cnyVal.toFixed(2)}` : '') +
         (data.is_available === false ? ' (account flagged unavailable)' : ''),
-    },
+    }),
   ];
 }

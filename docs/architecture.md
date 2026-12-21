@@ -36,13 +36,19 @@ threadbull/
     ├── env.ts                  ← tiny dependency-free .env loader (OS env wins)
     ├── version.ts              ← wordmark name + release label (v0.11.1)
     ├── lib/                    ← pure cross-layer helpers (no I/O)
-    │   ├── format.ts           ← human number formatting (token counts)
+    │   ├── availability.ts     ← plan headroom, backup route, account gate
+    │   ├── credits.ts          ← banked reset credits (dedupe + order)
+    │   ├── format.ts           ← numbers: tokens, %, USD/credits, catalog labels
     │   ├── metered.ts          ← headline metered number (balance > credits > spend)
     │   ├── numbers.ts          ← tolerant finite-number coercion
     │   ├── recommend.ts        ← shared "next pick" + availability predicates
-    │   ├── time.ts             ← human duration formatting
+    │   ├── status.ts           ← PRIORITY + bucket status vocabulary/routing order
+    │   ├── summary.ts          ← shared summary row predicates
+    │   ├── time.ts             ← human duration formatting + reset seconds
+    │   ├── utilization.ts      ← most-underutilized ranking (burn vs. elapsed window)
     │   └── windows.ts          ← window classification (kind + order) + row predicates
     ├── types/quota.ts          ← buckets, provider_models, TokenTally, modelKey()
+    ├── types/state-schema.ts   ← zod schema for data/state.json (server validation)
     ├── cards/
     │   ├── vocab.ts            ← palette names, window kinds/tiers/displays (no zod)
     │   ├── spec.ts             ← zod schema + types (one card = one spec)
@@ -75,6 +81,7 @@ threadbull/
     │   └── reset-state.ts
     ├── server/
     │   ├── index.ts            ← Express + Zod validation + card CRUD
+    │   ├── summary.ts          ← shared summary derivation (JSON + text views)
     │   └── text-render.ts      ← grouped report for curl / text clients
     └── ui/
         ├── components/ProviderCard.tsx  ← spec-driven windows + usage table
@@ -101,7 +108,7 @@ spec.
   until a scraper reports it. See [`cards.md`](cards.md).
 - **Give a card real numbers** — add a scraper in `src/scraper/providers/`
   returning `RawBucket[]`, then register it under the card id in `SCRAPERS` in
-  `src/scraper/index.ts`. Emit `unavailableBucket({...})` on failure instead of
+  `src/scraper/collect.ts`. Emit `unavailableBucket({...})` on failure instead of
   fabricating numbers. Card identity, palette, labels and order stay in JSON.
 - **Add a log source for token usage** — add an entry to `SOURCES` in
   `src/scraper/usage/local-usage.ts` (a `matchName` filter + a `parse`

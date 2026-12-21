@@ -26,12 +26,21 @@ ANSI color.
 |---|---|
 | `GET /` | text report (grouped by risk, ends with the recommended next window) |
 | `GET /api/summary` | text report alias |
-| `GET /api/quota-state` | `{ state, summary, cards, card_errors }` (text when requested) |
+| `GET /api/quota-state` | `{ state, summary, cards, card_errors, pulse_settings }` (text when requested); `?provider=<id>` returns only that card's `state` slice (summary still covers the full snapshot) |
 | `GET /api/health` | `ok`, snapshot timestamp, bucket/provider/model/card counts, `card_errors`, `orphan_providers`, `cards_without_data`, `cards_hidden`, `card_dirs` |
 | `GET /api/cards` | `{ cards, errors, dirs, writable_dir }` |
 | `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated) |
 | `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`) |
-| `POST /api/cards/:id/refresh` | re-scrape one card, merge its buckets into `state.json` |
+| `POST /api/cards/:id/refresh` | re-scrape one card, merge its buckets into `state.json`; also resets smart-quiet for that card |
+| `GET /api/settings` | `{ settings: { refresh_seconds, view_seconds, smart_quiet, cards, card_views }, schedule }` |
+| `PUT /api/settings` | patch `refresh_seconds`, `view_seconds`, `smart_quiet`, `cards` (`{ id: seconds \| null }`) and/or `card_views` (`{ id: view_seconds \| null }`); null clears the override |
+
+`pulse_settings.schedule[cardId]` reports `{ configured_seconds, effective_seconds, quiet }`
+computed from the global default, per-card override and smart-quiet rules. The
+UI uses it to poll each card with `GET /api/quota-state?provider=<id>` on its own
+cadence. Settings are stored in `data/settings.json` (seconds internally; refresh
+accepts any whole number 10–300, the UI offers 10/20/60/120/300; the graph
+view accepts 900 / 3600 / 28800 / 86400 — 15 min / 1 h / 8 h / 24 h).
 
 If `state.json` is missing or invalid, `/api/quota-state` and the text routes
 return HTTP 503 with a "is the scraper running?" message.

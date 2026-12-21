@@ -12,9 +12,10 @@ relevant doc when detail matters.
 (UI build, mock scrape smoke test, `cards:check`, `test:agent`) are listed in
 [`docs/operations.md#verification`](docs/operations.md#verification).
 
-When bumping the version, update `package.json`, `package-lock.json`,
-`src/version.ts`, the README version subtitle, and the README **Version history**
-table together.
+When bumping the version, update `package.json` (the single source for the
+runtime version — `src/version.ts` derives from it) and the README **Version
+history** table. Use `npm version <ver> --no-git-tag-version` so
+`package-lock.json` stays in sync automatically.
 
 ## Invariants
 
@@ -33,7 +34,9 @@ table together.
   specs over HTTP, types only.
 - **Provider scrapers are pure data producers**: return `RawBucket[]` and let
   `enrichBucket()` in `calculator.ts` fill `waste_risk`, `routing_priority` and
-  `waste_score`. Risk thresholds live only in `calculator.ts`.
+  `waste_score`. Risk thresholds live only in `calculator.ts`; the routing
+  priority constants and status vocabulary live in `src/lib/status.ts` (shared
+  with lib/server/agent/UI without importing the scraper).
 
 ### Agent layer
 
@@ -50,9 +53,10 @@ table together.
   must already exist in the state file.
 - **Agent views must reuse the dashboard's shared rules.** `providerAvailability`
   (status vocabulary), `isSuppressedWindow` (rows the card hides),
-  `pickTopRecommendation` + `nextPickEligible` (`recommended_next`) and
-  `accountHasHeadroom` must be imported from `src/lib/`/`src/scraper/calculator`,
-  never re-implemented. A local ranking in `normalize.ts` is how the CLI text
+  `pickTopRecommendation` + `nextPickEligible` (`recommended_next`),
+  `accountHasHeadroom`, `rankAvailability`/`compareAvailability` (most available)
+  and `rankUtilization`/`compareUtilization` (most underutilized) must be imported
+  from `src/lib/`/`src/scraper/calculator`, never re-implemented. A local ranking in `normalize.ts` is how the CLI text
   drifted from the web UI before (available vs cooldown, hidden 5h rows, a
   different "next" pick).
 - **Keep the agent layer's JSON shape stable.** `get_quota` / `list_quota` and
@@ -108,9 +112,44 @@ table together.
   fallback: without it the card loses its model list whenever the login dies.
 - **DeepSeek token usage is day-granular** — see
   [`docs/usage.md`](docs/usage.md).
+- **The header token pulse (`usage_pulse`) is local-log-only and refreshed
+  per card.** The daemon keeps its quota scrapers on `SCRAPE_INTERVAL`; a
+  separate 1s scheduler publishes each card's 60 × 15s buckets over the last
+  15 minutes only when that card is due, tailing appended bytes from local
+  agent transcripts (`src/scraper/usage/pulse.ts`). The tracker retains 24h of
+  events so each provider also carries pre-aggregated `views` for the 1h / 8h /
+  24h graph ranges (same 60-bar shape on coarser grids, `PULSE_RANGES` in
+  `src/lib/pulse.ts`). `end_ms` lives on each `UsagePulseProvider` (cards can be
+  at different points on the grid), and a full quota tick must preserve the
+  published map rather than recomputing all cards. Refresh and graph-view
+  settings live in `data/settings.json` via `src/settings/pulseSettings.ts`:
+  global default 20s refresh / 15-minute view, per-card overrides (`cards`,
+  `card_views`; view options 15 min / 1 h / 8 h / 24 h), and smart-quiet (on by
+  default: a pulse-tracked card with no token movement for 5m drops to a 5m
+  cadence until movement or a manual card Refresh resets it). The UI polls
+  `/api/quota-state?provider=<id>` per card at the same effective cadence — do
+  not turn this back into one global poll. Do not fold pulse collection into
+  `collectLocalUsage`: rescanning the Kimi session tree (~37k files) is too
+  slow; the tracker walks once, then stats tracked offsets and only discovers
+  new files in recently-modified directories. Kimi's current CLI writes the new
+  `StatusUpdate` wire format under `~/.kimi/sessions/**/wire.jsonl` (not the
+  legacy `~/.kimi-code` layout), and its model is resolved from the startup
+  `Using LLM model` line in `~/.kimi/logs/kimi.log` (subagent sessions inherit
+  their parent session's model). A Kimi model configured with provider
+  `deepinfra` (e.g. `zai-org/GLM-5.2`) therefore attributes to the DeepInfra
+  card. Antigravity CLI/desktop conversations write token usage to
+  `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`
+  (`PLANNER_RESPONSE` `input_tokens` / `cache_read_tokens` / `output_tokens`);
+  that source forces the provider to `gemini` because its Gemini/Claude/GPT
+  models all draw on the Antigravity account's pools. Every shown card gets an
+  idle `usage_pulse` entry at daemon boot (and when a card is newly shown) so
+  its header sparkline renders black even before that provider has local
+  transcript activity; the tracker replaces it once tokens are reported.
 - **Adding a usage log source** is an entry in `SOURCES`
-  (`src/scraper/usage/local-usage.ts`) plus `usage.logs` on the card. Never
-  hardcode the log→card mapping outside `build.ts`; see
+  (`src/scraper/usage/local-usage.ts`) plus `usage.logs` on the card for the
+  1h/5h/24h tables, and an entry in `SOURCES` in `src/scraper/usage/pulse.ts`
+  for the header sparkline. Never hardcode the log→card mapping outside
+  `build.ts`; see
   [`docs/architecture.md#extending`](docs/architecture.md#extending).
 
 ### Cards
@@ -132,7 +171,7 @@ table together.
   `Record<Provider, …>` tables — `Provider` is deliberately `string` so runtime
   cards type-check. Spec: [`docs/cards.md`](docs/cards.md).
 - **A card with no scraper still renders.** `collectCardBuckets()` in
-  `src/scraper/index.ts` synthesizes one UNAVAILABLE bucket per declared window
+  `src/scraper/collect.ts` synthesizes one UNAVAILABLE bucket per declared window
   ("no scraper registered"). To give a card real numbers, add a scraper in
   `src/scraper/providers/` and register it in `SCRAPERS` under the card id.
 - **Declared windows are a promise.** `reconcileCardWindows()`
@@ -145,7 +184,8 @@ table together.
   window, such as Claude/ChatGPT's disabled backup row, does not suppress the
   rest. **Summary panels are disjoint by provider**: `unavailable` lists only
   providers with no usable window at all, so a provider in `available` never
-  appears there (same rule as the text renderer). `available` requires at
+  appears there. Both the JSON summary and the text renderer derive panels from
+  `summarizeState()` in `src/server/summary.ts`. `available` requires at
   least 10% free headroom (`MIN_FREE_PCT` in `src/lib/availability.ts`) in
   every declared cap *kind* for at least one account — Claude's 5h and weekly
   caps stack, so an exhausted 5h session blocks the account even when the weekly

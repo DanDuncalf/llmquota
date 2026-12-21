@@ -15,6 +15,7 @@ import type { NormalizedQuotaBucket } from '../../types/quota.js';
 import type { ApiError, CardLoadError, LoadedCard } from '../lib/api.js';
 import { deleteCard, saveCard } from '../lib/api.js';
 import { plural } from '../lib/meta.js';
+import { isFullyUnavailable } from '../../lib/recommend.js';
 import { CardEditor } from './CardEditor.js';
 import { ProviderChip } from './ProviderChip.js';
 
@@ -235,7 +236,7 @@ export function CardList({
         {visible.map((card) => {
           const buckets = bucketsByProvider.get(card.id) ?? [];
           const measured = buckets.length > 0;
-          const unavailable = measured && buckets.every((b) => b.unavailable);
+          const unavailable = isFullyUnavailable(buckets);
           const state = !card.shown
             ? measured
               ? `template · ${plural(buckets.length, 'window')}`

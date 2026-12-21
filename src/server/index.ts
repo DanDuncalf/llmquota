@@ -23,24 +23,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { isCooldown } from '../scraper/calculator.js';
-import { providerAvailability } from '../lib/availability.js';
-import { isSuppressedWindow, isMetered } from '../lib/windows.js';
-import { isFullyUnavailable, recommendedNext } from '../lib/recommend.js';
+import { StateSchema } from '../types/state-schema.js';
 import { renderQuotaText, wantsText, wantsColor } from './text-render.js';
-import {
-  cardRank,
-  deleteCard,
-  findCard,
-  loadRegistry,
-  saveCard,
-} from '../cards/registry.js';
+import { summarizeState } from './summary.js';
+import { deleteCard, findCard, loadRegistry, saveCard } from '../cards/registry.js';
 import { scrapeCardNow } from '../scraper/collect.js';
 import { sortByRoutingPriority } from '../scraper/calculator.js';
+import {
+  applyPulseSettingsPatch,
+  buildPulseSettingsView,
+  loadPulseSettingsFile,
+  recordCardRefresh,
+  savePulseSettingsFile,
+} from '../settings/pulseSettings.js';
+import { isValidPulseView, PULSE_REFRESH_MAX, PULSE_REFRESH_MIN } from '../lib/pulse.js';
 import type { CardLoadError, LoadedCard } from '../cards/registry.js';
 import type {
   NormalizedQuotaBucket,
   Provider,
+  PulseSettingsView,
   QuotaStateFile,
   StatusGroup,
 } from '../types/quota.js';
@@ -52,112 +53,22 @@ const STATE_PATH = path.resolve(__dirname, '../../data/state.json');
 const PORT = Number(process.env.API_PORT ?? 8787);
 const HOST = process.env.API_HOST ?? '127.0.0.1';
 
-// -----------------------------------------------------------------------------
-// Zod schema for runtime validation — protects the API from a corrupted
-// state.json if the scraper crashes mid-write.
-// -----------------------------------------------------------------------------
-// Provider ids are validated against the card registry, not a hardcoded enum:
-// cards are data (config/cards/*.json), so the enum would be a second source of
-// truth that drifts every time a card is added.
-const ProviderId = z.string().min(1).max(64);
+const PulseViewSchema = z
+  .number()
+  .int()
+  .refine(isValidPulseView, { message: 'unsupported graph view' });
 
-const ResetCreditSchema = z.object({
-  id: z.string(),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  status: z.string().optional(),
-  reset_type: z.string().optional(),
-  granted_at: z.string().optional(),
-  expires_at: z.string().optional(),
-});
-
-const RenewalSchema = z.object({
-  at: z.string(),
-  cycle: z.string().optional(),
-  auto_renew: z.boolean().optional(),
-  plan: z.string().optional(),
-  source: z.enum(['provider_api', 'derived']).optional(),
-  note: z.string().optional(),
-});
-
-const BucketSchema = z.object({
-  model_id: z.string(),
-  provider: ProviderId,
-  account: z.string().optional(),
-  display_name: z.string().optional(),
-  window_label: z.string().optional(),
-  tier_type: z.enum(['rolling_window', 'periodic_fixed', 'metered']),
-  capacity: z.object({
-    used_pct: z.number().min(0).max(100),
-    reset_in_seconds: z.number().min(0),
-    limit_window_hours: z.number().optional(),
-    resets_at: z.string().optional(),
-    balance_usd: z.number().optional(),
-    balance_credits: z.number().optional(),
-    spend_usd: z.number().optional(),
-    spend_period_label: z.string().optional(),
-    limit_label: z.string().optional(),
-    backup_enabled: z.boolean().optional(),
-  }),
-  waste_risk: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'NONE']),
-  routing_priority: z.number(),
-  waste_score: z.number().optional(),
-  last_updated: z.string(),
-  notes: z.string().optional(),
-  reset_credits: z.array(ResetCreditSchema).optional(),
-  renewal: RenewalSchema.optional(),
-  unavailable: z.boolean().optional(),
-  unavailable_reason: z.string().optional(),
-});
-
-const TokenTallySchema = z.object({
-  input: z.number(),
-  output: z.number(),
-  cache_read: z.number(),
-  cache_write: z.number(),
-  total: z.number(),
-  requests: z.number(),
-});
-
-const ModelUsageSchema = z.object({
-  model: z.string(),
-  display_name: z.string().optional(),
-  windows: z.object({
-    h1: TokenTallySchema,
-    h5: TokenTallySchema,
-    h24: TokenTallySchema,
-  }),
-  last_seen: z.string().optional(),
-  in_catalog: z.boolean().optional(),
-});
-
-const ProviderModelsSchema = z.object({
-  provider: ProviderId,
-  account: z.string().optional(),
-  catalog: z.array(z.string()),
-  catalog_source: z.enum(['provider_api', 'local_config', 'observed', 'mixed', 'unavailable']),
-  catalog_labels: z.record(z.string()).optional(),
-  usage: z.array(ModelUsageSchema),
-  usage_source: z.string(),
-  last_activity: z.string().optional(),
-  monthly: z
-    .object({
-      period: z.string(),
-      total_tokens: z.number(),
-      models: z.array(
-        z.object({ model: z.string(), tokens: z.number(), cost_usd: z.number() }),
-      ),
-    })
+const PulseSettingsPatchSchema = z.object({
+  refresh_seconds: z.number().int().min(PULSE_REFRESH_MIN).max(PULSE_REFRESH_MAX).optional(),
+  view_seconds: PulseViewSchema.optional(),
+  smart_quiet: z.boolean().optional(),
+  cards: z
+    .record(
+      z.string(),
+      z.number().int().min(PULSE_REFRESH_MIN).max(PULSE_REFRESH_MAX).nullable(),
+    )
     .optional(),
-  note: z.string().optional(),
-});
-
-const StateSchema = z.object({
-  schema_version: z.literal(1),
-  generated_at: z.string(),
-  source: z.enum(['mock', 'real']),
-  buckets: z.array(BucketSchema),
-  provider_models: z.array(ProviderModelsSchema).optional(),
+  card_views: z.record(z.string(), PulseViewSchema.nullable()).optional(),
 });
 
 // -----------------------------------------------------------------------------
@@ -175,33 +86,13 @@ function readState(): QuotaStateFile | null {
   }
 }
 
-const providerRank = (p: Provider): number => cardRank(p);
-
-function sortProviders(providers: Iterable<Provider>): Provider[] {
-  return [...new Set(providers)].sort((a, b) => providerRank(a) - providerRank(b));
-}
-
-/** Count buckets matching a predicate, and collect the providers behind them. */
-function group(buckets: NormalizedQuotaBucket[], pred: (b: NormalizedQuotaBucket) => boolean): StatusGroup {
-  const providers = new Set<Provider>();
-  let count = 0;
-  for (const b of buckets) {
-    if (pred(b)) {
-      count += 1;
-      providers.add(b.provider);
-    }
-  }
-  return { count, providers: sortProviders(providers) };
-}
-
-/** A metered row that actually reported something (not unavailable). */
-const usableMetered = (b: NormalizedQuotaBucket): boolean => !b.unavailable && isMetered(b);
-
 interface DashboardResponse {
   state: QuotaStateFile;
   /** Card specs travel with the data so the UI can render without a rebuild. */
   cards: LoadedCard[];
   card_errors: CardLoadError[];
+  /** Global/per-card refresh settings + computed effective cadence. */
+  pulse_settings: PulseSettingsView;
   summary: {
     total_buckets: number;
     total_providers: number;
@@ -218,83 +109,57 @@ interface DashboardResponse {
   };
 }
 
-function buildResponse(state: QuotaStateFile): DashboardResponse {
+function pulseSettingsView(state: QuotaStateFile | null): PulseSettingsView {
   const registry = loadRegistry();
-  const hidden = new Set(registry.cards.filter((c) => !c.shown).map((c) => c.id));
-
-  // Hidden cards are templates, not capacity: exclude them (and any stale
-  // buckets they left in the snapshot) from every summary number.
-  const buckets = state.buckets.filter((b) => !hidden.has(b.provider));
-  // The card body suppresses a 0%-used 5h row whose weekly cap is already
-  // spent; do the same here so the status-panel counts match the rows on
-  // screen (e.g. "Cooldown 3" and three red rows, not 4).
-  const countedBuckets = buckets.filter(
-    (b) => !isSuppressedWindow(findCard(b.provider), b, buckets),
-  );
-  const models = (state.provider_models ?? []).filter((m) => !hidden.has(m.provider));
-
-  const allProviders = sortProviders([
-    ...registry.cards.filter((c) => c.shown).map((c) => c.id),
-    ...buckets.map((b) => b.provider),
-    ...models.map((m) => m.provider),
+  const ids = new Set<string>([
+    ...registry.cards.map((c) => c.id),
+    ...(state?.usage_pulse?.providers ?? []).map((p) => p.provider),
+    ...(state?.buckets ?? []).map((b) => b.provider),
   ]);
+  return buildPulseSettingsView(loadPulseSettingsFile(), state, [...ids]);
+}
 
-  // The UNAVAILABLE panel is a routing signal: a provider whose plan windows
-  // work is not unavailable just because one declared row is dead (a disabled
-  // backup row, or a plan that lacks an optional window). Text renderer already
-  // uses the same "fully unavailable" rule.
-  const unavailableProviders = sortProviders(
-    allProviders.filter((p) => isFullyUnavailable(buckets.filter((b) => b.provider === p))),
-  );
+function buildResponse(state: QuotaStateFile, providerFilter?: string): DashboardResponse {
+  const registry = loadRegistry();
+  const summary = summarizeState(state);
 
-  // Available is the routing view. A provider is usable when one of its accounts
-  // has headroom in every cap kind (5h AND weekly), or when a cooled-down plan
-  // can spill into a funded, enabled backup. Backup-only availability is listed
-  // separately so the dashboard can flag that using it costs money.
-  const availableProviders: Provider[] = [];
-  const backupProviders: Provider[] = [];
-
-  for (const provider of allProviders) {
-    const rows = buckets.filter((b) => b.provider === provider);
-    const status = providerAvailability(findCard(provider), rows);
-    if (status === 'available' || status === 'backup') availableProviders.push(provider);
-    if (status === 'backup') backupProviders.push(provider);
-  }
+  // Per-card polling sends ?provider=<id>; the summary is still computed over
+  // the full snapshot so status panels stay correct, while the card payload
+  // only carries that provider's buckets/models/pulse.
+  const outState: QuotaStateFile = providerFilter
+    ? {
+        ...state,
+        buckets: state.buckets.filter((b) => b.provider === providerFilter),
+        provider_models: state.provider_models?.filter((m) => m.provider === providerFilter),
+        usage_pulse: state.usage_pulse
+          ? {
+              ...state.usage_pulse,
+              providers: state.usage_pulse.providers.filter(
+                (p) => p.provider === providerFilter,
+              ),
+            }
+          : undefined,
+      }
+    : state;
 
   return {
-    state,
+    state: outState,
     cards: registry.cards,
     card_errors: registry.errors,
+    pulse_settings: pulseSettingsView(state),
     summary: {
-      total_buckets: buckets.length,
-      total_providers: allProviders.length,
-      providers: allProviders,
-      available: {
-        count: availableProviders.length,
-        providers: sortProviders(availableProviders),
-      },
-      backup: {
-        count: backupProviders.length,
-        providers: sortProviders(backupProviders),
-      },
-      critical: group(countedBuckets, (b) => !b.unavailable && b.waste_risk === 'CRITICAL'),
-      high: group(countedBuckets, (b) => !b.unavailable && b.waste_risk === 'HIGH'),
-      exhausted: group(
-        countedBuckets,
-        isCooldown,
-      ),
-      unavailable: {
-        count: countedBuckets.filter(
-          (b) => b.unavailable && unavailableProviders.includes(b.provider),
-        ).length,
-        providers: unavailableProviders,
-      },
-      metered: group(
-        countedBuckets,
-        usableMetered,
-      ),
-      metered_fallback: countedBuckets.some(usableMetered),
-      top_recommendation: recommendedNext(countedBuckets, (provider) => findCard(provider)),
+      total_buckets: summary.visibleBuckets.length,
+      total_providers: summary.providers.length,
+      providers: summary.providers,
+      available: summary.available,
+      backup: summary.backup,
+      critical: summary.critical,
+      high: summary.high,
+      exhausted: summary.exhausted,
+      unavailable: summary.unavailable,
+      metered: summary.metered,
+      metered_fallback: summary.meteredFallback,
+      top_recommendation: summary.topRecommendation,
     },
   };
 }
@@ -318,7 +183,27 @@ app.get('/api/quota-state', (req, res) => {
     res.type('text/plain; charset=utf-8').send(renderQuotaText(state, { color: wantsColor(req) }));
     return;
   }
-  res.json(buildResponse(state));
+  const provider =
+    typeof req.query.provider === 'string' && req.query.provider ? req.query.provider : undefined;
+  res.json(buildResponse(state, provider));
+});
+
+// Refresh-rate settings (global default + per-card overrides + smart quiet).
+app.get('/api/settings', (_req, res) => {
+  res.json(pulseSettingsView(readState()));
+});
+
+app.put('/api/settings', (req, res) => {
+  const parsed = PulseSettingsPatchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      ok: false,
+      errors: parsed.error.issues.map((i) => `${i.path.join('.') || 'settings'}: ${i.message}`),
+    });
+  }
+  const next = applyPulseSettingsPatch(loadPulseSettingsFile(), parsed.data);
+  savePulseSettingsFile(next);
+  res.json({ ok: true, ...pulseSettingsView(readState()) });
 });
 
 // Convenience alias + bare-root text view so `curl 127.0.0.1:8787` just works.
@@ -427,9 +312,13 @@ app.post('/api/cards/:id/refresh', async (req, res) => {
       ...current.buckets.filter((b) => b.provider !== card.id),
       ...fresh,
     ]);
-    const tmp = `${STATE_PATH}.tmp`;
+    const tmp = `${STATE_PATH}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(current, null, 2), 'utf8');
     fs.renameSync(tmp, STATE_PATH);
+    // A manual card Refresh resets smart-quiet: the card goes back to its
+    // configured cadence immediately (and stays there until it is quiet 5m
+    // again). The scraper scheduler picks this up on its next 1s pass.
+    recordCardRefresh(card.id);
     res.json({ ok: true, buckets: fresh.length, errors: [] });
   } catch (err) {
     console.error(`[api] refresh ${card.id} failed:`, err);
@@ -443,7 +332,10 @@ app.post('/api/cards/:id/refresh', async (req, res) => {
 app.listen(PORT, HOST, () => {
   console.log(`[api] listening on http://${HOST}:${PORT}`);
   console.log(`[api]   GET /api/quota-state            (JSON)`);
+  console.log(`[api]   GET /api/quota-state?provider=<id> (one card slice, full summary)`);
   console.log(`[api]   GET /api/quota-state?format=text (text table)`);
+  console.log(`[api]   GET /api/settings               (refresh-rate settings + schedule)`);
+  console.log(`[api]   PUT /api/settings               (update global/card rates, smart quiet)`);
   console.log(`[api]   GET /api/summary                (text table alias)`);
   console.log(`[api]   GET /api/health`);
   console.log(`[api]   GET /api/cards`);

@@ -26,7 +26,7 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { httpJson, unavailableBucket, HttpError } from './base.js';
+import { failBuckets, httpJson, meteredBucket, HttpError } from './base.js';
 
 const USAGE_URL =
   process.env.DEEPINFRA_USAGE_URL ?? 'https://api.deepinfra.com/payment/usage';
@@ -71,9 +71,7 @@ const UNAVAILABLE_SPEC = {
   tier_type: 'metered',
 } as const;
 
-function fail(reason: string): RawBucket[] {
-  return [unavailableBucket({ ...UNAVAILABLE_SPEC, reason })];
-}
+const fail = failBuckets(UNAVAILABLE_SPEC);
 
 export async function scrapeDeepInfra(): Promise<RawBucket[]> {
   const apiKey = process.env.DEEPINFRA_API_KEY;
@@ -165,29 +163,23 @@ export async function scrapeDeepInfra(): Promise<RawBucket[]> {
   const balanceNote = balanceUsd !== undefined ? ` · $${balanceUsd.toFixed(2)} prepaid credits` : '';
 
   return [
-    {
+    meteredBucket({
       model_id: 'deepinfra-spend',
       provider: 'deepinfra',
       display_name: 'DeepInfra · Metered',
       window_label: balanceUsd !== undefined ? 'balance & spend' : 'metered spend',
-      tier_type: 'metered',
-      capacity: {
-        used_pct: 0, // not meaningful for metered — UI shows spend/balance instead
-        reset_in_seconds: 0,
-        spend_usd: spendUsd,
-        spend_period_label: month,
-        balance_usd: balanceUsd,
-        // No balance repetition here: the UI shows the balance as the hero
-        // number, so the caption only qualifies which month the spend is for.
-        limit_label: isCurrent ? 'month to date' : 'last active month',
-      },
-      last_updated: new Date().toISOString(),
+      spend_usd: spendUsd,
+      spend_period_label: month,
+      balance_usd: balanceUsd,
+      // No balance repetition here: the UI shows the balance as the hero
+      // number, so the caption only qualifies which month the spend is for.
+      limit_label: isCurrent ? 'month to date' : 'last active month',
       notes:
         `${month}: $${spendUsd.toFixed(2)} spent` +
         (isCurrent ? ' (MTD)' : ' (last active month)') +
         balanceNote +
         (top ? ` · top: ${top[0].replace(/^.*\//, '')} ($${(top[1] / 100).toFixed(2)})` : '') +
         rateNote,
-    },
+    }),
   ];
 }

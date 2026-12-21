@@ -38,6 +38,9 @@ import {
   parseMinorMoney,
   roundMoney,
   unavailableBucket,
+  unavailableFactory,
+  meteredBucket,
+  roundPct,
   planWindowBucket,
   resetSecondsFrom,
 } from './base.js';
@@ -156,11 +159,7 @@ function readCache(): ClaudeUsageCache | null {
 
 function writeCache(cache: ClaudeUsageCache): void {
   try {
-    fs.mkdirSync(path.dirname(CACHE_PATH), { recursive: true });
-    // Unique temp name: concurrent one-shot scrapes may write at the same time.
-    const tmp = `${CACHE_PATH}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(cache, null, 2), 'utf8');
-    fs.renameSync(tmp, CACHE_PATH);
+    writeJsonAtomic(CACHE_PATH, cache);
   } catch (err) {
     console.warn('[claude] failed to write usage cache:', err);
   }
@@ -419,7 +418,7 @@ function windowBucket(
     display_name: displayName,
     window_label: windowLabel,
     tier_type: tier,
-    used_pct: Math.round(Math.max(0, Math.min(100, w.utilization)) * 10) / 10,
+    used_pct: roundPct(w.utilization),
     reset_in_seconds: resetSeconds(w),
     limit_window_hours: hours,
     resets_at: w.resets_at ?? undefined,
@@ -433,9 +432,8 @@ function parseScaledUnits(
   val: number | null | undefined,
   decimalPlaces?: number | null,
 ): number | undefined {
-  if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
-  const exp = typeof decimalPlaces === 'number' && Number.isFinite(decimalPlaces) ? decimalPlaces : 2;
-  return roundMoney(val / 10 ** exp);
+  if (val === null || val === undefined) return undefined;
+  return parseMinorMoney({ amount_minor: val, exponent: decimalPlaces });
 }
 
 /**
@@ -445,14 +443,8 @@ function parseScaledUnits(
  */
 function parsePrepaidCredits(p?: ClaudePrepaidCredits | null): number | undefined {
   if (!p) return undefined;
-  const credits = p.balance?.credits;
-  if (typeof credits?.amount_minor === 'number' && Number.isFinite(credits.amount_minor)) {
-    const exp =
-      typeof credits.exponent === 'number' && Number.isFinite(credits.exponent)
-        ? credits.exponent
-        : 2;
-    return roundMoney(credits.amount_minor / 10 ** exp);
-  }
+  const fromMinor = parseMinorMoney(p.balance?.credits);
+  if (fromMinor !== undefined) return fromMinor;
   // The claude.ai web variant of this endpoint returns the same minor units in
   // a flat `amount` field.
   if (typeof p.amount === 'number' && Number.isFinite(p.amount)) {
@@ -497,29 +489,24 @@ function buildBackupBucket(usage: ClaudeUsageResponse, lastUpdated: string): Raw
         : 'extra usage off'
       : undefined;
     const label = [capPart, offPart].filter(Boolean).join(' · ') || 'Usage credits · prepaid';
-    return {
+    return meteredBucket({
       model_id: 'claude-backup',
       provider: 'anthropic',
       display_name: 'Claude · Usage credits (backup)',
       window_label: 'backup balance',
-      tier_type: 'metered',
-      capacity: {
-        used_pct: 0,
-        reset_in_seconds: 0,
-        balance_usd: balanceUsd,
-        // The toggle decides whether the balance can actually be spent; the
-        // dashboard must not count off-balance credits as paid headroom.
-        backup_enabled: enabled,
-        // Spend only makes sense while extra usage is on; off-balance credits
-        // are a balance, not a spend.
-        ...(enabled && spendUsd !== undefined ? { spend_usd: spendUsd } : {}),
-        limit_label: label,
-      },
+      balance_usd: balanceUsd,
+      // The toggle decides whether the balance can actually be spent; the
+      // dashboard must not count off-balance credits as paid headroom.
+      backup_enabled: enabled,
+      // Spend only makes sense while extra usage is on; off-balance credits
+      // are a balance, not a spend.
+      spend_usd: enabled ? spendUsd : undefined,
+      limit_label: label,
       last_updated: lastUpdated,
       notes: enabled
         ? 'Claude usage credits (used after the plan quota)'
         : 'Claude usage credits — extra usage is currently turned off',
-    };
+    });
   }
 
   if (enabled) {
@@ -527,22 +514,17 @@ function buildBackupBucket(usage: ClaudeUsageResponse, lastUpdated: string): Raw
     const capPart = limitUsd !== undefined ? `$${limitUsd.toFixed(2)} monthly cap` : 'Extra usage enabled';
     const leftPart =
       limitUsd !== undefined ? `$${Math.max(0, limitUsd - used).toFixed(2)} cap left` : undefined;
-    return {
+    return meteredBucket({
       model_id: 'claude-backup',
       provider: 'anthropic',
       display_name: 'Claude · Extra usage (backup)',
       window_label: 'backup balance',
-      tier_type: 'metered',
-      capacity: {
-        used_pct: 0,
-        reset_in_seconds: 0,
-        spend_usd: used,
-        backup_enabled: true,
-        limit_label: [capPart, leftPart].filter(Boolean).join(' · '),
-      },
+      spend_usd: used,
+      backup_enabled: true,
+      limit_label: [capPart, leftPart].filter(Boolean).join(' · '),
       last_updated: lastUpdated,
       notes: 'Claude extra usage (pay-as-you-go after the plan quota)',
-    };
+    });
   }
 
   const reason = extra?.user_disabled
@@ -640,9 +622,7 @@ const USAGE_UNAVAILABLE_SPEC = {
   tier_type: 'rolling_window',
 } as const;
 
-function unavailable(reason: string, windowLabel?: string): RawBucket {
-  return unavailableBucket({ ...USAGE_UNAVAILABLE_SPEC, window_label: windowLabel, reason });
-}
+const unavailable = unavailableFactory(USAGE_UNAVAILABLE_SPEC);
 
 export async function scrapeClaude(): Promise<RawBucket[]> {
   const cache = readCache();
@@ -692,7 +672,7 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
       : !orgUuid
       ? 'no Claude org UUID — log into Claude Code once, or set CLAUDE_ORG_UUID'
       : 'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN';
-    return [unavailable(reason, 'plan windows')];
+    return [unavailable(reason, { window_label: 'plan windows' })];
   }
 
   // 2. Poll at most once per MIN_FETCH_INTERVAL_MS, however often the scraper
@@ -776,7 +756,7 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
     return [
       unavailable(
         'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN',
-        'plan windows',
+        { window_label: 'plan windows' },
       ),
     ];
   }
@@ -786,7 +766,7 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
 
   const buckets = buildBuckets(usage, source, fetchedAt);
   if (buckets.length === 0) {
-    return [unavailable('Claude reported no plan windows for this account', 'plan windows')];
+    return [unavailable('Claude reported no plan windows for this account', { window_label: 'plan windows' })];
   }
 
   return buckets;

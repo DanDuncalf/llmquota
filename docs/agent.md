@@ -39,6 +39,8 @@ llmquota.cmd agy                   # both linked Gemini/Agy accounts
 llmquota.cmd you@example.com       # one Agy account by email/local-part
 llmquota.cmd kimi --json           # the full JSON payload instead of text
 llmquota.cmd --list --refresh      # every vendor, fresh scrape
+llmquota.cmd --list --sort available       # most remaining plan capacity first
+llmquota.cmd --list --sort underutilized   # pace-adjusted underutilized first
 ```
 
 Output is **human-readable text by default**; `--json` prints the full payload
@@ -64,8 +66,13 @@ next: ChatGPT Weekly — 70.0% left, resets in 5d 5h
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `get_quota` | `query` (company, model, or account), optional `refresh`, optional `include_models` | compact JSON payload |
-| `list_quota` | optional `refresh` | every provider with an active card, compact |
+| `get_quota` | `query` (company, model, or account), optional `refresh`, optional `include_models`, optional `sort` (`default` / `available` / `underutilized`) | compact JSON payload |
+| `list_quota` | optional `refresh`, optional `sort` (`default` / `available` / `underutilized`) | every provider with an active card, compact |
+
+Both tools default to card order (`sort: "default"`). Pass `sort: "available"`
+for most remaining plan capacity first, or `sort: "underutilized"` for the
+pace-adjusted metric below. The provider array is sorted in place, so
+`providers[0]` is the first card in the selected order.
 
 Gemini via the **Agy harness** is reported once per linked Google account. Each
 entry has `provider: "gemini"`, `harness: "agy"`, and an `account` email; query
@@ -78,6 +85,54 @@ entry has `provider: "gemini"`, `harness: "agy"`, and an `account` email; query
 * `false` → never scrape; serve the snapshot as-is
 
 MCP servers log to **stderr** only; stdout is the protocol channel.
+
+## Maximizing token utilization
+
+### Most available (plain plan capacity)
+
+Plan quotas are percentages, not token counts, so **most available** sorts by
+the remaining % of each card's highest-level plan window (longest duration:
+monthly > weekly > 5h; multi-pool cards use the most free usable pool). Usable
+plan cards come first, then metered balances (largest first), then unavailable.
+This is the right sort when you simply want the plan with the most headroom
+left; the provider does not expose plan token caps, so no token total is
+invented.
+
+### Most underutilized (pace-adjusted)
+
+Subscriptions expire unused when a window is nearly over but its bar is still
+low. The **most underutilized** sort ranks cards by burn relative to the window
+clock, not raw used%:
+
+```
+gap = elapsed% - used%          (highest-level plan window: monthly > weekly > 5h)
+elapsed% = 1 - reset_in_seconds / (window_hours * 3600)
+```
+
+- **Claude weekly 35% used, half the week gone** → `50 - 35 = +15`.
+- **ChatGPT weekly 20% used, 3% of the week gone** → `3 - 20 = -17`.
+  Claude ranks first even though its raw used% is higher.
+- Multiple pools at the highest level (Antigravity weeklies) use the most
+  underutilized usable pool.
+- **Metered-balance cards** (highest balance first) and cards whose
+  highest-level plan bar is fully used (≥99%) or whose account is gated rank
+  after usable plan cards; **unavailable** cards are last.
+- A window with no known duration falls back to raw free capacity
+  (`100 - used%`).
+
+How to use it:
+
+1. Dashboard: choose **📉 Most underutilized** in the **Card order** list box;
+the bars' elapsed markers show fill behind the clock.
+2. CLI: `llmquota.cmd --list --sort underutilized` (or `--sort available` for
+plain headroom, and add `--json` for scripts).
+3. MCP: pass `sort: "underutilized"` (or `"available"`) to `list_quota` /
+`get_quota`.
+
+The first usable plan window in that order is the capacity most likely to
+expire unused, so run your next work there before its reset. `recommended_next`
+still names the single window the dashboard's ★ NEXT picks; it is not changed
+by the sort order.
 
 ## Register it
 

@@ -44,6 +44,8 @@ import {
   decodeJwt,
   planWindowBucket,
   resetSecondsFrom,
+  failBuckets,
+  roundPct,
 } from './base.js';
 import { readJson, writeJsonAtomic } from './credentials.js';
 
@@ -399,57 +401,66 @@ async function loadAssistPlan(
   return { project, tier };
 }
 
-async function fetchQuotaSummary(
-  acct: GeminiAccount,
-  project: string | undefined,
-): Promise<RetrieveUserQuotaSummaryResponse> {
-  const body = project ? { project } : {};
-  // Prefer the production deployment; the daily one sometimes omits a group.
-  const hosts = [DEFAULT_CODE_ASSIST, DAILY_CODE_ASSIST];
-  let lastErr: unknown;
+const QUOTA_UNAVAILABLE_SPEC = {
+  model_id: 'gemini-quota',
+  provider: 'gemini',
+  display_name: 'Antigravity',
+  window_label: 'quota',
+  tier_type: 'rolling_window',
+} as const;
 
+const fail = failBuckets(QUOTA_UNAVAILABLE_SPEC);
+
+/** Try each host in order until `hasData` accepts a response. */
+async function codeAssistFallback<T>(
+  acct: GeminiAccount,
+  method: string,
+  hosts: string[],
+  body: object,
+  hasData: (res: T) => boolean,
+): Promise<T> {
+  let lastErr: unknown;
   for (const base of hosts) {
     try {
       const res = await withAuthRetry(acct, (token) =>
-        codeAssistPost<RetrieveUserQuotaSummaryResponse>(
-          acct,
-          token,
-          base,
-          'retrieveUserQuotaSummary',
-          body,
-        ),
+        codeAssistPost<T>(acct, token, base, method, body),
       );
-      if ((res.groups ?? []).some((g) => (g.buckets ?? []).length > 0)) return res;
+      if (hasData(res)) return res;
     } catch (err) {
       lastErr = err;
     }
   }
   if (lastErr) throw lastErr;
-  return {};
+  return {} as T;
+}
+
+async function fetchQuotaSummary(
+  acct: GeminiAccount,
+  project: string | undefined,
+): Promise<RetrieveUserQuotaSummaryResponse> {
+  // Prefer the production deployment; the daily one sometimes omits a group.
+  return codeAssistFallback<RetrieveUserQuotaSummaryResponse>(
+    acct,
+    'retrieveUserQuotaSummary',
+    [DEFAULT_CODE_ASSIST, DAILY_CODE_ASSIST],
+    project ? { project } : {},
+    (res) => (res.groups ?? []).some((g) => (g.buckets ?? []).length > 0),
+  );
 }
 
 async function fetchPerModelQuota(
   acct: GeminiAccount,
   project: string | undefined,
 ): Promise<RetrieveUserQuotaResponse> {
-  const body = project ? { project } : {};
   // Daily first: that is the deployment Antigravity's quota manager polls, and
   // the only one that carries live per-model consumption for Starter accounts.
-  const hosts = [DAILY_CODE_ASSIST, DEFAULT_CODE_ASSIST];
-  let lastErr: unknown;
-
-  for (const base of hosts) {
-    try {
-      const res = await withAuthRetry(acct, (token) =>
-        codeAssistPost<RetrieveUserQuotaResponse>(acct, token, base, 'retrieveUserQuota', body),
-      );
-      if ((res.buckets ?? []).length > 0) return res;
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-  if (lastErr) throw lastErr;
-  return {};
+  return codeAssistFallback<RetrieveUserQuotaResponse>(
+    acct,
+    'retrieveUserQuota',
+    [DAILY_CODE_ASSIST, DEFAULT_CODE_ASSIST],
+    project ? { project } : {},
+    (res) => (res.buckets ?? []).length > 0,
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -480,7 +491,7 @@ function resetSeconds(iso: string | undefined): number {
 function usedPct(bucket: BucketInfo): number {
   const fraction =
     typeof bucket.remainingFraction === 'number' ? clamp(bucket.remainingFraction, 0, 1) : 1;
-  return Math.round((1 - fraction) * 1000) / 10;
+  return roundPct((1 - fraction) * 100);
 }
 
 /** Group labels: both pools are reported by their headline model family. */
@@ -576,15 +587,15 @@ function poolBuckets(
 }
 
 function accountFailure(acct: GeminiAccount, reason: string): RawBucket {
-  const bucket = unavailableBucket({
+  return unavailableBucket({
     model_id: `gemini-${acct.id}-quota`,
     provider: 'gemini',
     display_name: 'Antigravity',
     window_label: 'quota',
     tier_type: 'rolling_window',
     reason: `${acct.email}: ${reason}`,
+    account: acct.email,
   });
-  return { ...bucket, account: acct.email };
 }
 
 // -----------------------------------------------------------------------------
@@ -593,16 +604,7 @@ function accountFailure(acct: GeminiAccount, reason: string): RawBucket {
 export async function scrapeGemini(): Promise<RawBucket[]> {
   const accounts = discoverGeminiAccounts();
   if (accounts.length === 0) {
-    return [
-      unavailableBucket({
-        model_id: 'gemini-quota',
-        provider: 'gemini',
-        display_name: 'Antigravity',
-        window_label: 'quota',
-        tier_type: 'rolling_window',
-        reason: 'no Gemini accounts — run `npm run gemini-login -- <email>` to link one',
-      }),
-    ];
+    return fail('no Gemini accounts — run `npm run gemini-login -- <email>` to link one');
   }
 
   const results = await Promise.all(

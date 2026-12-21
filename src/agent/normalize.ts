@@ -17,11 +17,27 @@
 import type { NormalizedQuotaBucket, Provider, QuotaRenewal, TierType, WasteRiskLevel } from '../types/quota.js';
 import { findCard } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
-import { formatDuration, secondsUntilIso } from '../lib/time.js';
+import { formatDuration, resetSeconds } from '../lib/time.js';
+import {
+  compareAvailability,
+  compareUtilization,
+  elapsedPctOf,
+  rankAvailability,
+  rankUtilization,
+} from '../lib/utilization.js';
+import type { AvailabilityRank, UtilizationRank, UtilizationWindow } from '../lib/utilization.js';
+import { freePct } from '../lib/format.js';
 import { MIN_FREE_PCT, nextPickEligible, providerAvailability } from '../lib/availability.js';
-import { classifyWindow, isMetered, isPlanRow, isSuppressedWindow } from '../lib/windows.js';
+import {
+  classifyWindow,
+  isMetered,
+  isPlanRow,
+  visibleRows,
+  windowHours,
+  windowLabel,
+} from '../lib/windows.js';
 import type { WindowKind } from '../lib/windows.js';
-import { PRIORITY, pickTopRecommendation } from '../scraper/calculator.js';
+import { PRIORITY, pickTopRecommendation } from '../lib/status.js';
 import { providers as providerList, providerMeta, aliasMatches } from './providers.js';
 import type { ProviderMeta } from './providers.js';
 import { stateAgeSeconds } from './source.js';
@@ -89,6 +105,9 @@ export interface AgentState {
 // -----------------------------------------------------------------------------
 
 export type { WindowKind };
+
+/** Provider ordering in list/query payloads. */
+export type AgentSort = 'default' | 'available' | 'underutilized';
 
 export interface NormalizedWindow {
   id: string;
@@ -220,14 +239,14 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
   const used = unavailable ? null : round(cap.used_pct, 1);
   // `resets_at` is an absolute instant, so prefer it over the snapshot's
   // reset_in_seconds (which is stale by the snapshot's age).
-  const resetIn = secondsUntilIso(cap.resets_at) ?? cap.reset_in_seconds ?? null;
+  const resetIn = resetSeconds(cap);
   return {
     id: bucket.model_id ?? '',
-    label: bucket.window_label ?? bucket.display_name ?? bucket.model_id ?? '',
+    label: windowLabel(findCard(bucket.provider ?? ''), bucket) || (bucket.model_id ?? ''),
     kind: classifyWindow(findCard(bucket.provider ?? ''), bucket),
     tier_type: bucket.tier_type,
     used_pct: used,
-    remaining_pct: used == null ? null : round(100 - used, 1),
+    remaining_pct: used == null ? null : round(freePct(used), 1),
     limit_window_hours: cap.limit_window_hours ?? null,
     limit_label: cap.limit_label ?? null,
     resets_at: cap.resets_at ?? null,
@@ -297,7 +316,7 @@ function normalizeOne(
   if (card?.shown === false) return null;
   // Hide the same rows the dashboard card hides (a 0%-used 5h session behind a
   // spent weekly cap) so CLI/MCP output matches what the web UI shows.
-  const visible = own.filter((b) => !isSuppressedWindow(card, b, own));
+  const visible = visibleRows(own, (provider) => findCard(provider), own);
   const windows = visible.map(normalizeWindow);
   const fiveHour = windows.find((w) => w.kind === 'five_hour') ?? null;
   const weekly = windows.find((w) => w.kind === 'weekly') ?? null;
@@ -374,10 +393,38 @@ function normalizeOne(
  * with several accounts (Gemini via the Agy harness) become one entry per
  * account, each carrying an `account` field.
  */
-export function normalizeProviders(state: AgentState): NormalizedProvider[] {
+function utilizationWindowsFor(provider: string, buckets: AgentBucket[]): UtilizationWindow[] {
+  const spec = findCard(provider);
+  return buckets.map((b) => {
+    const cap = b.capacity ?? {};
+    const hours = windowHours(spec, b);
+    return {
+      hours: hours ?? null,
+      metered: isMetered(b),
+      unavailable: b.unavailable === true,
+      usedPct: cap.used_pct ?? null,
+      elapsedPct: elapsedPctOf(hours, resetSeconds(cap)),
+      balanceUsd: cap.balance_usd ?? null,
+      routingPriority: b.routing_priority,
+    };
+  });
+}
+
+type SortRank = UtilizationRank | AvailabilityRank;
+
+function rankFor(sort: AgentSort, provider: string, buckets: AgentBucket[]): SortRank | null {
+  if (sort === 'default') return null;
+  const windows = utilizationWindowsFor(provider, buckets);
+  return sort === 'available' ? rankAvailability(windows) : rankUtilization(windows);
+}
+
+export function normalizeProviders(
+  state: AgentState,
+  sort: AgentSort = 'default',
+): NormalizedProvider[] {
   const buckets = Array.isArray(state?.buckets) ? state.buckets : [];
   const providerModels = Array.isArray(state?.provider_models) ? state.provider_models : [];
-  const out: NormalizedProvider[] = [];
+  const entries: Array<{ provider: NormalizedProvider; rank: SortRank | null }> = [];
 
   for (const meta of providerList()) {
     const ownAll = buckets.filter((b) => b.provider === meta.id);
@@ -387,7 +434,9 @@ export function normalizeProviders(state: AgentState): NormalizedProvider[] {
     if (accounts.length === 0) {
       if (models) {
         const normalized = normalizeOne(meta, [], models, null);
-        if (normalized) out.push(normalized);
+        if (normalized) {
+          entries.push({ provider: normalized, rank: rankFor(sort, meta.id, []) });
+        }
       }
       continue;
     }
@@ -395,20 +444,35 @@ export function normalizeProviders(state: AgentState): NormalizedProvider[] {
     for (const account of accounts) {
       const own = ownAll.filter((b) => (b.account ?? null) === account);
       const normalized = normalizeOne(meta, own, models, account);
-      if (normalized) out.push(normalized);
+      if (normalized) entries.push({ provider: normalized, rank: rankFor(sort, meta.id, own) });
     }
   }
 
-  return out;
+  if (sort !== 'default') {
+    entries.sort(
+      (a, b) =>
+        // Same tie-break as the dashboard: label (with account), then provider id.
+        (sort === 'available'
+          ? compareAvailability(a.rank as AvailabilityRank, b.rank as AvailabilityRank)
+          : compareUtilization(a.rank as UtilizationRank, b.rank as UtilizationRank)) ||
+        a.provider.display_name.localeCompare(b.provider.display_name) ||
+        a.provider.provider.localeCompare(b.provider.provider),
+    );
+  }
+  return entries.map((e) => e.provider);
 }
 
-function modelStrings(provider: NormalizedProvider): string[] {
-  const out: string[] = [];
+/** Every model name a provider answers to: observed usage, then catalogs. */
+function modelNamesFor(provider: NormalizedProvider, state: AgentState): Set<string> {
+  const names = new Set<string>();
   for (const m of provider.models) {
-    out.push(m.model);
-    if (m.display_name) out.push(m.display_name);
+    names.add(m.model);
+    if (m.display_name) names.add(m.display_name);
   }
-  return out;
+  for (const m of providerMeta(provider.provider).catalog ?? []) names.add(m);
+  const pm = (state.provider_models ?? []).find((p) => p.provider === provider.provider);
+  for (const m of pm?.catalog ?? []) names.add(m);
+  return names;
 }
 
 /** Match "you", "you@example.com", etc. against a provider account. */
@@ -433,22 +497,10 @@ function matchingModelNames(
   state: AgentState,
 ): string[] {
   const q = query.toLowerCase().trim();
-  const names = new Set(modelStrings(provider).filter((m) => m.toLowerCase().includes(q)));
-
-  // Static catalog for harnesses that do not write provider_models (Agy).
-  const meta = providerList().find((p) => p.id === provider.provider);
-  for (const cat of meta?.catalog ?? []) {
-    if (cat.toLowerCase().includes(q)) names.add(cat);
-  }
-
-  const pm = (state.provider_models ?? []).find((p) => p.provider === provider.provider);
-  for (const cat of pm?.catalog ?? []) {
-    if (cat.toLowerCase().includes(q)) names.add(cat);
-  }
-  return [...names];
+  return [...modelNamesFor(provider, state)].filter((m) => m.toLowerCase().includes(q));
 }
 
-/** Exact model id/display-name match (static catalogs + observed usage). */
+/** Exact model id/display-name match (observed usage + catalogs). */
 function exactModelMatches(
   providers: NormalizedProvider[],
   state: AgentState,
@@ -458,19 +510,7 @@ function exactModelMatches(
   const out = new Map<string, string[]>();
 
   for (const p of providers) {
-    const meta = providerList().find((m) => m.id === p.provider);
-    const names = new Set<string>();
-    for (const m of meta?.catalog ?? []) names.add(m);
-
-    const pm = (state.provider_models ?? []).find((pm) => pm.provider === p.provider);
-    for (const m of pm?.catalog ?? []) names.add(m);
-
-    for (const m of p.models) {
-      names.add(m.model);
-      if (m.display_name) names.add(m.display_name);
-    }
-
-    for (const name of names) {
+    for (const name of modelNamesFor(p, state)) {
       if (name.toLowerCase() === q) {
         out.set(p.provider, [name]);
         break;
@@ -479,6 +519,20 @@ function exactModelMatches(
   }
 
   return out;
+}
+
+/** Age past which the snapshot counts as stale for callers. */
+const STALE_WARN_SECONDS = 900;
+
+/** Warning line when the snapshot is older than STALE_WARN_SECONDS. */
+function staleWarning(age: number, withRefreshHint = false): string | null {
+  if (!(age > STALE_WARN_SECONDS)) return null;
+  return (
+    `snapshot is ${formatDuration(age)} old` +
+    (withRefreshHint
+      ? ' — dashboard scraper may not be running; pass refresh:true for a fresh scrape'
+      : '')
+  );
 }
 
 /** Common payload metadata (generated_at + age/staleness). Caller adds `source`. */
@@ -496,10 +550,10 @@ function buildMeta(state: AgentState): PayloadMeta {
 export function queryState(
   state: AgentState,
   query: string,
-  opts: { includeModels?: boolean } = {},
+  opts: { includeModels?: boolean; sort?: AgentSort } = {},
 ): QueryPayload {
   const includeModels = opts.includeModels !== false;
-  const all = normalizeProviders(state);
+  const all = normalizeProviders(state, opts.sort);
   const q = String(query ?? '').trim();
   const age = stateAgeSeconds(state);
 
@@ -568,11 +622,8 @@ export function queryState(
     warnings.push(`no provider or model matched "${q}"`);
     warnings.push(`try one of: ${suggestions.join(', ')}`);
   }
-  if (age > 900) {
-    warnings.push(
-      `snapshot is ${formatDuration(age)} old — dashboard scraper may not be running; pass refresh:true for a fresh scrape`,
-    );
-  }
+  const stale = staleWarning(age, true);
+  if (stale) warnings.push(stale);
 
   return {
     ok: true,
@@ -595,11 +646,11 @@ export function queryState(
  */
 export function recommendedNext(state: AgentState): RecommendedNext | null {
   const all = Array.isArray(state?.buckets) ? state.buckets : [];
-  const visible = all.filter((b) => {
-    const card = findCard(b.provider ?? '');
-    if (card?.shown === false) return false;
-    return !isSuppressedWindow(card, b, all);
-  });
+  const visible = visibleRows(
+    all.filter((b) => findCard(b.provider ?? '')?.shown !== false),
+    (provider) => findCard(provider),
+    all,
+  );
 
   const rows = visible as unknown as NormalizedQuotaBucket[];
   const top = pickTopRecommendation(
@@ -611,7 +662,7 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
   const meta = providerMeta(top.provider ?? '');
   const account = top.account ?? null;
   const metered = isMetered(top);
-  const resetIn = secondsUntilIso(top.capacity.resets_at) ?? top.capacity.reset_in_seconds;
+  const resetIn = resetSeconds(top.capacity);
   return {
     provider: top.provider ?? meta.id,
     ...(meta.harness ? { harness: meta.harness } : {}),
@@ -620,7 +671,7 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
     window: top.window_label ?? top.display_name ?? '',
     tier_type: top.tier_type,
     used_pct: metered ? null : round(top.capacity.used_pct, 1),
-    remaining_pct: metered ? null : round(100 - top.capacity.used_pct, 1),
+    remaining_pct: metered ? null : round(freePct(top.capacity.used_pct), 1),
     resets_at: metered ? null : (top.capacity.resets_at ?? null),
     reset_in: metered ? '' : formatDuration(resetIn),
     risk: top.waste_risk ?? 'NONE',
@@ -631,23 +682,24 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
  * Full snapshot of every provider — the "what have I got?" view. Hidden cards
  * (`shown: false`) are templates, not capacity, so they are not listed.
  */
-export function listState(state: AgentState): ListPayload {
-  const providers = normalizeProviders(state)
-    .filter((p) => findCard(p.provider)?.shown !== false)
-    .map((p) => ({
-      ...p,
-      models: p.models.map((m) => ({
-        model: m.model,
-        h24_total: m.tokens?.h24?.total ?? 0,
-        h24_requests: m.tokens?.h24?.requests ?? 0,
-      })),
-    }));
+export function listState(
+  state: AgentState,
+  opts: { sort?: AgentSort } = {},
+): ListPayload {
+  const providers = normalizeProviders(state, opts.sort).map((p) => ({
+    ...p,
+    models: p.models.map((m) => ({
+      model: m.model,
+      h24_total: m.tokens?.h24?.total ?? 0,
+      h24_requests: m.tokens?.h24?.requests ?? 0,
+    })),
+  }));
   const age = stateAgeSeconds(state);
   return {
     ok: true,
     data: buildMeta(state),
     providers,
     recommended_next: recommendedNext(state),
-    warnings: age > 900 ? [`snapshot is ${formatDuration(age)} old`] : [],
+    warnings: age > STALE_WARN_SECONDS ? [`snapshot is ${formatDuration(age)} old`] : [],
   };
 }

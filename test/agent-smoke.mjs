@@ -119,6 +119,21 @@ const list = await call('list_quota', {});
 assert.ok(list.providers.length >= 5, 'expected at least 5 providers');
 console.log('list ok:', list.providers.length, 'providers');
 
+// 7b. available + underutilized sorts are accepted by both tools and preserve the set
+const ids = (payload) =>
+  payload.providers.map((p) => `${p.provider}\0${p.account ?? ''}`).sort();
+for (const sort of ['available', 'underutilized']) {
+  const sorted = await call('list_quota', { sort });
+  assert.equal(sorted.providers.length, list.providers.length);
+  assert.deepEqual(ids(sorted), ids(list));
+  const sortedQuery = await call('get_quota', { query: 'agy', sort });
+  assert.equal(sortedQuery.matched_by, 'provider');
+  console.log(
+    `list(sort=${sort}) ok:`,
+    sorted.providers.map((p) => p.display_name).join(' -> '),
+  );
+}
+
 // 8. unknown query — clean, non-throwing miss with suggestions
 const miss = await call('get_quota', { query: 'not-a-real-provider' });
 assert.equal(miss.providers.length, 0);

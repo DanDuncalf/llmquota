@@ -2,7 +2,12 @@
 // API client — typed fetch wrapper for the local Express server
 // =============================================================================
 
-import type { DashboardSummary, NormalizedQuotaBucket, QuotaStateFile } from '../../types/quota.js';
+import type {
+  DashboardSummary,
+  NormalizedQuotaBucket,
+  PulseSettingsView,
+  QuotaStateFile,
+} from '../../types/quota.js';
 // Type-only import: the card schema module pulls in zod, which must not ship in
 // the browser bundle. Runtime validation happens server-side.
 import type { CardSpec } from '../../cards/spec.js';
@@ -24,6 +29,16 @@ export interface QuotaStateResponse {
   /** Cards travel with the data so the UI needs no rebuild to render a new one. */
   cards?: LoadedCard[];
   card_errors?: CardLoadError[];
+  /** Global/per-card refresh settings + computed effective cadence. */
+  pulse_settings?: PulseSettingsView;
+}
+
+export interface PulseSettingsPatch {
+  refresh_seconds?: number;
+  view_seconds?: number;
+  smart_quiet?: boolean;
+  cards?: Record<string, number | null>;
+  card_views?: Record<string, number | null>;
 }
 
 export class ApiError extends Error {
@@ -54,10 +69,29 @@ async function failure(r: Response): Promise<ApiError> {
   return new ApiError(r.status, message, details);
 }
 
-export async function fetchQuotaState(): Promise<QuotaStateResponse> {
-  const r = await fetch('/api/quota-state', { headers: { Accept: 'application/json' } });
+export async function fetchQuotaState(provider?: string): Promise<QuotaStateResponse> {
+  const q = provider ? `?provider=${encodeURIComponent(provider)}` : '';
+  const r = await fetch(`/api/quota-state${q}`, { headers: { Accept: 'application/json' } });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as QuotaStateResponse;
+}
+
+export async function fetchPulseSettings(): Promise<PulseSettingsView> {
+  const r = await fetch('/api/settings', { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as PulseSettingsView;
+}
+
+export async function updatePulseSettings(
+  patch: PulseSettingsPatch,
+): Promise<PulseSettingsView> {
+  const r = await fetch('/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as PulseSettingsView;
 }
 
 /** Create or update one card. Server validates and returns it. */
@@ -107,4 +141,9 @@ export async function fetchHealth(): Promise<HealthStatus> {
   return (await r.json()) as HealthStatus;
 }
 
-export type { DashboardSummary, NormalizedQuotaBucket, QuotaStateFile };
+export type {
+  DashboardSummary,
+  NormalizedQuotaBucket,
+  PulseSettingsView,
+  QuotaStateFile,
+};

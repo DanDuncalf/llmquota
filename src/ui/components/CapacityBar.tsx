@@ -5,6 +5,8 @@
 // Visual elements:
 //   - Track: dim surface, full width
 //   - Fill: gradient that shifts color based on used_pct
+
+import { fmtPct } from '../../lib/format.js';
 //   - Elapsed marker: hairline + tab-stop triangle at the elapsed fraction of
 //     the window. Reading the fill against this marker shows whether the
 //     allowance is being consumed ahead of or behind the clock.
@@ -107,8 +109,8 @@ export function CapacityBar({
           className="relative h-2.5 w-full rounded-full bg-surface-700/60 overflow-hidden"
           title={
             detail
-              ? `${pct.toFixed(1)}% of this window's allowance is used — ${detail}`
-              : `${pct.toFixed(1)}% of this window's allowance is used`
+              ? `${fmtPct(pct)} of this window's allowance is used — ${detail}`
+              : `${fmtPct(pct)} of this window's allowance is used`
           }
         >
           <div
@@ -130,7 +132,7 @@ export function CapacityBar({
               filter:
                 'drop-shadow(0 0 2px rgba(0,0,0,0.9)) drop-shadow(0 0 5px rgba(0,0,0,0.6))',
             }}
-            title={`${elapsed.toFixed(0)}% of the window has elapsed · ${pct.toFixed(0)}% used — ${
+            title={`${fmtPct(elapsed, 0)} of the window has elapsed · ${fmtPct(pct, 0)} used — ${
               pct > elapsed ? 'ahead of' : pct < elapsed ? 'behind' : 'on'
             } the clock`}
           >

@@ -19,7 +19,7 @@ import { scrapeDeepInfra } from './providers/deepinfra.js';
 import { scrapeQwen } from './providers/qwen.js';
 import type { ProviderScraper, RawBucket } from './providers/base.js';
 import type { LoadedCard } from '../cards/registry.js';
-import type { NormalizedQuotaBucket } from '../types/quota.js';
+import type { NormalizedQuotaBucket, Provider } from '../types/quota.js';
 
 // -----------------------------------------------------------------------------
 // Scraper registry — keyed by card id. A card without an entry here still gets
@@ -69,15 +69,24 @@ export async function collectCardBuckets(cards: LoadedCard[]): Promise<RawBucket
 }
 
 /**
+ * Enrich → account-headroom gate → routing order. Every writer (daemon tick,
+ * per-card refresh, mock generator) must run the same pipeline.
+ */
+export function finalizeBuckets(
+  raw: RawBucket[],
+  specFor: (provider: Provider) => LoadedCard | undefined,
+): NormalizedQuotaBucket[] {
+  return sortByRoutingPriority(
+    gateBlockedPlanWindows(raw.map(enrichBucket), (provider) => specFor(provider)),
+  );
+}
+
+/**
  * Scrape a single card NOW and return its enriched buckets — for the API's
  * per-card refresh. Unlike the daemon pass this runs even for hidden cards:
  * the caller decides whether merging them into state.json makes sense.
  */
 export async function scrapeCardNow(card: LoadedCard): Promise<NormalizedQuotaBucket[]> {
   const raw = await scrapeOneCard(card);
-  return sortByRoutingPriority(
-    gateBlockedPlanWindows(raw.map(enrichBucket), (provider) =>
-      provider === card.id ? card : undefined,
-    ),
-  );
+  return finalizeBuckets(raw, (provider) => (provider === card.id ? card : undefined));
 }

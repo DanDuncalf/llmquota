@@ -240,6 +240,89 @@ export interface ProviderModels {
 }
 
 /**
+ * Token-rate pulse: per-model token counts over the last 15 minutes, scraped
+ * from local agent logs. Three disjoint stacks:
+ *   cached   — cache-read (replayed context) tokens
+ *   output   — generated tokens (including reasoning where reported)
+ *   uncached — fresh input tokens + cache writes
+ * Powers the header sparkline on each provider card.
+ */
+export interface UsagePulseModel {
+  model: string;
+  /** Tokens per bucket, oldest → newest (length = the owning grid's buckets). */
+  cached: number[];
+  output: number[];
+  uncached: number[];
+}
+
+/**
+ * One longer-range graph view (1 h / 8 h / 24 h): the same per-model series
+ * summed onto that range's coarser bucket grid.
+ */
+export interface UsagePulseView {
+  /** Window length in ms; matches a PULSE_RANGES entry. */
+  range_ms: number;
+  bucket_ms: number;
+  /** Exclusive end (epoch ms, aligned to this range's bucket grid). */
+  end_ms: number;
+  models: UsagePulseModel[];
+}
+
+export interface UsagePulseProvider {
+  provider: Provider;
+  /**
+   * Exclusive end (epoch ms, aligned to the 15s bucket grid) of the newest
+   * bucket for THIS card's last refresh. Per-card refresh rates mean cards can
+   * be at different points on the grid, so this lives on the card entry.
+   */
+  end_ms: number;
+  /** Last token event seen for this provider (survives quiet periods). */
+  last_activity_ms?: number;
+  /** 15-minute base series (the header sparkline). */
+  models: UsagePulseModel[];
+  /** Longer-window views; a range is present only when it has tokens. */
+  views?: UsagePulseView[];
+}
+
+export interface UsagePulse {
+  bucket_ms: number;
+  buckets: number;
+  providers: UsagePulseProvider[];
+}
+
+/**
+ * Token-pulse refresh settings (persisted in data/settings.json). Seconds are
+ * stored internally; the UI offers PULSE_REFRESH_OPTIONS.
+ */
+export interface PulseSettings {
+  /** Global default refresh rate for cards without an override. */
+  refresh_seconds: number;
+  /** Global default graph range in seconds (15 min / 1 h / 8 h / 24 h). */
+  view_seconds: number;
+  /** Slow quiet cards (>=5 min without token activity) to a 5-minute cadence. */
+  smart_quiet: boolean;
+  /** Per-card refresh overrides keyed by card/provider id; absent or null = default. */
+  cards: Record<string, number | null>;
+  /** Per-card graph-range overrides keyed by card/provider id; absent or null = default. */
+  card_views: Record<string, number | null>;
+}
+
+/** Computed refresh schedule for one card at the current instant. */
+export interface PulseCardSchedule {
+  /** The card override, or the global default when there is none. */
+  configured_seconds: number;
+  /** What the dashboard/scraper should actually use right now. */
+  effective_seconds: number;
+  /** True while smart-quiet has slowed this card to 5 minutes. */
+  quiet: boolean;
+}
+
+export interface PulseSettingsView {
+  settings: PulseSettings;
+  schedule: Record<string, PulseCardSchedule>;
+}
+
+/**
  * The full state file written by the scraper daemon and read by the API server.
  * Versioned so we can migrate the on-disk format cleanly in the future.
  */
@@ -250,6 +333,8 @@ export interface QuotaStateFile {
   buckets: NormalizedQuotaBucket[];
   /** Optional so older/partial states still validate. */
   provider_models?: ProviderModels[];
+  /** Optional local token-rate series for the card header sparkline. */
+  usage_pulse?: UsagePulse;
 }
 
 /** A count plus the providers that contributed to it. */
@@ -294,6 +379,18 @@ export interface DashboardSummary {
 export function modelKey(model: string): string {
   const lower = model.toLowerCase();
   return lower.split('/').pop() ?? lower;
+}
+
+/** Provider-supplied label for a model id, resolving prefixed ids by modelKey. */
+export function catalogLabelFor(
+  labels: Record<string, string> | undefined,
+  id: string,
+): string {
+  if (!labels) return id;
+  if (labels[id] !== undefined) return labels[id];
+  const key = modelKey(id);
+  for (const [k, v] of Object.entries(labels)) if (modelKey(k) === key) return v;
+  return id;
 }
 
 // Provider labels, console URLs and display order live in the card JSON files

@@ -26,7 +26,11 @@ export function ProviderChip({ spec, className = '', arrow, host, plain }: Props
   const chip = `chip ${paletteOf(spec.palette).badge}${className ? ` ${className}` : ''}`;
 
   if (plain) {
-    return <span className={chip}>{spec.label}</span>;
+    return (
+      <span className={chip}>
+        <span className="truncate">{spec.label}</span>
+      </span>
+    );
   }
 
   if (spec.url) {
@@ -42,9 +46,9 @@ export function ProviderChip({ spec, className = '', arrow, host, plain }: Props
         aria-label={host ? `Open ${spec.label} console in a new tab (${host})` : undefined}
         className={`${chip} hover:brightness-125 focus:outline-none focus:ring-2 focus:ring-white/30 transition`}
       >
-        {spec.label}
+        <span className="truncate">{spec.label}</span>
         {arrow && (
-          <span aria-hidden className="ml-1 opacity-60">
+          <span aria-hidden className="shrink-0 ml-1 opacity-60">
             ↗
           </span>
         )}
@@ -54,7 +58,7 @@ export function ProviderChip({ spec, className = '', arrow, host, plain }: Props
 
   return (
     <span className={chip} title={spec.notes}>
-      {spec.label}
+      <span className="truncate">{spec.label}</span>
     </span>
   );
 }

@@ -17,17 +17,16 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { unavailableBucket } from './base.js';
+import { failBuckets } from './base.js';
+
+const fail = failBuckets({
+  model_id: 'qwen-plan',
+  provider: 'qwen',
+  display_name: 'Qwen · ModelStudio Token Plan',
+  window_label: 'token plan',
+  tier_type: 'rolling_window',
+});
 
 export async function scrapeQwen(): Promise<RawBucket[]> {
-  return [
-    unavailableBucket({
-      model_id: 'qwen-plan',
-      provider: 'qwen',
-      display_name: 'Qwen · ModelStudio Token Plan',
-      window_label: 'token plan',
-      tier_type: 'rolling_window',
-      reason: 'no public quota endpoint for the ModelStudio Token Plan — token usage shown below',
-    }),
-  ];
+  return fail('no public quota endpoint for the ModelStudio Token Plan — token usage shown below');
 }

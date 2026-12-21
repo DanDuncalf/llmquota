@@ -16,19 +16,32 @@ import type {
   NormalizedQuotaBucket,
   ProviderModels,
   TokenTally,
+  UsagePulseProvider,
   UsageResetCredit,
 } from '../../types/quota.js';
 import { CapacityBar } from './CapacityBar.js';
+import { PulseSparkline } from './PulseSparkline.js';
+import { HamburgerMenu } from './HamburgerMenu.js';
 import { CountdownTimer } from './CountdownTimer.js';
 import { resolveRenewal } from '../../cards/renewal.js';
 import type { ResolvedRenewal } from '../../cards/renewal.js';
 import { fmtTokens, LABEL_CLS, plural, statusMeta } from '../lib/meta.js';
 import type { StatusMeta } from '../lib/meta.js';
-import { modelKey } from '../../types/quota.js';
+import { catalogLabelFor, modelKey } from '../../types/quota.js';
+import { catalogSourceLabel, formatCredits, formatUsd, shortModelId } from '../../lib/format.js';
+import { resetCreditsOf } from '../../lib/credits.js';
 import { summarizeMetered } from '../../lib/metered.js';
+import { isNextPick } from '../../lib/recommend.js';
 import { formatDuration } from '../../lib/time.js';
-import { isPlanRow, isSuppressedWindow, orderBuckets } from '../../lib/windows.js';
-import { bucketStatus } from '../../scraper/calculator.js';
+import {
+  formatPulseRefresh,
+  formatPulseView,
+  PULSE_REFRESH_OPTIONS,
+  PULSE_VIEW_OPTIONS,
+} from '../../lib/pulse.js';
+import { isPlanRow, orderBuckets, visibleRows, windowFor, windowHours } from '../../lib/windows.js';
+import { bucketStatus, unavailableReason } from '../../lib/status.js';
+import { cardKey } from '../lib/cardOrder.js';
 import { ProviderChip } from './ProviderChip.js';
 import {
   describeWindow,
@@ -36,26 +49,11 @@ import {
   hostOf,
   labelOf,
   leadBucket,
-  windowFor,
 } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
 
 /** Expanded catalogs taller than this get their own scrollbox. */
 const CATALOG_SCROLL_THRESHOLD = 9;
-
-function formatUsd(n: number | null | undefined): string {
-  if (n == null) return '—';
-  // Exactly zero is a real, common balance (a drained wallet) — show $0.00,
-  // not the four-decimal form used for sub-cent tail balances.
-  if (n === 0) return '$0.00';
-  if (n < 0.01) return `$${n.toFixed(4)}`;
-  return `$${n.toFixed(2)}`;
-}
-
-function formatCredits(n: number | null | undefined): string {
-  if (n == null) return '—';
-  return Number.isInteger(n) ? n.toLocaleString() : n.toFixed(2);
-}
 
 /** "Dec 5" (same year) or "Dec 5, 2024" — the card's short date form. */
 function shortDate(when: Date): string {
@@ -185,17 +183,6 @@ function tallyTitle(t: TokenTally): string {
     `total ${t.total.toLocaleString()}`,
     `${t.requests} records`,
   ].join('\n');
-}
-
-/** Merge banked reset credits across the card's buckets (dedupe by id), soonest first. */
-function resetCreditsOf(buckets: NormalizedQuotaBucket[]): UsageResetCredit[] {
-  const byId = new Map<string, UsageResetCredit>();
-  for (const b of buckets) for (const c of b.reset_credits ?? []) byId.set(c.id, c);
-  return [...byId.values()].sort((a, b) => {
-    const at = a.expires_at ? Date.parse(a.expires_at) : Number.POSITIVE_INFINITY;
-    const bt = b.expires_at ? Date.parse(b.expires_at) : Number.POSITIVE_INFINITY;
-    return at - bt;
-  });
 }
 
 function creditExpiry(iso: string | undefined): {
@@ -433,8 +420,7 @@ function PercentBody({
 }) {
   // Position of "now" inside a rolling window: reset_in_seconds is the time
   // left, so the elapsed share is 1 - remaining/window_length.
-  const windowSeconds =
-    (bucket.capacity.limit_window_hours ?? windowHours ?? 0) * 3600;
+  const windowSeconds = (windowHours ?? 0) * 3600;
   const elapsedPct =
     windowSeconds > 0
       ? ((windowSeconds - bucket.capacity.reset_in_seconds) / windowSeconds) * 100
@@ -507,7 +493,7 @@ function WindowRow({
       <div className="mt-2">
         {isUnavailable ? (
           <p className="text-[11px] text-zinc-500 italic">
-            {bucket.unavailable_reason ?? bucket.notes ?? 'unavailable'}
+            {unavailableReason(bucket)}
           </p>
         ) : display === 'currency' ? (
           <CurrencyBody bucket={bucket} caption={caption} compact={compact} />
@@ -518,7 +504,7 @@ function WindowRow({
             bucket={bucket}
             caption={caption}
             compact={compact}
-            windowHours={windowFor(spec, bucket)?.hours}
+            windowHours={windowHours(spec, bucket)}
             detail={detail}
           />
         )}
@@ -564,9 +550,9 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
       {isUnavailable ? (
         <span
           className="min-w-0 truncate text-[11px] italic text-zinc-500"
-          title={bucket.unavailable_reason ?? bucket.notes ?? undefined}
+          title={unavailableReason(bucket)}
         >
-          {bucket.unavailable_reason ?? bucket.notes ?? 'unavailable'}
+          {unavailableReason(bucket)}
         </span>
       ) : stat ? (
         <>
@@ -599,13 +585,7 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
   const usedKeys = new Set(models.usage.map((u) => modelKey(u.model)));
   const noTraffic = models.catalog.filter((m) => !usedKeys.has(modelKey(m)));
 
-  // Provider-supplied labels (e.g. "K2.8 Preview"), keyed directly and by the
-  // normalized model key so prefixed log ids resolve too ("kimi-code/k3").
-  const catalogLabels = models.catalog_labels ?? {};
-  const labelByKey = new Map<string, string>();
-  for (const [id, label] of Object.entries(catalogLabels)) labelByKey.set(modelKey(id), label);
-  const labelFor = (id: string): string =>
-    catalogLabels[id] ?? labelByKey.get(modelKey(id)) ?? id;
+  const labelFor = (id: string): string => catalogLabelFor(models.catalog_labels, id);
 
   const lastActivity = models.last_activity
     ? `${Math.max(
@@ -620,15 +600,7 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
         <span className={LABEL_CLS}>Token usage</span>
         <span className="text-[10px] text-zinc-600">
           {plural(models.catalog.length, 'model')} ·{' '}
-          {models.catalog_source === 'provider_api'
-            ? 'provider API'
-            : models.catalog_source === 'local_config'
-              ? 'local config'
-              : models.catalog_source === 'mixed'
-                ? 'API + observed'
-                : models.catalog_source === 'observed'
-                  ? 'observed'
-                  : 'no catalog'}
+          {catalogSourceLabel(models.catalog_source)}
         </span>
       </div>
 
@@ -710,7 +682,7 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
             ·{' '}
             {models.monthly.models
               .slice(0, 2)
-              .map((m) => `${m.model.replace(/^.*\//, '')} ${fmtTokens(m.tokens)}`)
+              .map((m) => `${shortModelId(m.model)} ${fmtTokens(m.tokens)}`)
               .join(', ')}
           </span>
         </div>
@@ -786,6 +758,29 @@ interface DragProps {
 
 /** Actions offered by the card's hamburger menu. All callbacks are fire-and-
  *  forget: the parent owns the async work and reloads the dashboard. */
+export interface CardRefreshInfo {
+  /** Global default rate (what "Default" resolves to). */
+  globalSeconds: number;
+  /** Explicit per-card override, or null when inheriting the default. */
+  overrideSeconds: number | null;
+  configuredSeconds: number;
+  /** Effective cadence right now (5 min while smart-quiet is active). */
+  effectiveSeconds: number;
+  quiet: boolean;
+  onChange: (seconds: number | null) => void;
+}
+
+/** Per-card graph-range state + change handler (hamburger menu). */
+export interface CardViewInfo {
+  /** Global default range in seconds (what "Default" resolves to). */
+  globalSeconds: number;
+  /** Explicit per-card override, or null when inheriting the default. */
+  overrideSeconds: number | null;
+  /** Effective range right now (override ?? global). */
+  effectiveSeconds: number;
+  onChange: (seconds: number | null) => void;
+}
+
 export interface CardMenuProps {
   busy: boolean;
   onRefresh: () => void;
@@ -794,68 +789,163 @@ export interface CardMenuProps {
   /** Absent for shipped cards: their JSON is a git-tracked default, so the
    *  dashboard only allows hiding them. */
   onDelete?: () => void;
+  /** Per-card refresh-rate picker (Default or a specific rate). */
+  refresh?: CardRefreshInfo;
+  /** Per-card graph-range picker (15 min / 1 h / 8 h / 24 h). */
+  view?: CardViewInfo;
 }
 
-/** "☰" dropdown pinned to the card header. Closes on outside pointer-down. */
-function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete }: CardMenuProps) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [open]);
-
+/** "☰" card menu: actions + per-card Refresh rate and Graph view pickers. */
+function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete, refresh, view }: CardMenuProps) {
   const itemCls =
-    'block w-full text-left px-3 py-1.5 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
-  const run = (fn: () => void) => () => {
-    setOpen(false);
-    fn();
-  };
+    'block w-full text-left px-3 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
+  const optionCls = (active: boolean) =>
+    `${itemCls} flex items-center justify-between gap-3 ${active ? 'text-emerald-300' : ''}`;
+  const refreshCustom =
+    refresh?.overrideSeconds != null &&
+    !(PULSE_REFRESH_OPTIONS as readonly number[]).includes(refresh.overrideSeconds)
+      ? refresh.overrideSeconds
+      : null;
+  const viewCustom =
+    view?.overrideSeconds != null &&
+    !(PULSE_VIEW_OPTIONS as readonly number[]).includes(view.overrideSeconds)
+      ? view.overrideSeconds
+      : null;
 
   return (
-    <div ref={ref} className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        disabled={busy}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Card actions"
-        title="Card actions"
-        className="px-1.5 py-0.5 text-sm leading-none rounded border border-surface-700 text-zinc-500 hover:text-zinc-200 hover:bg-surface-700 transition-colors disabled:opacity-40"
-      >
-        {busy ? '…' : '☰'}
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 top-full mt-1 z-30 min-w-[8.5rem] rounded-md border border-surface-600 bg-surface-800 shadow-lg shadow-black/40 py-1"
-        >
-          <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onRefresh)}>
-            ↻ Refresh
-          </button>
-          <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onHide)}>
-            Hide
-          </button>
-          <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onEdit)}>
-            Edit
-          </button>
-          {onDelete && (
-            <button
-              role="menuitem"
-              className={`${itemCls} text-red-300 hover:text-red-200 hover:bg-red-500/10`}
-              disabled={busy}
-              onClick={run(onDelete)}
-            >
-              Delete
-            </button>
-          )}
-        </div>
-      )}
+    <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+      <HamburgerMenu busy={busy} label="Card actions" title="Card actions">
+        {(close) => {
+          const run = (fn: () => void) => () => {
+            close();
+            fn();
+          };
+          return (
+            <>
+              <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onRefresh)}>
+                ↻ Refresh
+              </button>
+              <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onHide)}>
+                Hide
+              </button>
+              <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onEdit)}>
+                Edit
+              </button>
+              {onDelete && (
+                <button
+                  role="menuitem"
+                  className={`${itemCls} text-red-300 hover:text-red-200 hover:bg-red-500/10`}
+                  disabled={busy}
+                  onClick={run(onDelete)}
+                >
+                  Delete
+                </button>
+              )}
+              {refresh && (
+                <>
+                  <div className="my-1 border-t border-surface-700/60" />
+                  <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500">
+                    Refresh rate{refresh.quiet ? ' · quiet' : ''}
+                  </div>
+                  <button
+                    role="menuitemradio"
+                    aria-checked={refresh.overrideSeconds === null}
+                    className={optionCls(refresh.overrideSeconds === null)}
+                    disabled={busy}
+                    title="Use the global default refresh rate"
+                    onClick={run(() => refresh.onChange(null))}
+                  >
+                    <span>Default ({formatPulseRefresh(refresh.globalSeconds)})</span>
+                    {refresh.overrideSeconds === null && <span aria-hidden>✓</span>}
+                  </button>
+                  {refreshCustom != null && (
+                    <button
+                      role="menuitemradio"
+                      aria-checked
+                      className={optionCls(true)}
+                      disabled={busy}
+                      title="Refresh rate set in data/settings.json"
+                      onClick={run(() => refresh.onChange(refreshCustom))}
+                    >
+                      <span>{formatPulseRefresh(refreshCustom)} (settings.json)</span>
+                      <span aria-hidden>✓</span>
+                    </button>
+                  )}
+                  {PULSE_REFRESH_OPTIONS.map((seconds) => {
+                    const active = refresh.overrideSeconds === seconds;
+                    return (
+                      <button
+                        key={seconds}
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={optionCls(active)}
+                        disabled={busy}
+                        onClick={run(() => refresh.onChange(seconds))}
+                      >
+                        <span>{formatPulseRefresh(seconds)}</span>
+                        {active && <span aria-hidden>✓</span>}
+                      </button>
+                    );
+                  })}
+                  <div className="px-3 pb-1 pt-1 text-[10px] text-zinc-600">
+                    {refresh.quiet
+                      ? `Quiet → every ${formatPulseRefresh(refresh.effectiveSeconds)}`
+                      : `Every ${formatPulseRefresh(refresh.effectiveSeconds)}`}
+                  </div>
+                </>
+              )}
+              {view && (
+                <>
+                  <div className="my-1 border-t border-surface-700/60" />
+                  <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500">
+                    Graph view
+                  </div>
+                  <button
+                    role="menuitemradio"
+                    aria-checked={view.overrideSeconds === null}
+                    className={optionCls(view.overrideSeconds === null)}
+                    disabled={busy}
+                    title="Use the global default graph range"
+                    onClick={run(() => view.onChange(null))}
+                  >
+                    <span>Default ({formatPulseView(view.globalSeconds)})</span>
+                    {view.overrideSeconds === null && <span aria-hidden>✓</span>}
+                  </button>
+                  {viewCustom != null && (
+                    <button
+                      role="menuitemradio"
+                      aria-checked
+                      className={optionCls(true)}
+                      disabled={busy}
+                      title="Graph view set in data/settings.json"
+                      onClick={run(() => view.onChange(viewCustom))}
+                    >
+                      <span>{formatPulseView(viewCustom)} (settings.json)</span>
+                      <span aria-hidden>✓</span>
+                    </button>
+                  )}
+                  {PULSE_VIEW_OPTIONS.map((seconds) => {
+                    const active = view.overrideSeconds === seconds;
+                    return (
+                      <button
+                        key={seconds}
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={optionCls(active)}
+                        disabled={busy}
+                        onClick={run(() => view.onChange(seconds))}
+                      >
+                        <span>{formatPulseView(seconds)}</span>
+                        {active && <span aria-hidden>✓</span>}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+            </>
+          );
+        }}
+      </HamburgerMenu>
     </div>
   );
 }
@@ -865,7 +955,13 @@ interface Props {
   account?: string;
   buckets: NormalizedQuotaBucket[];
   models?: ProviderModels;
-  topRecommendationId: string | undefined;
+  /** Token-rate series for the header sparkline. */
+  pulse?: UsagePulseProvider;
+  /** Per-card refresh-rate state + change handler (hamburger menu). */
+  refresh?: CardRefreshInfo;
+  /** Per-card graph-range state + change handler (hamburger menu). */
+  view?: CardViewInfo;
+  topRecommendation?: NormalizedQuotaBucket;
   /** "waiting for the scraper" hint when the card has no measurements yet. */
   pending?: boolean;
   drag?: DragProps;
@@ -880,7 +976,10 @@ export function ProviderCard({
   account,
   buckets,
   models,
-  topRecommendationId,
+  pulse,
+  refresh,
+  view,
+  topRecommendation,
   pending,
   drag,
   menu,
@@ -891,8 +990,8 @@ export function ProviderCard({
   const renewal = resolveRenewal(buckets, spec.billing);
   // Metered/prepaid cards have no renewal to report — say nothing rather than
   // nagging. Every card with a plan window gets a date or an explicit "not set".
-  const tracksRenewal = buckets.some((b) => isPlanRow(b));
-  const anyNext = buckets.some((b) => b.model_id === topRecommendationId);
+  const hasPlanBuckets = buckets.some((b) => isPlanRow(b));
+  const anyNext = buckets.some((b) => isNextPick(b, topRecommendation));
   const host = hostOf(spec.url);
   // Footer identity links to the company's own site when declared; a card that
   // only has a console URL still gets a working link rather than dead text.
@@ -906,17 +1005,8 @@ export function ProviderCard({
   // A 5h session at 0% tells you nothing when the weekly cap is already spent:
   // the session has no headroom to use. Hide that row (per account, so a
   // multi-account card keeps sessions whose own weekly still has room).
-  const visibleBuckets = orderedBuckets.filter(
-    (b) => !isSuppressedWindow(spec, b, orderedBuckets),
-  );
+  const visibleBuckets = visibleRows(orderedBuckets, () => spec, orderedBuckets);
   const hasNonCurrencyRows = orderedBuckets.some((b) => displayOf(spec, b) !== 'currency');
-  // The header count must match the rows actually rendered: a window can be
-  // reported but suppressed (0%-used 5h behind a spent weekly cap), and
-  // counting it made the header disagree with the card body.
-  const windowCount = visibleBuckets.length;
-  // Meter-only cards (DeepInfra, DeepSeek) already label their single row
-  // METERED STANDBY; repeating the same chip in the header says nothing.
-  const hasPlanBuckets = buckets.some((b) => isPlanRow(b));
 
   // The whole card is draggable, but a drag that starts on a link, button or
   // the inner scrollbox must keep its native behaviour (click / scroll).
@@ -963,7 +1053,7 @@ export function ProviderCard({
               }
               e.dataTransfer.effectAllowed = 'move';
               // Some browsers refuse to start a drag without payload data.
-              e.dataTransfer.setData('text/plain', `${spec.id}:${account ?? ''}`);
+              e.dataTransfer.setData('text/plain', cardKey(spec.id, account));
               drag.onDragStart();
             }
           : undefined
@@ -997,7 +1087,10 @@ export function ProviderCard({
         drag ? 'cursor-grab active:cursor-grabbing' : ''
       } before:content-[''] transition-[box-shadow,opacity]`}
     >
-      <header className={`flex items-center justify-between gap-2 ${compact ? 'flex-wrap' : ''}`}>
+      {/* Top row is always provider (+ drag handle + pulse) on the left and the
+          menu pinned right; wrapping stays inside the left group so the menu
+          never moves off the upper-right corner on narrow cards. */}
+      <header className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {drag && (
             <span
@@ -1008,17 +1101,28 @@ export function ProviderCard({
               ⠿
             </span>
           )}
-          <ProviderChip spec={spec} arrow host={host} />
-          <span
-            title={`${plural(windowCount, 'quota window')} shown for this card`}
-            className={LABEL_CLS}
-          >
-            {plural(windowCount, 'window')}
-          </span>
+          <ProviderChip spec={spec} arrow host={host} className="min-w-0" />
+          <PulseSparkline
+            pulse={pulse}
+            models={models}
+            viewSeconds={view?.effectiveSeconds}
+            refreshNote={
+              refresh
+                ? refresh.quiet
+                  ? `quiet · every ${formatPulseRefresh(refresh.effectiveSeconds)}`
+                  : `refreshing every ${formatPulseRefresh(refresh.effectiveSeconds)}`
+                : undefined
+            }
+          />
         </div>
-        {leadStatus && hasPlanBuckets && <StatusChip status={leadStatus} className="shrink-0" />}
-        {menu && <CardMenu {...menu} />}
+        {menu && <CardMenu {...menu} refresh={refresh} view={view} />}
       </header>
+
+      {leadStatus && hasPlanBuckets && (
+        <div className="mt-1.5 flex">
+          <StatusChip status={leadStatus} />
+        </div>
+      )}
 
       {account && (
         <div className="mt-1 text-[10px] text-zinc-400 truncate" title={account}>
@@ -1028,7 +1132,7 @@ export function ProviderCard({
 
       {renewal ? (
         <RenewalLine renewal={renewal} />
-      ) : tracksRenewal ? (
+      ) : hasPlanBuckets ? (
         <NoRenewal onEdit={menu?.onEdit} />
       ) : null}
 
@@ -1051,7 +1155,7 @@ export function ProviderCard({
                 key={b.model_id}
                 spec={spec}
                 bucket={b}
-                isNext={b.model_id === topRecommendationId}
+                isNext={isNextPick(b, topRecommendation)}
                 compact={compact}
               />
             ),
