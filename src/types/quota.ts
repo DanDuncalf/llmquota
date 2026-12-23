@@ -125,6 +125,12 @@ export interface NormalizedQuotaBucket {
      * dashboard must not treat the row as paid overflow capacity.
      */
     backup_enabled?: boolean;
+    /** Informational count (e.g. remaining queries); used on info_only rows. */
+    balance_count?: number;
+    /** Unit label for balance_count, e.g. "queries". */
+    balance_unit_label?: string;
+    /** Reset time is unknown: reset_in_seconds holds placeholder 0 and must not drive risk or countdowns. */
+    reset_unknown?: boolean;
   };
 
   /** Computed by calculator.ts — see Waste Risk rules. */
@@ -171,6 +177,9 @@ export interface NormalizedQuotaBucket {
 
   /** Human-readable explanation for `unavailable`, e.g. "no active plan". */
   unavailable_reason?: string;
+
+  /** Informational status row — never a quota bar, never routable, never paid backup. */
+  info_only?: boolean;
 }
 
 // -----------------------------------------------------------------------------

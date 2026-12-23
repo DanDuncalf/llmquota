@@ -191,6 +191,7 @@ highest becomes `recommended_next`
 | [`docs/agent.md`](docs/agent.md) | Agent CLI: text/JSON output, fields, freshness, environment |
 | [`docs/dashboard.md`](docs/dashboard.md) | Status panels, card windows, usage tables, Waste Risk Score, card order |
 | [`docs/cards.md`](docs/cards.md) | Card JSON spec, template library, editing cards in the UI |
+| [`docs/scraper-plan.md`](docs/scraper-plan.md) | Researched quota-scraping plan for consumer/IDE, Ollama Cloud and llama.cpp cards |
 | [`docs/usage.md`](docs/usage.md) | Where token usage and model catalogs come from, and their caveats |
 | [`docs/api.md`](docs/api.md) | HTTP API and the `curl` text report |
 | [`docs/operations.md`](docs/operations.md) | npm scripts, running as a service (systemd, launchd, cron, Windows logon task), verification |

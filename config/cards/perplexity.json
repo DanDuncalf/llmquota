@@ -12,7 +12,40 @@
     "sonar"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "perplexity-pro",
+      "label": "Pro Search",
+      "kind": "other",
+      "tier": "metered",
+      "optional": true,
+      "display": "note"
+    },
+    {
+      "id": "perplexity-research",
+      "label": "Deep Research",
+      "kind": "other",
+      "tier": "metered",
+      "optional": true,
+      "display": "note"
+    },
+    {
+      "id": "perplexity-labs",
+      "label": "Labs",
+      "kind": "other",
+      "tier": "metered",
+      "optional": true,
+      "display": "note"
+    },
+    {
+      "id": "perplexity-agentic",
+      "label": "Agentic Research",
+      "kind": "other",
+      "tier": "metered",
+      "optional": true,
+      "display": "note"
+    }
+  ],
   "usage": {},
-  "notes": "Pro plan search quotas; no usage API."
+  "notes": "Hidden by default: remaining-only Perplexity query counts from /rest/rate-limit/all shown as INFO rows (no percent bars, denominators or reset countdowns inferred). Manual PERPLEXITY_SESSION_TOKEN (Bearer) or PERPLEXITY_COOKIE (+ optional PERPLEXITY_USER_AGENT); Cloudflare may challenge Node fetch. Credits (/rest/billing/credits), plan label (/api/user) and pplx developer balance excluded. No SSE probe."
 }

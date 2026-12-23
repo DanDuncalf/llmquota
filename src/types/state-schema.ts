@@ -50,6 +50,9 @@ const BucketSchema = z.object({
     spend_period_label: z.string().optional(),
     limit_label: z.string().optional(),
     backup_enabled: z.boolean().optional(),
+    balance_count: z.number().min(0).optional(),
+    balance_unit_label: z.string().max(32).optional(),
+    reset_unknown: z.boolean().optional(),
   }),
   waste_risk: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'NONE']),
   routing_priority: z.number(),
@@ -59,6 +62,7 @@ const BucketSchema = z.object({
   reset_credits: z.array(ResetCreditSchema).optional(),
   renewal: RenewalSchema.optional(),
   unavailable: z.boolean().optional(),
+  info_only: z.boolean().optional(),
   unavailable_reason: z.string().optional(),
 });
 

@@ -85,6 +85,14 @@ export function statusMeta(status: BucketStatus): StatusMeta {
         accent: 'before:bg-blue-500',
         description: 'Pay-as-you-go — last-resort fallback',
       };
+    case 'info':
+      return {
+        emoji: 'ℹ️',
+        label: 'INFO',
+        chip: 'bg-zinc-500/15 text-zinc-300 border border-zinc-500/40',
+        accent: 'before:bg-zinc-500',
+        description: 'Informational status — not quota capacity',
+      };
     case 'CRITICAL':
       return {
         emoji: '⚡',

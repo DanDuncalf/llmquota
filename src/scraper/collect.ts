@@ -20,6 +20,15 @@ import { scrapeQwen } from './providers/qwen.js';
 import { scrapeOpenRouter } from './providers/openrouter.js';
 import { scrapeZai } from './providers/zai.js';
 import { scrapeCopilot } from './providers/copilot.js';
+import { scrapeCursor } from './providers/cursor.js';
+import { scrapeWindsurf } from './providers/windsurf.js';
+import { scrapeKiro } from './providers/kiro.js';
+import { scrapeOllamaCloud } from './providers/ollama-cloud.js';
+import { scrapeXai } from './providers/xai.js';
+import { scrapeGeminiApp } from './providers/gemini-app.js';
+import { scrapeTrae } from './providers/trae.js';
+import { scrapePerplexity } from './providers/perplexity.js';
+import { scrapeLlamaCpp } from './providers/llama-cpp.js';
 import type { ProviderScraper, RawBucket } from './providers/base.js';
 import type { LoadedCard } from '../cards/registry.js';
 import type { NormalizedQuotaBucket, Provider } from '../types/quota.js';
@@ -40,6 +49,15 @@ export const SCRAPERS: Record<string, ProviderScraper> = {
   openrouter: scrapeOpenRouter,
   zai: scrapeZai,
   'github-copilot': scrapeCopilot,
+  'cursor': scrapeCursor,
+  'windsurf': scrapeWindsurf,
+  'kiro': scrapeKiro,
+  'ollama-cloud': scrapeOllamaCloud,
+  'xai': scrapeXai,
+  'gemini-app': scrapeGeminiApp,
+  'trae': scrapeTrae,
+  'perplexity': scrapePerplexity,
+  'llama-cpp': scrapeLlamaCpp,
 };
 
 /** Scrape one card and reconcile the result with its declared windows. Never

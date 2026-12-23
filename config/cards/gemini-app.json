@@ -1,0 +1,17 @@
+{
+  "id": "gemini-app",
+  "label": "Gemini App",
+  "company": "Google",
+  "url": "https://gemini.google.com/usage",
+  "website": "https://www.google.com",
+  "palette": "sky",
+  "order": 40,
+  "aliases": ["gemini app", "gemini web", "gemini advanced", "gemini.google.com"],
+  "shown": false,
+  "windows": [
+    { "id": "gemini-app-5h", "label": "5h session", "kind": "five_hour", "tier": "rolling_window", "hours": 5, "optional": true, "display": "percent" },
+    { "id": "gemini-app-weekly", "label": "Weekly", "kind": "weekly", "tier": "periodic_fixed", "hours": 168, "optional": true, "display": "percent" }
+  ],
+  "usage": {},
+  "notes": "Consumer Gemini web app 5-hour and weekly compute pools (gemini.google.com/usage). Needs GEMINI_WEB_COOKIE copied from DevTools; separate from Antigravity and AI Studio."
+}

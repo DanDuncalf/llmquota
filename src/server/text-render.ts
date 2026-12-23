@@ -29,7 +29,7 @@ import {
 } from '../lib/format.js';
 import { resetCreditsOf } from '../lib/credits.js';
 import { isNextPick } from '../lib/recommend.js';
-import { formatDuration, resetSeconds } from '../lib/time.js';
+import { formatDuration, formatResetLabel } from '../lib/time.js';
 import { isMetered, isPlanRow, orderBuckets, windowLabel } from '../lib/windows.js';
 import { summarizeState } from './summary.js';
 import { APP_NAME, APP_VERSION_LABEL } from '../version.js';
@@ -48,6 +48,7 @@ const STATUS_COLOR: Record<BucketStatus, string> = {
   unavailable: '\x1b[1;90m',
   cooldown: '\x1b[1;91m',
   metered: '\x1b[1;34m',
+  info: '\x1b[36m',
   CRITICAL: '\x1b[1;91m',
   HIGH: '\x1b[1;33m',
   MODERATE: '\x1b[1;32m',
@@ -130,13 +131,20 @@ function rowFor(b: NormalizedQuotaBucket, isNext: boolean, color: boolean): stri
   const statusCell = pad(statusLabel(b), ROW.risk);
   const painted = color ? `${STATUS_COLOR[status]}${statusCell}${ANSI_RESET}` : statusCell;
 
+  if (b.info_only) {
+    const value = b.capacity.balance_count !== undefined
+      ? `${b.capacity.balance_count} ${b.capacity.balance_unit_label ?? 'remaining'}`
+      : (b.notes ?? b.capacity.limit_label ?? 'informational');
+    return `  ${label}  ${painted}  ${value}${nextTag}`;
+  }
+
   if (isMetered(b)) {
     return `  ${label}  ${painted}  ${meteredValue(b)}${nextTag}`;
   }
 
   const used = pad(fmtPct(b.capacity.used_pct), ROW.used, 'right');
   const bar = capacityBar(b.capacity.used_pct);
-  const reset = pad(formatDuration(resetSeconds(b.capacity)), ROW.reset, 'right');
+  const reset = pad(formatResetLabel(b.capacity), ROW.reset, 'right');
   return `  ${label}  ${painted}  ${used} ${bar} ${reset}  ${b.capacity.limit_label ?? ''}${nextTag}`;
 }
 
@@ -283,7 +291,7 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
     const detail =
       isMetered(top)
         ? meteredValue(top)
-        : `${fmtPct(freePct(top.capacity.used_pct))} free, resets in ${formatDuration(resetSeconds(top.capacity))}`;
+        : `${fmtPct(freePct(top.capacity.used_pct))} free, resets in ${formatResetLabel(top.capacity)}`;
     lines.push(`next   : -> ${top.display_name ?? top.model_id} (${top.provider}) — ${statusLabel(top)}, ${detail}`);
   } else {
     lines.push('next   : no routable window — everything is exhausted or unavailable');

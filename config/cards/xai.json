@@ -2,7 +2,7 @@
   "id": "xai",
   "label": "Grok",
   "company": "xAI",
-  "url": "https://grok.com/",
+  "url": "https://grok.com/?_s=usage",
   "website": "https://x.ai",
   "palette": "rose",
   "order": 100,
@@ -13,6 +13,33 @@
     "grok-code"
   ],
   "shown": false,
-  "windows": [],
-  "notes": "Quota depends on the X Premium+ / SuperGrok tier; no public quota API."
+  "windows": [
+    {
+      "id": "xai-weekly",
+      "label": "Weekly",
+      "kind": "weekly",
+      "tier": "periodic_fixed",
+      "hours": 168,
+      "optional": true,
+      "display": "percent"
+    },
+    {
+      "id": "xai-monthly",
+      "label": "Monthly",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "optional": true,
+      "display": "percent"
+    },
+    {
+      "id": "xai-prepaid",
+      "label": "Prepaid wallet",
+      "kind": "metered",
+      "tier": "metered",
+      "optional": true,
+      "display": "currency"
+    }
+  ],
+  "usage": {},
+  "notes": "Consumer Grok subscription credit pool (weekly or legacy monthly) plus optional prepaid wallet via cli-chat-proxy.grok.com/v1/billing using Grok CLI OAuth. Distinct from developer api.x.ai credits. Ships hidden."
 }

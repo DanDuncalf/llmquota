@@ -95,6 +95,13 @@ function parseArgs(argv: string[]): Options {
 
 function pctLine(label: string, w: NormalizedWindow): string {
   const padded = label.padEnd(14);
+  if (w.info_only) {
+    if (!w.available) return `  ${padded}  UNAVAILABLE — ${unavailableReason(w, 'unknown')}`;
+    if (w.remaining_count != null) {
+      return `  ${padded}  ${w.remaining_count} ${w.count_unit ?? 'remaining'}`;
+    }
+    return `  ${padded}  ${w.notes ?? w.limit_label ?? 'informational'}`;
+  }
   if (w.kind === 'metered') {
     if (!w.available) return `  ${padded}  UNAVAILABLE — ${unavailableReason(w, 'unknown')}`;
     const m = meteredHeadline({

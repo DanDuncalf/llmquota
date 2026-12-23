@@ -40,9 +40,9 @@ export function isMetered(b: { tier_type?: string }): boolean {
   return b.tier_type === 'metered';
 }
 
-/** True for a plan-cap row (rolling/periodic, not metered). */
-export function isPlanRow(b: { tier_type?: string }): boolean {
-  return b.tier_type !== 'metered';
+/** True for a plan-cap row (rolling/periodic, not metered or informational). */
+export function isPlanRow(b: { tier_type?: string; info_only?: boolean }): boolean {
+  return !b.info_only && b.tier_type !== 'metered';
 }
 
 /** The declared window a bucket belongs to, if any. */

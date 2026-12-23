@@ -74,6 +74,7 @@ export function hostOf(url: string | undefined): string {
  * caption; this is the generic semantics of the window kind.
  */
 export function describeWindow(spec: CardLike, bucket: NormalizedQuotaBucket): string {
+  if (bucket.info_only) return 'Informational status — not quota capacity and not used for routing.';
   switch (classifyWindow(spec, bucket)) {
     case 'five_hour':
       return 'Rolling session allowance: the clock starts with your first request and the full allowance returns when the session expires. Unused capacity does not carry over.';

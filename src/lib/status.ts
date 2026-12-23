@@ -14,12 +14,14 @@ export const PRIORITY = {
   HIGH: 5,
   MODERATE: 10,
   LOW: 20,
+  UNKNOWN_RESET: 50,
   METERED_FALLBACK: 99,
   EXHAUSTED: 999,
+  INFO_ONLY: 1000,
 } as const;
 
 /** Single status vocabulary shared by the text report and the UI chip. */
-export type BucketStatus = 'unavailable' | 'cooldown' | 'metered' | WasteRiskLevel;
+export type BucketStatus = 'unavailable' | 'cooldown' | 'metered' | 'info' | WasteRiskLevel;
 
 /** A cooled-down (exhausted or unavailable) bucket gets the canonical stamp. */
 export function markCooledDown<T extends object>(
@@ -40,9 +42,10 @@ export function isCooldown(
   return !b.unavailable && b.routing_priority === PRIORITY.EXHAUSTED;
 }
 
-/** Map a bucket to its single status word (precedence: unavailable → cooldown → metered → risk). */
+/** Map a bucket to its single status word (precedence: unavailable → info → cooldown → metered → risk). */
 export function bucketStatus(b: NormalizedQuotaBucket): BucketStatus {
   if (b.unavailable) return 'unavailable';
+  if (b.info_only) return 'info';
   if (isCooldown(b)) return 'cooldown';
   if (b.tier_type === 'metered') return 'metered';
   return b.waste_risk;
@@ -57,6 +60,7 @@ const STATUS_LABEL: Record<BucketStatus, string> = {
   unavailable: 'UNAVAILABLE',
   cooldown: 'COOLDOWN',
   metered: 'METERED',
+  info: 'INFO',
   CRITICAL: 'CRITICAL',
   HIGH: 'HIGH',
   MODERATE: 'MODERATE',

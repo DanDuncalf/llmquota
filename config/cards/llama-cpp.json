@@ -1,0 +1,28 @@
+{
+  "id": "llama-cpp",
+  "label": "llama.cpp",
+  "company": "ggml-org",
+  "url": "http://127.0.0.1:9931/",
+  "website": "https://github.com/ggml-org/llama.cpp",
+  "palette": "teal",
+  "order": 445,
+  "aliases": [
+    "llama.cpp",
+    "llama-server",
+    "llama cpp",
+    "llamacpp"
+  ],
+  "shown": false,
+  "windows": [
+    {
+      "id": "llama-cpp-runtime",
+      "label": "Runtime status",
+      "kind": "other",
+      "tier": "metered",
+      "optional": true,
+      "display": "note"
+    }
+  ],
+  "usage": {},
+  "notes": "Local llama-server runtime — no subscription quota or billing windows; slot/context pressure is runtime load reported as one INFO status note, never quota capacity. Default port is 9931 on current builds; LLAMA_CPP_BASE_URL overrides connection URL at runtime (card url link stays 9931 unless overridden in user card). LLAMA_CPP_API_KEY (LLAMA_API_KEY fallback) matches llama-server --api-key."
+}

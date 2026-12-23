@@ -2,7 +2,7 @@
   "id": "cursor",
   "label": "Cursor",
   "company": "Anysphere",
-  "url": "https://cursor.com/dashboard",
+  "url": "https://cursor.com/dashboard/api",
   "website": "https://cursor.com",
   "palette": "emerald",
   "order": 150,
@@ -12,7 +12,41 @@
     "anysphere"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "cursor-models-monthly",
+      "label": "Cursor Models",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "optional": true,
+      "display": "percent"
+    },
+    {
+      "id": "cursor-api-monthly",
+      "label": "Other Models",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "optional": true,
+      "display": "percent"
+    },
+    {
+      "id": "cursor-unified-weekly",
+      "label": "Weekly",
+      "kind": "weekly",
+      "tier": "periodic_fixed",
+      "hours": 168,
+      "optional": true,
+      "display": "percent"
+    },
+    {
+      "id": "cursor-credits",
+      "label": "Prepaid credits",
+      "kind": "metered",
+      "tier": "metered",
+      "optional": true,
+      "display": "currency"
+    }
+  ],
   "usage": {},
-  "notes": "Fast/premium request allowance resets monthly. No public or stable usage API — the login token lives in Cursor's local state DB, so this card stays console-only."
+  "notes": "Legacy Cursor Models + Other Models monthly pools or unified Weekly pool via CURSOR_API_KEY (User key) or CURSOR_COOKIE; Enterprise pooled usage-summary fallback and optional prepaid credits."
 }

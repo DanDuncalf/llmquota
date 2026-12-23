@@ -22,7 +22,7 @@ import type { BucketSpec } from './windows.js';
  * Claude backup still shows its purchased credits, but they cannot be spent.
  */
 export function usableBackup(b: NormalizedQuotaBucket): boolean {
-  if (b.unavailable || isPlanRow(b)) return false;
+  if (b.info_only || b.unavailable || isPlanRow(b)) return false;
   if (b.capacity.backup_enabled !== true) return false;
   if ((b.capacity.balance_usd ?? 0) > 0 || (b.capacity.balance_credits ?? 0) > 0) return true;
   // "Unlimited credits" reports no number because there is no cap to report.
@@ -126,7 +126,7 @@ export function gateBlockedPlanWindows(
   if (blocked.size === 0) return buckets;
 
   return buckets.map((b) => {
-    if (b.unavailable || isMetered(b) || !blocked.has(accountKey(b))) return b;
+    if (b.unavailable || b.info_only || isMetered(b) || !blocked.has(accountKey(b))) return b;
     return markCooledDown(b);
   });
 }
@@ -134,23 +134,31 @@ export function gateBlockedPlanWindows(
 /**
  * Eligibility predicate for "next pick": plan windows must be at least
  * MIN_FREE_PCT free themselves *and* belong to an account that clears every
- * cap kind. Metered rows stay eligible as the paid fallback — their priority
- * (99) keeps them behind every usable plan window, so they only win when no
- * plan window qualifies.
+ * cap kind. On accounts with plan windows a metered row is eligible as the
+ * paid backup only via `usableBackup` (enabled `backup_enabled` and funded
+ * balance/credits); pure meter-only accounts without plan rows keep their
+ * non-unavailable metered rows eligible. Priority (99) keeps paid backups
+ * behind every usable plan window, so they only win when no plan window
+ * qualifies.
  */
 export function nextPickEligible(
   specFor: (provider: Provider) => BucketSpec | undefined,
   buckets: NormalizedQuotaBucket[],
 ): (b: NormalizedQuotaBucket) => boolean {
   const headroom = accountHeadroomMap(buckets, specFor);
+  const planKeys = new Set<string>();
+  for (const b of buckets) {
+    if (isPlanRow(b)) planKeys.add(accountKey(b));
+  }
 
   return (b) => {
-    if (isMetered(b)) return !b.unavailable;
+    if (b.info_only) return false;
+    if (isMetered(b)) return planKeys.has(accountKey(b)) ? usableBackup(b) : !b.unavailable;
     return hasRoutingHeadroom(b) && headroom.get(accountKey(b)) === true;
   };
 }
 
-export type ProviderAvailability = 'available' | 'backup' | 'cooldown' | 'unavailable';
+export type ProviderAvailability = 'available' | 'backup' | 'cooldown' | 'unavailable' | 'info';
 
 /** Provider-level routing status over all of its buckets, across accounts. */
 export function providerAvailability(
@@ -159,10 +167,15 @@ export function providerAvailability(
 ): ProviderAvailability {
   if (rows.length === 0) return 'unavailable';
 
-  const planRows = rows.filter((b) => isPlanRow(b));
+  const nonInfo = rows.filter((b) => !b.info_only);
+  if (nonInfo.length === 0) {
+    return rows.some((b) => !b.unavailable) ? 'info' : 'unavailable';
+  }
+
+  const planRows = nonInfo.filter(isPlanRow);
   if (planRows.length === 0) {
     // Meter-only providers (DeepInfra, DeepSeek) are usable while a row reports.
-    return rows.some((b) => !b.unavailable) ? 'available' : 'unavailable';
+    return nonInfo.some((b) => !b.unavailable) ? 'available' : 'unavailable';
   }
 
   const byAccount = new Map<string, NormalizedQuotaBucket[]>();
@@ -176,5 +189,5 @@ export function providerAvailability(
 
   if ([...byAccount.values()].some((own) => accountHasHeadroom(spec, own))) return 'available';
   if (rows.some(usableBackup)) return 'backup';
-  return rows.some((b) => !b.unavailable) ? 'cooldown' : 'unavailable';
+  return nonInfo.some((b) => !b.unavailable) ? 'cooldown' : 'unavailable';
 }

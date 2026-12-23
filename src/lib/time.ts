@@ -52,3 +52,13 @@ export function secondsUntilSundayUtc(now: Date = new Date()): number {
   next.setUTCHours(0, 0, 0, 0);
   return Math.max(0, Math.floor((next.getTime() - now.getTime()) / 1000));
 }
+
+/** Human label for time until reset: explicit "unknown" when reset timing is not reported. */
+export function formatResetLabel(capacity: {
+  resets_at?: string;
+  reset_in_seconds?: number;
+  reset_unknown?: boolean;
+}): string {
+  if (capacity.reset_unknown) return 'unknown';
+  return formatDuration(resetSeconds(capacity));
+}

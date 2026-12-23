@@ -106,24 +106,34 @@ free tier. Set `billing` for those you pay for; leave the rest empty.
 
 ## Starter library
 
-A fresh checkout ships **44 cards**: the 8 scraper-backed ones (Claude,
-ChatGPT, Antigravity, Kimi, MiniMax, DeepInfra, DeepSeek, Qwen — MiniMax and
-Qwen ship hidden) plus **36 hidden templates** that you can show as your fleet
-grows:
+A fresh checkout ships **47 cards**: **20 scraper-backed** ones (Claude
+(`anthropic`), ChatGPT (`openai`), Antigravity (`gemini`), Kimi (`moonshot`),
+DeepInfra (`deepinfra`), DeepSeek (`deepseek`), MiniMax (`minimax`), Qwen
+(`qwen`), OpenRouter (`openrouter`), Z.ai (`zai`), GitHub Copilot
+(`github-copilot`), Cursor (`cursor`), Windsurf (`windsurf`), Kiro (`kiro`),
+Ollama Cloud (`ollama-cloud`), Grok (`xai`), Gemini App (`gemini-app`), Trae
+(`trae`), Perplexity (`perplexity`), and llama.cpp (`llama-cpp`) — 6 ship shown
+by default: Claude, ChatGPT, Antigravity, Kimi, DeepInfra and DeepSeek) plus
+**27 hidden templates without a scraper** that you can show as your fleet
+grows (**47 = 20 + 27**):
 
 | group | cards |
 |---|---|
-| coding plans / agent IDEs | Grok (`xai`), Gemini (`google`), Mistral, Z.ai (GLM), GitHub Copilot, Cursor, Windsurf, Kiro, Perplexity, Trae |
-| inference APIs / gateways | Groq, Together AI, OpenRouter, Cerebras, Fireworks, Novita, SiliconFlow, Hyperbolic, Nebius, Lambda |
-| cloud platforms | Azure OpenAI, Vertex AI, AWS Bedrock, Doubao (Volcengine), Hunyuan, ERNIE |
-| other hosted APIs | Cohere, Hugging Face, Replicate, SambaNova, Chutes, OpenCode Zen, Requesty, Vercel AI Gateway |
-| local runtimes | Ollama, LM Studio |
+| coding plans / agent IDEs | Gemini (`google`), Mistral (`mistral`) |
+| inference APIs / gateways | Groq (`groq`), Together AI (`together`), Cerebras (`cerebras`), Fireworks AI (`fireworks`), Novita AI (`novita`), SiliconFlow (`siliconflow`), Hyperbolic (`hyperbolic`), Nebius AI Studio (`nebius`), Lambda (`lambda`) |
+| cloud platforms | Azure OpenAI (`azure-openai`), Vertex AI (`vertex`), AWS Bedrock (`bedrock`), Doubao (`volcengine`), Hunyuan (`hunyuan`), ERNIE (`baidu`) |
+| other hosted APIs | Cohere (`cohere`), Hugging Face (`huggingface`), Replicate (`replicate`), SambaNova (`sambanova`), Chutes (`chutes`), OpenCode Zen (`opencode-zen`), Requesty (`requesty`), Vercel AI Gateway (`vercel-ai`) |
+| local runtimes | Ollama (`ollama`), LM Studio (`lmstudio`) |
 
-Templates carry identity, palette, console link, sort order and agent aliases,
-and declare no windows (`"windows": []`), so a scraper you add later can
-report whatever rows the provider actually has.
+All 27 cards in the table above ship with `shown: false`, declare `"windows": []`
+and have no `SCRAPERS` entry (group counts `2 + 9 + 6 + 8 + 2 = 27`). Several
+hidden scraper-backed cards such as Cursor, Kiro, MiniMax, Windsurf, Grok (`xai`),
+Trae (`trae`) and Perplexity (`perplexity`) declare windows while still shipping
+`shown: false`. Ollama Cloud (`ollama-cloud`) and llama.cpp (`llama-cpp`) are
+separate scraper-backed cards from local Ollama (`ollama`), which remains in the
+local runtimes row above with no scraper.
 
-`shown: false` means **not available**: templates are excluded from the
+`shown: false` means **not available**: hidden cards are excluded from the
 dashboard grid, the "Available" panel, `summary.providers`,
 `summary.total_providers`, the text renderer and the agent's provider list.
 Show one in the Cards view (or `PUT /api/cards/<id>` with `"shown": true`)
@@ -131,9 +141,15 @@ and it appears on the next scrape tick — as UNAVAILABLE until a scraper report
 measurements for it. Hidden cards still appear in `GET /api/cards` and the Cards
 view so they can be shown.
 
-Gemini is represented twice on purpose: `gemini` (label *Antigravity*) tracks
-Google Code Assist OAuth accounts, while `google` is the AI Studio / Gemini API
-card. Show whichever you actually use.
+Three Google cards are separate on purpose: `gemini` (label *Antigravity*)
+tracks Google Code Assist / Antigravity OAuth pools, `google` (label *Gemini*)
+is the AI Studio / Gemini API card, and `gemini-app` (label *Gemini App*) tracks
+consumer Gemini web app 5-hour and weekly compute pools from
+`gemini.google.com/usage` via `GEMINI_WEB_COOKIE`. Each has its own card id;
+`gemini-app` registers only `SCRAPERS['gemini-app']` and never overwrites
+`SCRAPERS.gemini` or the scraperless `google` template. Show whichever you
+actually use. Endpoint research and deferred follow-up ideas behind the shipped
+scrapers and future surfaces live in [`scraper-plan.md`](scraper-plan.md).
 
 ## Managing cards in the UI
 

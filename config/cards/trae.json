@@ -11,7 +11,16 @@
     "trae ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "trae-usage",
+      "label": "Plan allowance",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "optional": true,
+      "display": "percent"
+    }
+  ],
   "usage": {},
-  "notes": "Agent IDE; plan limits are console-only."
+  "notes": "Hidden by default; set TRAE_REGION=intl (default) with TRAE_ACCESS_TOKEN (USD basic+bonus allowance) or TRAE_REGION=cn with TRAE_COOKIE (credits; aggregate reset is unknown so reset_unknown is set). Optional TRAE_GLOBAL_CLUSTER=sg|us selects intl host; TRAE_DEVICE_ID adds x-device-id on intl. Enterprise seats unsupported. CN users may override url to https://www.trae.cn in data/cards/trae.json."
 }

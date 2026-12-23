@@ -89,6 +89,7 @@ export class HttpError extends Error {
     readonly status: number,
     readonly url: string,
     readonly body: string,
+    readonly retryAfterSeconds?: number,
   ) {
     super(`HTTP ${status} from ${url}`);
     this.name = 'HttpError';
@@ -124,6 +125,83 @@ export async function httpJson<T>(
     }
   }
   throw lastErr;
+}
+
+export interface HttpJsonResult<T> {
+  data: T;
+  status: number;
+  headers: Headers;
+}
+
+/** Parse a Retry-After header value (integer seconds or HTTP date) into seconds from now. */
+export function parseRetryAfter(raw: string | null, nowMs: number = Date.now()): number | undefined {
+  if (raw === null) return undefined;
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) return Number.parseInt(trimmed, 10);
+  const at = Date.parse(trimmed);
+  if (!Number.isFinite(at)) return undefined;
+  return Math.max(0, Math.ceil((at - nowMs) / 1000));
+}
+
+/**
+ * Single-attempt JSON fetch for new scrapers: does not auto-retry 429s, defaults
+ * to manual redirects so credentials are never forwarded to another origin,
+ * exposes response headers (Retry-After), and never echoes body text in parse
+ * errors (upstream bodies can contain reflected tokens).
+ */
+export async function httpJsonMeta<T>(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = HTTP_TIMEOUT_MS,
+): Promise<HttpJsonResult<T>> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { redirect: 'manual', ...init, signal: ctrl.signal });
+    const text = await res.text();
+    if (!res.ok) {
+      throw new HttpError(
+        res.status,
+        url,
+        text.slice(0, 400),
+        parseRetryAfter(res.headers.get('retry-after')),
+      );
+    }
+    let data: T;
+    try {
+      data = (text ? JSON.parse(text) : {}) as T;
+    } catch {
+      const u = new URL(url);
+      throw new Error(`invalid JSON response from ${u.origin}${u.pathname} (HTTP ${res.status})`);
+    }
+    return { data, status: res.status, headers: res.headers };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Strict finite number from number or non-blank string (never "" -> 0). */
+export function strictNumber(raw: unknown): number | undefined {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : undefined;
+  if (typeof raw !== 'string' || raw.trim() === '') return undefined;
+  const n = Number(raw.trim());
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** Normalize epoch seconds, epoch ms, or ISO string to epoch ms within 2001..2100. */
+export function timestampMsFrom(raw: unknown): number | undefined {
+  const inRange = (ms: number): boolean => {
+    const y = new Date(ms).getUTCFullYear();
+    return y >= 2001 && y <= 2100;
+  };
+  const n = strictNumber(raw);
+  if (n !== undefined) {
+    const ms = n >= 1e9 && n < 1e11 ? n * 1000 : n >= 1e12 && n < 1e13 ? n : undefined;
+    return ms !== undefined && inRange(ms) ? ms : undefined;
+  }
+  if (typeof raw !== 'string') return undefined;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) && inRange(ms) ? ms : undefined;
 }
 
 export interface MinorMoney {
@@ -348,6 +426,7 @@ export function planWindowBucket(args: {
   reset_in_seconds: number;
   account?: string;
   resets_at?: string;
+  reset_unknown?: boolean;
   limit_window_hours?: number;
   limit_label?: string;
   last_updated?: string;
@@ -367,6 +446,46 @@ export function planWindowBucket(args: {
         ? { limit_window_hours: args.limit_window_hours }
         : {}),
       resets_at: args.resets_at,
+      ...(args.reset_unknown ? { reset_unknown: true } : {}),
+      ...(args.limit_label !== undefined ? { limit_label: args.limit_label } : {}),
+    },
+    last_updated: args.last_updated ?? new Date().toISOString(),
+    ...(args.notes !== undefined ? { notes: args.notes } : {}),
+  };
+}
+
+/**
+ * Informational bucket (runtime status or remaining-only count). Stored with
+ * metered tier so capacity shapes pass state Zod, but `info_only` overrides
+ * status, routing, summary and alert rules everywhere via shared predicates.
+ */
+export function infoBucket(args: {
+  provider: Provider;
+  model_id: string;
+  display_name: string;
+  window_label: string;
+  account?: string;
+  balance_count?: number;
+  balance_unit_label?: string;
+  limit_label?: string;
+  notes?: string;
+  last_updated?: string;
+}): RawBucket {
+  return {
+    model_id: args.model_id,
+    provider: args.provider,
+    ...(args.account !== undefined ? { account: args.account } : {}),
+    display_name: args.display_name,
+    window_label: args.window_label,
+    tier_type: 'metered',
+    info_only: true,
+    capacity: {
+      used_pct: 0,
+      reset_in_seconds: 0,
+      ...(args.balance_count !== undefined ? { balance_count: args.balance_count } : {}),
+      ...(args.balance_unit_label !== undefined
+        ? { balance_unit_label: args.balance_unit_label }
+        : {}),
       ...(args.limit_label !== undefined ? { limit_label: args.limit_label } : {}),
     },
     last_updated: args.last_updated ?? new Date().toISOString(),

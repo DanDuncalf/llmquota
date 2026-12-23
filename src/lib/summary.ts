@@ -9,11 +9,11 @@ import { isMetered } from './windows.js';
 import type { NormalizedQuotaBucket } from '../types/quota.js';
 
 export const isCriticalRow = (b: NormalizedQuotaBucket): boolean =>
-  !b.unavailable && b.waste_risk === 'CRITICAL';
+  !b.unavailable && !b.info_only && b.waste_risk === 'CRITICAL';
 
 export const isHighRow = (b: NormalizedQuotaBucket): boolean =>
-  !b.unavailable && b.waste_risk === 'HIGH';
+  !b.unavailable && !b.info_only && b.waste_risk === 'HIGH';
 
-/** A metered row that actually reported something (not unavailable). */
+/** A metered row that actually reported something (not unavailable or informational). */
 export const isUsableMeteredRow = (b: NormalizedQuotaBucket): boolean =>
-  !b.unavailable && isMetered(b);
+  !b.unavailable && !b.info_only && isMetered(b);

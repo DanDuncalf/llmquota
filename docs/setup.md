@@ -23,6 +23,15 @@ Environment variables already present in your OS/user environment always win, so
 | `openrouter` | OpenRouter | Prepaid credit pool, all models | `OPENROUTER_API_KEY` (`sk-or-v1-…`) | `openrouter.ai/api/v1/credits` · `openrouter.ai/api/v1/auth/key` |
 | `zai` | Z.ai GLM Coding Plan | 5h + weekly credit windows | `ZAI_API_KEY` | `api.z.ai/api/monitor/usage/quota/limit` (community-observed) |
 | `github-copilot` | GitHub Copilot | Monthly premium requests | none — shells out to `gh` (its own login) | `gh api /copilot_internal/user` (internal endpoint) |
+| `cursor` | Cursor | Legacy Cursor Models / Other Models monthly pools or unified Weekly pool; Enterprise `usage-summary` fallback + prepaid credits | `CURSOR_API_KEY` (`crsr_…` User key, not Admin) or `CURSOR_COOKIE` (only when key unset) | `api2.cursor.sh/auth/exchange_user_api_key` · `api2.cursor.sh/aiserver.v1.DashboardService/*` · `cursor.com/api/usage-summary` |
+| `windsurf` | Windsurf (Devin Desktop) | Devin daily + weekly quotas (Route A) + positive overage USD; legacy monthly credits + `planEnd` renewal (Route B) | `WINDSURF_API_KEY` (`windsurf_api_key` from `devin auth login`) + `DEVIN_ORG_ID` | `app.devin.ai/api/{org}/billing/quota/usage` · `server.codeium.com/exa.seat_management_pb.SeatManagementService/GetUserStatus` |
+| `kiro` | Kiro | Monthly credits (plan-only excluding overage) + postpaid overage spend | `KIRO_API_KEY` (`ksk_…` from `https://app.kiro.dev` → API Keys; paid plans only) | `q.us-east-1.amazonaws.com/` (`AmazonCodeWhispererService.GetUsageLimits`) |
+| `ollama-cloud` | Ollama Cloud | Monthly USD included credits (or legacy session/weekly pools) + purchased credits wallet | `OLLAMA_API_KEY` (from `https://ollama.com/settings/keys`) or none — local daemon proxy via `OLLAMA_HOST` without `Authorization` | `ollama.com/api/balance` (Bearer on key path only) · local `<OLLAMA_HOST>/api/balance` (no auth header) |
+| `xai` | Grok | Consumer weekly or legacy monthly credit pool + optional prepaid wallet (hidden card) | `GROK_OAUTH_TOKEN` or read-only `~/.grok/auth.json` (`grok login`; `GROK_AUTH_PATH` override) | `cli-chat-proxy.grok.com/v1/billing?format=credits` · `cli-chat-proxy.grok.com/v1/settings` |
+| `gemini-app` | Gemini App | Consumer Gemini web 5-hour session + weekly compute pools (hidden card) | `GEMINI_WEB_COOKIE` (full Cookie header from `https://gemini.google.com/usage` DevTools); optional `GEMINI_WEB_ACCOUNT_INDEX`, `GEMINI_WEB_LABEL` | `gemini.google.com[/u/N]/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery` |
+| `trae` | Trae | Intl USD allowance (basic + bonus) or CN credits pool (hidden card, `shown: false`) | Intl: `TRAE_ACCESS_TOKEN` (IDE JWT); CN: `TRAE_COOKIE` (`.trae.cn` Cookie header from `api.trae.cn` DevTools); optional `TRAE_REGION`, `TRAE_GLOBAL_CLUSTER`, `TRAE_DEVICE_ID` | `api-sg-central.trae.ai` or `api-us-east.trae.ai` `/trae/api/v1/pay/user_current_entitlement_list` · `api.trae.cn/cloudide/api/v3/common/GetUserToken` + `api.trae.cn/trae/api/v2/pay/user_current_entitlement_list` |
+| `perplexity` | Perplexity | Consumer web remaining query counts (Pro Search, Deep Research, Labs, Agentic Research) as `INFO` count rows — no denominators or reset countdowns (hidden card, `shown: false`) | `PERPLEXITY_SESSION_TOKEN` (session JWT, Bearer — wins over cookie) or `PERPLEXITY_COOKIE` (full Cookie header); optional `PERPLEXITY_USER_AGENT` | `www.perplexity.ai/rest/rate-limit/all` (GET only) |
+| `llama-cpp` | llama.cpp | Local `llama-server` runtime status (model alias, busy/total slots, per-slot `n_ctx`, sleeping flag, deferred requests) as ONE `INFO` note row — no quota bars (hidden card, `shown: false`) | `LLAMA_CPP_API_KEY` (matches `llama-server --api-key`, Bearer on `/props`/`/slots`/`/metrics` only) with `LLAMA_API_KEY` fallback; optional `LLAMA_CPP_BASE_URL` connection override (default `http://127.0.0.1:9931`) | local `<LLAMA_CPP_BASE_URL>` `/health` · `/props` · `/slots` · `/metrics` (GET only) |
 | `qwen` | Qwen | *no public API* | — (read from `~/.qwen/settings.json`) | — |
 
 ### Claude — needs one manual step
@@ -219,6 +228,412 @@ GEMINI_CLI_HOMES=/path/to/home-a,/path/to/home-b
 GEMINI_ACCOUNT_PROJECTS=me@example.com=my-gcp-project-123
 ```
 
+### Gemini App (consumer web) — manual cookie from gemini.google.com/usage
+
+Card `gemini-app` (label **Gemini App**, ships hidden with `shown: false`) tracks
+the **consumer Gemini web app** compute limits shown at
+`https://gemini.google.com/usage` (Google's compute-based limits refresh every
+5 hours until the weekly cap). There are **three separate Google cards** and
+they never share quota data or credentials:
+
+- `gemini` (label *Antigravity*): Antigravity / Google Code Assist OAuth pools
+  (`~/.gemini-profiles/<slug>` from `npm run gemini-login`). On **2026-06-18**
+  Google stopped serving individual Google AI Pro/Ultra Gemini CLI / Code
+  Assist OAuth (`retrieveUserQuota` 403 `SUBSCRIPTION_REQUIRED`,
+  `loadCodeAssist` `UNSUPPORTED_CLIENT`), so that route cannot supply consumer
+  web limits.
+- `google` (label *Gemini*): AI Studio / Gemini API card (separate hidden
+  template, no `SCRAPERS` entry today).
+- `gemini-app` (label *Gemini App*): consumer web `UsagePageQuery` GraphQL GET on
+  `gemini.google.com` (or `/u/N` slot prefix) via `GEMINI_WEB_COOKIE` only. It
+  registers ONLY `SCRAPERS['gemini-app']` — never overwrite `gemini` or `google`.
+
+**Copying the cookie from DevTools:** sign in to `https://gemini.google.com/usage`
+in your browser, open DevTools → **Network**, reload the page, click any request
+to `gemini.google.com`, and copy the full value of the `Cookie` **request**
+header. Paste it into `.env` (all three variables are blank in `.env.example`):
+
+- `GEMINI_WEB_COOKIE` — full Cookie header value. It must include `SID`,
+  `HSID`, `SSID`, `APISID`, `SAPISID`, `__Secure-1PSID`, usually
+  `__Secure-1PSIDTS`, and `OSID` — a missing `OSID` has been observed causing
+  `/app` to redirect to `ServiceLogin`. Never store it in URLs or commit `.env`.
+  The scraper NEVER reads browser cookie databases, DPAPI/App-Bound stores or
+  browser profiles on disk.
+- `GEMINI_WEB_ACCOUNT_INDEX` — optional non-negative integer `N >= 0` for the
+  browser's `/u/N` account slot (default `0` = bare
+  `https://gemini.google.com/...` path with no `/u/0`; `N > 0` prefixes both
+  request path and `Referer: https://gemini.google.com/u/N/usage`). Non-integer,
+  negative or non-digit values fall back to `0`. `/u/N` is local to your
+  browser profile and is NOT a stable account identity: the scraper never
+  iterates `/u/1..3` automatically and never switches slots on failure.
+- `GEMINI_WEB_LABEL` — optional safe display name (for example `work` or
+  `personal`). When non-blank after trim it is stamped as `account` on every
+  returned row; when blank `account` is omitted entirely (never `u/2`).
+
+**What renders on the card:** two `optional: true` windows — `gemini-app-5h`
+(`5h session`, `rolling_window`, 5h) and `gemini-app-weekly` (`Weekly`,
+`periodic_fixed`, 168h) — read from `viewer.if_can_see_usage_limits.rpcs.getUsageInfo`
+(falling back to `viewer.rpcs.getUsageInfo` across all `data.viewer` chunks).
+Pools under `if_extra_usage_enabled` are AI-credit/overage pools and are NEVER
+read. `percentageUsed` is a **0–1 used fraction** (`0.24` → `24%` used, `0` is
+kept as real `0%`); `remainingCredits` is ignored. `subscriptionTier` `"TIER1"`
+shows `Pro` in the row's `limit_label`; unverified tier strings are omitted.
+A pool missing a valid fraction or reset timestamp shows UNAVAILABLE on that
+window's own row; if neither pool is present the card shows ONE UNAVAILABLE
+`gemini-app-usage` placeholder. Never derives `renewal` from
+`windowRefreshesAt` (no verified Google One AI Pro/Ultra next-charge endpoint) —
+set `billing` in the Cards view manually if you want a renewal date. Because 5h
+and weekly are distinct cap kinds they stack in `accountHasHeadroom`.
+
+**Expiry, cookie rotation and failure reasons (stateless MVP):**
+`__Secure-1PSIDTS` rotates roughly every ~30 minutes and responses may carry
+`Set-Cookie` updates (`SIDCC`, `__Secure-1PSIDCC`), which this stateless version
+intentionally ignores and never persists. Chrome DBSC (Device Bound Session
+Credentials) can also make exported cookies non-renewable outside the browser.
+When a cookie expires or is rejected, re-copy a fresh `Cookie` header from
+DevTools into `.env` (and restart the service or use card Refresh). No
+`SAPISIDHASH`, no `batchexecute` `jSf9Qc` fallback, no `RotateCookies` and no
+cookie write-back exist in MVP. Transport uses `redirect: 'manual'` and a 15s
+timeout (`HTTP_TIMEOUT_MS`) with one attempt per scrape: redirect to
+`accounts.google.com`/`ServiceLogin` → session-expired reason; `google.com/sorry`
+→ Google verification challenge required (open `gemini.google.com/usage` in a
+browser); HTTP 401/403 → refresh `GEMINI_WEB_COOKIE`; HTTP 429 → rate limited
+(reason includes `Retry-After` seconds when positive); non-JSON/HTML or missing
+viewer/pools → response shape / JSON reason. Cookie values, response bodies and
+redirect URLs are never echoed into reasons. Cookies are sent only to
+`gemini.google.com` in the `Cookie` header. Google Terms restrict automated
+access that violates machine-readable instructions or bypasses protections —
+use your own account at normal minutes cadence (`SCRAPE_INTERVAL`, default 60s,
+never tight loops), and flip `shown: true` in the Cards view only if you want the
+card on the dashboard.
+
+### Trae — Intl USD allowance or CN credits (`trae`)
+
+Existing card `trae` (label **Trae**) ships hidden (`shown: false`) and registers
+`SCRAPERS['trae']`. It declares ONE shared optional window `trae-usage`
+(label **Plan allowance**, `kind: "monthly"`, `tier: "periodic_fixed"`, `display: "percent"`)
+whose `capacity.limit_label` carries the region's real unit — USD dollars on
+Intl or credits on CN. International (`trae.ai`) and CN (`trae.cn`) are separate
+accounts and regions: the scraper NEVER retries a credential against the other
+region's hosts, NEVER calls `ExchangeToken` (that endpoint spends and rotates
+Trae's refresh token and signs the IDE out), and NEVER reads IDE local storage,
+AES `storage.json` blobs, browser cookie databases or `.env` directly.
+
+Set `TRAE_REGION` to `intl` (default; case-insensitive after trim, unknown values
+fall back to `intl`) or `cn` (also case-insensitive after trim). Only five
+Trae variables exist in `.env.example` — all shipped blank:
+`TRAE_REGION`, `TRAE_ACCESS_TOKEN`, `TRAE_DEVICE_ID`, `TRAE_COOKIE` and
+`TRAE_GLOBAL_CLUSTER`. Leave the card hidden unless you use it, or turn on
+`shown` in the Cards view once configured.
+
+**International (`TRAE_REGION=intl`, `TRAE_ACCESS_TOKEN`):**
+1. In a signed-in Trae international IDE session (or the Trae user-config store
+   where you manage your own IDE config), copy the IDE JWT (`eyJ…`) value
+   yourself and paste it into `TRAE_ACCESS_TOKEN` in `.env`. Never paste the
+   literal `Cloud-IDE-JWT ` prefix or `Bearer ` — the scraper prepends the exact
+   scheme `Cloud-IDE-JWT ` (never `Bearer`) and sends `X-Cloudide-Token` and
+   `x-ide-token` with the raw token plus `x-app-id` `6eefa01c-1036-4c7e-9ca5-d891f63bfcd8`
+   and `x-app-version` / `x-ide-version` `3.5.51`.
+2. Pick the host cluster with `TRAE_GLOBAL_CLUSTER`: `sg` (default) calls
+   `POST https://api-sg-central.trae.ai/trae/api/v1/pay/user_current_entitlement_list`;
+   `us` calls `POST https://api-us-east.trae.ai/trae/api/v1/pay/user_current_entitlement_list`.
+   `TRAE_GLOBAL_CLUSTER` is the ONLY cluster variable — it is ignored on CN.
+3. Optional `TRAE_DEVICE_ID`: when non-blank after trim, its trimmed value is
+   sent as `x-device-id` on Intl requests only. When unset or blank the
+   `x-device-id` key is omitted entirely (some endpoints otherwise answer
+   HTTP 401 or body `code: 4014`, which needs an IDE-registered device id).
+
+Intl calls send JSON body `{}`, `redirect: 'manual'` and the `HTTP_TIMEOUT_MS`
+timeout with a single attempt (`httpJsonMeta`). The pure mapper takes the first
+valid active pack (`end_time` > now, numeric non-negative basic limit plus
+optional bonus limit, finite `total > 0` — never divided by zero and never
+filled from tier prices) and combines basic + bonus USD into ONE `trae-usage`
+row: `used = basic_used + bonus_used`, `total = basic_limit + bonus_limit`,
+`used_pct = roundPct(100 * used / total)`. `limit_label` keeps the basic/bonus
+split visible, e.g. `$6.00 of $25.00 used (basic $5/$20, bonus $1/$5)`; `renewal`
+is attached on that one row as `{ at: ISO(end_time), cycle: 'monthly', plan: display_desc, source: 'provider_api' }`
+(`plan` uses `display_desc` on pack or `entitlement_base_info`, never
+`package_name`, and is omitted when no label is reported). `limit_window_hours`
+is derived from `end_time - start_time` when both are valid.
+
+**CN (`TRAE_REGION=cn`, `TRAE_COOKIE` — MVP cookie route only):**
+1. Sign in to the Trae CN dashboard in your browser, open DevTools → **Network**,
+   reload, and select a request to `api.trae.cn`. Copy the full `Cookie` **request**
+   header value (`.trae.cn` parent cookies) into `TRAE_COOKIE`. Local Storage
+   `Cloud-IDE-Token` is NOT accepted by `GetUserToken` — copying it from
+   Application → Local Storage will fail; copy the `Cookie` header instead.
+2. Call 1 is `POST https://api.trae.cn/cloudide/api/v3/common/GetUserToken` with
+   headers `Cookie`, `Content-Type: application/json`, `Origin: https://www.trae.cn`,
+   `Referer: https://www.trae.cn/` and body `{}`. The returned `Result.Token` JWT
+   is trimmed and held ONLY in an in-memory variable (never written to disk,
+   never logged or placed in `notes`/`unavailable_reason`/URLs).
+3. Call 2 is `POST https://api.trae.cn/trae/api/v2/pay/user_current_entitlement_list`
+   with `Authorization: Cloud-IDE-JWT <Result.Token>`, the same `Cookie` header,
+   `Content-Type`/`Origin`/`Referer` headers and JSON body
+   `{"require_usage": true, "full_data": true}` — `require_usage: true` (boolean)
+   is MANDATORY on v2 because omitting it can return packs without usage amounts
+   and look like 0 used. `GetUserToken` exchanges the cookie for a short-lived
+   token without rotating the cookie, and `Set-Cookie` responses are ignored.
+
+CN MVP supports ONLY this `TRAE_COOKIE` exchange route. `TRAE_ACCESS_TOKEN`
+without `TRAE_COOKIE` on CN returns the missing-`TRAE_COOKIE` UNAVAILABLE
+placeholder with **zero HTTP calls**: the optional `ide_user_ent_usage` CN JWT
+fallback from `docs/scraper-plan.md` is excluded from MVP (and `ide_user_ent_usage`
+is never called), and `TRAE_GLOBAL_CLUSTER` is ignored so CN always uses
+`https://api.trae.cn` (never `trae.ai` hosts).
+
+**CN credits math, unknown reset and unlimited packs:** when `is_credits_billing === true`
+and `usage_summary` has finite `total_amount > 0` and `consumed_amount >= 0`, the
+aggregate is authoritative: one `trae-usage` row with `used_pct = roundPct(100 * consumed_amount / total_amount)`
+and `limit_label` `<used> / <total> credits` (no `$`). Because CN packs have
+independent bonus/sign-in expiries and no authoritative aggregate reset
+timestamp, the row sets `capacity.reset_unknown: true` and `reset_in_seconds: 0`
+and leaves `resets_at` undefined (never inferred from a pack's `end_time`).
+UI, text and CLI render `unknown` reset and `classifyRisk` returns
+`waste_risk: 'NONE'`, `routing_priority: 50` (`PRIORITY.UNKNOWN_RESET`) and
+`waste_score: 0` rather than a CRITICAL expiry countdown. `notes` lists active
+plan labels (`group_type === 0`, `status` omitted or `1`, `display_desc`) joined
+by ` · `.
+
+When `is_credits_billing !== true` or `total_amount <= 0`/invalid, the parser
+falls back to summing active non-expired packs (pack `status` omitted or `1`,
+normalized `entitlement_base_info.end_time` → `expire_time` > now) reading
+`credits_limit` from `entitlement_base_info.quota` or
+`product_extra.subscription_extra.quota`: `limit === 0` feature packs, negative
+limits other than `-1`, non-numeric limits like `"abc"` and packs with invalid
+`usage.credits_amount` are skipped (`strictNumber` never coerces `"abc"` to 0);
+`usage.credits_amount` defaults to `0` ONLY when omitted/null on a positive-limit
+pack. Root `is_dollar_usage_billing === true` labels the sum `<used> / <total> USD`
+instead of `credits`. An active non-expired pack with `credits_limit === -1`
+renders an informational `infoBucket` row (`info_only: true`, `INFO` chip,
+`limit_label: "Unlimited"`, `balance_unit_label` omitted, no percent bar and never
+`next_pick`), not a 0% quota row.
+
+**Enterprise seat guard, failure placeholder and non-secret errors:**
+`isTraeEnterpriseJwt` decodes only the JWT payload locally (base64url JSON, no
+network call) and returns true when `data.tob_tenant_id` is truthy or
+`data.tenant_id` starts with `'tob'`. On Intl an enterprise `TRAE_ACCESS_TOKEN`
+returns `UNAVAILABLE` with exact reason `Trae enterprise seat quota is not exposed by consumer endpoints`
+and **0 HTTP calls** (enterprise hosts 404 and personal endpoints would return
+the user's personal free pack instead). An exchanged CN JWT matching that check
+stops before Call 2 after 1 HTTP call with the same reason.
+
+Every total/auth/business/shape/timeout failure returns ONE undeclared
+`trae-entitlements` UNAVAILABLE placeholder (`window_label: "Plan allowance"`,
+`tier_type: "periodic_fixed"`) so `reconcileCardWindows` passes that single row
+through without synthesizing a second `trae-usage` row (pure parsers return `[]`
+on invalid/empty data and the wrapper substitutes the placeholder). HTTP 401/403
+advises refreshing `TRAE_ACCESS_TOKEN` (Intl) or `TRAE_COOKIE` (CN); business
+`code: 1001` on CN or missing `Result.Token` returns `Trae CN session expired — re-paste TRAE_COOKIE`
+after 1 call; `code: 4014` reports the device/token reason mentioning `4014` and
+`TRAE_DEVICE_ID`; `code: 4008`/`4011` report a rate/quota block with the numeric
+code and back off (never retried in a tight loop); HTTP 429 mentions `429` and
+`Retry-After` seconds when positive. Reasons NEVER echo cookie values, JWTs,
+`ExchangeToken` URLs, upstream `message`/`body` text or `err.message`.
+
+**Card console URL for CN users:** shipped `url` stays `https://www.trae.ai/`
+(`website` stays `https://www.bytedance.com`, no `billing` key on the card because
+Intl `renewal` is provider-reported and CN has no confirmed billing cycle).
+CN users who want the card header link to open CN can override `url` to
+`https://www.trae.cn` in a personal `data/cards/trae.json` override (or via the
+Cards view) — never edit the read-only shipped `config/cards/trae.json` and never
+put tokens in `data/cards/trae.json`.
+
+### Perplexity — remaining query counts (`perplexity`)
+
+The existing Perplexity card (`id: "perplexity"`, ships `shown: false`) reports
+**remaining-only query counts** from ONE read-only consumer web endpoint:
+`GET https://www.perplexity.ai/rest/rate-limit/all`. The response gives remaining
+counts with **no total denominators and no authoritative reset timestamps**, so
+every row is emitted through `infoBucket()` with `info_only: true`,
+`balance_count` and `balance_unit_label: "queries"`:
+
+- `remaining_pro` → `perplexity-pro` (`Pro Search`), `remaining_research` →
+  `perplexity-research` (`Deep Research`), `remaining_labs` → `perplexity-labs`
+  (`Labs`), `remaining_agentic_research` → `perplexity-agentic` (`Agentic Research`)
+  — always emitted in that fixed order when present, all 4 declared
+  `"optional": true` with `"kind": "other"`, `"tier": "metered"`, `"display": "note"`.
+- Rows render a neutral **`INFO`** chip and text like `600 queries` (an explicit
+  `0` remaining is preserved as `0 queries`) with **no percent bar**. Counts are
+  never converted to `used_pct` bars, never infer denominators from peak remaining
+  or plan price tables, and never carry `resets_at` or a countdown (limits are
+  rolling — Pro Search weekly average-use, Research monthly rolling — not fixed
+  UTC midnight). `enrichBucket` gives `waste_risk: 'NONE'`, `routing_priority` 1000
+  (`PRIORITY.INFO_ONLY`); rows are excluded from `next_pick`, `accountHasHeadroom`
+  and `usableBackup`. An info-only card reports provider availability `'info'`
+  (never green `available` capacity, never `summary.unavailable` alerts).
+- Partial delivery omits the other 3 optional windows cleanly via
+  `reconcileCardWindows` (`remaining_labs` alone is enough for 1 row). Only when
+  **all four** fields are missing or invalid (or on missing credentials, HTTP or
+  JSON failure) does the scraper return ONE undeclared `perplexity-usage`
+  `UNAVAILABLE` row so `reconcileCardWindows` never synthesizes duplicate rows.
+- `model_specific_limits`, `free_queries` and `sources.*` are ignored in MVP.
+
+**Manual credentials (never auto-reads browser cookie stores or `.env` directly):**
+
+1. `PERPLEXITY_SESSION_TOKEN` (preferred): session JWT (`eyJ…`) copied from
+   `www.perplexity.ai` DevTools. When trimmed non-blank it **wins over
+   `PERPLEXITY_COOKIE`** and is sent ONLY as `Authorization: Bearer <token>` —
+   **no `Cookie` header is sent alongside it** (avoids mixing two sessions).
+2. `PERPLEXITY_COOKIE` (fallback when token blank): full `Cookie` request header
+   copied from a signed-in `https://www.perplexity.ai/` DevTools → **Network** →
+   `/rest/rate-limit/all` request. Include `__Secure-next-auth.session-token` or
+   `__Secure-authjs.session-token` (or `next-auth.session-token` /
+   `authjs.session-token`), any `.0`/`.1` chunks **in order**, and `cf_clearance`
+   if copied from the same browser. Sent as `Cookie` with **no `Authorization`**.
+
+Both are sent ONLY to `https://www.perplexity.ai` with `Accept: application/json`,
+`Origin: https://www.perplexity.ai`, `Referer: https://www.perplexity.ai/`,
+`X-App-ApiVersion: 2.18`, `X-App-ApiClient: default`, and `User-Agent` from trimmed
+`PERPLEXITY_USER_AGENT` when non-blank else a built-in Chrome/131 Windows UA.
+Set `PERPLEXITY_USER_AGENT` to the exact browser User-Agent when pasting a
+`cf_clearance` cookie — Cloudflare binds `cf_clearance` to its UA. Requests use
+`redirect: 'manual'` (3xx refused, never followed) and an `HTTP_TIMEOUT_MS`
+`AbortController` timeout. When **neither** credential is set, the scraper makes
+**0 HTTP calls** and returns `perplexity-usage` UNAVAILABLE with reason
+`set PERPLEXITY_SESSION_TOKEN or PERPLEXITY_COOKIE from www.perplexity.ai DevTools`.
+
+**MVP scope cuts (do not re-add without a separate verified plan):** never calls
+`/rest/billing/credits` (`balance_cents` units are unverified USD vs Computer
+credits — there is **no `perplexity-credits` window or row**), never calls
+`/api/user` (`subscription_tier` unverified — plan `limit_label` omitted), and
+**NEVER** calls `/rest/sse/perplexity_ask` or any SSE/chat probe (creates threads
+and burns real query quota). Developer `pplx-…` API balances are **not** covered:
+`pplx-` keys have no balance endpoint and console group balances need a separate
+console web session (the card's `"pplx"` alias is only a name search alias).
+
+**Cloudflare / TLS / ToS caveats:** Cloudflare Bot Management frequently
+challenges plain Node `fetch` because of its TLS fingerprint (unattended
+reliability roughly 50–60%). HTTP 403, header `cf-mitigated: challenge`, or a
+case-insensitive HTML `<html` / `Just a moment` body (even on HTTP 200 or 503)
+returns UNAVAILABLE with the exact reason `Perplexity Cloudflare challenge — paste
+a fresh session cookie or retry later` — re-paste a fresh session cookie/token
+(and matching `PERPLEXITY_USER_AGENT`). The scraper never uses a browser-TLS
+impersonation dependency, never runs a Cloudflare bypass solver, never follows
+redirects, and **never retries** 401/403/429 within a call (poll on normal minutes
+`SCRAPE_INTERVAL` cadence). 401 tells you to re-paste the credential; 429 is one
+attempt and appends `— retry in <sec>s` when `Retry-After` is a positive integer
+or future HTTP-date (`parseRetryAfter`). `unavailable_reason`/`notes` and logs
+never contain cookie/token values, `location` URLs, body text or `err.message`.
+Card `url` stays `https://www.perplexity.ai/settings/account` (`website` stays
+`https://www.perplexity.ai`); show the hidden card manually from the Cards view if
+you want it on the dashboard.
+
+### llama.cpp — local runtime status (`llama-cpp`)
+
+The existing llama.cpp card (`id: "llama-cpp"`, `label: "llama.cpp"`, ships
+`shown: false`, `url` `http://127.0.0.1:9931/`) is **local runtime status, not
+subscription quota**: `llama-server` has no billing cycle, credit wallet or native
+rate-limit window, and slot/KV occupancy is runtime pressure. The scraper emits
+**one** `infoBucket()` row with `info_only: true` and `tier_type: "metered"` (storage
+tier only — declared window `llama-cpp-runtime`, `"label": "Runtime status"`,
+`"kind": "other"`, `"tier": "metered"`, `"optional": true`, `"display": "note"`):
+
+- It carries **no `balance_count`** and **no percent bar**: all status is textual in
+  `notes` — e.g. `ready · model qwen-local · 1/2 slots busy · n_ctx 4096/slot` plus
+  `· sleeping` when `is_sleeping === true` and `· requests_deferred 3` when metrics
+  are fetched and report `llamacpp:requests_deferred >= 0`. When `/slots` was not
+  fetched or failed, the slot segment falls back to `<N> total slots` from
+  `props.total_slots` and **never fabricates `0/N slots busy`**.
+- UI `WindowRow` checks `isUnavailable` first and `info_only` before `display`, so
+  with no `balance_count` it renders `notes` directly under a neutral **`INFO`**
+  chip; text renderer `rowFor` does the same with `INFO` status. After downstream
+  `enrichBucket` the row has `waste_risk: 'NONE'`, `routing_priority` 1000
+  (`PRIORITY.INFO_ONLY`) and never wins `next_pick` (`nextPickEligible` false),
+  never counts in `accountHasHeadroom`, never counts as paid backup or metered
+  capacity, and never fires threshold alerts. `providerAvailability` reports
+  `'info'` on a healthy runtime row.
+
+**Start `llama-server` and flags:**
+
+- Default port on current llama.cpp builds is **`9931`** (`common/common.h`
+  `port = 9931`), **not** `8080` — many Docker compose or older examples pass
+  `--port 8080`. Point LLMQuota at the port with `LLAMA_CPP_BASE_URL` (for example
+  `LLAMA_CPP_BASE_URL=http://127.0.0.1:8080` when started with `--port 8080`).
+- `--api-key <key>` (or upstream `LLAMA_API_KEY` env when launching `llama-server`)
+  protects `/props`, `/slots` and `/metrics`; **`/health` is public even with
+  `--api-key`** and its 503 loading response comes from pre-routing middleware
+  before auth.
+- **`--metrics` is optional:** without it `props.endpoint_metrics` is `false` (or
+  `GET /metrics` returns `501`), so `/metrics` is not fetched / its `501` is skipped
+  silently and the runtime row is still healthy without `requests_deferred`.
+- **`--no-slots` is optional:** without `/slots` enabled, `props.endpoint_slots`
+  is `false` (so `/slots` is not requested) or `/slots` returns `501` (treated as
+  slots unavailable for that scrape, not a server failure). `--props` gates
+  **POST** `/props` only — this scraper always sends **`GET`** `/props`.
+
+**Connection URL and API key env (`.env`):**
+
+- `LLAMA_CPP_BASE_URL` (blank default `http://127.0.0.1:9931`): overrides the fetch
+  base URL at runtime; trailing slashes are stripped (`http://127.0.0.1:8080/` →
+  `http://127.0.0.1:8080`). Must be a clean `http:` or `https:` URL with **no
+  embedded `user:pass` credentials** and **no query or hash** — invalid values
+  return UNAVAILABLE with reason `LLAMA_CPP_BASE_URL must be a valid http(s) URL
+  without embedded credentials` and **0 HTTP calls** (userinfo rejection also
+  prevents passwords leaking into the `unreachable at <base>` reason). It
+  **controls connection only**: the card header chip / footer console link (`url`)
+  stays `http://127.0.0.1:9931/` unless you override the card itself (Cards view /
+  user card override). Requests use `redirect: 'manual'` so Bearer headers are
+  never forwarded to a redirect target.
+- `LLAMA_CPP_API_KEY` (blank by default): paste the key matching `llama-server
+  --api-key`. Trimmed non-blank `LLAMA_CPP_API_KEY` **wins**; when blank it falls
+  back to trimmed non-blank `LLAMA_API_KEY` (upstream `llama-server` env name). When
+  a key is set it is sent ONLY as `Authorization: Bearer <key>` on `/props`,
+  `/slots` and `/metrics` — **never** on `/health` and **never** in URL query
+  strings. When neither is set `Authorization` is omitted entirely.
+
+**Probe flow, tolerances and failure reasons:**
+
+1. `GET <base>/health` (headers `Accept: application/json` only, 1 attempt, per-request
+   `HTTP_TIMEOUT_MS` `AbortController` timer cleared in `finally` around fetch and
+   body read): fetch throw/timeout/body-read failure → UNAVAILABLE reason
+   `llama-server unreachable at <base>` (1 fetch call, `/props` not attempted);
+   HTTP `503` → UNAVAILABLE reason `llama-server loading model` (1 fetch call —
+   NOT an API-key error even when a wrong key is configured); other non-2xx →
+   `llama-server health check failed (HTTP <status>)`. Any 2xx health response is
+   accepted as ready.
+2. `GET <base>/props`: 401 or 403 → UNAVAILABLE reason `invalid API key — set
+   LLAMA_CPP_API_KEY` (exact upstream auth guidance string; never contains the
+   submitted key or body text); 503 → `llama-server loading model`; other non-2xx
+   (including 3xx manual redirects), non-JSON body or non-object JSON →
+   `llama-server /props returned an unexpected response`. No `/slots` or `/metrics`
+   call is made when `/props` fails.
+3. `GET <base>/slots` **only when `props.endpoint_slots !== false`** (`undefined`
+   counts as enabled, matching upstream default) — URL is literally
+   `<base>/slots` with **no query string at all**. NEVER passes `fail_on_no_slot`:
+   upstream checks non-empty query value, so even `fail_on_no_slot=0` triggers
+   failure mode. HTTP `501`, other non-200, invalid/non-array JSON or network
+   failure → `slots` treated as unknown for this scrape (healthy row still
+   returned using `props.total_slots`).
+4. `GET <base>/metrics` **only when `props.endpoint_metrics === true`** (omitted or
+   `false` → never requested) — fetched as plain text via `res.text()` (NEVER
+   `httpJsonMeta`/`JSON.parse` because Prometheus format is `llamacpp:...` text,
+   not JSON). Only HTTP 200 plain text is parsed: `parseLlamaPromMetrics` keeps
+   label-free `llamacpp:` series (ignores `#` comments, `{...}` labeled lines and
+   non-finite values), and `requests_deferred` is read from
+   `'llamacpp:requests_deferred'`. HTTP `501` or fetch failure skips metrics
+   silently while keeping the healthy runtime row.
+
+All failure rows are `unavailableBucket` on the **declared** `llama-cpp-runtime`
+window id (`tier_type: "metered"`, `window_label: "Runtime status"`), so
+`reconcileCardWindows` returns the single row unchanged (length 1, never a
+duplicate UNAVAILABLE row) and the UI renders `unavailable_reason` cleanly in its
+`isUnavailable` branch. Failure strings never include response bodies, `location`
+headers or `err.message`, and the module never logs credentials or errors.
+
+**MVP scope cuts and safety:** never fetches `/models` or `/v1/models` (so
+router-mode child-model `status.value` is out of MVP — non-router mode is the
+supported target; in router mode `/health` 200 with an unloaded child is not
+probed further), never calls `POST /props`, and **NEVER calls `/v1/chat/completions`
+or any inference/chat endpoint** (burns tokens / mutates KV cache). Slot
+`prompt`/`generated` strings (present only with `LLAMA_SERVER_SLOTS_DEBUG`) and
+`props.model_path`/`model_ftype` paths are **never read or persisted** — `notes`
+uses only `model_alias` (fallback `'model loaded'`), slot busy/total numbers,
+`n_ctx`, `is_sleeping` and `requests_deferred`. Cumulative `/metrics` counters and
+between-scrape throughput gauges are never converted into 1h/5h/24h historical
+rollups or `used_pct` bars. Show the hidden card from the Cards view (or user card
+override `"shown": true`) when running a local `llama-server`.
+
 ### Qwen — no public quota endpoint
 
 Your Qwen CLI is configured against an **Alibaba ModelStudio Token Plan**
@@ -291,6 +706,236 @@ gh auth login   # once; needs the gh CLI on PATH
 The card shows the monthly premium-request allowance (percentage left, reset
 date, plan name). No `gh`, or no Copilot seat on the account → UNAVAILABLE
 with the reason.
+
+### Cursor — User API key (or session cookie)
+
+Cursor's card ships hidden (`shown: false`) and scrapes read-only dashboard RPCs —
+it never reads Cursor IDE `state.vscdb` or browser cookie stores and never calls
+`SetHardLimit` or inference endpoints.
+
+1. Open <https://cursor.com/dashboard/api> (Dashboard → API Keys) and create a
+   **User API key** (`crsr_…`). A Team Admin key (`admin:*` scope) is rejected by
+   the token exchange and is not supported.
+2. Paste it into `.env` (gitignored; never commit `.env`):
+   `CURSOR_API_KEY=crsr_your_key_here`
+3. Optional `CURSOR_TEAM_ID` sets `x-cursor-team-id` on the DashboardService RPCs
+   (and is never sent to the exchange endpoint).
+4. Optional `CURSOR_COOKIE` accepts a pasted `WorkosCursorSessionToken` value from
+   `cursor.com/dashboard` (bare value, `WorkosCursorSessionToken=…`, or full Cookie
+   header). It is used **only when `CURSOR_API_KEY` is unset/blank**: a set-but-failing
+   `CURSOR_API_KEY` returns UNAVAILABLE rather than mixing accounts via cookie.
+
+How it works: `CURSOR_API_KEY` is exchanged in memory at
+`POST api2.cursor.sh/auth/exchange_user_api_key` for a ~1h JWT (cached per SHA-256
+of the key and refreshed when under 5 minutes remain, or once after an RPC 401; the
+returned refresh token is ignored and never rotated). Quota reads are cached for
+120s in memory and honor `Retry-After` on HTTP 429. Legacy plans emit two
+alternative `monthly` pools (`cursor-models-monthly` and `cursor-api-monthly`, both
+already in 0–100 percent units); merged/unified plans (`isMerged`, weekly
+`includedUsagePeriod`, or `unified*` membership) emit `cursor-unified-weekly`
+(168h weekly reset, monthly billing date on renewal). When period percent fields
+are absent (Enterprise/token-based plans), it tries `cursor.com/api/usage-summary`
+with a same-account cookie derived from the exchanged JWT (or `CURSOR_COOKIE` on
+the cookie path) and maps `overall`/`pooled` cents to used %. Positive prepaid
+credit balances (`GetComplatCreditBalance` `usdRemainingCents`) add a funded
+`cursor-credits` metered row and are omitted at $0.
+
+After saving `.env`, restart the dashboard service (or refresh the card in the UI)
+and enable the hidden Cursor card in the Cards view if you want it on the dashboard.
+Missing credentials or failed requests render UNAVAILABLE with a non-secret reason.
+
+### Windsurf / Devin Desktop — CLI token and org id
+
+Windsurf's card ships hidden (`shown: false`) and models current Devin plans:
+Pro has daily + weekly caps, Max has weekly only (`hide_daily_quota: true`), and
+legacy Enterprise plans can report `BILLING_STRATEGY_CREDITS` monthly credits.
+The scraper never reads browser localStorage, cookie databases, SQLite, or Devin
+CLI `credentials.toml` itself.
+
+1. Run the official Devin CLI login once: `devin auth login`.
+2. Open the Devin CLI `credentials.toml` file in a text editor, copy the value of
+   `windsurf_api_key` (`devin-session-token$…`), and set both variables in
+   `.env` (gitignored; never commit `.env`): `WINDSURF_API_KEY=<pasted value>`
+   and `DEVIN_ORG_ID=<org slug or org_... / org-... id>` from the
+   <https://app.devin.ai/> browser URL.
+
+Bare `org_…`/`org-…` ids use `/api/organizations/<id>/billing/quota/usage` with
+`x-cog-org-id`; bare slugs use `/api/org/<slug>/billing/quota/usage`. Only an HTTP
+404 tries the alternate bare-id/slug path once — 401/403/429 never fall back or
+retry, and never switch to another org.
+
+Route A `GET https://app.devin.ai/api/<org>/billing/quota/usage` is the sole
+daily/weekly source in MVP; its `daily_percentage`/`weekly_percentage` are
+already **used** percent (2 means 2% used, not 98% remaining).
+`hide_daily_quota`/`hide_weekly_quota` omit that optional row, malformed or
+past-reset expected windows render UNAVAILABLE on that window id, and
+`overage_balance` (USD dollars; `overage_balance_cents / 100` fallback) emits
+`windsurf-overage` only when positive with `backup_enabled: true` and no monthly
+reset. After Route A succeeds, Route B
+`POST https://server.codeium.com/exa.seat_management_pb.SeatManagementService/GetUserStatus`
+sends the token in body `metadata.apiKey` (no `Authorization` header) best-effort
+for legacy monthly credits (`usedPromptCredits / monthlyPromptCredits * 100`) and
+`planEnd` monthly `renewal` — Route B remaining-percent fields never emit
+daily/weekly bars, and a Route A 401/403 never falls back to Route B: the card
+returns UNAVAILABLE advising `run devin auth login and update WINDSURF_API_KEY (check DEVIN_ORG_ID)`. CLI tokens persist until logout or revocation.
+
+Restart the dashboard service (or refresh the card in the UI) and enable the
+hidden Windsurf card in the Cards view if you want it on the dashboard.
+
+### Kiro — API key (paid plans)
+
+Kiro's card ships hidden (`shown: false`) and reads monthly credit usage and
+postpaid overage charges with an official user API key (`ksk_…`). Only paid
+plans (Pro / Pro+ / Pro Max / Power) can create API keys; Free-plan users need
+OAuth, which this MVP deliberately does not read (no `kiro-cli` SQLite database,
+no `~/.aws/sso/cache` token file, no refresh-token rotation).
+
+1. Open <https://app.kiro.dev> → **API Keys** and create a key (`ksk_…`).
+2. Add it to `.env` (gitignored; never commit `.env`):
+
+   `KIRO_API_KEY=ksk_your_key_here`
+
+The scraper POSTs `AmazonCodeWhispererService.GetUsageLimits` to
+`https://q.us-east-1.amazonaws.com/` with `tokentype: API_KEY` and body
+`{"origin":"AI_EDITOR","resourceType":"AGENTIC_REQUEST"}` (no `profileArn`).
+`kiro-monthly` reports plan-only usage: `currentUsage` includes overage credits,
+so the parser computes `(currentUsage - currentOverages) / usageLimit` from
+`*WithPrecision` fields with integer fallback. `nextDateReset` is Unix seconds
+and sets both `resets_at` and `monthly` `renewal` (`subscriptionTitle` becomes
+`renewal.plan`). Bonus pack summaries appear in `notes` only — bonus `expiresAt`
+never moves the monthly reset.
+
+`kiro-overage` (optional) reports `spend_usd` from `overageCharges` in USD with
+`overageCap`/`overageRate` context and `overageStatus` in notes. It is postpaid
+spend, not a prepaid wallet: `backup_enabled` stays unset and `usableBackup`
+never treats it as funded backup capacity. Missing key, invalid/missing CREDIT
+breakdown, HTTP 401/403/429 (never retried), or timeout returns UNAVAILABLE with
+a non-secret reason on undeclared `kiro-usage`.
+
+Restart the dashboard service (or refresh the card in the UI) and enable the
+hidden Kiro card in the Cards view if you want it on the dashboard.
+
+### Ollama Cloud — /api/balance credits and local proxy fallback
+
+Ollama Cloud has its own card, `ollama-cloud` (ships hidden, `shown: false`). It
+is separate from the local Ollama runtime card `ollama` (`config/cards/ollama.json`),
+which this scraper never touches and which still has no scraper of its own.
+
+**Option 1 — `OLLAMA_API_KEY` (direct cloud, recommended):** create an API key at
+<https://ollama.com/settings/keys> and add it to `.env` (gitignored):
+
+`OLLAMA_API_KEY=your_ollama_key_here`
+
+Only `GET https://ollama.com/api/balance` is called, with `Authorization: Bearer`
+sent **only** to `ollama.com` (`redirect: 'manual'`). Single account env only (no
+`OLLAMA_API_KEY_2` loop). The key is never forwarded to `OLLAMA_HOST` or any local
+proxy.
+
+**Option 2 — local signed-in daemon proxy (when `OLLAMA_API_KEY` is unset/blank):**
+the scraper calls `GET <OLLAMA_HOST>/api/balance` with **no `Authorization` header**
+(`OLLAMA_HOST` defaults to `http://127.0.0.1:11434` and must be an `http:` or
+`https:` URL without embedded userinfo). The local daemon strips caller auth and
+signs upstream `ollama.com` with its own machine key (`ollama signin`). Daemons
+without `/api/balance` return 404 → one UNAVAILABLE `ollama-balance` row whose
+reason says `set OLLAMA_API_KEY or upgrade/sign in to local Ollama` (never retried
+in a loop).
+
+Mapping (`balance_usd` inside `included` is **remaining** included USD):
+
+- Modern `included.allowance_usd > 0` with finite `balance_usd` in `0..allowance_usd`
+  and valid `period.until` → `ollama-monthly` `used_pct = roundPct(100 * (allowance_usd - balance_usd) / allowance_usd)`
+  with `limit_label` `$72.50 of $100.00 left`, `resets_at` from `period.until` (a
+  credit reset, not a billing charge date — no `renewal` attached and no fixed
+  `hours`), and remaining dollars in `limit_label` only (not `capacity.balance_usd`).
+  `allowance_usd === 0` is a pay-as-you-go signal and omits the optional monthly row.
+- Legacy `included.session` / `included.weekly` `remaining_percent` (0–100 **remaining**)
+  → `ollama-session` (`used_pct = 100 - remaining_percent`, `limit_window_hours: 5`,
+  label `Session`) and `ollama-weekly` (`limit_window_hours: 168`, label `Weekly`),
+  with `resets_at` taken from each pool's own `resets_at`, never `now + 5h`.
+- Positive `purchased.balance_usd` → `ollama-purchased` metered USD row with
+  `backup_enabled: true` and notes `Drawn after included credits; unexpired credits only`.
+  `$0` (or negative/missing) purchased balance omits the optional row so an empty
+  wallet is never treated as usable backup. When neither a valid included pool nor
+  positive purchased balance exists, the card shows one UNAVAILABLE `ollama-balance`
+  placeholder with a non-secret reason.
+
+Rate limit is **10 requests/min per user, shared across all API keys and devices**.
+Successful non-empty responses are cached **≥60s** and HTTP 429 `Retry-After` sets
+a cached backoff window (`Retry-After: 30` → reason `Ollama Cloud rate limit (HTTP 429) — retry in 30s`).
+MVP reads only `/api/balance`: it never calls `/api/me` or `/api/usage` (historical
+usage rollups and model catalog/usage tables are deferred). To use it, restart the
+dashboard service (or refresh the card in the UI) and show the hidden `ollama-cloud`
+card in the Cards view.
+
+### Grok consumer — Grok CLI OAuth billing pool
+
+Grok's card `xai` ships hidden (`shown: false`) and reads the **consumer** Grok
+subscription pool (SuperGrok / X Premium+ shared weekly pool, or legacy monthly
+cents pool when `isUnifiedBillingUser === false`) from xAI's own Grok Build CLI
+billing endpoint `https://cli-chat-proxy.grok.com/v1/billing?format=credits`. This
+is **not** the developer `api.x.ai` platform: developer API keys (`xai-...`) and
+developer prepaid credits do NOT buy consumer Grok subscription quota, and the
+scraper never sends the consumer OAuth token to `api.x.ai` or any host other than
+`cli-chat-proxy.grok.com`.
+
+**1. Install and log in with the official Grok CLI:** run `npm i -g @xai-official/grok`
+(or xAI's installer) and then `grok login`. Leave the `GROK_*` variables blank in
+`.env` for normal CLI-file use (optional inline example if overriding manually:
+`GROK_OAUTH_TOKEN=your_grok_oauth_token_here` — never commit a filled value).
+
+`grok login` writes `~/.grok/auth.json` (`%USERPROFILE%\.grok\auth.json` on Windows,
+or `$GROK_HOME/auth.json` when `GROK_HOME` is set). The scraper reads that file
+**strictly read-only**: it picks a non-expired `auth_mode: "oidc"` entry under
+`"https://auth.x.ai::"` (ignoring `"xai::api_key"` developer entries and Team
+principals; falling back to `create_time + 30 days` only when `expires_at` is
+absent). It never uses `refresh_token`, never self-refreshes and never writes
+`auth.json` — Grok CLI refresh tokens are single-use and lock-guarded, so on
+expiry run `grok login` again (or set `GROK_OAUTH_TOKEN`). The scraper never
+shells out to `grok usage` or `grok agent` (neither is a verified quota source).
+
+**2. Optional environment overrides** (all blank in `.env.example`):
+
+- `GROK_OAUTH_TOKEN` — explicit OAuth bearer pasted by you. Non-blank wins over
+  every file path (the file is not read at all), and a failure on this token never
+  falls back to `auth.json` (no account mixing).
+- `GROK_AUTH_PATH` — exact path to an `auth.json` file, overriding the default.
+- `GROK_HOME` — directory containing `auth.json`, used only when `GROK_AUTH_PATH`
+  is blank (default home is `os.homedir()` + `.grok`).
+
+**What renders on the card** (all 3 windows `optional: true`, so omitted siblings
+stay hidden rather than UNAVAILABLE):
+
+- `xai-weekly` (`Weekly`) or `xai-monthly` (`Monthly`): `creditUsagePercent` is
+  percent **used** directly (`32.5` → `32.5%`, never `67.5%`). Proto3-omitted
+  `creditUsagePercent` is treated as `0` **only** for `isUnifiedBillingUser: true`
+  with a valid `currentPeriod`. Legacy `isUnifiedBillingUser: false` uses
+  `monthlyLimit.val`/`used.val` USD cents over `billingPeriodStart`/`billingPeriodEnd`
+  (period 160–176h → `xai-weekly`, otherwise `xai-monthly`). Never attaches
+  `renewal` from period end — set `billing` in the Cards view only if you know
+  your own charge date.
+- Product shares (`productUsage`) go into `notes` only when their sum is within
+  **±1 percentage point** of an explicit `creditUsagePercent` — never extra bars.
+- `xai-prepaid` (`Prepaid wallet`): positive `prepaidBalance.val` cents divided by
+  100 (`roundMoney`); `{ val: 0 }` or `{}` (proto3 `$0`) is omitted. `backup_enabled`
+  stays **unset** until wallet spendability as paid overflow is verified on a live
+  account, so `usableBackup` never counts it. A positive wallet row alone renders
+  on its own; with neither a valid plan row nor positive wallet balance the card
+  shows one UNAVAILABLE `xai-billing` placeholder.
+
+Plan label comes from a best-effort `GET https://cli-chat-proxy.grok.com/v1/settings`
+(top-level `subscription_tier_display` string, e.g. `"SuperGrok"`) fetched only after
+billing succeeds — if it fails or is non-string, billing rows still render.
+Requests send `Authorization: Bearer`, `x-xai-token-auth: xai-grok-cli` and
+`Accept: application/json` with `redirect: 'manual'` and no auto-retry; HTTP 401
+returns reason `Grok OAuth token expired — run grok login or set GROK_OAUTH_TOKEN`
+without echoing token or response body. Consumer `/rest/rate-limits` and cookie
+gRPC-web fallbacks are intentionally not called.
+
+**xAI Acceptable Use Policy:** xAI's AUP restricts automated/bot access and
+bypassing rate protections. Use this only on your own account, keep normal
+`SCRAPE_INTERVAL` polling (minutes, never tight loops), and restart the dashboard
+service (or use card Refresh in the Cards view) after enabling the hidden `xai`
+card in the Cards view.
 
 ## Running under WSL2 (or plain Linux)
 

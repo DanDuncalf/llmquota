@@ -20,7 +20,7 @@ import { resolveRenewal } from '../cards/renewal.js';
 import { computeActiveAlerts } from '../lib/alerts.js';
 import { summarizeState } from '../server/summary.js';
 import { loadPulseSettingsFile } from '../settings/pulseSettings.js';
-import { formatDuration, resetSeconds } from '../lib/time.js';
+import { formatDuration, formatResetLabel, resetSeconds } from '../lib/time.js';
 import {
   compareAvailability,
   compareUtilization,
@@ -61,11 +61,14 @@ export interface AgentBucket {
     reset_in_seconds?: number;
     limit_window_hours?: number;
     resets_at?: string;
+    reset_unknown?: boolean;
     balance_usd?: number;
     balance_credits?: number;
     spend_usd?: number;
     spend_period_label?: string;
     limit_label?: string;
+    balance_count?: number;
+    balance_unit_label?: string;
   };
   waste_risk?: WasteRiskLevel;
   routing_priority?: number;
@@ -74,6 +77,7 @@ export interface AgentBucket {
   renewal?: QuotaRenewal;
   unavailable?: boolean;
   unavailable_reason?: string;
+  info_only?: boolean;
 }
 
 export interface AgentTokenTally {
@@ -132,6 +136,9 @@ export interface NormalizedWindow {
   routing_priority: number;
   available: boolean;
   unavailable_reason: string | null;
+  info_only?: boolean;
+  remaining_count?: number | null;
+  count_unit?: string | null;
   notes: string | null;
   updated_at: string | null;
 }
@@ -153,6 +160,7 @@ export type ProviderStatus =
   | 'backup'
   | 'cooldown'
   | 'metered'
+  | 'info'
   | 'unavailable';
 
 export interface NormalizedProvider {
@@ -243,10 +251,10 @@ function round(n: number | undefined | null, digits = 1): number | null {
 function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
   const cap = bucket.capacity ?? {};
   const unavailable = bucket.unavailable === true;
-  const used = unavailable ? null : round(cap.used_pct, 1);
+  const used = unavailable || bucket.info_only ? null : round(cap.used_pct, 1);
   // `resets_at` is an absolute instant, so prefer it over the snapshot's
   // reset_in_seconds (which is stale by the snapshot's age).
-  const resetIn = resetSeconds(cap);
+  const resetIn = cap.reset_unknown || bucket.info_only ? null : resetSeconds(cap);
   return {
     id: bucket.model_id ?? '',
     label: windowLabel(findCard(bucket.provider ?? ''), bucket) || (bucket.model_id ?? ''),
@@ -258,7 +266,7 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
     limit_label: cap.limit_label ?? null,
     resets_at: cap.resets_at ?? null,
     reset_in_seconds: resetIn,
-    reset_in: formatDuration(resetIn),
+    reset_in: bucket.info_only ? '' : formatResetLabel(cap),
     dollars_left: cap.balance_usd == null ? null : round(cap.balance_usd, 2),
     credits_left: cap.balance_credits == null ? null : round(cap.balance_credits, 2),
     dollars_spent: cap.spend_usd == null ? null : round(cap.spend_usd, 2),
@@ -268,6 +276,13 @@ function normalizeWindow(bucket: AgentBucket): NormalizedWindow {
     available: !unavailable,
     unavailable_reason: bucket.unavailable_reason ?? null,
     notes: bucket.notes ?? null,
+    ...(bucket.info_only
+      ? {
+          info_only: true,
+          remaining_count: cap.balance_count ?? null,
+          count_unit: cap.balance_unit_label ?? null,
+        }
+      : {}),
     updated_at: bucket.last_updated ?? null,
   };
 }
@@ -345,13 +360,15 @@ function normalizeOne(
   const status: ProviderStatus =
     availability === 'unavailable'
       ? 'unavailable'
-      : availability === 'cooldown'
-        ? 'cooldown'
-        : availability === 'backup'
-          ? 'backup'
-          : hasPlanRows
-            ? 'available'
-            : 'metered';
+      : availability === 'info'
+        ? 'info'
+        : availability === 'cooldown'
+          ? 'cooldown'
+          : availability === 'backup'
+            ? 'backup'
+            : hasPlanRows
+              ? 'available'
+              : 'metered';
   // Every non-metered row is a plan cap, including dynamic pools (Gemini) and
   // daily/monthly windows; their risk is already stored on the bucket.
   const planWindows = windows.filter((w) => isPlanRow(w));
@@ -410,7 +427,7 @@ function utilizationWindowsFor(provider: string, buckets: AgentBucket[]): Utiliz
       metered: isMetered(b),
       unavailable: b.unavailable === true,
       usedPct: cap.used_pct ?? null,
-      elapsedPct: elapsedPctOf(hours, resetSeconds(cap)),
+      elapsedPct: cap.reset_unknown ? null : elapsedPctOf(hours, resetSeconds(cap)),
       balanceUsd: cap.balance_usd ?? null,
       routingPriority: b.routing_priority,
     };
@@ -688,7 +705,6 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
   const meta = providerMeta(top.provider ?? '');
   const account = top.account ?? null;
   const metered = isMetered(top);
-  const resetIn = resetSeconds(top.capacity);
   return {
     provider: top.provider ?? meta.id,
     ...(meta.harness ? { harness: meta.harness } : {}),
@@ -699,7 +715,7 @@ export function recommendedNext(state: AgentState): RecommendedNext | null {
     used_pct: metered ? null : round(top.capacity.used_pct, 1),
     remaining_pct: metered ? null : round(freePct(top.capacity.used_pct), 1),
     resets_at: metered ? null : (top.capacity.resets_at ?? null),
-    reset_in: metered ? '' : formatDuration(resetIn),
+    reset_in: metered ? '' : formatResetLabel(top.capacity),
     risk: top.waste_risk ?? 'NONE',
   };
 }

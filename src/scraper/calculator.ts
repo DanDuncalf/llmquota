@@ -70,6 +70,7 @@ export function computeWasteScore(used_pct: number, reset_in_seconds: number): n
  * decision tree:
  *
  *   1. used_pct >= 99          → NONE, priority 999  (exhausted / cooldown)
+ *   1b. reset_unknown flag (plan rows) → NONE, priority 50, waste_score 0
  *   2. tier_type == 'metered'  → NONE, priority 99   (paid overflow)
  *   3. hours_until_reset < 24  and used_pct < 40   → CRITICAL, priority 1
  *   4. hours_until_reset < 48  and used_pct < 60   → HIGH,     priority 5
@@ -86,6 +87,7 @@ export function classifyRisk(
   used_pct: number,
   reset_in_seconds: number,
   tier_type: TierType,
+  resetUnknown = false,
 ): RiskComputation {
   const waste_score = computeWasteScore(used_pct, reset_in_seconds);
   const hours_until_reset = reset_in_seconds / SECONDS_PER_HOUR;
@@ -98,6 +100,11 @@ export function classifyRisk(
   // Rule 2: metered — paid fallback, never block routing on it
   if (tier_type === 'metered') {
     return { waste_risk: 'NONE', routing_priority: PRIORITY.METERED_FALLBACK, waste_score };
+  }
+
+  // Rule 2b: unknown reset — never classify expiry from placeholder 0 seconds.
+  if (resetUnknown) {
+    return { waste_risk: 'NONE', routing_priority: PRIORITY.UNKNOWN_RESET, waste_score: 0 };
   }
 
   // Rules 3-4: lots of unused capacity expiring soon (CRITICAL < 24h/40%, HIGH < 48h/60%).
@@ -133,10 +140,20 @@ export function enrichBucket(
     return markCooledDown(bucket);
   }
 
+  if (bucket.info_only) {
+    return {
+      ...bucket,
+      waste_risk: 'NONE',
+      routing_priority: PRIORITY.INFO_ONLY,
+      waste_score: 0,
+    };
+  }
+
   const { waste_risk, routing_priority, waste_score } = classifyRisk(
     bucket.capacity.used_pct,
     bucket.capacity.reset_in_seconds,
     bucket.tier_type,
+    bucket.capacity.reset_unknown === true,
   );
 
   return {

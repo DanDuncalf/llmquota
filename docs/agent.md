@@ -22,13 +22,18 @@ scripting language) needs structured fields; exit codes are 0 ok, 1 error,
 | `weekly` | weekly window: same shape |
 | `windows` | metered / other windows — plan, backup balance, and unavailable placeholders — each with its own `available` / `unavailable_reason` |
 | `models` | per-model token usage over rolling 1 h / 5 h / 24 h |
-| `recommended_next` | the exact window the dashboard's **Next pick** shows (shared `pickTopRecommendation` + `nextPickEligible`; metered fallback included) |
+| `recommended_next` | the exact window the dashboard's **Next pick** shows (shared `pickTopRecommendation` + `nextPickEligible`; paid-backup fallback on plan accounts only when enabled and funded, meter-only accounts included) |
 
 `status` uses the dashboard's vocabulary: `available`, `backup` (plan spent but
 a funded, enabled paid backup exists), `cooldown`, `metered` (meter-only card),
-or `unavailable`. Rows the card hides — a 0%-used 5h session behind a fully
-spent weekly cap — are omitted from `five_hour`/`windows` here too, so CLI
-output matches the web UI.
+`info` (informational `info_only` status/count rows only — never quota or
+routing picks), or `unavailable`. On `info_only` window entries `used_pct` and
+`remaining_pct` are `null` and the object additionally carries `info_only: true`,
+`remaining_count` and `count_unit`; their `reset_in_seconds` is `null` and
+`reset_in` is `''`. Plan windows with `capacity.reset_unknown` likewise report
+`reset_in_seconds: null` with `reset_in` `'unknown'`. Rows the card hides — a
+0%-used 5h session behind a fully spent weekly cap — are omitted from
+`five_hour`/`windows` here too, so CLI output matches the web UI.
 
 Queries work by **company** (`claude`, `openai`, `gemini`/`agy`, `kimi`,
 `deepseek`, …), by **model** (`gpt-6.1-sol`, `gemini-3.8-flash-high`,

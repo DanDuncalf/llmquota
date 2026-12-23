@@ -423,7 +423,7 @@ function PercentBody({
   // left, so the elapsed share is 1 - remaining/window_length.
   const windowSeconds = (windowHours ?? 0) * 3600;
   const elapsedPct =
-    windowSeconds > 0
+    windowSeconds > 0 && !bucket.capacity.reset_unknown
       ? ((windowSeconds - bucket.capacity.reset_in_seconds) / windowSeconds) * 100
       : undefined;
 
@@ -438,12 +438,18 @@ function PercentBody({
           <span className="text-zinc-500"> % used</span>
         </span>
         <span className="text-zinc-500">
-          resets{' '}
-          <CountdownTimer
-            reset_in_seconds={bucket.capacity.reset_in_seconds}
-            resets_at={bucket.capacity.resets_at}
-            className="text-zinc-300"
-          />
+          {bucket.capacity.reset_unknown ? (
+            'reset unknown'
+          ) : (
+            <>
+              resets{' '}
+              <CountdownTimer
+                reset_in_seconds={bucket.capacity.reset_in_seconds}
+                resets_at={bucket.capacity.resets_at}
+                className="text-zinc-300"
+              />
+            </>
+          )}
         </span>
       </div>
       <Caption caption={caption} compact={compact} />
@@ -495,6 +501,12 @@ function WindowRow({
         {isUnavailable ? (
           <p className="text-[11px] text-zinc-500 italic">
             {unavailableReason(bucket)}
+          </p>
+        ) : bucket.info_only ? (
+          <p className="text-[11px] text-zinc-300">
+            {bucket.capacity.balance_count !== undefined
+              ? `${bucket.capacity.balance_count} ${bucket.capacity.balance_unit_label ?? 'remaining'}`
+              : (bucket.notes ?? caption ?? '—')}
           </p>
         ) : display === 'currency' ? (
           <CurrencyBody bucket={bucket} caption={caption} compact={compact} />
@@ -1074,7 +1086,7 @@ export function ProviderCard({
   // the session has no headroom to use. Hide that row (per account, so a
   // multi-account card keeps sessions whose own weekly still has room).
   const visibleBuckets = visibleRows(orderedBuckets, () => spec, orderedBuckets);
-  const hasNonCurrencyRows = orderedBuckets.some((b) => displayOf(spec, b) !== 'currency');
+  const hasNonCurrencyRows = orderedBuckets.some((b) => b.info_only || displayOf(spec, b) !== 'currency');
 
   // The whole card is draggable, but a drag that starts on a link, button or
   // the inner scrollbox must keep its native behaviour (click / scroll).
@@ -1216,7 +1228,7 @@ export function ProviderCard({
           </p>
         ) : (
           visibleBuckets.map((b) =>
-            hasNonCurrencyRows && displayOf(spec, b) === 'currency' ? (
+            !b.info_only && hasNonCurrencyRows && displayOf(spec, b) === 'currency' ? (
               <MeteredLine key={b.model_id} spec={spec} bucket={b} compact={compact} />
             ) : (
               <WindowRow

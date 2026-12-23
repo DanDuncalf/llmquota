@@ -732,7 +732,7 @@ function utilizationWindowsForGroup(
       metered: b.tier_type === 'metered',
       unavailable: Boolean(b.unavailable),
       usedPct: b.capacity.used_pct ?? null,
-      elapsedPct: elapsedPctOf(hours, resetSeconds(b.capacity)),
+      elapsedPct: b.capacity.reset_unknown ? null : elapsedPctOf(hours, resetSeconds(b.capacity)),
       balanceUsd: b.capacity.balance_usd ?? null,
       routingPriority: b.routing_priority,
     };

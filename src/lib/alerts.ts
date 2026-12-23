@@ -51,6 +51,7 @@ export function computeActiveAlerts(args: {
 
   for (const b of buckets) {
     if (b.unavailable) continue;
+    if (b.info_only) continue;
     if (b.tier_type === 'metered') continue;
     if (!isShown(b.provider)) continue;
     if (isSuppressedWindow(specFor(b.provider), b, rows)) continue;
