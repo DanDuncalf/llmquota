@@ -382,7 +382,7 @@ function loadMetadata(acct: GeminiAccount, project?: string): object {
 
 async function loadAssistPlan(
   acct: GeminiAccount,
-): Promise<{ project?: string; tier: string }> {
+): Promise<{ project?: string; tier: string; tierId?: string }> {
   const projectHint = projectOverride(acct);
   const res = await withAuthRetry(acct, (token) =>
     codeAssistPost<LoadCodeAssistResponse>(acct, token, DEFAULT_CODE_ASSIST, 'loadCodeAssist', {
@@ -391,15 +391,15 @@ async function loadAssistPlan(
     }),
   );
 
+  const tierId = res.paidTier?.id ?? res.currentTier?.id ?? undefined;
   const tier =
     res.paidTier?.name ??
     res.currentTier?.name ??
-    res.paidTier?.id ??
-    res.currentTier?.id ??
+    tierId ??
     'Gemini Code Assist';
 
   const project = projectHint ?? res.cloudaicompanionProject ?? undefined;
-  return { project, tier };
+  return { project, tier, tierId };
 }
 
 const QUOTA_UNAVAILABLE_SPEC = {
@@ -485,6 +485,32 @@ function windowLabel(bucket: BucketInfo): string {
   return bucket.displayName ?? bucket.window ?? 'quota';
 }
 
+const FIVE_HOUR_MAX_RESET_SECONDS = 6 * 3600;
+
+function isStarterTier(tier: string, tierId?: string): boolean {
+  return tierId === 'free-tier' || /\bstarter\b/i.test(tier);
+}
+
+function resetSecondsAt(
+  iso: string | undefined,
+  nowMs: number,
+): { seconds: number; hasReset: boolean } {
+  if (typeof iso === 'string') {
+    const ts = Date.parse(iso);
+    if (Number.isFinite(ts)) {
+      return { seconds: Math.max(0, Math.round((ts - nowMs) / 1000)), hasReset: true };
+    }
+  }
+  return { seconds: DEFAULT_RESET_SECONDS, hasReset: false };
+}
+
+function summaryWindowHours(label: string): number | undefined {
+  if (label === '5h session') return 5;
+  if (label === 'Weekly') return 168;
+  if (label === 'Daily') return 24;
+  return undefined;
+}
+
 function resetSeconds(iso: string | undefined): number {
   return resetSecondsFrom({ iso, default: DEFAULT_RESET_SECONDS }).seconds;
 }
@@ -517,6 +543,7 @@ function summaryBuckets(
       if (typeof bucket.remainingFraction !== 'number') continue;
       const label = windowLabel(bucket);
       const seconds = resetSeconds(bucket.resetTime);
+      const hours = summaryWindowHours(label);
       out.push(
         planWindowBucket({
           model_id: `gemini-${acct.id}-${pool.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${label
@@ -529,6 +556,7 @@ function summaryBuckets(
           tier_type: 'rolling_window',
           used_pct: usedPct(bucket),
           reset_in_seconds: seconds,
+          ...(hours !== undefined ? { limit_window_hours: hours } : {}),
           resets_at: bucket.resetTime ?? futureIso(seconds),
           limit_label: tier,
           last_updated: nowIso,
@@ -541,15 +569,23 @@ function summaryBuckets(
   return out;
 }
 
-function poolBuckets(
-  acct: GeminiAccount,
+/**
+ * Collapse per-model buckets into one row per pool. Paid tiers (e.g. Google AI
+ * Pro) expose a 5h rolling reset on `retrieveUserQuota` while Starter accounts
+ * expose a 7-day weekly reset; classify ≤6h resets on non-Starter tiers as
+ * `5h session` (`5h`) so the UI pace marker and labels match the actual clock.
+ */
+export function poolBuckets(
+  acct: Pick<GeminiAccount, 'id' | 'email'>,
   quota: RetrieveUserQuotaResponse,
   tier: string,
+  tierId?: string,
+  nowMs: number = Date.now(),
 ): RawBucket[] {
   // The per-model endpoint reports the same fraction for every model in a
-  // pool (Gemini models share one weekly limit; Claude-family and GPT models
-  // share another), so collapse them to one row per pool using the
-  // most-consumed member.
+  // pool (Gemini models share one limit; Claude-family and GPT models share
+  // another), so collapse them to one row per pool using the most-consumed
+  // member.
   const byPool = new Map<string, BucketInfo>();
   for (const b of quota.buckets ?? []) {
     if (!b.modelId) continue;
@@ -562,24 +598,29 @@ function poolBuckets(
     if (!prev || bFrac < pFrac) byPool.set(pool, b);
   }
 
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date(nowMs).toISOString();
+  const starter = isStarterTier(tier, tierId);
   return [...byPool.entries()]
     .sort(([, a], [, b]) => usedPct(b) - usedPct(a)) // most used first
     .map(([pool, b]) => {
-      const seconds = resetSeconds(b.resetTime);
+      const { seconds, hasReset } = resetSecondsAt(b.resetTime, nowMs);
+      const isFiveHour = hasReset && seconds <= FIVE_HOUR_MAX_RESET_SECONDS && !starter;
+      const windowSlug = isFiveHour ? '5h' : 'weekly';
+      const windowName = isFiveHour ? '5h session' : 'Weekly';
+      const windowHours = isFiveHour ? 5 : 168;
+      const poolSlug = pool.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const remaining = b.remainingAmount ? `${b.remainingAmount} left` : undefined;
       return planWindowBucket({
-        model_id: `gemini-${acct.id}-${pool.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-weekly`,
+        model_id: `gemini-${acct.id}-${poolSlug}-${windowSlug}`,
         provider: 'gemini',
         account: acct.email,
-        display_name: `Antigravity · ${pool} · Weekly`,
-        window_label: `${pool} · Weekly`,
+        display_name: `Antigravity · ${pool} · ${windowName}`,
+        window_label: `${pool} · ${windowName}`,
         tier_type: 'rolling_window',
         used_pct: usedPct(b),
         reset_in_seconds: seconds,
-        // Antigravity pools reset weekly; the label drives duration, not position.
-        limit_window_hours: 168,
-        resets_at: b.resetTime ?? futureIso(seconds),
+        limit_window_hours: windowHours,
+        resets_at: b.resetTime ?? new Date(nowMs + seconds * 1000).toISOString(),
         limit_label: [tier, remaining].filter(Boolean).join(' · '),
         last_updated: nowIso,
         notes: `${acct.email} · ${tier} · ${pool} pool`,
@@ -621,7 +662,7 @@ export async function scrapeGemini(): Promise<RawBucket[]> {
         // Per-model buckets are the real source of truth; the group summary is
         // only a fallback (legacy Gemini CLI accounts, or a partial response).
         const perModel = await fetchPerModelQuota(acct, plan.project);
-        const rows = poolBuckets(acct, perModel, plan.tier);
+        const rows = poolBuckets(acct, perModel, plan.tier, plan.tierId);
         if (rows.length > 0) return rows;
 
         const summary = await fetchQuotaSummary(acct, plan.project);

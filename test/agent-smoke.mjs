@@ -98,11 +98,20 @@ assert.ok(agy.providers.length >= 1, 'expected at least one Gemini/Agy account')
 assert.ok(agy.providers.every((p) => p.provider === 'gemini'));
 assert.ok(agy.providers.every((p) => p.account));
 assert.ok(agy.providers.every((p) => p.harness === 'agy'));
-assert.ok(agy.providers.every((p) => p.weekly), 'each Agy account should expose a weekly window');
+assert.ok(
+  agy.providers.every((p) => p.weekly || p.five_hour),
+  'each Agy account should expose a weekly or 5h window',
+);
 assert.ok(agy.providers.every((p) => Array.isArray(p.catalog) && p.catalog.length >= 1));
 console.log(
   'get(agy) ok:',
-  agy.providers.map((p) => `${p.account} (${p.weekly.remaining_pct}% weekly left)`).join(' | '),
+  agy.providers
+    .map((p) => {
+      const w = p.weekly ?? p.five_hour;
+      const kind = p.weekly ? 'weekly' : '5h';
+      return `${p.account} (${w.remaining_pct}% ${kind} left)`;
+    })
+    .join(' | '),
 );
 
 // 5. account query — target one Agy account, using the local-part of the

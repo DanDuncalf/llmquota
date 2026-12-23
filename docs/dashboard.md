@@ -168,7 +168,7 @@ each to change:
 |---|---|
 | Claude | `claude.ai/settings/usage` |
 | ChatGPT | `chatgpt.com` |
-| Gemini | `antigravity.google` |
+| Gemini | `antigravity.google.com/remote` |
 | Kimi | `kimi.ai/settings/subscription?tab=quota` |
 | MiniMax | `platform.minimax.io` |
 | DeepInfra | `deepinfra.com/dash/usage` |

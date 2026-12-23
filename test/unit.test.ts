@@ -6424,6 +6424,7 @@ test('gemini-app: card JSON identity, hidden windows, three Google cards distinc
   );
   assert.equal(geminiCard.id, 'gemini');
   assert.equal(geminiCard.label, 'Antigravity');
+  assert.equal(geminiCard.url, 'https://antigravity.google.com/remote');
   assert.equal(geminiCard.shown, true);
   assert.equal(googleCard.id, 'google');
   assert.equal(googleCard.label, 'Gemini');
@@ -8726,6 +8727,121 @@ test('final-review: agent normalizeProviders exposes info_only and reset_unknown
   assert.equal(ruWin.reset_in_seconds, null);
   assert.equal(ruWin.reset_in, 'unknown');
   assert.equal('info_only' in ruWin, false);
+});
+
+import * as geminiMod from '../src/scraper/providers/gemini.js';
+
+test('gemini (Antigravity): Google AI Pro <=6h resets classify as 5h session with accurate elapsed pace', () => {
+  const nowMs = Date.parse('2026-12-23T01:13:22Z');
+  const rows = geminiMod.poolBuckets(
+    { id: 'phil', email: 'phil@example.com' },
+    {
+      buckets: [
+        { modelId: 'gemini-3-flash', remainingFraction: 0.945, resetTime: '2026-12-23T05:53:22Z' },
+        { modelId: 'claude-sonnet-5-5-high', remainingFraction: 1, resetTime: '2026-12-23T06:13:22Z' },
+      ],
+    },
+    'Google AI Pro',
+    'g1-pro-tier',
+    nowMs,
+  );
+  assert.equal(rows.length, 2);
+  const gem = rows[0];
+  assert.equal(gem.model_id, 'gemini-phil-gemini-5h');
+  assert.equal(gem.window_label, 'Gemini · 5h session');
+  assert.equal(gem.display_name, 'Antigravity · Gemini · 5h session');
+  assert.equal(gem.capacity.limit_window_hours, 5);
+  assert.equal(gem.capacity.used_pct, 5.5);
+  assert.equal(classifyWindow(undefined, gem), 'five_hour');
+  const elapsed = elapsedPctOf(gem.capacity.limit_window_hours, gem.capacity.reset_in_seconds);
+  assert.ok(elapsed !== null && elapsed > 6 && elapsed < 7, `expected ~6.7% elapsed, got ${elapsed}`);
+
+  const claude = rows[1];
+  assert.equal(claude.model_id, 'gemini-phil-claude-5h');
+  assert.equal(claude.capacity.limit_window_hours, 5);
+  assert.equal(classifyWindow(undefined, claude), 'five_hour');
+});
+
+test('gemini (Antigravity): Starter tier stays Weekly even under 6h, and >6h paid resets stay Weekly', () => {
+  const nowMs = Date.parse('2026-12-23T01:13:22Z');
+  const starterNearEnd = geminiMod.poolBuckets(
+    { id: 'starter', email: 'starter@example.com' },
+    {
+      buckets: [
+        { modelId: 'gemini-3-flash', remainingFraction: 0.8, resetTime: '2026-12-23T05:00:00Z' },
+      ],
+    },
+    'Antigravity Starter Quota',
+    'free-tier',
+    nowMs,
+  );
+  assert.equal(starterNearEnd[0].model_id, 'gemini-starter-gemini-weekly');
+  assert.equal(starterNearEnd[0].window_label, 'Gemini · Weekly');
+  assert.equal(starterNearEnd[0].capacity.limit_window_hours, 168);
+  assert.equal(classifyWindow(undefined, starterNearEnd[0]), 'weekly');
+
+  const proWeekly = geminiMod.poolBuckets(
+    { id: 'phil', email: 'phil@example.com' },
+    {
+      buckets: [
+        { modelId: 'gemini-3-flash', remainingFraction: 0.1, resetTime: '2026-12-30T00:13:22Z' },
+      ],
+    },
+    'Google AI Pro',
+    'g1-pro-tier',
+    nowMs,
+  );
+  assert.equal(proWeekly[0].model_id, 'gemini-phil-gemini-weekly');
+  assert.equal(proWeekly[0].capacity.limit_window_hours, 168);
+  assert.equal(classifyWindow(undefined, proWeekly[0]), 'weekly');
+});
+
+test('gemini (Antigravity): agent normalizeProviders exposes five_hour for Pro 5h and weekly for Starter', () => {
+  const nowMs = Date.parse('2026-12-23T01:13:22Z');
+  const proRows = geminiMod
+    .poolBuckets(
+      { id: 'phil', email: 'phil@example.com' },
+      {
+        buckets: [
+          { modelId: 'gemini-3-flash', remainingFraction: 0.945, resetTime: '2026-12-23T05:53:22Z' },
+          { modelId: 'claude-sonnet-5-5-high', remainingFraction: 1, resetTime: '2026-12-23T06:13:22Z' },
+        ],
+      },
+      'Google AI Pro',
+      'g1-pro-tier',
+      nowMs,
+    )
+    .map(enrichBucket);
+  const starterRows = geminiMod
+    .poolBuckets(
+      { id: 'starter', email: 'starter@example.com' },
+      {
+        buckets: [
+          { modelId: 'gemini-3-flash', remainingFraction: 1, resetTime: '2026-12-30T01:13:22Z' },
+        ],
+      },
+      'Antigravity Starter Quota',
+      'free-tier',
+      nowMs,
+    )
+    .map(enrichBucket);
+
+  const list = finalReviewAgentMod.normalizeProviders({ buckets: [...proRows, ...starterRows] });
+  const pro = list.find((p) => p.provider === 'gemini' && p.account === 'phil@example.com');
+  const starter = list.find((p) => p.provider === 'gemini' && p.account === 'starter@example.com');
+  assert.ok(pro);
+  assert.equal(pro.status, 'available');
+  assert.equal(pro.five_hour?.id, 'gemini-phil-gemini-5h');
+  assert.equal(pro.five_hour?.limit_window_hours, 5);
+  assert.equal(pro.weekly, null);
+  assert.equal(pro.windows.length, 1);
+  assert.equal(pro.windows[0].id, 'gemini-phil-claude-5h');
+
+  assert.ok(starter);
+  assert.equal(starter.status, 'available');
+  assert.equal(starter.weekly?.id, 'gemini-starter-gemini-weekly');
+  assert.equal(starter.weekly?.limit_window_hours, 168);
+  assert.equal(starter.five_hour, null);
 });
 
 // -----------------------------------------------------------------------------
