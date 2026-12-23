@@ -26,7 +26,16 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { failBuckets, httpJson, meteredBucket, HttpError } from './base.js';
+import {
+  accountModelSuffix,
+  failBuckets,
+  httpJson,
+  keyedAccounts,
+  keyAccountName,
+  meteredBucket,
+  unavailableFactory,
+  HttpError,
+} from './base.js';
 
 const USAGE_URL =
   process.env.DEEPINFRA_USAGE_URL ?? 'https://api.deepinfra.com/payment/usage';
@@ -72,31 +81,42 @@ const UNAVAILABLE_SPEC = {
 } as const;
 
 const fail = failBuckets(UNAVAILABLE_SPEC);
+const failOne = unavailableFactory(UNAVAILABLE_SPEC);
 
 export async function scrapeDeepInfra(): Promise<RawBucket[]> {
-  const apiKey = process.env.DEEPINFRA_API_KEY;
-  if (!apiKey) {
-    return fail('no DEEPINFRA_API_KEY set');
-  }
+  const accounts = keyedAccounts('DEEPINFRA_API_KEY');
+  if (accounts.length === 0) return fail('no DEEPINFRA_API_KEY set');
 
+  const out: RawBucket[] = [];
+  for (const acct of accounts) {
+    const account = keyAccountName(acct, accounts.length);
+    const suffix = accountModelSuffix(acct, accounts.length);
+    try {
+      out.push(await scrapeAccount(acct.key, { account, suffix }));
+    } catch (err) {
+      const reason =
+        err instanceof HttpError && (err.status === 401 || err.status === 403)
+          ? 'DeepInfra key rejected'
+          : `DeepInfra usage fetch failed — ${(err as Error).message}`;
+      console.warn('[deepinfra]', reason);
+      out.push(failOne(reason, { account }));
+    }
+  }
+  return out;
+}
+
+async function scrapeAccount(
+  apiKey: string,
+  ids: { account?: string; suffix: string },
+): Promise<RawBucket> {
   const now = new Date();
   const currentMonth = period(now);
   const prevMonth = period(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)));
   const url = `${USAGE_URL}?from=${prevMonth}&to=${currentMonth}`;
 
-  let usage: UsageResponse;
-  try {
-    usage = await httpJson<UsageResponse>(url, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    });
-  } catch (err) {
-    const reason =
-      err instanceof HttpError && (err.status === 401 || err.status === 403)
-        ? 'DeepInfra key rejected'
-        : `DeepInfra usage fetch failed — ${(err as Error).message}`;
-    console.warn('[deepinfra]', reason);
-    return fail(reason);
-  }
+  const usage = await httpJson<UsageResponse>(url, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  });
 
   // Prefer the current month; if it has no usage yet, fall back to the most
   // recent month that does, so the card is informative early in a month.
@@ -162,24 +182,23 @@ export async function scrapeDeepInfra(): Promise<RawBucket[]> {
 
   const balanceNote = balanceUsd !== undefined ? ` · $${balanceUsd.toFixed(2)} prepaid credits` : '';
 
-  return [
-    meteredBucket({
-      model_id: 'deepinfra-spend',
-      provider: 'deepinfra',
-      display_name: 'DeepInfra · Metered',
-      window_label: balanceUsd !== undefined ? 'balance & spend' : 'metered spend',
-      spend_usd: spendUsd,
-      spend_period_label: month,
-      balance_usd: balanceUsd,
-      // No balance repetition here: the UI shows the balance as the hero
-      // number, so the caption only qualifies which month the spend is for.
-      limit_label: isCurrent ? 'month to date' : 'last active month',
-      notes:
-        `${month}: $${spendUsd.toFixed(2)} spent` +
-        (isCurrent ? ' (MTD)' : ' (last active month)') +
-        balanceNote +
-        (top ? ` · top: ${top[0].replace(/^.*\//, '')} ($${(top[1] / 100).toFixed(2)})` : '') +
-        rateNote,
-    }),
-  ];
+  return meteredBucket({
+    model_id: `deepinfra-spend${ids.suffix}`,
+    provider: 'deepinfra',
+    display_name: `DeepInfra · Metered${ids.account ? ` — ${ids.account}` : ''}`,
+    window_label: balanceUsd !== undefined ? 'balance & spend' : 'metered spend',
+    ...(ids.account !== undefined ? { account: ids.account } : {}),
+    spend_usd: spendUsd,
+    spend_period_label: month,
+    balance_usd: balanceUsd,
+    // No balance repetition here: the UI shows the balance as the hero
+    // number, so the caption only qualifies which month the spend is for.
+    limit_label: isCurrent ? 'month to date' : 'last active month',
+    notes:
+      `${month}: $${spendUsd.toFixed(2)} spent` +
+      (isCurrent ? ' (MTD)' : ' (last active month)') +
+      balanceNote +
+      (top ? ` · top: ${top[0].replace(/^.*\//, '')} ($${(top[1] / 100).toFixed(2)})` : '') +
+      rateNote,
+  });
 }

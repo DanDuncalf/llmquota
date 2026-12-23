@@ -3,6 +3,7 @@
 // =============================================================================
 
 import type {
+  ActiveAlert,
   DashboardSummary,
   NormalizedQuotaBucket,
   PulseSettingsView,
@@ -11,6 +12,7 @@ import type {
 // Type-only import: the card schema module pulls in zod, which must not ship in
 // the browser bundle. Runtime validation happens server-side.
 import type { CardSpec } from '../../cards/spec.js';
+import { getSessionToken } from './session.js';
 
 /** A card spec as served by the API (spec + where it was loaded from). */
 export interface LoadedCard extends CardSpec {
@@ -31,6 +33,8 @@ export interface QuotaStateResponse {
   card_errors?: CardLoadError[];
   /** Global/per-card refresh settings + computed effective cadence. */
   pulse_settings?: PulseSettingsView;
+  /** Currently active alerts (threshold crossings + unavailable providers). */
+  alerts?: ActiveAlert[];
 }
 
 export interface PulseSettingsPatch {
@@ -39,6 +43,13 @@ export interface PulseSettingsPatch {
   smart_quiet?: boolean;
   cards?: Record<string, number | null>;
   card_views?: Record<string, number | null>;
+  alerts?: {
+    enabled?: boolean;
+    used_pct_threshold?: number;
+    notify_unavailable?: boolean;
+    toast?: boolean;
+    cards?: Record<string, number | null>;
+  };
 }
 
 export class ApiError extends Error {
@@ -69,15 +80,31 @@ async function failure(r: Response): Promise<ApiError> {
   return new ApiError(r.status, message, details);
 }
 
+/**
+ * fetch() with the write token attached. Reads don't require it, but sending
+ * it on every request is harmless and keeps one code path. GETs keep working
+ * even if the session bootstrap fails (e.g. an older server): only mutations
+ * then 401, surfaced as an ApiError.
+ */
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  try {
+    headers.set('Authorization', `Bearer ${await getSessionToken()}`);
+  } catch {
+    /* no session yet — reads still work without a token */
+  }
+  return fetch(path, { ...init, headers });
+}
+
 export async function fetchQuotaState(provider?: string): Promise<QuotaStateResponse> {
   const q = provider ? `?provider=${encodeURIComponent(provider)}` : '';
-  const r = await fetch(`/api/quota-state${q}`, { headers: { Accept: 'application/json' } });
+  const r = await apiFetch(`/api/quota-state${q}`, { headers: { Accept: 'application/json' } });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as QuotaStateResponse;
 }
 
 export async function fetchPulseSettings(): Promise<PulseSettingsView> {
-  const r = await fetch('/api/settings', { headers: { Accept: 'application/json' } });
+  const r = await apiFetch('/api/settings', { headers: { Accept: 'application/json' } });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as PulseSettingsView;
 }
@@ -85,7 +112,7 @@ export async function fetchPulseSettings(): Promise<PulseSettingsView> {
 export async function updatePulseSettings(
   patch: PulseSettingsPatch,
 ): Promise<PulseSettingsView> {
-  const r = await fetch('/api/settings', {
+  const r = await apiFetch('/api/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(patch),
@@ -96,7 +123,7 @@ export async function updatePulseSettings(
 
 /** Create or update one card. Server validates and returns it. */
 export async function saveCard(id: string, spec: unknown): Promise<{ ok: true; card: LoadedCard }> {
-  const r = await fetch(`/api/cards/${encodeURIComponent(id)}`, {
+  const r = await apiFetch(`/api/cards/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(spec),
@@ -106,7 +133,7 @@ export async function saveCard(id: string, spec: unknown): Promise<{ ok: true; c
 }
 
 export async function deleteCard(id: string): Promise<{ ok: true; file?: string }> {
-  const r = await fetch(`/api/cards/${encodeURIComponent(id)}`, {
+  const r = await apiFetch(`/api/cards/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: { Accept: 'application/json' },
   });
@@ -116,7 +143,7 @@ export async function deleteCard(id: string): Promise<{ ok: true; file?: string 
 
 /** Re-scrape one card on the server and merge its buckets into state.json. */
 export async function refreshCard(id: string): Promise<{ ok: true; buckets: number }> {
-  const r = await fetch(`/api/cards/${encodeURIComponent(id)}/refresh`, {
+  const r = await apiFetch(`/api/cards/${encodeURIComponent(id)}/refresh`, {
     method: 'POST',
     headers: { Accept: 'application/json' },
   });
@@ -136,7 +163,7 @@ export interface HealthStatus {
 }
 
 export async function fetchHealth(): Promise<HealthStatus> {
-  const r = await fetch('/api/health');
+  const r = await apiFetch('/api/health');
   if (!r.ok) throw await failure(r);
   return (await r.json()) as HealthStatus;
 }

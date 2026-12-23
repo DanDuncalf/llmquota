@@ -1,4 +1,4 @@
-# AGENTS.md — Threadbull
+# AGENTS.md — LLMQuota
 
 Agent-facing conventions for this repository. **Start with
 [`README.md`](README.md)** for the product overview and the documentation index;
@@ -37,13 +37,28 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
   `waste_score`. Risk thresholds live only in `calculator.ts`; the routing
   priority constants and status vocabulary live in `src/lib/status.ts` (shared
   with lib/server/agent/UI without importing the scraper).
+- **`dist-ui/` is committed.** The UI ships prebuilt so a runtime install
+  (`npm install --omit=dev` — no Vite, Tailwind or TypeScript) can serve it;
+  `tsx` is a runtime dependency because the service runs TypeScript directly.
+  Any `src/ui/**` change must include `npm run ui:build` and the rebuilt
+  `dist-ui/` in the same commit.
+- **Alerts are derived, never stored in `data/state.json`.** The active set is
+  `computeActiveAlerts()` (`src/lib/alerts.ts`) over buckets + alert settings +
+  the summary's `unavailable` group; dashboard, daemon and agent layer must all
+  use it rather than re-implementing. Only NOTIFICATION firing is stateful
+  (`planAlertNotifications`): it fires ONLY on state change — the first
+  observation (missing `data/alerts.json`) arms the current set silently, and
+  an alert re-arms only after clearing. On-screen notifications are best-effort
+  system notifications from the open dashboard tab (Web Notification API,
+  edge-detected client-side from `alerts[]` with a localStorage fired set —
+  `diffAlertArrivals`), and no alert path may throw out of the tick.
 
 ### Agent layer
 
 - **Agent-triggered scrapes must never write `data/state.json`.** The daemon
   owns that file. `refreshState()` spawns `src/scraper/index.ts --once` with
   `SCRAPE_OUT=data/agent-state.json` and reads its own snapshot back. An agent
-  process can run with a narrower environment (e.g. Codex-spawned MCP servers
+  process can run with a narrower environment (e.g. an agent-spawned subprocess
   without provider keys), so clobbering the daemon's fresher snapshot produces a
   dashboard full of bogus UNAVAILABLE cards until the next tick. `--out=PATH` /
   `SCRAPE_OUT` is the supported escape hatch for any out-of-band caller —
@@ -59,13 +74,12 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
   from `src/lib/`/`src/scraper/calculator`, never re-implemented. A local ranking in `normalize.ts` is how the CLI text
   drifted from the web UI before (available vs cooldown, hidden 5h rows, a
   different "next" pick).
-- **Keep the agent layer's JSON shape stable.** `get_quota` / `list_quota` and
-  the CLI are consumed by orchestration scripts (e.g. mogcrew's
-  `core-dispatch.py`) and by agent prompts; rename fields only with a repo-wide
-  reference sweep. The CLI prints **text by default** — script callers must pass
-  `--json`. The MCP entry is registered in `~/.codex/config.toml` as
-  `[mcp_servers.llmquota]` and launches `node_modules/tsx/dist/cli.mjs
-  src/agent/mcp-server.ts` — keep that command working. Details:
+- **Keep the agent layer's JSON shape stable.** The CLI (`--json`) is consumed
+  by orchestration scripts (e.g. mogcrew's `core-dispatch.py`) and by agent
+  prompts; rename fields only with a repo-wide reference sweep. The CLI prints
+  **text by default** — that is what agents read; script callers (Python or any
+  other language) must pass `--json`. There is no MCP server; the portable
+  `skills/llmquota/SKILL.md` teaches agents the CLI usage. Details:
   [`docs/agent.md`](docs/agent.md).
 - **Tests for the agent layer are live-data smoke tests**
   (`test/agent-smoke.mjs`). They assert specific providers/accounts exist on
@@ -74,12 +88,39 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
 
 ### Provider quirks that must not regress
 
+- **Multi-account for key-based providers is the numbered-env convention.**
+  `<BASE>_API_KEY` + `<BASE>_API_KEY_2`… with optional `_LABEL[_n]`, via
+  `keyedAccounts()`/`keyAccountName()`/`accountModelSuffix()` in
+  `src/scraper/providers/base.ts`; scrapers loop accounts and stamp `account`
+  on every bucket (one card per provider, mirroring the Gemini per-account
+  pattern). A single unlabeled account must keep rendering exactly as before
+  (no account column). OAuth providers (Claude/ChatGPT/Kimi-login) are NOT
+  covered — they need per-profile credential stores.
+- **OpenRouter is one prepaid pool, not per-model windows.** Every model draws
+  the same credit balance at its own per-token price. Balance/lifetime usage
+  come from `GET openrouter.ai/api/v1/credits`, key-level spend cap + free-tier
+  flag from `/api/v1/auth/key`. `capacity.backup_enabled` mirrors "pool is
+  funded" — an empty free-tier account is not paid-overflow headroom (same rule
+  as claude-backup). Do not add per-model quota rows for it.
+- **Z.ai's quota endpoint is community-observed, not documented.**
+  `api.z.ai/api/monitor/usage/quota/limit` feeds the GLM Coding Plan's stacked
+  5h/weekly credit windows; the scraper's parser is deliberately defensive and
+  must keep failing to UNAVAILABLE (never fabricated percentages) when the
+  response shape stops matching.
+- **GitHub Copilot quota comes from `gh`, never from tokens.** The scraper
+  shells out to `gh api /copilot_internal/user` (internal endpoint) with the
+  CLI's own login; never read gh's credential files. No public Copilot API
+  exists. Cursor has no usable route either (login token in its live SQLite
+  state; usage endpoints disagree between clients) — its card stays
+  console-only on purpose.
 - **Claude's usage endpoint rate-limits (429).** Keep the cache/poll/backoff
   behavior in `claude.ts` (see
   [`docs/setup.md#claude--needs-one-manual-step`](docs/setup.md#claude--needs-one-manual-step)).
   Do not go back to "one failed fetch = UNAVAILABLE".
 - **Do not replace the Claude web fetch's `curl` call with Node `fetch`** —
-  claude.ai's Cloudflare protection rejects Node's TLS fingerprint.
+  claude.ai's Cloudflare protection rejects Node's TLS fingerprint. Pass the
+  `sessionKey` cookie via `curl -K -` config on stdin, never in argv (process
+  listings and Node `execFile` errors expose the full command line).
 - **Label quota windows by duration, not position.** Derive labels from
   `limit_window_seconds`; `primary_window` may be the 7-day window. See
   [`docs/setup.md#chatgpt--codex-tokens-expire-and-rotate`](docs/setup.md#chatgpt--codex-tokens-expire-and-rotate).
@@ -115,12 +156,21 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
 - **The header token pulse (`usage_pulse`) is local-log-only and refreshed
   per card.** The daemon keeps its quota scrapers on `SCRAPE_INTERVAL`; a
   separate 1s scheduler publishes each card's 60 × 15s buckets over the last
-  15 minutes only when that card is due, tailing appended bytes from local
-  agent transcripts (`src/scraper/usage/pulse.ts`). The tracker retains 24h of
-  events so each provider also carries pre-aggregated `views` for the 1h / 8h /
-  24h graph ranges (same 60-bar shape on coarser grids, `PULSE_RANGES` in
-  `src/lib/pulse.ts`). `end_ms` lives on each `UsagePulseProvider` (cards can be
-  at different points on the grid), and a full quota tick must preserve the
+  15 minutes only when that card is due, reading local agent transcripts.
+  **One shared incremental `UsageTracker`** (`src/scraper/usage/local-usage.ts`)
+  feeds BOTH the header pulse and the 1h/5h/24h usage tables — the quota tick
+  calls its `poll()` too; `src/scraper/usage/pulse.ts` is only the pure
+  bucket-grid builder. The tracker's contract: walk the session trees once at
+  process start (baseline parse of files touched in the lookback window), then
+  each poll stats tracked files and reads ONLY bytes appended since the stored
+  offset, discovering new files in recently-modified directories. Never add a
+  per-tick full-file rescan; the Kimi session tree is ~37k files. A file that
+  shrinks (truncated/rewritten) is re-read once from the top and its old events
+  dropped; a torn trailing line waits for the next poll. The tracker retains
+  24h of events so each provider also carries pre-aggregated `views` for the
+  1h / 8h / 24h graph ranges (same 60-bar shape on coarser grids, `PULSE_RANGES`
+  in `src/lib/pulse.ts`). `end_ms` lives on each `UsagePulseProvider` (cards can
+  be at different points on the grid), and a full quota tick must preserve the
   published map rather than recomputing all cards. Refresh and graph-view
   settings live in `data/settings.json` via `src/settings/pulseSettings.ts`:
   global default 20s refresh / 15-minute view, per-card overrides (`cards`,
@@ -128,28 +178,30 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
   default: a pulse-tracked card with no token movement for 5m drops to a 5m
   cadence until movement or a manual card Refresh resets it). The UI polls
   `/api/quota-state?provider=<id>` per card at the same effective cadence — do
-  not turn this back into one global poll. Do not fold pulse collection into
-  `collectLocalUsage`: rescanning the Kimi session tree (~37k files) is too
-  slow; the tracker walks once, then stats tracked offsets and only discovers
-  new files in recently-modified directories. Kimi's current CLI writes the new
-  `StatusUpdate` wire format under `~/.kimi/sessions/**/wire.jsonl` (not the
-  legacy `~/.kimi-code` layout), and its model is resolved from the startup
-  `Using LLM model` line in `~/.kimi/logs/kimi.log` (subagent sessions inherit
-  their parent session's model). A Kimi model configured with provider
-  `deepinfra` (e.g. `zai-org/GLM-5.2`) therefore attributes to the DeepInfra
-  card. Antigravity CLI/desktop conversations write token usage to
+  not turn this back into one global poll. Kimi's current CLI writes the new
+  `StatusUpdate` wire format under `~/.kimi/sessions/**/wire.jsonl`, and its
+  model is resolved from the startup `Using LLM model` line in
+  `~/.kimi/logs/kimi.log` (subagent sessions inherit their parent session's
+  model); the legacy `~/.kimi-code/sessions/**/wire.jsonl` (`usage.record`,
+  carries its own `model`) is read as a second root of the same source. A Kimi
+  model configured with provider `deepinfra` (e.g. `zai-org/GLM-5.2`) therefore
+  attributes to the DeepInfra card. Antigravity CLI/desktop conversations write
+  token usage to
   `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`
   (`PLANNER_RESPONSE` `input_tokens` / `cache_read_tokens` / `output_tokens`);
   that source forces the provider to `gemini` because its Gemini/Claude/GPT
   models all draw on the Antigravity account's pools. Every shown card gets an
   idle `usage_pulse` entry at daemon boot (and when a card is newly shown) so
-  its header sparkline renders black even before that provider has local
-  transcript activity; the tracker replaces it once tokens are reported.
-- **Adding a usage log source** is an entry in `SOURCES`
-  (`src/scraper/usage/local-usage.ts`) plus `usage.logs` on the card for the
-  1h/5h/24h tables, and an entry in `SOURCES` in `src/scraper/usage/pulse.ts`
-  for the header sparkline. Never hardcode the log→card mapping outside
-  `build.ts`; see
+  scheduling and smart-quiet work before that provider has local transcript
+  activity. The UI draws the header sparkline only when the selected range has
+  tokens — no tokens in range = no graph at all, leaving the header width to
+  the provider name (do not draw an empty black box).
+- **Adding a usage log source** is ONE entry in `SOURCES`
+  (`src/scraper/usage/local-usage.ts` — label, roots, `matchName`, `parse`,
+  optional `pruneDirs`/`listFiles`/`providerOverride`/`fallbackModel`); that
+  single list feeds both the 1h/5h/24h tables and the header sparkline. Add
+  `usage.logs` on the card for the tables. Never hardcode the log→card mapping
+  outside `build.ts`; see
   [`docs/architecture.md#extending`](docs/architecture.md#extending).
 
 ### Cards
@@ -157,8 +209,11 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
 - **Card identity links use two URLs.** `url` is the provider console (the
   header chip and "open console" link); `website` is the company's own site and
   is where the footer logo + company name link. Do not derive one from the
-  other — consoles sit on product domains (`claude.ai`, `chatgpt.com`, `grok.com`)
-  that differ from the org's homepage. No `website` falls back to `url`.
+  other when authoring a card — consoles sit on product domains (`claude.ai`,
+  `chatgpt.com`, `grok.com`) that differ from the org's homepage. When a card
+  omits `website`, the footer link falls back to `url`
+  (`ProviderCard.tsx`); cards.md and dashboard.md document the same
+  behavior.
 - **Adding a card is a JSON edit, not a code change.** Personal cards live in
   `data/cards/<id>.json` (gitignored) or come from the Cards view /
   `PUT /api/cards/<id>`; `config/cards/<id>.json` is only for shipped defaults.

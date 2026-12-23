@@ -251,7 +251,7 @@ elapsed% = 1 - reset_in_seconds / (window_hours * 3600)
   falls back to raw free capacity (`100 - used%`).
 
 The elapsed marker on each bar shows the same comparison visually: fill behind
-the marker = underutilized. Use this sort (or the CLI/MCP `--sort
+the marker = underutilized. Use this sort (or the CLI `--sort
 underutilized`) before a reset to spend capacity that would otherwise expire
 unused; see [`agent.md#maximizing-token-utilization`](agent.md#maximizing-token-utilization).
 

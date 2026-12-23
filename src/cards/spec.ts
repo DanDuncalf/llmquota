@@ -72,6 +72,24 @@ export const CardWindowSchema = z.object({
   limit_label: z.string().max(120).optional(),
 });
 
+/**
+ * External link target. `z.string().url()` alone accepts `javascript:` and
+ * `data:` schemes, which would end up in rendered <a href>s (card PUT is
+ * token-gated, but a compromised local page could otherwise plant one) — so
+ * only http/https are allowed.
+ */
+const httpUrl = z
+  .string()
+  .url()
+  .max(300)
+  .refine((u) => {
+    try {
+      return ['http:', 'https:'].includes(new URL(u).protocol);
+    } catch {
+      return false;
+    }
+  }, 'url must be http(s)');
+
 const CardSpecObjectSchema = z.object({
   id: z
     .string()
@@ -80,13 +98,13 @@ const CardSpecObjectSchema = z.object({
   label: z.string().min(1).max(64),
   company: z.string().max(64).optional(),
   /** Console/usage page the card's badges and footer link open. */
-  url: z.string().url().max(300).optional(),
+  url: httpUrl.optional(),
   /**
    * The company's own site (e.g. anthropic.com for Claude). Separate from
    * `url` because consoles live on product domains (claude.ai, chatgpt.com).
    * The footer logo + company name link here.
    */
-  website: z.string().url().max(300).optional(),
+  website: httpUrl.optional(),
   palette: z.enum(PALETTE_NAMES).default('zinc'),
   /** Ascending sort rank. Ties fall back to label. Lower = further left. */
   order: z.number().int().min(0).max(10_000).default(1000),

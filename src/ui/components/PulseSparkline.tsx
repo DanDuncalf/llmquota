@@ -9,6 +9,8 @@
 // uncached, cached — the cached read is rendered on top. Colors are the
 // Okabe–Ito colorblind-safe trio (orange, sky blue, bluish green) rather than a
 // red/green pair; heights use sqrt compression so small stacks stay visible.
+// When the selected range has no tokens at all, nothing is drawn (no empty
+// black box) so the header's provider name keeps the space.
 // =============================================================================
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -263,7 +265,10 @@ export function PulseSparkline({
     [],
   );
 
-  if (!pulse || !view) return null;
+  // No tokens anywhere in the selected range → draw nothing; the provider
+  // chip then takes the full header width instead of a scrunched name next to
+  // an empty graph.
+  if (!pulse || !view || view.totals.total <= 0) return null;
 
   const labelFor = (id: string): string => catalogLabelFor(models?.catalog_labels, id);
 

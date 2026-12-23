@@ -49,7 +49,7 @@ import { toFiniteNumber } from '../src/lib/numbers.js';
 import { fmtTokens } from '../src/lib/format.js';
 import { isFullyUnavailable, recommendedNext } from '../src/lib/recommend.js';
 import { nextRenewal, resolveRenewal } from '../src/cards/renewal.js';
-import { buildUsagePulse, parseAgyRecord } from '../src/scraper/usage/pulse.js';
+import { buildUsagePulse } from '../src/scraper/usage/pulse.js';
 import {
   compareAvailability,
   compareUtilization,
@@ -57,7 +57,7 @@ import {
   rankAvailability,
   rankUtilization,
 } from '../src/lib/utilization.js';
-import { attributeProvider } from '../src/scraper/usage/local-usage.js';
+import { attributeProvider, parseAgyRecord } from '../src/scraper/usage/local-usage.js';
 import {
   formatPulseView,
   isValidPulseView,
@@ -505,7 +505,10 @@ test('formatDuration zero/null handling', () => {
 
 test('secondsUntilIso clamps past instants and rejects missing dates', () => {
   const now = Date.now();
-  assert.equal(secondsUntilIso(new Date(now + 90_000).toISOString()), 90);
+  // 90s out — the wall clock can cross a second boundary between building the
+  // instant and the call, so the honest expectation is 89–90, not exactly 90.
+  const future = secondsUntilIso(new Date(now + 90_000).toISOString());
+  assert.ok(future === 89 || future === 90, `expected 89–90, got ${future}`);
   assert.equal(secondsUntilIso(new Date(now - 90_000).toISOString()), 0);
   assert.equal(secondsUntilIso(null), null);
   assert.equal(secondsUntilIso(undefined), null);
@@ -762,9 +765,10 @@ test('parseAgyRecord maps Antigravity transcript usage into the three stacks', (
   assert.ok(rec);
   assert.equal(rec.ts, Date.parse('2026-12-18T17:45:22Z'));
   // input_tokens is fresh input (excludes cache reads) in the agy transcript.
-  assert.equal(rec.uncached, 5693);
-  assert.equal(rec.cached, 30970);
+  assert.equal(rec.input, 5693);
+  assert.equal(rec.cacheRead, 30970);
   assert.equal(rec.output, 217);
+  assert.equal(rec.cacheWrite, 0);
   assert.equal(parseAgyRecord({ type: 'USER_INPUT', input_tokens: 10 }), null);
   assert.equal(
     parseAgyRecord({ type: 'PLANNER_RESPONSE', created_at: '2026-12-18T17:45:22Z', input_tokens: 0, cache_read_tokens: 0, output_tokens: 0 }),
@@ -934,4 +938,391 @@ test('pulse settings: graph view default and per-card overrides', () => {
   assert.equal(formatPulseView(86_400), '24 hours');
   assert.equal(isValidPulseView(900), true);
   assert.equal(isValidPulseView(1234), false);
+});
+
+// -----------------------------------------------------------------------------
+// Multi-account API keys (numbered env-var convention)
+// -----------------------------------------------------------------------------
+import {
+  accountModelSuffix,
+  keyedAccounts,
+  keyAccountName,
+} from '../src/scraper/providers/base.js';
+
+function withEnv(vars: Record<string, string | undefined>, fn: () => void): void {
+  const saved: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(vars)) {
+    saved[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+const ACCT_BASE = 'TESTPROVIDER_API_KEY';
+
+test('keyedAccounts: single unlabeled key', () => {
+  withEnv({ [ACCT_BASE]: 'sk-aaaa', [ACCT_BASE + '_2']: undefined, [ACCT_BASE + '_LABEL']: undefined }, () => {
+    const accts = keyedAccounts(ACCT_BASE);
+    assert.equal(accts.length, 1);
+    assert.equal(accts[0].index, 1);
+    assert.equal(accts[0].label, undefined);
+  });
+});
+
+test('keyedAccounts: numbered keys with labels, gap ends the sequence', () => {
+  withEnv(
+    {
+      [ACCT_BASE]: 'sk-aaaa',
+      [ACCT_BASE + '_LABEL']: 'work',
+      [ACCT_BASE + '_2']: 'sk-bbbb',
+      [ACCT_BASE + '_LABEL_2']: 'personal',
+      // _3 missing on purpose — the sequence must stop cleanly at the gap
+      [ACCT_BASE + '_4']: 'sk-dddd',
+    },
+    () => {
+      const accts = keyedAccounts(ACCT_BASE);
+      assert.equal(accts.length, 2);
+      assert.deepEqual(
+        accts.map((a) => [a.index, a.label]),
+        [
+          [1, 'work'],
+          [2, 'personal'],
+        ],
+      );
+    },
+  );
+});
+
+test('keyedAccounts: empty values are skipped, nothing set yields none', () => {
+  withEnv({ [ACCT_BASE]: '  ', [ACCT_BASE + '_2']: undefined, [ACCT_BASE + '_LABEL']: undefined }, () => {
+    assert.equal(keyedAccounts(ACCT_BASE).length, 0);
+  });
+  withEnv({ [ACCT_BASE]: undefined }, () => {
+    assert.equal(keyedAccounts(ACCT_BASE).length, 0);
+  });
+});
+
+test('keyAccountName: label wins; single unlabeled stays unnamed; multi falls back to key fingerprint', () => {
+  const labeled = { key: 'sk-secretvalue', index: 1, label: 'work' };
+  assert.equal(keyAccountName(labeled, 1), 'work');
+  const solo = { key: 'sk-secretvalue', index: 1 };
+  assert.equal(keyAccountName(solo, 1), undefined);
+  assert.equal(keyAccountName(solo, 2), 'key ····alue');
+});
+
+test('accountModelSuffix: only extra accounts get a numeric suffix', () => {
+  assert.equal(accountModelSuffix({ key: 'k', index: 1 }, 1), '');
+  assert.equal(accountModelSuffix({ key: 'k', index: 1 }, 3), '');
+  assert.equal(accountModelSuffix({ key: 'k', index: 2 }, 3), '-2');
+  assert.equal(accountModelSuffix({ key: 'k', index: 3 }, 3), '-3');
+});
+
+// -----------------------------------------------------------------------------
+// Alerts — threshold + unavailable derivation, edge detection, settings merge
+// -----------------------------------------------------------------------------
+import { computeActiveAlerts, diffAlertArrivals, diffAlertEdges, planAlertNotifications, resolveAlertThreshold } from '../src/lib/alerts.js';
+import {
+  applyPulseSettingsPatch,
+  defaultAlertSettings,
+  defaultPulseSettings,
+  sanitizeAlertSettings,
+} from '../src/settings/pulseSettings.js';
+import type { ActiveAlert, AlertSettings, NormalizedQuotaBucket } from '../src/types/quota.js';
+
+function alertBucket(
+  partial: Partial<NormalizedQuotaBucket> & { used_pct?: number },
+): NormalizedQuotaBucket {
+  const { used_pct, capacity, ...rest } = partial;
+  return {
+    model_id: 'x-5h',
+    provider: 'x',
+    display_name: 'X · 5h',
+    window_label: '5h session',
+    tier_type: 'rolling_window',
+    capacity: { used_pct: used_pct ?? 50, reset_in_seconds: 3600, ...capacity },
+    last_updated: '2026-12-21T00:00:00.000Z',
+    waste_risk: 'NONE',
+    routing_priority: 10,
+    waste_score: 0,
+    ...rest,
+  } as NormalizedQuotaBucket;
+}
+
+function alertSettings(partial: Partial<AlertSettings> = {}): AlertSettings {
+  return { ...defaultAlertSettings(), ...partial };
+}
+
+const ARGS = {
+  unavailableProviders: new Set<string>(),
+  isShown: () => true,
+  specFor: () => undefined,
+};
+
+test('alerts: threshold fires at/above the global used-% and names the window', () => {
+  const active = computeActiveAlerts({
+    buckets: [alertBucket({ model_id: 'x-5h', used_pct: 92 })],
+    settings: alertSettings({ used_pct_threshold: 90 }),
+    ...ARGS,
+  });
+  assert.equal(active.length, 1);
+  assert.equal(active[0].kind, 'threshold');
+  assert.equal(active[0].id, 'threshold:x-5h');
+  assert.equal(active[0].used_pct, 92);
+  assert.match(active[0].message, /92%/);
+  assert.match(active[0].message, /threshold 90%/);
+});
+
+test('alerts: below threshold and disabled master switch produce nothing', () => {
+  assert.equal(
+    computeActiveAlerts({
+      buckets: [alertBucket({ used_pct: 89 })],
+      settings: alertSettings({ used_pct_threshold: 90 }),
+      ...ARGS,
+    }).length,
+    0,
+  );
+  assert.equal(
+    computeActiveAlerts({
+      buckets: [alertBucket({ used_pct: 100 })],
+      settings: alertSettings({ enabled: false }),
+      ...ARGS,
+    }).length,
+    0,
+  );
+});
+
+test('alerts: per-card override beats the global threshold, null inherits', () => {
+  const settings = alertSettings({ used_pct_threshold: 90, cards: { x: 75, y: null } });
+  assert.equal(resolveAlertThreshold(settings, 'x'), 75);
+  assert.equal(resolveAlertThreshold(settings, 'y'), 90);
+  assert.equal(resolveAlertThreshold(settings, 'z'), 90);
+  const active = computeActiveAlerts({
+    buckets: [alertBucket({ provider: 'x', model_id: 'x-5h', used_pct: 80 })],
+    settings,
+    ...ARGS,
+  });
+  assert.equal(active.length, 1); // 80% < global 90% but >= per-card 75%
+});
+
+test('alerts: metered rows, unavailable buckets and hidden cards never alert', () => {
+  const buckets = [
+    alertBucket({ model_id: 'm-balance', tier_type: 'metered' as const }),
+    alertBucket({ model_id: 'x-5h', used_pct: 100, unavailable: true }),
+  ];
+  assert.equal(
+    computeActiveAlerts({
+      buckets,
+      settings: alertSettings(),
+      ...ARGS,
+      isShown: (p) => p !== 'hidden',
+    }).length,
+    0,
+  );
+  const hidden = computeActiveAlerts({
+    buckets: [alertBucket({ provider: 'hidden', model_id: 'hidden-5h', used_pct: 100 })],
+    settings: alertSettings(),
+    ...ARGS,
+    isShown: (p) => p !== 'hidden',
+  });
+  assert.equal(hidden.length, 0);
+});
+
+test('alerts: unavailable providers alert only when enabled and shown', () => {
+  const base = { buckets: [], settings: alertSettings(), specFor: () => undefined, ...ARGS };
+  const active = computeActiveAlerts({
+    ...base,
+    unavailableProviders: new Set(['openrouter']),
+  });
+  assert.equal(active.length, 1);
+  assert.equal(active[0].kind, 'unavailable');
+  assert.equal(active[0].id, 'unavailable:openrouter');
+  assert.equal(
+    computeActiveAlerts({
+      ...base,
+      settings: alertSettings({ notify_unavailable: false }),
+      unavailableProviders: new Set(['openrouter']),
+    }).length,
+    0,
+  );
+  assert.equal(
+    computeActiveAlerts({
+      ...base,
+      unavailableProviders: new Set(['openrouter']),
+      isShown: () => false,
+    }).length,
+    0,
+  );
+});
+
+test('alerts: edge detection fires once, re-arms after clearing', () => {
+  const a = (id: string): ActiveAlert => ({ id, kind: 'threshold', provider: 'x', message: id });
+  const first = diffAlertEdges([a('one'), a('two')], new Set());
+  assert.deepEqual(first.fresh.map((f) => f.id), ['one', 'two']);
+  assert.deepEqual(first.nextFired.sort(), ['one', 'two']);
+  // Same set next tick: nothing fresh.
+  const second = diffAlertEdges([a('one'), a('two')], new Set(first.nextFired));
+  assert.equal(second.fresh.length, 0);
+  // 'one' cleared then returns: it fires again.
+  const third = diffAlertEdges([a('two')], new Set(second.nextFired));
+  assert.equal(third.fresh.length, 0);
+  const fourth = diffAlertEdges([a('one'), a('two')], new Set(third.nextFired));
+  assert.deepEqual(fourth.fresh.map((f) => f.id), ['one']);
+});
+
+test('alert settings: patch merge and sanitize', () => {
+  const s = defaultPulseSettings();
+  const patched = applyPulseSettingsPatch(s, {
+    alerts: { enabled: false, used_pct_threshold: 75, cards: { anthropic: 60, openai: null } },
+  });
+  assert.equal(patched.alerts.enabled, false);
+  assert.equal(patched.alerts.used_pct_threshold, 75);
+  assert.equal(patched.alerts.cards.anthropic, 60);
+  assert.equal('openai' in patched.alerts.cards, false); // null cleared
+  // Untouched keys keep defaults.
+  assert.equal(patched.alerts.notify_unavailable, true);
+
+  const sanitized = sanitizeAlertSettings({
+    enabled: 1,
+    used_pct_threshold: 500,
+    notify_unavailable: false,
+    cards: { ok: 80, bad: 'x', nil: null },
+  });
+  assert.equal(sanitized.enabled, true); // non-boolean ignored
+  assert.equal(sanitized.used_pct_threshold, 90); // out of range ignored
+  assert.equal(sanitized.notify_unavailable, false);
+  assert.equal(sanitized.cards.ok, 80);
+  assert.equal('bad' in sanitized.cards, false);
+  assert.equal(sanitized.cards.nil, null);
+});
+
+test('alerts: first observation arms silently — standing alerts are not changes', () => {
+  const a = (id: string): ActiveAlert => ({ id, kind: 'threshold', provider: 'x', message: id });
+  const active = [a('threshold:x-5h'), a('unavailable:y')];
+  const plan = planAlertNotifications({
+    active,
+    fired: new Set(),
+    hasFiredState: false, // no data/alerts.json yet
+    enabled: true,
+  });
+  assert.equal(plan.notify.length, 0);
+  assert.deepEqual(plan.nextFired.sort(), ['threshold:x-5h', 'unavailable:y']);
+});
+
+test('alerts: after arming, only new arrivals notify; re-arm after clearing', () => {
+  const a = (id: string): ActiveAlert => ({ id, kind: 'threshold', provider: 'x', message: id });
+  const armed = new Set(['unavailable:openrouter']);
+  // Standing alert: silent.
+  const standing = planAlertNotifications({
+    active: [a('unavailable:openrouter')],
+    fired: armed,
+    hasFiredState: true,
+    enabled: true,
+  });
+  assert.equal(standing.notify.length, 0);
+  // New arrival while the old one still stands: only the new one notifies.
+  const arrival = planAlertNotifications({
+    active: [a('unavailable:openrouter'), a('threshold:claude-5h')],
+    fired: armed,
+    hasFiredState: true,
+    enabled: true,
+  });
+  assert.deepEqual(arrival.notify.map((n) => n.id), ['threshold:claude-5h']);
+  // Clears, then returns: notifies again.
+  const cleared = planAlertNotifications({
+    active: [a('unavailable:openrouter')],
+    fired: new Set(arrival.nextFired),
+    hasFiredState: true,
+    enabled: true,
+  });
+  assert.equal(cleared.notify.length, 0);
+  const returned = planAlertNotifications({
+    active: [a('threshold:claude-5h'), a('unavailable:openrouter')],
+    fired: new Set(cleared.nextFired),
+    hasFiredState: true,
+    enabled: true,
+  });
+  assert.deepEqual(returned.notify.map((n) => n.id), ['threshold:claude-5h']);
+});
+
+test('alerts: disabled arms transitions silently (no replay on re-enable)', () => {
+  const a = (id: string): ActiveAlert => ({ id, kind: 'threshold', provider: 'x', message: id });
+  const muted = planAlertNotifications({
+    active: [a('threshold:x-5h')],
+    fired: new Set(),
+    hasFiredState: true,
+    enabled: false,
+  });
+  assert.equal(muted.notify.length, 0);
+  assert.deepEqual(muted.nextFired, ['threshold:x-5h']);
+  // Re-enable while still standing: still silent (already armed).
+  const reenabled = planAlertNotifications({
+    active: [a('threshold:x-5h')],
+    fired: new Set(muted.nextFired),
+    hasFiredState: true,
+    enabled: true,
+  });
+  assert.equal(reenabled.notify.length, 0);
+});
+
+test('alerts: client-side fired set arms silently, then only new arrivals notify', () => {
+  const a = (id: string): ActiveAlert => ({ id, kind: 'threshold', provider: 'x', message: id });
+  // First observation (no stored fired set): arm silently.
+  const first = diffAlertArrivals([a('threshold:x-5h'), a('unavailable:y')], null);
+  assert.equal(first.fresh.length, 0);
+  assert.deepEqual([...first.seen].sort(), ['threshold:x-5h', 'unavailable:y']);
+  // Standing alert on the next poll: silent.
+  const standing = diffAlertArrivals([a('unavailable:y')], first.seen);
+  assert.equal(standing.fresh.length, 0);
+  // New arrival notifies; the seen set tracks the ACTIVE set only.
+  const arrival = diffAlertArrivals(
+    [a('unavailable:y'), a('threshold:z-weekly')],
+    standing.seen,
+  );
+  assert.deepEqual(arrival.fresh.map((n) => n.id), ['threshold:z-weekly']);
+  // Clears and later returns: the id left the seen set, so it notifies again.
+  const cleared = diffAlertArrivals([a('unavailable:y')], arrival.seen);
+  assert.equal(cleared.fresh.length, 0);
+  const returned = diffAlertArrivals(
+    [a('unavailable:y'), a('threshold:z-weekly')],
+    cleared.seen,
+  );
+  assert.deepEqual(returned.fresh.map((n) => n.id), ['threshold:z-weekly']);
+});
+
+
+// -----------------------------------------------------------------------------
+// Claude curl config + secret redaction (cookie never travels in argv)
+// -----------------------------------------------------------------------------
+import { buildCurlCookieConfig, redactSecret } from '../src/scraper/providers/claude.js';
+
+test('buildCurlCookieConfig: escapes quotes/backslashes and rejects config injection', () => {
+  assert.equal(
+    buildCurlCookieConfig('cookie-value-123'),
+    'header = "Cookie: sessionKey=cookie-value-123"\n',
+  );
+  assert.equal(
+    buildCurlCookieConfig('a"b\\c'),
+    'header = "Cookie: sessionKey=a\\"b\\\\c"\n',
+  );
+  assert.throws(() => buildCurlCookieConfig('ok\nverbose'), /line breaks/);
+  assert.throws(() => buildCurlCookieConfig('bad\r\nheader'), /line breaks/);
+  assert.throws(() => buildCurlCookieConfig('bad\0value'), /line breaks/);
+});
+
+test('redactSecret: replaces every occurrence without touching surrounding text', () => {
+  const secret = 'cookie-value-123';
+  assert.equal(
+    redactSecret(`failed with ${secret}; retry ${secret} later`, secret),
+    'failed with <redacted>; retry <redacted> later',
+  );
+  assert.equal(redactSecret('no secret here', secret), 'no secret here');
+  assert.equal(redactSecret('no secret here', undefined), 'no secret here');
 });

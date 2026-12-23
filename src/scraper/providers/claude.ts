@@ -29,9 +29,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import type { MinorMoney, RawBucket } from './base.js';
 import {
   httpJson,
@@ -46,8 +45,7 @@ import {
 } from './base.js';
 import { readJson, refreshOauthToken, writeJsonAtomic } from './credentials.js';
 import type { OauthRefreshSpec } from './credentials.js';
-
-const execFileAsync = promisify(execFile);
+import { APP_VERSION } from '../../version.js';
 
 interface UsageWindow {
   utilization: number;
@@ -243,7 +241,7 @@ function curlPostForm(url: string, form: string): Promise<{ status: number; body
       'curl',
       ['-sS', '-m', '20', '-w', '\n%{http_code}', '-X', 'POST', url,
        '-H', 'Content-Type: application/x-www-form-urlencoded',
-       '-H', 'User-Agent: threadbull/0.11.1 (personal local usage tracker)',
+       `-H`, `User-Agent: llmquota/${APP_VERSION} (personal local usage tracker)`,
        '--data-binary', '@-'],
       { stdio: ['pipe', 'pipe', 'pipe'] },
     );
@@ -356,28 +354,77 @@ async function fetchOauthPrepaidCredits(
   );
 }
 
-async function curlGetJson<T>(url: string, sessionKey: string): Promise<T> {
+/** Escape a session key as a single curl `-K` config line (stdin only). */
+export function buildCurlCookieConfig(sessionKey: string): string {
+  if (/[\r\n\0]/.test(sessionKey)) {
+    throw new Error('CLAUDE_SESSION_KEY must not contain line breaks or NUL bytes');
+  }
+  const escaped = sessionKey.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `header = "Cookie: sessionKey=${escaped}"\n`;
+}
+
+export function redactSecret(text: string, secret?: string): string {
+  return secret ? text.split(secret).join('<redacted>') : text;
+}
+
+export async function curlGetJson<T>(url: string, sessionKey: string): Promise<T> {
   // claude.ai sits behind Cloudflare, whose bot protection 403s Node's
   // `fetch` (undici TLS fingerprint). Plain curl passes, so shell out to it
-  // for the claude.ai web endpoint.
-  const { stdout } = await execFileAsync(
-    'curl',
-    [
-      '-sS',
-      '-m', '15',
-      '-w', '\n%{http_code}',
-      url,
-      '-H', `Cookie: sessionKey=${sessionKey}`,
-      '-H', 'Content-Type: application/json',
-      '-H', 'User-Agent: threadbull/0.11.1 (personal local usage tracker)',
-    ],
-    { maxBuffer: 2 * 1024 * 1024 },
-  );
+  // for the claude.ai web endpoint. The cookie goes via `-K -` config on stdin:
+  // putting it in argv leaks it to process listings AND to Node's execFile
+  // rejection message / `.cmd`, which lands verbatim in service.log.
+  const stdout = await new Promise<string>((resolve, reject) => {
+    const child = spawn(
+      'curl',
+      [
+        '-sS',
+        '-m', '15',
+        '-w', '\n%{http_code}',
+        url,
+        '-H', 'Content-Type: application/json',
+        '-H', `User-Agent: llmquota/${APP_VERSION} (personal local usage tracker)`,
+        '-K', '-',
+      ],
+      { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
+    );
+    let out = '';
+    let err = '';
+    let size = 0;
+    let tooBig = false;
+    child.stdout.on('data', (d: Buffer) => {
+      if (tooBig) return;
+      size += d.length;
+      if (size > 2 * 1024 * 1024) {
+        tooBig = true;
+        child.kill();
+        return;
+      }
+      out += d.toString('utf8');
+    });
+    child.stderr.on('data', (d: Buffer) => {
+      err = (err + d.toString('utf8')).slice(-4096);
+    });
+    // If curl exits before reading the config, an EPIPE on stdin is expected;
+    // `close` below reports the real exit status.
+    child.stdin.on('error', () => {});
+    child.on('error', (e) => {
+      reject(new Error(redactSecret(`curl failed to start: ${e.message}`, sessionKey)));
+    });
+    child.on('close', (code) => {
+      if (tooBig) return reject(new Error('curl output exceeded 2 MiB'));
+      if (code !== 0) {
+        const detail = redactSecret(err.trim().slice(0, 200), sessionKey);
+        return reject(new Error(`curl exited ${code ?? 'signal'}${detail ? `: ${detail}` : ''}`));
+      }
+      resolve(out);
+    });
+    child.stdin.end(buildCurlCookieConfig(sessionKey));
+  });
   const lines = stdout.split('\n');
   const status = Number(lines.pop()?.trim() ?? '0');
   const body = lines.join('\n').trim();
   if (status < 200 || status >= 300) {
-    const err = new Error(`HTTP ${status} from ${url}: ${body.slice(0, 200)}`) as Error & {
+    const err = new Error(`HTTP ${status} from ${url}: ${redactSecret(body.slice(0, 200), sessionKey)}`) as Error & {
       status?: number;
     };
     err.status = status;
@@ -716,7 +763,8 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
       source = 'claude.ai web session';
     }
   } catch (err) {
-    console.warn('[claude] usage fetch failed:', err);
+    const safeMessage = redactSecret((err as Error)?.message ?? String(err), sessionKey);
+    console.warn('[claude] usage fetch failed:', safeMessage);
 
     const status = (err as { status?: number }).status;
     const isAuthFailure = err instanceof ClaudeAuthError || status === 401 || status === 403;
@@ -749,7 +797,7 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
       );
     }
 
-    return [unavailable(friendly ?? `Claude usage fetch failed — ${(err as Error).message}`)];
+    return [unavailable(friendly ?? `Claude usage fetch failed — ${safeMessage}`)];
   }
 
   if (!usage) {

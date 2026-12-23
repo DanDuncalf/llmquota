@@ -4,31 +4,51 @@
 // Endpoints:
 //   GET /api/quota-state              → { state, summary }  (JSON)
 //   GET /api/quota-state?format=text  → grouped text table   (text/plain)
-//   GET /                            → same text table
-//   GET /api/summary                  → alias for the text table
+//   GET /                             → the dashboard UI (built dist-ui/)
+//   GET /api/session                  → { token } — per-install write token
+//   GET /api/summary                  → the text table
 //   GET /api/health                   → liveness + state freshness
+//   PUT/POST/DELETE /api/*            → mutations; need the write token
 //   POST /api/cards/:id/refresh       → re-scrape one card into state.json
 //
 // Reads data/state.json fresh on every request (no caching) so the dashboard
-// always sees the latest snapshot written by the scraper daemon. CORS is open
-// by default because this is a local dev tool — bind only to 127.0.0.1.
+// always sees the latest snapshot written by the scraper daemon.
+//
+// Security model (local tool, no login): the server binds 127.0.0.1 and the
+// adversary is a malicious web page in the user's browser. There is NO cors
+// middleware — SOP keeps cross-origin pages from reading anything. hostGuard
+// blocks DNS rebinding (foreign Host → 403), originGuard + requireWriteToken
+// block cross-origin mutations (see src/server/auth.ts). GETs stay open so
+// curl and the agent layer (GET-only) keep working. Bind only to 127.0.0.1.
 // =============================================================================
 
 // Load .env before reading any configuration.
 import '../env.js';
 
 import express from 'express';
-import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { StateSchema } from '../types/state-schema.js';
 import { renderQuotaText, wantsText, wantsColor } from './text-render.js';
+import {
+  writeJsonAtomicWithRetry,
+  withStateFileLock,
+} from '../atomic-write.js';
 import { summarizeState } from './summary.js';
+import { computeActiveAlerts } from '../lib/alerts.js';
 import { deleteCard, findCard, loadRegistry, saveCard } from '../cards/registry.js';
 import { scrapeCardNow } from '../scraper/collect.js';
 import { sortByRoutingPriority } from '../scraper/calculator.js';
+import {
+  API_TOKEN_PATH,
+  hostGuard,
+  loadOrCreateApiToken,
+  originGuard,
+  RefreshRateLimiter,
+  requireWriteToken,
+} from './auth.js';
 import {
   applyPulseSettingsPatch,
   buildPulseSettingsView,
@@ -37,8 +57,10 @@ import {
   savePulseSettingsFile,
 } from '../settings/pulseSettings.js';
 import { isValidPulseView, PULSE_REFRESH_MAX, PULSE_REFRESH_MIN } from '../lib/pulse.js';
+import { ALERT_THRESHOLD_MAX, ALERT_THRESHOLD_MIN } from '../settings/pulseSettings.js';
 import type { CardLoadError, LoadedCard } from '../cards/registry.js';
 import type {
+  ActiveAlert,
   NormalizedQuotaBucket,
   Provider,
   PulseSettingsView,
@@ -49,9 +71,15 @@ import type {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const STATE_PATH = path.resolve(__dirname, '../../data/state.json');
+const DIST_DIR = path.resolve(__dirname, '../../dist-ui');
 
 const PORT = Number(process.env.API_PORT ?? 8787);
 const HOST = process.env.API_HOST ?? '127.0.0.1';
+
+// Per-install write token (created on first boot) + refresh throttle. See
+// src/server/auth.ts for why reads stay open and writes are gated.
+const apiToken = loadOrCreateApiToken();
+const refreshLimiter = new RefreshRateLimiter();
 
 const PulseViewSchema = z
   .number()
@@ -69,6 +97,17 @@ const PulseSettingsPatchSchema = z.object({
     )
     .optional(),
   card_views: z.record(z.string(), PulseViewSchema.nullable()).optional(),
+  alerts: z
+    .object({
+      enabled: z.boolean().optional(),
+      used_pct_threshold: z.number().int().min(ALERT_THRESHOLD_MIN).max(ALERT_THRESHOLD_MAX).optional(),
+      notify_unavailable: z.boolean().optional(),
+      toast: z.boolean().optional(),
+      cards: z
+        .record(z.string(), z.number().int().min(ALERT_THRESHOLD_MIN).max(ALERT_THRESHOLD_MAX).nullable())
+        .optional(),
+    })
+    .optional(),
 });
 
 // -----------------------------------------------------------------------------
@@ -93,6 +132,8 @@ interface DashboardResponse {
   card_errors: CardLoadError[];
   /** Global/per-card refresh settings + computed effective cadence. */
   pulse_settings: PulseSettingsView;
+  /** Currently active alerts (derived from this snapshot + alert settings). */
+  alerts: ActiveAlert[];
   summary: {
     total_buckets: number;
     total_providers: number;
@@ -122,6 +163,14 @@ function pulseSettingsView(state: QuotaStateFile | null): PulseSettingsView {
 function buildResponse(state: QuotaStateFile, providerFilter?: string): DashboardResponse {
   const registry = loadRegistry();
   const summary = summarizeState(state);
+  const alertSettings = loadPulseSettingsFile().alerts;
+  const alerts = computeActiveAlerts({
+    buckets: state.buckets,
+    settings: alertSettings,
+    unavailableProviders: new Set(summary.unavailable.providers),
+    isShown: (p) => registry.cards.find((c) => c.id === p)?.shown === true,
+    specFor: (p) => registry.cards.find((c) => c.id === p),
+  });
 
   // Per-card polling sends ?provider=<id>; the summary is still computed over
   // the full snapshot so status panels stay correct, while the card payload
@@ -147,6 +196,7 @@ function buildResponse(state: QuotaStateFile, providerFilter?: string): Dashboar
     cards: registry.cards,
     card_errors: registry.errors,
     pulse_settings: pulseSettingsView(state),
+    alerts,
     summary: {
       total_buckets: summary.visibleBuckets.length,
       total_providers: summary.providers.length,
@@ -168,8 +218,16 @@ function buildResponse(state: QuotaStateFile, providerFilter?: string): Dashboar
 // Server
 // -----------------------------------------------------------------------------
 const app = express();
-app.use(cors({ origin: true, credentials: false }));
+app.disable('x-powered-by');
+app.use(hostGuard(PORT, HOST));
 app.use(express.json());
+
+// Hand out the write token to the dashboard UI. No token is required to read
+// this endpoint, but hostGuard (DNS-rebinding defense) runs first and the
+// missing CORS headers keep it readable only from a same-origin loopback page.
+app.get('/api/session', (_req, res) => {
+  res.json({ token: apiToken });
+});
 
 app.get('/api/quota-state', (req, res) => {
   const state = readState();
@@ -193,7 +251,7 @@ app.get('/api/settings', (_req, res) => {
   res.json(pulseSettingsView(readState()));
 });
 
-app.put('/api/settings', (req, res) => {
+app.put('/api/settings', originGuard, requireWriteToken(apiToken), (req, res) => {
   const parsed = PulseSettingsPatchSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -206,7 +264,9 @@ app.put('/api/settings', (req, res) => {
   res.json({ ok: true, ...pulseSettingsView(readState()) });
 });
 
-// Convenience alias + bare-root text view so `curl 127.0.0.1:8787` just works.
+// Text report — the root URL serves the dashboard UI, so the plain-text view
+// lives here (and on /api/quota-state?format=text, or any GET with an
+// Accept: text/plain header).
 const textHandler = (req: express.Request, res: express.Response) => {
   const state = readState();
   if (!state) {
@@ -220,7 +280,6 @@ const textHandler = (req: express.Request, res: express.Response) => {
 };
 
 app.get('/api/summary', textHandler);
-app.get('/', textHandler);
 
 app.get('/api/health', (_req, res) => {
   const state = readState();
@@ -266,7 +325,7 @@ app.get('/api/cards', (_req, res) => {
 
 // PUT is an upsert: the id in the path is authoritative, so a card can never be
 // written to a different file than the one requested.
-app.put('/api/cards/:id', (req, res) => {
+app.put('/api/cards/:id', originGuard, requireWriteToken(apiToken), (req, res) => {
   const result = saveCard(req.params.id, req.body);
   if (!result.ok) {
     return res.status(result.status).json({ ok: false, errors: result.errors });
@@ -274,7 +333,7 @@ app.put('/api/cards/:id', (req, res) => {
   res.status(result.status).json({ ok: true, card: result.card, errors: [] });
 });
 
-app.delete('/api/cards/:id', (req, res) => {
+app.delete('/api/cards/:id', originGuard, requireWriteToken(apiToken), (req, res) => {
   const result = deleteCard(req.params.id);
   if (!result.ok) {
     return res.status(result.status).json({ ok: false, errors: result.errors });
@@ -288,60 +347,112 @@ app.delete('/api/cards/:id', (req, res) => {
 // local log rollups) refresh on the next full tick. `generated_at` stays the
 // daemon's tick time: a per-card refresh does not make the rest of the
 // snapshot fresher than it is.
-app.post('/api/cards/:id/refresh', async (req, res) => {
-  const card = findCard(req.params.id);
-  if (!card) return res.status(404).json({ ok: false, errors: [`no card "${req.params.id}"`] });
+app.post(
+  '/api/cards/:id/refresh',
+  originGuard,
+  requireWriteToken(apiToken),
+  async (req, res) => {
+    // A refresh fires an authenticated provider scrape with the user's stored
+    // credentials — throttle it before doing any work (see auth.ts).
+    const verdict = refreshLimiter.check(req.params.id);
+    if (!verdict.ok) {
+      res.setHeader('Retry-After', String(verdict.retryAfterSec));
+      return res.status(429).json({ ok: false, errors: [verdict.message] });
+    }
 
-  const state = readState();
-  if (!state) {
-    return res.status(503).json({ ok: false, errors: ['state.json not found or invalid'] });
-  }
-  if (state.source !== 'real') {
-    return res
-      .status(409)
-      .json({ ok: false, errors: ['state snapshot is mock — refresh is disabled in mock mode'] });
-  }
+    const card = findCard(req.params.id);
+    if (!card)
+      return res.status(404).json({ ok: false, errors: [`no card "${req.params.id}"`] });
 
-  try {
-    const fresh = await scrapeCardNow(card);
-    // Read-modify-write against the daemon's file: the atomic rename keeps a
-    // reader from seeing a torn write; a daemon tick landing mid-merge is
-    // re-written on its next pass (60s), which is acceptable for a local tool.
-    const current = readState() ?? state;
-    current.buckets = sortByRoutingPriority([
-      ...current.buckets.filter((b) => b.provider !== card.id),
-      ...fresh,
-    ]);
-    const tmp = `${STATE_PATH}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(current, null, 2), 'utf8');
-    fs.renameSync(tmp, STATE_PATH);
-    // A manual card Refresh resets smart-quiet: the card goes back to its
-    // configured cadence immediately (and stays there until it is quiet 5m
-    // again). The scraper scheduler picks this up on its next 1s pass.
-    recordCardRefresh(card.id);
-    res.json({ ok: true, buckets: fresh.length, errors: [] });
-  } catch (err) {
-    console.error(`[api] refresh ${card.id} failed:`, err);
-    res.status(500).json({
-      ok: false,
-      errors: [`scrape failed: ${err instanceof Error ? err.message : String(err)}`],
-    });
-  }
+    const state = readState();
+    if (!state) {
+      return res.status(503).json({ ok: false, errors: ['state.json not found or invalid'] });
+    }
+    if (state.source !== 'real') {
+      return res
+        .status(409)
+        .json({
+          ok: false,
+          errors: ['state snapshot is mock — refresh is disabled in mock mode'],
+        });
+    }
+
+    try {
+      const fresh = await scrapeCardNow(card);
+      // Read-modify-write against the daemon's file, inside the shared merge
+      // lock (see src/atomic-write.ts): the pulse publisher rewrites this
+      // file every couple of seconds, and without the lock a publish landing
+      // inside this read→write window would silently discard these fresh
+      // buckets. A daemon tick landing mid-merge is re-written on its next
+      // pass (60s), which is acceptable for a local tool.
+      withStateFileLock(STATE_PATH, () => {
+        const current = readState() ?? state;
+        current.buckets = sortByRoutingPriority([
+          ...current.buckets.filter((b) => b.provider !== card.id),
+          ...fresh,
+        ]);
+        writeJsonAtomicWithRetry(STATE_PATH, current);
+      });
+      // A manual card Refresh resets smart-quiet: the card goes back to its
+      // configured cadence immediately (and stays there until it is quiet 5m
+      // again). The scraper scheduler picks this up on its next 1s pass.
+      recordCardRefresh(card.id);
+      res.json({ ok: true, buckets: fresh.length, errors: [] });
+    } catch (err) {
+      console.error(`[api] refresh ${card.id} failed:`, err);
+      res.status(500).json({
+        ok: false,
+        errors: [`scrape failed: ${err instanceof Error ? err.message : String(err)}`],
+      });
+    }
+  },
+);
+
+// -----------------------------------------------------------------------------
+// Dashboard UI — the built React app, served by this same origin.
+// -----------------------------------------------------------------------------
+const indexHtml = path.join(DIST_DIR, 'index.html');
+if (fs.existsSync(indexHtml)) {
+  // Hashed assets under /assets are immutable; index.html must stay fresh.
+  app.use(
+    express.static(DIST_DIR, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    }),
+  );
+} else {
+  console.warn(`[api] dist-ui not built — run "npm run ui:build"; dashboard UI unavailable at /`);
+}
+
+// SPA fallback: any non-API GET serves the app shell. Without a built dist-ui
+// this falls through to Express's default 404.
+app.get(/^(?!\/api(?:\/|$)).*/, (_req, res, next) => {
+  if (fs.existsSync(indexHtml)) res.sendFile(indexHtml);
+  else next();
 });
 
 app.listen(PORT, HOST, () => {
   console.log(`[api] listening on http://${HOST}:${PORT}`);
+  console.log(`[api]   GET /                             (dashboard UI from dist-ui/)`);
+  console.log(`[api]   GET /api/session                ({ token } — UI bootstrap)`);
   console.log(`[api]   GET /api/quota-state            (JSON)`);
   console.log(`[api]   GET /api/quota-state?provider=<id> (one card slice, full summary)`);
   console.log(`[api]   GET /api/quota-state?format=text (text table)`);
   console.log(`[api]   GET /api/settings               (refresh-rate settings + schedule)`);
-  console.log(`[api]   PUT /api/settings               (update global/card rates, smart quiet)`);
-  console.log(`[api]   GET /api/summary                (text table alias)`);
+  console.log(`[api]   PUT /api/settings               (token + loopback Origin required)`);
+  console.log(`[api]   GET /api/summary                (text table)`);
   console.log(`[api]   GET /api/health`);
   console.log(`[api]   GET /api/cards`);
-  console.log(`[api]   PUT /api/cards/:id    (create/update one card JSON)`);
-  console.log(`[api]   DELETE /api/cards/:id (remove one card JSON)`);
-  console.log(`[api]   POST /api/cards/:id/refresh (re-scrape one card into state.json)`);
+  console.log(`[api]   PUT /api/cards/:id    (create/update one card JSON, token required)`);
+  console.log(`[api]   DELETE /api/cards/:id (remove one card JSON, token required)`);
+  console.log(`[api]   POST /api/cards/:id/refresh (re-scrape one card, token + rate limit)`);
+  console.log(`[api]   write token → ${API_TOKEN_PATH}`);
   console.log(`[api]   cards → ${loadRegistry().dirs.join(', ')}`);
   console.log(`[api]   state.json → ${STATE_PATH}`);
 });

@@ -8,15 +8,26 @@ and documentation index, see [`../README.md`](../README.md).
 |---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | `message.usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` |
 | Codex CLI | `~/.codex/sessions/**/*.jsonl` | `token_count` → `info.last_token_usage` (per-turn delta) |
-| Kimi Code | `~/.kimi-code/sessions/**/wire.jsonl` | `usage.record` → `{inputOther, output, inputCacheRead, inputCacheCreation}` |
+| Kimi Code | `~/.kimi/sessions/**/wire.jsonl` | `StatusUpdate` → `payload.token_usage.{input_other,output,input_cache_read,input_cache_creation}` (model resolved from `~/.kimi/logs/kimi.log`) |
+| Kimi Code (legacy) | `~/.kimi-code/sessions/**/wire.jsonl` | `usage.record` → `model`, `{inputOther, output, inputCacheRead, inputCacheCreation}` |
 | Qwen CLI | `~/.qwen/projects/**/chats/*.jsonl` | `usageMetadata.{promptTokenCount,candidatesTokenCount,thoughtsTokenCount,cachedContentTokenCount}` |
-| Antigravity (pulse) | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` | `PLANNER_RESPONSE` → `input_tokens`, `cache_read_tokens`, `output_tokens` |
+| Antigravity | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` | `PLANNER_RESPONSE` → `input_tokens`, `cache_read_tokens`, `output_tokens` (card `gemini`) |
 | DeepSeek platform | `DEEPSEEK_PLATFORM_TOKEN` (not a log) | daily per-model `PROMPT_CACHE_HIT_TOKEN` / `PROMPT_CACHE_MISS_TOKEN` / `RESPONSE_TOKEN` |
 
 ## Notes and caveats
 
-- **Only files touched in the last ~26h are read**, and files >16 MB are tailed,
-  so a 1 GB session archive costs nothing on a quiet day (measured: ~0.5 s).
+- **One incremental reader feeds both the tables and the graph.** A single
+  shared tracker (`src/scraper/usage/local-usage.ts`) does a baseline walk of
+  files touched in the last ~26h at process start (files >16 MB are tailed),
+  then every poll reads **only the bytes appended since each file's stored
+  offset** and discovers new files in recently-modified directories — a quiet
+  tick reads no file bytes at all. A truncated/rewritten file is re-read once
+  and its old events dropped. A torn trailing line is picked up on the next
+  poll. The one full read is the start-up baseline (daemon start or `--once`).
+- **The four token kinds are disjoint**: fresh input, output, cache read, cache
+  write. Codex/`promptTokenCount` report input including cached tokens, so the
+  cached part is subtracted; the pulse's `uncached` stack is fresh input +
+  cache writes.
 - **Cache reads dominate.** Agentic coding re-sends a large context every turn,
   so "22 M tokens in an hour" typically means ~22 M of *cache reads* plus a few
   hundred k of real input/output. The hover tooltip breaks it down.
@@ -38,9 +49,10 @@ and documentation index, see [`../README.md`](../README.md).
 ## Header token pulse (live 15-minute rate)
 
 Each card header's sparkline is built by the scraper daemon's pulse scheduler
-from the same local transcripts (Claude Code, Codex, Kimi Code, Qwen) plus the
-Antigravity CLI/desktop conversation transcripts, not from provider APIs. It
-reads only appended bytes after a one-time baseline walk,
+from the same shared incremental tracker that feeds the usage tables above
+(Claude Code, Codex, Kimi Code, Qwen and the Antigravity CLI/desktop
+conversation transcripts), not from provider APIs. It reads only appended bytes
+after a one-time baseline walk,
 buckets records into 60 × 15s slots, and splits each model's tokens into three
 disjoint stacks: `cached` (`cache_read`, drawn on top, bluish green), `output`
 (generation + reasoning where reported, orange), and `uncached` (fresh input +
@@ -49,18 +61,20 @@ is linear total tokens/s (the hover graph has a tokens/s y-axis scaled to the
 window peak); the segment split inside each bar uses square-root weights so the
 small output/uncached bands stay visible. Events are attributed by
 model name, so a Kimi Code window running `deepseek-v4-flash` appears on the
-DeepSeek card. Kimi's current CLI writes the new `StatusUpdate` format under
-`~/.kimi/sessions/**/wire.jsonl` (the legacy `~/.kimi-code` path above is still
-what the 1h/5h/24h usage scanner reads); the pulse matches its model from the
-`Using LLM model` startup line in `~/.kimi/logs/kimi.log` (subagent sessions
-inherit the parent session's model), so a Kimi model configured with provider
-`deepinfra` (e.g. `zai-org/GLM-5.2`) paints the DeepInfra graph. Antigravity
+DeepSeek card. Kimi's current `StatusUpdate` files have no model field, so both
+the tables and the graph match the model from the `Using LLM model` startup line
+in `~/.kimi/logs/kimi.log` (subagent sessions inherit the parent session's
+model); the legacy `~/.kimi-code` files carry their own `model`. A Kimi model
+configured with provider `deepinfra` (e.g. `zai-org/GLM-5.2`) therefore paints
+the DeepInfra graph and shows in the DeepInfra table. Antigravity
 transcripts (`PLANNER_RESPONSE` records) paint the Antigravity card for every
 model id the harness serves — Gemini, Claude and GPT models all draw on the
 linked Antigravity account's pools. Every shown card gets an idle pulse entry
-when the daemon starts, so its sparkline renders black instead of disappearing
-before that source reports tokens. GUI/browser chat that does not write one of
-these transcripts is not covered.
+when the daemon starts (so its refresh schedule and smart-quiet work even
+before the source reports tokens), but the sparkline is only drawn when the
+selected range contains tokens — a card with no data shows no graph, so the
+provider name keeps the header width. GUI/browser chat that does not write one
+of these transcripts is not covered.
 
 Each card publishes its pulse on its own refresh cadence from
 `data/settings.json` (global default **20s**, per-card overrides in the card's

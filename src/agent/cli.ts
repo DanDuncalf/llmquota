@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // =============================================================================
-// llmquota — command line query for threadbull
+// llmquota — command line query for LLMQuota
 // =============================================================================
 //   llmquota                       every active card's vendor, human-readable
 //   llmquota claude                one company, human-readable text (default)

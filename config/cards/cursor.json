@@ -14,5 +14,5 @@
   "shown": false,
   "windows": [],
   "usage": {},
-  "notes": "Fast/premium request allowance resets monthly."
+  "notes": "Fast/premium request allowance resets monthly. No public or stable usage API — the login token lives in Cursor's local state DB, so this card stays console-only."
 }

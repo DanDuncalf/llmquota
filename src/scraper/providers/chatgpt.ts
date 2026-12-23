@@ -52,6 +52,7 @@ import {
   resetSecondsFrom,
 } from './base.js';
 import { readJson, writeJsonAtomic } from './credentials.js';
+import { APP_VERSION } from '../../version.js';
 
 const authPath = () =>
   process.env.CODEX_AUTH_PATH ?? path.join(os.homedir(), '.codex', 'auth.json');
@@ -463,7 +464,7 @@ export async function scrapeChatGPT(): Promise<RawBucket[]> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
     ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}),
-    'User-Agent': 'threadbull/0.11.1 (personal local usage tracker)',
+    'User-Agent': `llmquota/${APP_VERSION} (personal local usage tracker)`,
   };
 
   let usage: WhamUsage;

@@ -13,5 +13,5 @@
   "shown": false,
   "windows": [],
   "usage": {},
-  "notes": "Credit balance across many upstream models."
+  "notes": "One prepaid credit pool across every upstream model (/api/v1/credits + /api/v1/auth/key with OPENROUTER_API_KEY)."
 }

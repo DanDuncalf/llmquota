@@ -48,6 +48,7 @@ import {
   roundPct,
 } from './base.js';
 import { readJson, writeJsonAtomic } from './credentials.js';
+import { APP_VERSION } from '../../version.js';
 
 const HOME = os.homedir();
 const PROFILE_ROOT = process.env.GEMINI_PROFILE_ROOT ?? path.join(HOME, '.gemini-profiles');
@@ -327,7 +328,7 @@ function requestHeaders(acct: GeminiAccount, token: string): Record<string, stri
   return {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
-    'User-Agent': acct.client === 'antigravity' ? 'antigravity' : 'threadbull/0.11',
+    'User-Agent': acct.client === 'antigravity' ? 'antigravity' : `llmquota/${APP_VERSION}`,
   };
 }
 

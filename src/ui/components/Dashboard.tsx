@@ -24,12 +24,13 @@ import {
 } from '../lib/api.js';
 import type { PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
 import { ProviderCard } from './ProviderCard.js';
-import type { CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
+import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
 import { ProviderChip } from './ProviderChip.js';
 import { CardList } from './CardList.js';
-import { APP_TITLE, APP_NAME, APP_VERSION_LABEL } from '../../version.js';
+import { APP_TITLE, APP_VENDOR, APP_VERSION_LABEL } from '../../version.js';
 import type {
+  AlertSettings,
   NormalizedQuotaBucket,
   Provider,
   QuotaStateFile,
@@ -45,6 +46,13 @@ import {
 } from '../../lib/pulse.js';
 import { LABEL_CLS, statusMeta } from '../lib/meta.js';
 import { hiddenProviderIds, windowHours } from '../../lib/windows.js';
+import { ALERT_THRESHOLD_OPTIONS, diffAlertArrivals } from '../../lib/alerts.js';
+import {
+  ensureNotifyPermission,
+  loadSeenAlertIds,
+  notifyAlertArrivals,
+  saveSeenAlertIds,
+} from '../lib/notify.js';
 import { accountKey } from '../../lib/availability.js';
 import { resetSeconds } from '../../lib/time.js';
 import {
@@ -130,6 +138,15 @@ const SORT_TITLE: Record<SortMode, string> = {
   custom: 'Your drag-and-drop order',
 };
 
+/** Fallback alert settings before the first /api/settings response arrives. */
+const DEFAULT_ALERTS: AlertSettings = {
+  enabled: true,
+  used_pct_threshold: 90,
+  notify_unavailable: true,
+  toast: true,
+  cards: {},
+};
+
 interface State {
   data: QuotaStateResponse | null;
   loading: boolean;
@@ -173,6 +190,10 @@ export function Dashboard() {
   const providersRef = useRef<string[]>([]);
   const lastPolledRef = useRef(new Map<string, number>());
   const inflightRef = useRef(new Set<string>());
+  // Alert fired-set for system notifications (localStorage): the first
+  // observation arms silently, then only new alert ids notify. Kept in a ref
+  // so the effect below can compare against the previous poll's set.
+  const seenAlertsRef = useRef<Set<string> | null>(loadSeenAlertIds());
 
   const [state, setState] = useState<State>({
     data: null,
@@ -210,6 +231,24 @@ export function Dashboard() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // System notifications for alert arrivals. Every poll response (full or
+  // per-card slice) carries the derived alerts[] array; diffing it against the
+  // persisted fired set notifies only for genuinely new arrivals, mirroring
+  // the daemon's edge-detection rule. Requires this tab to be open and the
+  // "System notification" setting on; permission is asked when the setting is
+  // enabled (a user gesture), never from here.
+  useEffect(() => {
+    const active = state.data?.alerts;
+    if (!active) return;
+    const { fresh, seen } = diffAlertArrivals(active, seenAlertsRef.current);
+    seenAlertsRef.current = seen;
+    saveSeenAlertIds(seen);
+    if (fresh.length === 0) return;
+    const settings = state.data?.pulse_settings?.settings.alerts;
+    if (settings && (!settings.enabled || !settings.toast)) return;
+    notifyAlertArrivals(fresh);
+  }, [state.data?.alerts, state.data?.pulse_settings]);
 
   // Re-render every second so "last fetched Xs ago" stays current.
   const [, setTick] = useState(0);
@@ -256,6 +295,12 @@ export function Dashboard() {
   const handleCardViewChange = useCallback(
     (provider: string, seconds: number | null) =>
       withMenuBusy(provider, () => updatePulseSettings({ card_views: { [provider]: seconds } })),
+    [withMenuBusy],
+  );
+
+  const handleCardAlertChange = useCallback(
+    (provider: string, pct: number | null) =>
+      withMenuBusy(provider, () => updatePulseSettings({ alerts: { cards: { [provider]: pct } } })),
     [withMenuBusy],
   );
 
@@ -513,6 +558,14 @@ export function Dashboard() {
       onChange: (seconds) => handleCardViewChange(provider, seconds),
     };
   };
+  const alertInfoFor = (provider: string): CardAlertInfo => {
+    const override = pulseSettings?.settings.alerts?.cards?.[provider] ?? null;
+    return {
+      globalThreshold: pulseSettings?.settings.alerts?.used_pct_threshold ?? 90,
+      overrideThreshold: typeof override === 'number' ? override : null,
+      onChange: (pct) => handleCardAlertChange(provider, pct),
+    };
+  };
 
   if (state.loading && !state.data) {
     return <LoadingScreen />;
@@ -533,12 +586,14 @@ export function Dashboard() {
         defaultRefreshSeconds={defaultRefreshSeconds}
         defaultViewSeconds={defaultViewSeconds}
         smartQuiet={pulseSettings?.settings.smart_quiet ?? true}
+        alerts={pulseSettings?.settings.alerts ?? DEFAULT_ALERTS}
         globalBusy={globalBusy}
         onGlobalRefreshChange={(seconds) => void handleGlobalSettings({ refresh_seconds: seconds })}
         onGlobalViewChange={(seconds) => void handleGlobalSettings({ view_seconds: seconds })}
         onSmartQuietToggle={() =>
           void handleGlobalSettings({ smart_quiet: !(pulseSettings?.settings.smart_quiet ?? true) })
         }
+        onAlertsChange={(patch) => void handleGlobalSettings({ alerts: patch })}
         loading={state.loading}
         sortMode={sortMode}
         onSortChange={handleSortChange}
@@ -559,6 +614,7 @@ export function Dashboard() {
           </p>
         </div>
       )}
+
 
       {view === 'cards' ? (
         <CardList
@@ -598,6 +654,7 @@ export function Dashboard() {
                       pulse={pulseByProvider.get(provider)}
                       refresh={refreshInfoFor(provider)}
                       view={viewInfoFor(provider)}
+                      alerts={alertInfoFor(provider)}
                       topRecommendation={topRecommendation}
                       pending={pending}
                       compact={density === 'compact'}
@@ -746,18 +803,22 @@ function GlobalMenu({
   refreshSeconds,
   viewSeconds,
   smartQuiet,
+  alerts,
   busy,
   onRefreshChange,
   onViewChange,
   onSmartQuietChange,
+  onAlertsChange,
 }: {
   refreshSeconds: number;
   viewSeconds: number;
   smartQuiet: boolean;
+  alerts: AlertSettings;
   busy: boolean;
   onRefreshChange: (seconds: number) => void;
   onViewChange: (seconds: number) => void;
   onSmartQuietChange: (enabled: boolean) => void;
+  onAlertsChange: (patch: PulseSettingsPatch['alerts']) => void;
 }) {
   const itemCls =
     'block w-full text-left px-3 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
@@ -768,6 +829,11 @@ function GlobalMenu({
     : null;
   const viewCustom = !(PULSE_VIEW_OPTIONS as readonly number[]).includes(viewSeconds)
     ? viewSeconds
+    : null;
+  const thresholdCustom = !(
+    ALERT_THRESHOLD_OPTIONS as readonly number[]
+  ).includes(alerts.used_pct_threshold)
+    ? alerts.used_pct_threshold
     : null;
   const sectionCls = 'px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500';
 
@@ -858,6 +924,73 @@ function GlobalMenu({
               <span>Smart quiet (5 min when idle)</span>
               {smartQuiet && <span aria-hidden>✓</span>}
             </button>
+            <div className="my-1 border-t border-surface-700/60" />
+            <button
+              role="menuitemcheckbox"
+              aria-checked={alerts.enabled}
+              className={optionCls(alerts.enabled)}
+              disabled={busy}
+              title="Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."
+              onClick={run(() => onAlertsChange({ enabled: !alerts.enabled }))}
+            >
+              <span>Alerts enabled</span>
+              {alerts.enabled && <span aria-hidden>✓</span>}
+            </button>
+            <div className={sectionCls}>Alert at used %</div>
+            {thresholdCustom != null && (
+              <button
+                role="menuitemradio"
+                aria-checked
+                className={optionCls(true)}
+                disabled={busy}
+                title="Alert threshold set in data/settings.json"
+                onClick={run(() => onAlertsChange({ used_pct_threshold: thresholdCustom }))}
+              >
+                <span>{thresholdCustom}% (settings.json)</span>
+                <span aria-hidden>✓</span>
+              </button>
+            )}
+            {ALERT_THRESHOLD_OPTIONS.map((pct) => {
+              const active = alerts.used_pct_threshold === pct;
+              return (
+                <button
+                  key={pct}
+                  role="menuitemradio"
+                  aria-checked={active}
+                  className={optionCls(active)}
+                  disabled={busy}
+                  onClick={run(() => onAlertsChange({ used_pct_threshold: pct }))}
+                >
+                  <span>{pct}%</span>
+                  {active && <span aria-hidden>✓</span>}
+                </button>
+              );
+            })}
+            <button
+              role="menuitemcheckbox"
+              aria-checked={alerts.notify_unavailable}
+              className={optionCls(alerts.notify_unavailable)}
+              disabled={busy}
+              title="Alert when a shown provider has no usable window at all."
+              onClick={run(() => onAlertsChange({ notify_unavailable: !alerts.notify_unavailable }))}
+            >
+              <span>Alert when provider unavailable</span>
+              {alerts.notify_unavailable && <span aria-hidden>✓</span>}
+            </button>
+            <button
+              role="menuitemcheckbox"
+              aria-checked={alerts.toast}
+              className={optionCls(alerts.toast)}
+              disabled={busy}
+              title="System notification for new alerts, shown by this dashboard tab through the Web Notification API (Windows routes it to the Action Center). Needs the tab open; the browser asks for permission once."
+              onClick={run(() => {
+                if (!alerts.toast) void ensureNotifyPermission();
+                onAlertsChange({ toast: !alerts.toast });
+              })}
+            >
+              <span>System notification</span>
+              {alerts.toast && <span aria-hidden>✓</span>}
+            </button>
           </>
         );
       }}
@@ -876,10 +1009,12 @@ function Header({
   defaultRefreshSeconds,
   defaultViewSeconds,
   smartQuiet,
+  alerts,
   globalBusy,
   onGlobalRefreshChange,
   onGlobalViewChange,
   onSmartQuietToggle,
+  onAlertsChange,
   loading,
   sortMode,
   onSortChange,
@@ -900,10 +1035,12 @@ function Header({
   defaultRefreshSeconds: number;
   defaultViewSeconds: number;
   smartQuiet: boolean;
+  alerts: AlertSettings;
   globalBusy: boolean;
   onGlobalRefreshChange: (seconds: number) => void;
   onGlobalViewChange: (seconds: number) => void;
   onSmartQuietToggle: () => void;
+  onAlertsChange: (patch: PulseSettingsPatch['alerts']) => void;
   loading: boolean;
   sortMode: SortMode;
   onSortChange: (mode: SortMode) => void;
@@ -957,7 +1094,7 @@ function Header({
                   {APP_TITLE}
                 </span>
                 <span className="text-xs font-medium text-zinc-400">
-                  {APP_NAME}
+                  by {APP_VENDOR}
                 </span>
               </span>
             </a>
@@ -1074,10 +1211,12 @@ function Header({
                 refreshSeconds={defaultRefreshSeconds}
                 viewSeconds={defaultViewSeconds}
                 smartQuiet={smartQuiet}
+                alerts={alerts}
                 busy={globalBusy}
                 onRefreshChange={onGlobalRefreshChange}
                 onViewChange={onGlobalViewChange}
                 onSmartQuietChange={onSmartQuietToggle}
+                onAlertsChange={onAlertsChange}
               />
             </div>
           ) : null}

@@ -33,6 +33,7 @@ import type {
 } from '../types/quota.js';
 import { loadRegistry } from '../cards/registry.js';
 import { synthesizeUnavailable } from './cards.js';
+import { writeJsonAtomicWithRetry } from '../atomic-write.js';
 import { PULSE_RANGES } from '../lib/pulse.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -103,9 +104,7 @@ function readState(pathname: string = STATE_PATH): QuotaStateFile | null {
 
 function writeState(state: QuotaStateFile, pathname: string = STATE_PATH): void {
   fs.mkdirSync(path.dirname(pathname), { recursive: true });
-  const tmp = `${pathname}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmp, pathname);
+  writeJsonAtomicWithRetry(pathname, state);
 }
 
 // -----------------------------------------------------------------------------

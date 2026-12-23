@@ -14,6 +14,14 @@
 //     "smart_quiet": true,            // slow quiet cards to 5 minutes
 //     "cards": { "anthropic": 30 },   // per-card refresh overrides; absent = default
 //     "card_views": { "openai": 3600 },// per-card graph-range overrides
+//     "alerts": {                     // alert thresholds (see AlertSettings)
+//       "enabled": true,
+//       "used_pct_threshold": 90,     // fire when a plan window hits this used-%
+//       "notify_unavailable": true,   // fire when a shown provider has no usable window
+//       "toast": true,                // system notification for new alerts
+//                                      // (Web Notification API, dashboard tab)
+//       "cards": { "anthropic": 75 }  // per-card threshold overrides; absent = global
+//     },
 //     "resets": { "anthropic": 179… } // internal: last manual card refresh
 //   }
 // =============================================================================
@@ -30,11 +38,53 @@ import {
   PULSE_VIEW_DEFAULT,
 } from '../lib/pulse.js';
 import type {
+  AlertSettings,
   PulseCardSchedule,
   PulseSettings,
   PulseSettingsView,
   QuotaStateFile,
 } from '../types/quota.js';
+
+export const ALERT_THRESHOLD_MIN = 1;
+export const ALERT_THRESHOLD_MAX = 100;
+export const ALERT_THRESHOLD_DEFAULT = 90;
+
+function isValidThreshold(v: unknown): v is number {
+  return (
+    typeof v === 'number' &&
+    Number.isInteger(v) &&
+    v >= ALERT_THRESHOLD_MIN &&
+    v <= ALERT_THRESHOLD_MAX
+  );
+}
+
+export function defaultAlertSettings(): AlertSettings {
+  return {
+    enabled: true,
+    used_pct_threshold: ALERT_THRESHOLD_DEFAULT,
+    notify_unavailable: true,
+    toast: true,
+    cards: {},
+  };
+}
+
+/** Read + sanitize the alerts sub-object from an unknown settings payload. */
+export function sanitizeAlertSettings(raw: unknown): AlertSettings {
+  const base = defaultAlertSettings();
+  if (!raw || typeof raw !== 'object') return base;
+  const j = raw as Record<string, unknown>;
+  if (typeof j.enabled === 'boolean') base.enabled = j.enabled;
+  if (isValidThreshold(j.used_pct_threshold)) base.used_pct_threshold = j.used_pct_threshold;
+  if (typeof j.notify_unavailable === 'boolean') base.notify_unavailable = j.notify_unavailable;
+  if (typeof j.toast === 'boolean') base.toast = j.toast;
+  if (j.cards && typeof j.cards === 'object') {
+    for (const [id, v] of Object.entries(j.cards as Record<string, unknown>)) {
+      if (v === null) base.cards[id] = null;
+      else if (isValidThreshold(v)) base.cards[id] = v;
+    }
+  }
+  return base;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,6 +107,14 @@ export interface PulseSettingsPatch {
   cards?: Record<string, number | null | undefined>;
   /** Per-card graph-range overrides (`card_views`); same null-clears semantics. */
   card_views?: Record<string, number | null | undefined>;
+  /** Alert settings patch; same "only present keys touched, null clears" semantics. */
+  alerts?: {
+    enabled?: boolean;
+    used_pct_threshold?: number;
+    notify_unavailable?: boolean;
+    toast?: boolean;
+    cards?: Record<string, number | null | undefined>;
+  };
 }
 
 export function defaultPulseSettings(): PulseSettingsFile {
@@ -67,6 +125,7 @@ export function defaultPulseSettings(): PulseSettingsFile {
     smart_quiet: true,
     cards: {},
     card_views: {},
+    alerts: defaultAlertSettings(),
     resets: {},
   };
 }
@@ -99,6 +158,7 @@ export function loadPulseSettingsFile(): PulseSettingsFile {
       if (isValidPulseView(v)) base.card_views[id] = v;
     }
   }
+  base.alerts = sanitizeAlertSettings(j.alerts);
   const resets = j.resets;
   if (resets && typeof resets === 'object') {
     for (const [id, v] of Object.entries(resets as Record<string, unknown>)) {
@@ -123,6 +183,10 @@ export function publicPulseSettings(settings: PulseSettingsFile): PulseSettings 
     smart_quiet: settings.smart_quiet,
     cards: { ...settings.cards },
     card_views: { ...settings.card_views },
+    alerts: {
+      ...settings.alerts,
+      cards: { ...settings.alerts.cards },
+    },
   };
 }
 
@@ -211,11 +275,25 @@ export function applyPulseSettingsPatch(
     ...settings,
     cards: { ...settings.cards },
     card_views: { ...settings.card_views },
+    alerts: { ...settings.alerts, cards: { ...settings.alerts.cards } },
     resets: { ...settings.resets },
   };
   if (typeof patch.refresh_seconds === 'number') next.refresh_seconds = patch.refresh_seconds;
   if (typeof patch.view_seconds === 'number') next.view_seconds = patch.view_seconds;
   if (typeof patch.smart_quiet === 'boolean') next.smart_quiet = patch.smart_quiet;
+  if (patch.alerts) {
+    const a = patch.alerts;
+    if (typeof a.enabled === 'boolean') next.alerts.enabled = a.enabled;
+    if (typeof a.used_pct_threshold === 'number') next.alerts.used_pct_threshold = a.used_pct_threshold;
+    if (typeof a.notify_unavailable === 'boolean') next.alerts.notify_unavailable = a.notify_unavailable;
+    if (typeof a.toast === 'boolean') next.alerts.toast = a.toast;
+    if (a.cards) {
+      for (const [id, value] of Object.entries(a.cards)) {
+        if (value === null || value === undefined) delete next.alerts.cards[id];
+        else next.alerts.cards[id] = value;
+      }
+    }
+  }
   if (patch.cards) {
     for (const [id, value] of Object.entries(patch.cards)) {
       if (value === null || value === undefined) delete next.cards[id];

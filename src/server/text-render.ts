@@ -1,5 +1,5 @@
 // =============================================================================
-// Plain-text renderer for Threadbull
+// Plain-text renderer for LLMQuota
 // =============================================================================
 // Three sections:
 //   1. header + status summary (each status lists the providers behind it)
@@ -9,8 +9,8 @@
 // ASCII grid (plus optional ANSI color) so it survives cmd.exe, PowerShell,
 // git-bash, and `| less`.
 //
-//   curl -s http://127.0.0.1:8787/            # grouped table
-//   curl -s 'http://127.0.0.1:8787/?color=1'  # with ANSI color
+//   curl -s http://127.0.0.1:8787/api/summary            # grouped table
+//   curl -s 'http://127.0.0.1:8787/api/summary?color=1'  # with ANSI color
 // =============================================================================
 
 import { bucketStatus, bucketStatusLabel, unavailableReason } from '../lib/status.js';
@@ -290,7 +290,7 @@ export function renderQuotaText(state: QuotaStateFile, opts: { color?: boolean }
   }
 
   lines.push('');
-  lines.push('(JSON: /api/quota-state   ·   text: /api/quota-state?format=text or /   ·   color: add &color=1)');
+  lines.push('(JSON: /api/quota-state   ·   text: /api/quota-state?format=text or /api/summary   ·   color: add &color=1)');
 
   return lines.join('\n') + '\n';
 }

@@ -1,18 +1,45 @@
 # HTTP API
 
-The Express server on `:8787` serves the text report and the JSON API. For the
-product overview and documentation index, see [`../README.md`](../README.md).
+The Express server on `:8787` serves the dashboard UI (built `dist-ui/`),
+the text report and the JSON API. For the product overview and documentation
+index, see [`../README.md`](../README.md).
+
+## Security model
+
+Local tool, no login: the adversary is a malicious web page in your browser,
+so the API layers defenses instead of accounts.
+
+- **No CORS headers** — cross-origin pages can't read any response (SOP).
+- **Host guard** — any request whose `Host` is not this server (i.e. a
+  DNS-rebinding attack) gets 403 before routing.
+- **Writes need a token** — `PUT`/`POST`/`DELETE` routes require
+  `Authorization: Bearer <token>` with the per-install token in
+  `data/api-token` (created on first server boot). The dashboard UI fetches it
+  from `GET /api/session`; same-origin loopback pages only. Mutations also
+  reject a non-loopback `Origin` header.
+- **Reads are open** — `GET` routes need no token, so `curl` and the agent
+  layer (GET-only; its refresh is a local scrape, not an API call) keep
+  working.
+- `POST /api/cards/:id/refresh` is additionally rate-limited (10 s per card,
+  30/min overall → HTTP 429 with `Retry-After`).
 
 ## Query it from the terminal (curl)
 
 ```bash
-curl -s http://127.0.0.1:8787/                            # full grouped report
-curl -s 'http://127.0.0.1:8787/?color=1'                  # with ANSI color
-curl -s http://127.0.0.1:8787/api/summary                 # alias
+curl -s http://127.0.0.1:8787/api/summary                 # full grouped report
+curl -s 'http://127.0.0.1:8787/api/summary?color=1'       # with ANSI color
 curl -s 'http://127.0.0.1:8787/api/quota-state?format=text'
 curl -s http://127.0.0.1:8787/api/quota-state | jq '.summary'
 curl -s http://127.0.0.1:8787/api/quota-state | jq '.state.provider_models[] | {provider, usage}'
-curl -s http://127.0.0.1:8787/ | tail -3                  # "what should I use next?"
+curl -s http://127.0.0.1:8787/api/summary | tail -3       # "what should I use next?"
+```
+
+Mutations from scripts add the token header:
+
+```bash
+curl -s -X PUT -H "Authorization: Bearer $(cat data/api-token)" \
+     -H 'Content-Type: application/json' -d '{"smart_quiet": true}' \
+     http://127.0.0.1:8787/api/settings
 ```
 
 `Accept: text/plain` (without `application/json`) also returns the text report, so
@@ -24,16 +51,39 @@ ANSI color.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /` | text report (grouped by risk, ends with the recommended next window) |
-| `GET /api/summary` | text report alias |
-| `GET /api/quota-state` | `{ state, summary, cards, card_errors, pulse_settings }` (text when requested); `?provider=<id>` returns only that card's `state` slice (summary still covers the full snapshot) |
+| `GET /` | the dashboard UI (built `dist-ui/`; `npm run ui:build` refreshes it) |
+| `GET /api/session` | `{ token }` — the per-install write token for the UI |
+| `GET /api/summary` | text report (grouped by risk, ends with the recommended next window) |
+| `GET /api/quota-state` | `{ state, summary, cards, card_errors, pulse_settings, alerts }` (text when requested); `?provider=<id>` returns only that card's `state` slice (summary still covers the full snapshot) |
 | `GET /api/health` | `ok`, snapshot timestamp, bucket/provider/model/card counts, `card_errors`, `orphan_providers`, `cards_without_data`, `cards_hidden`, `card_dirs` |
 | `GET /api/cards` | `{ cards, errors, dirs, writable_dir }` |
-| `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated) |
-| `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`) |
-| `POST /api/cards/:id/refresh` | re-scrape one card, merge its buckets into `state.json`; also resets smart-quiet for that card |
+| `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated; **token**) |
+| `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`); **token** |
+| `POST /api/cards/:id/refresh` | re-scrape one card, merge its buckets into `state.json`; also resets smart-quiet for that card; **token**, rate-limited |
 | `GET /api/settings` | `{ settings: { refresh_seconds, view_seconds, smart_quiet, cards, card_views }, schedule }` |
-| `PUT /api/settings` | patch `refresh_seconds`, `view_seconds`, `smart_quiet`, `cards` (`{ id: seconds \| null }`) and/or `card_views` (`{ id: view_seconds \| null }`); null clears the override |
+| `PUT /api/settings` | patch `refresh_seconds`, `view_seconds`, `smart_quiet`, `cards` (`{ id: seconds \| null }`), `card_views` (`{ id: view_seconds \| null }`) and/or `alerts` (`{ enabled?, used_pct_threshold? (1–100), notify_unavailable?, toast?, cards: { id: % \| null } }` — per-card alert threshold, null clears to global); **token** |
+
+Routes marked **token** require `Authorization: Bearer <data/api-token>` and
+a loopback (or absent) `Origin` — see [Security model](#security-model).
+
+## Alerts
+
+`alerts` in the quota-state response is the **active alert set**, derived on
+every read from the snapshot + alert settings (never stored in state). Two
+kinds: `threshold` (a plan window's `used_pct` reached its threshold — per-card
+override ?? `alerts.used_pct_threshold`) and `unavailable` (a shown provider
+has no usable window). Notifications fire **only on state change**: the first
+observation (no `data/alerts.json`) arms the current set silently — a card
+that was already unavailable never toasts just because the daemon started —
+and after that each alert notifies once on arrival, re-arming only after it
+clears. Standing alerts are always visible in this `alerts` array (surfaced
+by the CLI and any client of `/api/quota-state`). Channels for a notifying
+alert: the service log always, plus
+a system notification from the open dashboard tab (Web Notification API) when
+`alerts.toast` is on — the daemon itself only logs; the dashboard UI
+edge-detects arrivals from the `alerts[]` array client-side. Configuration
+lives in `data/settings.json` under `alerts` and is patchable via
+`PUT /api/settings` (see above) or the dashboard's ☰ menus.
 
 `pulse_settings.schedule[cardId]` reports `{ configured_seconds, effective_seconds, quiet }`
 computed from the global default, per-card override and smart-quiet rules. The

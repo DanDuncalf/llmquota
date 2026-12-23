@@ -106,9 +106,10 @@ free tier. Set `billing` for those you pay for; leave the rest empty.
 
 ## Starter library
 
-A fresh checkout ships **44 cards**: the 8 live ones (Claude, ChatGPT,
-Antigravity, Kimi, MiniMax, DeepInfra, DeepSeek, Qwen) plus **36 hidden
-templates** that you can show as your fleet grows:
+A fresh checkout ships **44 cards**: the 8 scraper-backed ones (Claude,
+ChatGPT, Antigravity, Kimi, MiniMax, DeepInfra, DeepSeek, Qwen — MiniMax and
+Qwen ship hidden) plus **36 hidden templates** that you can show as your fleet
+grows:
 
 | group | cards |
 |---|---|

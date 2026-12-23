@@ -17,6 +17,9 @@ import { scrapeMiniMax } from './providers/minimax.js';
 import { scrapeDeepSeek } from './providers/deepseek.js';
 import { scrapeDeepInfra } from './providers/deepinfra.js';
 import { scrapeQwen } from './providers/qwen.js';
+import { scrapeOpenRouter } from './providers/openrouter.js';
+import { scrapeZai } from './providers/zai.js';
+import { scrapeCopilot } from './providers/copilot.js';
 import type { ProviderScraper, RawBucket } from './providers/base.js';
 import type { LoadedCard } from '../cards/registry.js';
 import type { NormalizedQuotaBucket, Provider } from '../types/quota.js';
@@ -34,6 +37,9 @@ export const SCRAPERS: Record<string, ProviderScraper> = {
   deepinfra: scrapeDeepInfra,
   deepseek: scrapeDeepSeek,
   qwen: scrapeQwen,
+  openrouter: scrapeOpenRouter,
+  zai: scrapeZai,
+  'github-copilot': scrapeCopilot,
 };
 
 /** Scrape one card and reconcile the result with its declared windows. Never

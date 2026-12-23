@@ -180,6 +180,62 @@ export function jwtExpSeconds(token: string): number | undefined {
   return typeof exp === 'number' ? exp : undefined;
 }
 
+// -----------------------------------------------------------------------------
+// Multi-account API keys — the numbered-env-var convention
+// -----------------------------------------------------------------------------
+// Every KEY-based provider supports multiple accounts the same way: the base
+// variable plus numbered siblings, with optional display labels:
+//
+//   OPENROUTER_API_KEY=sk-or-v1-aaa      OPENROUTER_API_LABEL=work
+//   OPENROUTER_API_KEY_2=sk-or-v1-bbb    OPENROUTER_API_LABEL_2=personal
+//
+// A scraper loops the accounts and stamps `account` on every bucket, exactly
+// like the Gemini scraper emits one bucket set per linked Google account:
+// one card per PROVIDER, one row group per account. Reads stop at the first
+// missing number (a gap ends the sequence). OAuth/session providers
+// (Claude, ChatGPT, Kimi-login) are NOT covered — they need per-profile
+// credential stores like ~/.gemini-profiles, not extra env vars.
+// -----------------------------------------------------------------------------
+
+export interface KeyAccount {
+  key: string;
+  /** 1-based position across <BASE>[_n]. */
+  index: number;
+  label?: string;
+}
+
+export function keyedAccounts(baseVar: string): KeyAccount[] {
+  const out: KeyAccount[] = [];
+  for (let i = 1; ; i++) {
+    const varName = i === 1 ? baseVar : `${baseVar}_${i}`;
+    const raw = process.env[varName];
+    if (raw === undefined) break; // gap ends the sequence
+    const key = raw.trim();
+    if (!key) continue;
+    const labelRaw = process.env[i === 1 ? `${baseVar}_LABEL` : `${baseVar}_LABEL_${i}`];
+    const label = labelRaw?.trim() || undefined;
+    out.push({ key, index: i, label });
+  }
+  return out;
+}
+
+/**
+ * Display name for an account row. An explicit label always wins. A lone
+ * unlabeled account stays unnamed so single-account cards render exactly as
+ * before; with several accounts, unnamed ones fall back to a non-secret key
+ * fingerprint (last 4 chars).
+ */
+export function keyAccountName(acct: KeyAccount, total: number): string | undefined {
+  if (acct.label) return acct.label;
+  if (total <= 1) return undefined;
+  return `key ····${acct.key.slice(-4)}`;
+}
+
+/** Suffix that keeps model_ids unique across accounts (`-2`, `-3`, …). */
+export function accountModelSuffix(acct: KeyAccount, total: number): string {
+  return total > 1 && acct.index > 1 ? `-${acct.index}` : '';
+}
+
 /** Build an `unavailable` bucket so the UI can show *why* a window is missing. */
 export function unavailableBucket(args: {
   model_id: string;

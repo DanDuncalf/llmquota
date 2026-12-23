@@ -21,8 +21,7 @@ npm run reset-state           # wipe state.json, regenerate mock snapshot
 npm run cards:check           # validate card JSON + cross-check state.json
 npm run query -- kimi         # agent CLI, text (same as llmquota.cmd kimi)
 npm run query -- --json       # every vendor, JSON (add --json to any query)
-npm run mcp                   # MCP server on stdio (for an agent client)
-npm run test:agent            # MCP + CLI smoke test (live data)
+npm run test:agent            # CLI query smoke test (live data)
 npm test                      # pure-logic unit tests (node --test)
 npm run typecheck             # tsc --noEmit
 ```
@@ -30,6 +29,11 @@ npm run typecheck             # tsc --noEmit
 The scraper's `--out=PATH` / `SCRAPE_OUT` is the supported way for any
 out-of-band caller to write somewhere other than `data/state.json`. See
 [`agent.md#data-freshness-and-failure-behavior`](agent.md#data-freshness-and-failure-behavior).
+
+**Install size:** `npm install --omit=dev` is the runtime install — no Vite,
+Tailwind or TypeScript; the dashboard UI ships prebuilt in `dist-ui/`. A full
+`npm install` is only needed for development (`npm run dev`) or rebuilding
+the UI (`npm run ui:build` + commit `dist-ui/`).
 
 ## Verification
 
@@ -61,16 +65,17 @@ The systemd unit and the launchd agent both run
 scraper daemon and the API server (:8787). On Windows,
 [`../scripts/run-service.cmd`](../scripts/run-service.cmd) starts
 [`../scripts/service.mjs`](../scripts/service.mjs), a lean Node launcher that
-spawns the scraper, API server and Vite dev UI directly (`node --import tsx`,
-no npm/concurrently wrapper chain) — 10 processes instead of ~22. Backend code
-changes need a service restart on Windows; the Linux/macOS units load the code
-the same way and Vite still hot-reloads the UI. Every launcher refuses to start
-a second copy when :8787 is already served.
+spawns the scraper and API server directly (`node --import tsx`, no
+npm/concurrently wrapper chain). The API also serves the production dashboard
+from `dist-ui/` — run `npm run ui:build` before restarting when the UI
+changed. No Vite dev server runs in the deployed service, so nothing reloads
+by itself: every code change needs a service restart on any platform. Every
+launcher refuses to start a second copy when :8787 is already served.
 
 Or roll your own — cron with a one-shot scrape:
 
 ```cron
-* * * * * cd /path/to/threadbull && /usr/bin/env node --import tsx src/scraper/index.ts --once >> /tmp/quota-scraper.log 2>&1
+* * * * * cd /path/to/llmquota && /usr/bin/env node --import tsx src/scraper/index.ts --once >> /tmp/quota-scraper.log 2>&1
 ```
 
 Or a minimal systemd user unit (`~/.config/systemd/user/quota-scraper.service`;
@@ -78,13 +83,13 @@ the packaged `llmquota.service` adds install comments and runs the API too):
 
 ```ini
 [Unit]
-Description=Threadbull quota scraper daemon
+Description=LLMQuota quota scraper daemon
 After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/path/to/threadbull
-EnvironmentFile=/path/to/threadbull/.env
+WorkingDirectory=/path/to/llmquota
+EnvironmentFile=/path/to/llmquota/.env
 ExecStart=/usr/bin/env node --import tsx src/scraper/index.ts
 Restart=on-failure
 RestartSec=10
@@ -100,32 +105,37 @@ agent sessions:
 
 - Task: **`LLM Quota Dashboard`** — trigger AtLogOn for the current user.
 - Action: `wscript.exe scripts/start-service.vbs` → `node scripts/service.mjs`
-  (spawns scraper + API + Vite UI directly), logging to `data/service.log`.
+  (spawns scraper + API directly; the API serves the built UI from
+  `dist-ui/` at `http://127.0.0.1:8787`), logging to `data/service.log`
+  (rotated daily: a log whose first entry is from an earlier day is renamed
+  to `data/service.log.old` on launcher start; same-day starts append).
 - Register or refresh the task:
   `powershell -ExecutionPolicy Bypass -File scripts/register-startup-task.ps1`
 - Start/stop: `Start-ScheduledTask -TaskName 'LLM Quota Dashboard'` /
   `scripts\stop-service.cmd` (stops the task and kills the `service.mjs` node
   tree — stopping the task alone leaves the children running).
 - The service launcher refuses to start if `:8787` is already listening.
-  `npm run dev` remains the heavier developer stack (~22 processes, with
-  `tsx watch` and npm/concurrently wrappers).
+  `npm run dev` remains the full developer stack (scraper + API + Vite dev UI
+  on :5173, ~22 processes with `tsx watch` and npm/concurrently wrappers).
+- After editing `src/ui/**`, run `npm run ui:build` before restarting — the
+  service serves the last build, not the sources.
 
 ## Troubleshooting: blank UI / "does not provide an export named …"
 
-The React app can fail to mount if Vite's dev module cache serves a stale or
-0-byte transform (a source write landing mid-transform that the native file
-watcher missed). Symptom: an empty `#root`, and a browser console error such as
-`does not provide an export named 'ProviderCard'`; reloading reuses the same
-cached `?t=` URL so it never recovers.
+Dev stack (`npm run dev`) only — the deployed service serves the built UI, so
+Vite's module cache is not in play there. The React app can fail to mount if
+Vite's dev module cache serves a stale or 0-byte transform (a source write
+landing mid-transform that the native file watcher missed). Symptom: an empty
+`#root`, and a browser console error such as `does not provide an export named
+'ProviderCard'`; reloading reuses the same cached `?t=` URL so it never
+recovers.
 
 `vite.config.ts` sets `server.watch.usePolling: true` so every settled write
 invalidates its module regardless of fs-event delivery. If the page is still
-blank, restart the task — that rebuilds Vite's module graph:
-
-```bash
-scripts\stop-service.cmd
-powershell -Command "Start-ScheduledTask -TaskName 'LLM Quota Dashboard'"
-```
+blank, restart the dev stack (`Ctrl+C`, then `npm run dev` again) — that
+rebuilds Vite's module graph. (The deployed service serves the built UI and is
+not affected; its Start-ScheduledTask/stop-service.cmd cycle is documented
+[above](#windows-logon-task-this-machine).)
 
 Do not remove the polling setting; file events are unreliable on this checkout
 (tool writes, non-system drive).

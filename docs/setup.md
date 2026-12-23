@@ -20,6 +20,9 @@ Environment variables already present in your OS/user environment always win, so
 | `deepinfra` | DeepInfra | API key (metered spend) | `DEEPINFRA_API_KEY` | `api.deepinfra.com/payment/usage` |
 | `deepseek` | DeepSeek | API key (metered balance) | `DEEPSEEK_API_KEY` | `api.deepseek.com/user/balance` |
 | `deepseek` (usage) | DeepSeek | Platform dashboard | `DEEPSEEK_PLATFORM_TOKEN` (browser session token, not the API key) | `platform.deepseek.com/api/v0/usage/amount` |
+| `openrouter` | OpenRouter | Prepaid credit pool, all models | `OPENROUTER_API_KEY` (`sk-or-v1-…`) | `openrouter.ai/api/v1/credits` · `openrouter.ai/api/v1/auth/key` |
+| `zai` | Z.ai GLM Coding Plan | 5h + weekly credit windows | `ZAI_API_KEY` | `api.z.ai/api/monitor/usage/quota/limit` (community-observed) |
+| `github-copilot` | GitHub Copilot | Monthly premium requests | none — shells out to `gh` (its own login) | `gh api /copilot_internal/user` (internal endpoint) |
 | `qwen` | Qwen | *no public API* | — (read from `~/.qwen/settings.json`) | — |
 
 ### Claude — needs one manual step
@@ -225,6 +228,70 @@ kimi-k2.x, glm-5.x, MiniMax-M2.x). As of writing there is no discoverable usage
 API for it, so the quota window shows ⚠️ UNAVAILABLE while its model catalog and
 token usage come from local config + logs.
 
+### Multiple accounts on one provider
+
+Any **API-key provider** supports several accounts with numbered variables —
+one card, one row group per account, exactly like the multi-account Antigravity
+card:
+
+```bash
+DEEPSEEK_API_KEY=sk-first        DEEPSEEK_API_LABEL=work
+DEEPSEEK_API_KEY_2=sk-second     DEEPSEEK_API_LABEL_2=personal
+```
+
+The label is optional (unlabeled extra accounts show as `key ····wxyz`, a
+non-secret fingerprint). The sequence stops at the first missing number, so
+keep them contiguous. Supported for OpenRouter, Z.ai, DeepSeek, DeepInfra and
+MiniMax. **OAuth/session providers** (Claude, ChatGPT/Codex, Kimi-login,
+Antigravity) sign in through their own CLIs and need a per-profile credential
+store (like `~/.gemini-profiles` does for Antigravity) rather than extra env
+vars — that convention only exists for Google today.
+
+### OpenRouter — one prepaid pool for every model
+
+OpenRouter is an aggregator: there are no per-model quota windows. You buy
+credits and every request — any model, each at its own per-token price —
+draws down the same pool. The card is one metered row: balance and lifetime
+usage from `GET /api/v1/credits`, plus the key's own spend/limit and the
+free-tier flag (200 req/day when no credits are purchased) from
+`GET /api/v1/auth/key`. Key from <https://openrouter.ai/keys>:
+
+```bash
+OPENROUTER_API_KEY=sk-or-v1-...
+```
+
+A funded pool counts as paid-overflow headroom (`backup_enabled`), same as
+Claude's purchased credits — an empty free-tier pool does not.
+
+### Z.ai (GLM Coding Plan) — community-observed quota endpoint
+
+The GLM Coding Plan is credit-metered with stacked 5-hour and weekly windows
+(Lite 2,000/10,000, Pro 12,000/60,000, Max 28,000/140,000 credits). Z.ai does
+not document a usage API; the scraper uses the community-observed
+`GET https://api.z.ai/api/monitor/usage/quota/limit` with your Coding Plan key:
+
+```bash
+ZAI_API_KEY=...
+```
+
+The parser is deliberately defensive about the response shape. If Z.ai changes
+it, the card goes UNAVAILABLE with an explanation instead of showing invented
+numbers — please report the payload when that happens.
+
+### GitHub Copilot — via the gh CLI, no key
+
+GitHub exposes no public Copilot quota API. The scraper runs
+`gh api --hostname github.com /copilot_internal/user` (an internal endpoint)
+through the GitHub CLI's own login — it never reads gh's tokens:
+
+```bash
+gh auth login   # once; needs the gh CLI on PATH
+```
+
+The card shows the monthly premium-request allowance (percentage left, reset
+date, plan name). No `gh`, or no Copilot seat on the account → UNAVAILABLE
+with the reason.
+
 ## Running under WSL2 (or plain Linux)
 
 Everything runs under WSL2/Linux with no code changes — `npm run typecheck`,
@@ -295,9 +362,9 @@ no env override, and symlinks cover it too.
 | `SCRAPE_OUT` | Where an out-of-band one-shot scrape writes (the daemon always writes `data/state.json`) |
 | `SCRAPE_HTTP_TIMEOUT_MS`, `SCRAPE_HTTP_RETRIES` | Per-request timeout and retry count for provider scrapers |
 | `CATALOG_TTL_MS` | Model catalog cache (default 15 min) |
-| `USAGE_LOOKBACK_HOURS`, `USAGE_MAX_FILE_BYTES`, `USAGE_MAX_FILES` | Local token-usage scan tuning |
+| `USAGE_LOOKBACK_HOURS`, `USAGE_MAX_FILE_BYTES` | Local token-usage tracker tuning (baseline window, per-file read cap) |
 | `CLAUDE_MIN_FETCH_INTERVAL_MS`, `CLAUDE_RATE_LIMIT_BACKOFF_MS`, `CLAUDE_CACHE_MAX_AGE_MS` | Claude 429 handling (defaults 5 min, 10 min, 6 h) |
 | `CODEX_ENABLE_REFRESH` | `1` lets the scraper rotate Codex tokens |
-| `API_PORT`, `API_HOST` | API bind address (default `127.0.0.1:8787`) |
+| `API_PORT`, `API_HOST` | API bind address (default `127.0.0.1:8787`). Keep it loopback: reads are unauthenticated and writes are only gated by the per-install token in `data/api-token` (plus Host/Origin checks), so binding to a LAN address exposes the dashboard to anyone on the network |
 
 The agent layer's variables are listed in [`agent.md`](agent.md#environment).

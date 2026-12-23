@@ -10,7 +10,16 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { failBuckets, httpJson, meteredBucket, HttpError } from './base.js';
+import {
+  accountModelSuffix,
+  failBuckets,
+  httpJson,
+  keyedAccounts,
+  keyAccountName,
+  meteredBucket,
+  unavailableFactory,
+  HttpError,
+} from './base.js';
 
 const ENDPOINT = process.env.DEEPSEEK_BALANCE_ENDPOINT ?? 'https://api.deepseek.com/user/balance';
 
@@ -25,52 +34,66 @@ interface DeepSeekBalanceResponse {
   }>;
 }
 
-const fail = failBuckets({
+const UNAVAILABLE_SPEC = {
   model_id: 'deepseek-balance',
   provider: 'deepseek',
   display_name: 'DeepSeek',
   window_label: 'metered balance',
   tier_type: 'metered',
-});
+} as const;
+
+const fail = failBuckets(UNAVAILABLE_SPEC);
+const failOne = unavailableFactory(UNAVAILABLE_SPEC);
 
 export async function scrapeDeepSeek(): Promise<RawBucket[]> {
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) return fail('no DEEPSEEK_API_KEY set');
+  const accounts = keyedAccounts('DEEPSEEK_API_KEY');
+  if (accounts.length === 0) return fail('no DEEPSEEK_API_KEY set');
 
-  let data: DeepSeekBalanceResponse;
-  try {
-    data = await httpJson<DeepSeekBalanceResponse>(ENDPOINT, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    });
-  } catch (err) {
-    const reason =
-      err instanceof HttpError && err.status === 401
-        ? 'DeepSeek key rejected'
-        : `DeepSeek balance fetch failed — ${(err as Error).message}`;
-    console.warn('[deepseek]', reason);
-    return fail(reason);
+  const out: RawBucket[] = [];
+  for (const acct of accounts) {
+    const account = keyAccountName(acct, accounts.length);
+    const suffix = accountModelSuffix(acct, accounts.length);
+    try {
+      out.push(await scrapeAccount(acct.key, { account, suffix }));
+    } catch (err) {
+      const reason =
+        err instanceof HttpError && err.status === 401
+          ? 'DeepSeek key rejected'
+          : `DeepSeek balance fetch failed — ${(err as Error).message}`;
+      console.warn('[deepseek]', reason);
+      out.push(failOne(reason, { account }));
+    }
   }
+  return out;
+}
+
+async function scrapeAccount(
+  apiKey: string,
+  ids: { account?: string; suffix: string },
+): Promise<RawBucket> {
+  const data = await httpJson<DeepSeekBalanceResponse>(ENDPOINT, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  });
 
   const usd = data.balance_infos?.find((b) => b.currency === 'USD') ?? data.balance_infos?.[0];
-  if (!usd) return fail('DeepSeek returned no balance info');
+  if (!usd) throw new Error('DeepSeek returned no balance info');
 
   const balance = parseFloat(usd.available_balance ?? usd.total_balance ?? usd.topped_up_balance ?? '');
   const safe = Number.isFinite(balance) ? balance : 0;
   const cny = data.balance_infos?.find((b) => b.currency === 'CNY');
   const cnyVal = cny ? parseFloat(cny.available_balance ?? cny.total_balance ?? '') : NaN;
 
-  return [
-    meteredBucket({
-      model_id: 'deepseek-balance',
-      provider: 'deepseek',
-      display_name: 'DeepSeek · Metered balance',
-      window_label: 'metered balance',
-      balance_usd: safe,
-      limit_label: 'Pay-as-you-go · prepaid',
-      notes:
-        `$${safe.toFixed(2)} ${usd.currency} available` +
-        (Number.isFinite(cnyVal) ? ` · ¥${cnyVal.toFixed(2)}` : '') +
-        (data.is_available === false ? ' (account flagged unavailable)' : ''),
-    }),
-  ];
+  return meteredBucket({
+    model_id: `deepseek-balance${ids.suffix}`,
+    provider: 'deepseek',
+    display_name: `DeepSeek · Metered balance${ids.account ? ` — ${ids.account}` : ''}`,
+    window_label: 'metered balance',
+    ...(ids.account !== undefined ? { account: ids.account } : {}),
+    balance_usd: safe,
+    limit_label: 'Pay-as-you-go · prepaid',
+    notes:
+      `$${safe.toFixed(2)} ${usd.currency} available` +
+      (Number.isFinite(cnyVal) ? ` · ¥${cnyVal.toFixed(2)}` : '') +
+      (data.is_available === false ? ' (account flagged unavailable)' : ''),
+  });
 }

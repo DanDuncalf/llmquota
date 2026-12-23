@@ -1,7 +1,7 @@
 // =============================================================================
-// Agent query config — CLI + MCP server
+// Agent query config — llmquota CLI
 // =============================================================================
-// The agent-facing query layer (CLI + MCP) lives in this checkout, so paths are
+// The agent-facing query layer (CLI) lives in this checkout, so paths are
 // derived from this file instead of pointing at a sibling directory. Anything
 // operational is still overridable by environment variable.
 // =============================================================================

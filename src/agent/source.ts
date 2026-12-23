@@ -33,8 +33,8 @@ export interface LoadedState extends ReadStateResult {
 
 /**
  * Attach load provenance (`source`, `refreshed`) to a payload and surface a
- * refresh failure as a warning. Shared by the CLI and MCP server so both
- * annotate a payload the same way.
+ * refresh failure as a warning, so every CLI query annotates a payload the
+ * same way.
  */
 export function attachLoaded<
   T extends { data: { source?: string; refreshed?: boolean }; warnings: string[] },

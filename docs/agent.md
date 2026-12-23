@@ -1,10 +1,15 @@
-# Agent query layer (CLI + MCP)
+# Agent query layer (CLI)
 
 The dashboard ships its own agent-facing query layer in `src/agent/` — the
-`llmquota` CLI and a stdio MCP server. Both read the live API first, fall back
-to `data/state.json`, and can run a one-shot scrape when the snapshot is stale.
-Nothing leaves this checkout; there is no second project to install. For the
-product overview and documentation index, see [`../README.md`](../README.md).
+`llmquota` CLI. It reads the live API first, falls back to `data/state.json`,
+and can run a one-shot scrape when the snapshot is stale. Nothing leaves this
+checkout; there is no second project to install. For the product overview and
+documentation index, see [`../README.md`](../README.md).
+
+**Output modes:** the CLI prints **human-readable text by default** — that is
+what agents should read. Pass `--json` when a program (Python or any other
+scripting language) needs structured fields; exit codes are 0 ok, 1 error,
+2 bad usage.
 
 | Field in the JSON | Meaning |
 |---|---|
@@ -22,13 +27,15 @@ product overview and documentation index, see [`../README.md`](../README.md).
 `status` uses the dashboard's vocabulary: `available`, `backup` (plan spent but
 a funded, enabled paid backup exists), `cooldown`, `metered` (meter-only card),
 or `unavailable`. Rows the card hides — a 0%-used 5h session behind a fully
-spent weekly cap — are omitted from `five_hour`/`windows` here too, so CLI text
-and MCP JSON match the web UI.
+spent weekly cap — are omitted from `five_hour`/`windows` here too, so CLI
+output matches the web UI.
 
 Queries work by **company** (`claude`, `openai`, `gemini`/`agy`, `kimi`,
 `deepseek`, …), by **model** (`gpt-6.1-sol`, `gemini-3.8-flash-high`,
 `kimi-for-coding`, …), or by **account** (`you@example.com`,
-`second@example.com`) for the multi-account Agy harness.
+`second@example.com`) for the multi-account Agy harness. An exact model id wins
+over a company match, so `kimi` resolves to Kimi's `kimi` model — query
+`moonshot` for the company.
 
 ```bash
 llmquota.cmd                       # every vendor with an active card, text
@@ -43,9 +50,9 @@ llmquota.cmd --list --sort available       # most remaining plan capacity first
 llmquota.cmd --list --sort underutilized   # pace-adjusted underutilized first
 ```
 
-Output is **human-readable text by default**; `--json` prints the full payload
-for scripts and agents. With no query, `llmquota` lists every vendor that has an
-active (`shown`) card — hidden template cards are not listed.
+On macOS/Linux use `npm run query -- <args>` (or an equivalent `llmquota`
+wrapper) instead of `llmquota.cmd`. With no query, `llmquota` lists every vendor
+that has an active (`shown`) card — hidden template cards are not listed.
 
 Text output:
 
@@ -62,18 +69,6 @@ ChatGPT (OpenAI)  [available]
 next: ChatGPT Weekly — 70.0% left, resets in 5d 5h
 ```
 
-## MCP tools
-
-| Tool | Arguments | Returns |
-|---|---|---|
-| `get_quota` | `query` (company, model, or account), optional `refresh`, optional `include_models`, optional `sort` (`default` / `available` / `underutilized`) | compact JSON payload |
-| `list_quota` | optional `refresh`, optional `sort` (`default` / `available` / `underutilized`) | every provider with an active card, compact |
-
-Both tools default to card order (`sort: "default"`). Pass `sort: "available"`
-for most remaining plan capacity first, or `sort: "underutilized"` for the
-pace-adjusted metric below. The provider array is sorted in place, so
-`providers[0]` is the first card in the selected order.
-
 Gemini via the **Agy harness** is reported once per linked Google account. Each
 entry has `provider: "gemini"`, `harness: "agy"`, and an `account` email; query
 `gemini` / `agy` / `antigravity` for both accounts, or `you@example.com` for one.
@@ -81,10 +76,11 @@ entry has `provider: "gemini"`, `harness: "agy"`, and an `account` email; query
 `refresh`:
 
 * omitted → auto: scrape if the snapshot is older than `LLMQUOTA_MAX_AGE_SEC` (300 s)
-* `true` → always scrape (~2 s, hits provider APIs)
-* `false` → never scrape; serve the snapshot as-is
+* `--refresh` → always scrape (~2 s, hits provider APIs)
+* `--no-refresh` → never scrape; serve the snapshot as-is
 
-MCP servers log to **stderr** only; stdout is the protocol channel.
+Errors go to **stderr**; only the payload goes to stdout, so a script can parse
+`--json` output directly.
 
 ## Maximizing token utilization
 
@@ -126,56 +122,15 @@ How to use it:
 the bars' elapsed markers show fill behind the clock.
 2. CLI: `llmquota.cmd --list --sort underutilized` (or `--sort available` for
 plain headroom, and add `--json` for scripts).
-3. MCP: pass `sort: "underutilized"` (or `"available"`) to `list_quota` /
-`get_quota`.
 
 The first usable plan window in that order is the capacity most likely to
 expire unused, so run your next work there before its reset. `recommended_next`
 still names the single window the dashboard's ★ NEXT picks; it is not changed
 by the sort order.
 
-## Register it
-
-**Codex** (`~/.codex/config.toml`):
-
-```toml
-[mcp_servers.llmquota]
-command = 'C:\Program Files\nodejs\node.exe'
-args = ['E:\path\to\llmquota\node_modules\tsx\dist\cli.mjs', 'E:\path\to\llmquota\src\agent\mcp-server.ts']
-```
-
-**Kimi CLI**
-
-```bash
-kimi mcp add llmquota -- node E:\path\to\llmquota\node_modules\tsx\dist\cli.mjs E:\path\to\llmquota\src\agent\mcp-server.ts
-kimi mcp list
-```
-
-**Claude Code**
-
-```bash
-claude mcp add llmquota -- node E:\path\to\llmquota\node_modules\tsx\dist\cli.mjs E:\path\to\llmquota\src\agent\mcp-server.ts
-```
-
-**Any JSON-config client** (`mcpServers` block):
-
-```json
-{
-  "mcpServers": {
-    "llmquota": {
-      "command": "node",
-      "args": [
-        "E:\\path\\to\\llmquota\\node_modules\\tsx\\dist\\cli.mjs",
-        "E:\\path\\to\\llmquota\\src\\agent\\mcp-server.ts"
-      ]
-    }
-  }
-}
-```
-
 ## Data freshness and failure behavior
 
-`data/state.json` belongs to the scraper daemon. When the agent CLI/MCP needs
+`data/state.json` belongs to the scraper daemon. When the agent CLI needs
 fresher data it runs a one-shot scrape that writes **`data/agent-state.json`**
 (`SCRAPE_OUT`) and reads that file back — so an agent running without provider
 credentials can never overwrite the dashboard's snapshot. Any other out-of-band
@@ -187,7 +142,11 @@ Resolution order on every call:
 2. `data/state.json` (dashboard stopped — still works, but ages)
 3. one-shot `tsx src/scraper/index.ts --once` when stale and refresh is allowed
 
-If a scrape fails, the tool still returns the last snapshot and appends a
+The agent layer is GET-only against the API, so it is unaffected by the API's
+write token (`data/api-token`); its freshness refresh is a local one-shot
+scrape, never an API mutation.
+
+If a scrape fails, the CLI still returns the last snapshot and appends a
 `refresh failed: …` warning. A missing/unreadable state file returns `ok: false`
 with a hint.
 
@@ -202,8 +161,14 @@ with a hint.
 | `LLMQUOTA_MAX_AGE_SEC` | `300` | staleness threshold for auto-refresh |
 | `LLMQUOTA_REFRESH_TIMEOUT_MS` | `90000` | scrape timeout |
 
-`npm run test:agent` spawns the real MCP server over stdio, lists tools, and
-queries a company (`kimi`), a model (`gpt-6.1-sol`), a prepaid balance
-(`deepseek`), both Agy accounts, plus an unknown query. It is a live-data smoke
+`npm run test:agent` spawns the CLI against the live snapshot: one default text
+run, then `--json` queries for a company (`moonshot`), a model, a prepaid
+balance (`deepseek`), both Agy accounts, an account local-part, an Agy model,
+the full list, both sort orders and an unknown query. It is a live-data smoke
 test: a failure usually means "check the dashboard state" before assuming a code
 regression.
+
+The CLI runs through `tsx` (a production dependency), so the runtime-only
+install (`npm install --omit=dev`) is sufficient — no Vite, Tailwind or
+TypeScript needed. The agent layer is read-only against the API, so the write
+token in `data/api-token` never applies to it.

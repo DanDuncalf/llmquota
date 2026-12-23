@@ -8,7 +8,7 @@
 //
 // Ordering: usable plan cards first (largest positive gap = most underutilized),
 // then metered cards and cards whose highest-level bar is exhausted, then
-// unavailable cards. Shared by the dashboard card sort and the CLI/MCP sort.
+// unavailable cards. Shared by the dashboard card sort and the CLI sort.
 // =============================================================================
 
 import { PRIORITY } from './status.js';

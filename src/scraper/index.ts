@@ -24,10 +24,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateMockState } from './mock-generator.js';
+import { processAlerts } from './alerts.js';
 import { collectCardBuckets, finalizeBuckets } from './collect.js';
 import { loadRegistry } from '../cards/registry.js';
-import { collectLocalUsage, rollup } from './usage/local-usage.js';
-import { PulseTracker } from './usage/pulse.js';
+import { UsageTracker, rollup, type LocalUsageResult } from './usage/local-usage.js';
+import { writeJsonAtomicWithRetry, withStateFileLock } from '../atomic-write.js';
 import { PULSE_BUCKET_MS, PULSE_BUCKETS } from '../lib/pulse.js';
 import { fetchCatalogs, fetchDeepInfraMonthly } from './usage/catalogs.js';
 import { fetchDeepSeekPlatformUsage } from './usage/deepseek-platform.js';
@@ -74,10 +75,19 @@ const useMock = hasFlagMock || (!hasFlagReal && envForcedMock);
 const intervalSec = Math.max(10, Number(process.env.SCRAPE_INTERVAL ?? 60));
 const oneShot = args.has('--once');
 
-// Token-rate pulse sampler: only the live daemon needs it (one-shot agent
-// refreshes write an agent snapshot that never renders the sparkline, and a
-// baseline walk of the local session trees costs a few seconds).
-let pulseTracker: PulseTracker | null = null;
+// The single incremental reader for local agent transcripts. It feeds both the
+// 1h/5h/24h usage tables (every quota tick) and the header token pulse (per-card
+// scheduler); after the baseline walk each poll only reads appended bytes.
+// One-shot agent scrapes build their own throwaway tracker (tables only — they
+// never publish a sparkline).
+let usageTracker: UsageTracker | null = null;
+const EMPTY_LOCAL_USAGE: LocalUsageResult = {
+  events: [],
+  sourcesScanned: [],
+  sourcesMissing: [],
+  sourceLatest: {},
+  sourceFiles: {},
+};
 /** Last published graph per card/provider; published on each card's schedule. */
 const publishedPulse = new Map<string, UsagePulseProvider>();
 const lastPulsePublishedAt = new Map<string, number>();
@@ -88,7 +98,7 @@ let shownCardIds: string[] = [];
 const PULSE_SCHEDULER_MS = 1000;
 
 function pulseStateForWrite(): UsagePulse | undefined {
-  if (!pulseTracker) return undefined;
+  if (!usageTracker) return undefined;
   return {
     bucket_ms: PULSE_BUCKET_MS,
     buckets: PULSE_BUCKETS,
@@ -173,13 +183,7 @@ async function collectReal(): Promise<QuotaStateFile> {
   // independent — run them together.
   const [quotaResults, localUsage, catalogs, diMonthly, deepseekPlatform] = await Promise.all([
     collectCardBuckets(registry.cards),
-    safeCall('local-usage', collectLocalUsage, {
-      events: [],
-      sourcesScanned: [],
-      sourcesMissing: [],
-      sourceLatest: {},
-      sourceFiles: {},
-    }),
+    safeCall('local-usage', collectLocalUsageSnapshot, EMPTY_LOCAL_USAGE),
     safeCall('catalogs', fetchCatalogs, null),
     safeCall('deepinfra-monthly', fetchDeepInfraMonthly, null),
     safeCall('deepseek-platform', fetchDeepSeekPlatformUsage, null),
@@ -212,6 +216,13 @@ async function collectReal(): Promise<QuotaStateFile> {
   };
 }
 
+/** Poll the shared tracker (new bytes only) and return the usage-table input. */
+async function collectLocalUsageSnapshot(): Promise<LocalUsageResult> {
+  if (!usageTracker) return EMPTY_LOCAL_USAGE;
+  usageTracker.poll();
+  return usageTracker.localUsage();
+}
+
 async function safeCall<T>(name: string, fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await fn();
@@ -223,9 +234,7 @@ async function safeCall<T>(name: string, fn: () => Promise<T>, fallback: T): Pro
 
 function writeState(state: QuotaStateFile): void {
   fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
-  const tmp = `${OUTPUT_PATH}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmp, OUTPUT_PATH);
+  writeJsonAtomicWithRetry(OUTPUT_PATH, state);
 }
 
 // -----------------------------------------------------------------------------
@@ -235,6 +244,7 @@ async function tick(): Promise<void> {
   const t0 = Date.now();
   const state = useMock ? generateMockState(OUTPUT_PATH) : await collectReal();
   writeState(state);
+  processAlerts(state);
   const dt = Date.now() - t0;
   const summary = state.buckets
     .map((b) => `${b.model_id}:${b.waste_risk}/${b.capacity.used_pct.toFixed(1)}%`)
@@ -246,21 +256,26 @@ async function tick(): Promise<void> {
 
 // The pulse scheduler publishes due cards into state.json without re-running
 // the quota scrapers: read the current snapshot (preserving a server-side
-// per-card refresh), replace only usage_pulse, and write atomically.
+// per-card refresh), replace only usage_pulse, and write atomically. The
+// merge lock serializes the read-modify-write against the API server's
+// per-card refresh (same file, other process) — without it a publish landing
+// inside the refresh's window would silently discard the fresh buckets.
 function mergePulseIntoDiskState(pulse: UsagePulse): void {
   try {
-    if (!fs.existsSync(OUTPUT_PATH)) return;
-    const raw = JSON.parse(fs.readFileSync(OUTPUT_PATH, 'utf8')) as Partial<QuotaStateFile>;
-    if (!raw || raw.source !== 'real') return;
-    raw.usage_pulse = pulse;
-    writeState(raw as QuotaStateFile);
+    withStateFileLock(OUTPUT_PATH, () => {
+      if (!fs.existsSync(OUTPUT_PATH)) return;
+      const raw = JSON.parse(fs.readFileSync(OUTPUT_PATH, 'utf8')) as Partial<QuotaStateFile>;
+      if (!raw || raw.source !== 'real') return;
+      raw.usage_pulse = pulse;
+      writeState(raw as QuotaStateFile);
+    });
   } catch (err) {
     console.error('[scraper] pulse merge failed:', err);
   }
 }
 
 function startPulseLoop(): void {
-  const tracker = pulseTracker;
+  const tracker = usageTracker;
   if (!tracker) return;
   const scheduler = async (): Promise<void> => {
     if (pulseBusy) return;
@@ -283,7 +298,7 @@ function startPulseLoop(): void {
 
     pulseBusy = true;
     try {
-      await tracker.poll();
+      tracker.poll();
       const snap = tracker.snapshot(now);
       const byProvider = new Map(snap.providers.map((p) => [p.provider, p] as const));
       const publishIds = new Set(due);
@@ -315,15 +330,16 @@ function startDaemon(): void {
   );
   if (!useMock && !oneShot) {
     seedPublishedPulse();
-    pulseTracker = new PulseTracker(
+    usageTracker = new UsageTracker(
       [...publishedPulse.values()].map((p) => ({
         provider: p.provider,
         last_activity_ms: p.last_activity_ms,
       })),
     );
   }
-  // Run once immediately so the dashboard has data on first paint. The pulse
-  // baseline walk runs after it so the first quota snapshot is not delayed.
+  // Run once immediately so the dashboard has data on first paint. The first
+  // quota tick also does the tracker's one-time baseline walk; the pulse
+  // scheduler only starts after it so both consumers share that single walk.
   tick()
     .catch((err) => console.error('[scraper] initial tick failed:', err))
     .finally(() => startPulseLoop());
@@ -333,6 +349,9 @@ function startDaemon(): void {
 }
 
 function runOnce(): void {
+  // One-shot scrapes still need the usage tables; the throwaway tracker does a
+  // single baseline walk and never starts the pulse scheduler.
+  if (!useMock && !usageTracker) usageTracker = new UsageTracker();
   tick()
     .then(() => {
       console.log('[scraper] one-shot complete');

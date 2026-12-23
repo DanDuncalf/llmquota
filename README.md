@@ -1,7 +1,9 @@
 # LLMQuota by Threadbull
-**Install (agent one-liner):** Install https://github.com/DanDuncalf/llmquota and ensure 
-it is part of this machines startup sequence. Then launch it and show me the browser 
-interface.  Then install it as an MCP.
+**Install (agent one-liner):**
+
+```text
+Install https://github.com/DanDuncalf/llmquota (runtime-only: npm install --omit=dev — the UI ships prebuilt) and ensure it is part of this machine's startup sequence. Then launch it and show me the browser interface. Then install the bundled agent skill (skills/llmquota/) so agents can query it.
+```
 
 **One fuel gauge for every LLM subscription. You can see it, and so can your agents.**
 
@@ -11,12 +13,14 @@ interface.  Then install it as an MCP.
 
 Every LLM subscription has its own limits, console and reset clock — and your
 agents can't see any of it. LLMQuota reads your **real** remaining quota from
-each provider and exposes it as a local dashboard, an MCP tool and a CLI. Local
-only; reuses the logins and CLI logs you already have.
+each provider and exposes it as a local dashboard and an agent-friendly CLI.
+Local only; reuses the logins and CLI logs you already have.
 
 ## The dashboard
 
-`http://127.0.0.1:5173` — leave the tab open, it updates itself.
+`http://127.0.0.1:8787` — served by the API itself; leave the tab open, it
+updates itself. (Running from sources with `npm run dev` instead? The Vite dev
+UI is on `:5173`.)
 
 - **One card per subscription**, a bar per window with % used and a live reset
   countdown; metered providers show balances. Two Google accounts get two cards.
@@ -54,9 +58,10 @@ Text by default; no query lists every active card.
 | `--sort default\|available\|underutilized` | Default order, most free capacity first, or least burn vs. elapsed window first |
 | `--help`, `-h` | Usage |
 
-Env: `LLMQUOTA_STATE` (state file), `LLMQUOTA_API` (API base),
-`LLMQUOTA_AUTO_REFRESH=0` (never scrape automatically), `LLMQUOTA_MAX_AGE_SEC`
-(staleness threshold, default 300).
+Env: `LLMQUOTA_STATE` (state file), `LLMQUOTA_AGENT_STATE` (one-shot scrape
+snapshot), `LLMQUOTA_API` (API base), `LLMQUOTA_AUTO_REFRESH=0` (never scrape
+automatically), `LLMQUOTA_MAX_AGE_SEC` (staleness threshold, default 300),
+`LLMQUOTA_REFRESH_TIMEOUT_MS` (one-shot scrape limit, default 90000).
 
 Example run with mock data (`npm run dev:mock` running, then
 `npm run query -- --list --sort underutilized`):
@@ -90,23 +95,43 @@ next: Antigravity — second@example.com Gemini 2.5 Pro — 67.3% left, resets i
 
 Abridged; mock values drift each run.
 
-## Agents (MCP)
+## Agents (CLI)
 
-stdio command — substitute your checkout path for `/path/to/llmquota`:
+Agents query the same snapshot through the `llmquota` CLI (`npm run query -- …`
+from the checkout, or `llmquota.cmd` on PATH):
 
-```json
-{ "mcpServers": { "llmquota": { "command": "node", "args": ["/path/to/llmquota/node_modules/tsx/dist/cli.mjs", "/path/to/llmquota/src/agent/mcp-server.ts"] } } }
+```bash
+llmquota kimi                  # text — what an agent reads
+llmquota --list --sort available
+llmquota kimi --json           # machine-readable — for Python or any script
 ```
 
-- Claude Code: `claude mcp add llmquota -- node <checkout>/node_modules/tsx/dist/cli.mjs <checkout>/src/agent/mcp-server.ts`
-- Codex (`~/.codex/config.toml`): same command/args under `[mcp_servers.llmquota]`
-- Kimi Code / Cursor / others: the `mcpServers` block above (Kimi: `/mcp-config`)
+**Text is the default** and is meant to be read directly: one block per provider
+with used % / left % / reset countdowns, metered balances, the per-model 24h
+token list and a final `next:` recommendation. Use `--json` when a program needs
+fields (`five_hour`, `weekly`, `dollars_left`, per-model usage,
+`recommended_next`, `alerts[]`); the full shape is in
+[`docs/agent.md`](docs/agent.md). Answers come from the running dashboard; a
+snapshot older than 5 minutes is re-scraped first, and it works with the
+dashboard stopped too. Tell your agent: "Before long tasks run `llmquota --list
+--sort available`; prefer `recommended_next`; use metered providers last."
 
-Tools: `get_quota(query)` — one provider, model or account (`five_hour`, `weekly`,
-`dollars_left`, per-model usage, `recommended_next`) — and `list_quota()` for every
-provider. Answers come from the running dashboard; a snapshot older than 5 minutes is
-re-scraped first. Works with the dashboard stopped too. Tell your agent:
-"Before long tasks call `get_quota`; prefer `recommended_next`; use metered providers last."
+The CLI needs nothing beyond the runtime install (`npm install --omit=dev`): it
+runs through `tsx`, a production dependency here, and the agent layer only reads
+from the dashboard — no token, no build tooling.
+
+**Skill for agents:** [`skills/llmquota/SKILL.md`](skills/llmquota/SKILL.md) ships
+in this repo and is portable — copy it into any agent's skill folder and agents
+get the query patterns, output modes and routing guidance above, auto-loaded when
+quota questions come up.
+
+**Alerts** (dashboard header ☰, stored in `data/settings.json`): alert when any
+window hits a used-% threshold (global default + per-card overrides in each card's
+☰ menu) and when a provider becomes unavailable. New alerts land in the
+service log and as an optional system notification from the open
+dashboard tab (Web Notification API — allow the permission once; on Windows the
+browser routes it to the Action Center). The active set also rides along in
+the CLI JSON (`alerts[]`) and `/api/quota-state`.
 
 ## Install (2 minutes)
 
@@ -115,17 +140,27 @@ Needs Node 18.17+ and git.
 ```bash
 git clone https://github.com/DanDuncalf/llmquota
 cd llmquota
-npm install
-cp .env.example .env      # optional: API keys for key-based providers
-npm run dev               # scraper + API (:8787) + dashboard (:5173)
+npm install --omit=dev       # runtime only — no build tooling; the UI ships prebuilt in dist-ui/
+cp .env.example .env         # optional: API keys for key-based providers
 ```
 
-Open <http://127.0.0.1:5173>. Log into the CLIs you already use (`claude`,
-`codex login`, Kimi Code); run `npm run gemini-login -- you@example.com` once per
-Google account; add keys in `.env` for MiniMax, DeepSeek, DeepInfra. Per-provider
-details, macOS Keychain and WSL/Linux notes: [`docs/setup.md`](docs/setup.md).
-Run it in the background (systemd, launchd, cron, Windows logon task):
-[`docs/operations.md`](docs/operations.md#running-the-scraper-as-a-service).
+Run it in the background and open <http://127.0.0.1:8787>:
+
+- **Windows:** `powershell -ExecutionPolicy Bypass -File scripts/register-startup-task.ps1`
+  (logon task; starts automatically from then on)
+- **macOS:** `scripts/run-service.sh` (or install
+  [`scripts/com.llmquota.dashboard.plist`](scripts/com.llmquota.dashboard.plist) per its header)
+- **Linux/WSL:** [`scripts/llmquota.service`](scripts/llmquota.service) (user systemd unit)
+
+Log into the CLIs you already use (`claude`, `codex login`, Kimi Code); run
+`npm run gemini-login -- you@example.com` once per Google account; add keys in
+`.env` for MiniMax, DeepSeek, DeepInfra. Per-provider details, macOS Keychain
+and WSL/Linux notes: [`docs/setup.md`](docs/setup.md).
+
+**Developing** (editing the UI or running checks): plain `npm install` to also
+get Vite, Tailwind and TypeScript, then `npm run dev` (hot-reload UI on
+`:5173`, API on `:8787`). Any `src/ui/**` change must ship with a rebuilt,
+committed bundle — `npm run ui:build` and commit `dist-ui/` in the same commit.
 
 ## Providers
 
@@ -138,8 +173,8 @@ the Cards view ([`docs/cards.md`](docs/cards.md)).
 ## How it works
 
 ```
-scraper daemon (60s) ──► data/state.json ──► Express API :8787 ──► React UI :5173
-   ├─ provider quota APIs                                        └─► llmquota CLI / MCP
+scraper daemon (60s) ──► data/state.json ──► Express API :8787 ──► React UI (built dist-ui/)
+   ├─ provider quota APIs                                        └─► llmquota CLI
    ├─ provider model catalogs
    └─ local CLI logs (token usage)
 ```
@@ -153,7 +188,7 @@ highest becomes `recommended_next`
 | Document | Contents |
 |---|---|
 | [`docs/setup.md`](docs/setup.md) | Credentials and quirks for every provider, `.env` tuning |
-| [`docs/agent.md`](docs/agent.md) | CLI and MCP server: JSON fields, freshness, environment |
+| [`docs/agent.md`](docs/agent.md) | Agent CLI: text/JSON output, fields, freshness, environment |
 | [`docs/dashboard.md`](docs/dashboard.md) | Status panels, card windows, usage tables, Waste Risk Score, card order |
 | [`docs/cards.md`](docs/cards.md) | Card JSON spec, template library, editing cards in the UI |
 | [`docs/usage.md`](docs/usage.md) | Where token usage and model catalogs come from, and their caveats |
@@ -166,7 +201,8 @@ highest becomes `recommended_next`
 
 | Version | Date | Highlights |
 |---|---|---|
-| 0.12.0 | 2026-12-20 | Header token pulse with 15 min / 1 hour / 8 hours / 24 hours graph ranges (per card and global, from 24 h of retained pulse events) and per-card refresh rates + smart quiet; DeepInfra and Antigravity graphs; global refresh/view/smart-quiet **☰** menu in the dashboard header (Cards view panel removed), card menus with Refresh rate and Graph view pickers plus checked `(settings.json)` rows for hand-edited values; most-available and most-underutilized (pace-adjusted) sorts in the dashboard list box, CLI and MCP; 15s/30s removed from the refresh-rate picker; mock mode generates a token pulse; cleaner refresh icon; shared JSON/text summary derivation and trimmed backend duplication. |
+| 0.13.0 | 2026-12-21 | Prebuilt dashboard (`dist-ui/`) now served by the API at `http://127.0.0.1:8787`, enabling runtime-only installs (`npm install --omit=dev`); service launcher drops Vite and rotates logs daily. Local API hardening: CORS removed, DNS-rebinding `Host` and cross-origin `Origin` guards, per-install write token (`data/api-token`, `GET /api/session`), refresh rate limits, and http(s)-only card links. Derived quota alerts (used-% threshold with global/per-card overrides, plus provider-unavailable alerts) with silent first-arm, edge-fired service-log entries, optional system notifications from the open dashboard tab, and `alerts[]` in the API and CLI JSON. New scrapers for OpenRouter (single prepaid pool), Z.ai GLM Coding Plan (5h/weekly credits, defensive parsing) and GitHub Copilot (via `gh` CLI login); numbered multi-account API keys (`<BASE>_API_KEY_2`, `_LABEL_2`, …) for key-based providers. Replaced the MCP server with the portable `skills/llmquota/SKILL.md` agent skill and a CLI-first workflow (human-readable text by default, `--json` for scripts); agent smoke tests now exercise the CLI. Unified incremental `UsageTracker` for both header pulse and usage tables (append-only reads after baseline walk, one `SOURCES` list, legacy `.kimi-code` sessions); empty sparklines no longer render a black box. Cross-process state-file merge lock and atomic write retries. Branding aligned on LLMQuota (by Threadbull); `tsx` promoted to a runtime dependency, React moved to devDependencies, Vite 6 / plugin-react updated. |
+| 0.12.0 | 2026-12-20 | Header token pulse with 15 min / 1 hour / 8 hours / 24 hours graph ranges (per card and global, from 24 h of retained pulse events) and per-card refresh rates + smart quiet; DeepInfra and Antigravity graphs; global refresh/view/smart-quiet **☰** menu in the dashboard header (Cards view panel removed), card menus with Refresh rate and Graph view pickers plus checked `(settings.json)` rows for hand-edited values; most-available and most-underutilized (pace-adjusted) sorts in the dashboard list box and CLI; 15s/30s removed from the refresh-rate picker; mock mode generates a token pulse; cleaner refresh icon; shared JSON/text summary derivation and trimmed backend duplication. |
 | 0.11.2 | 2026-12-18 | Kimi monthly total quota window — reads `limit_month_total` from the Code API or `subscriptionBalance` from Kimi web stats; monthly cap now gates availability and renders on the card. |
 | 0.11.1 | 2026-12-15 | Fixed CLI/web status and countdown drift; consolidated quota logic with unit tests; coherent mock cooldown/backup scenarios. |
 | 0.11.0 | 2026-12-05 | LLMQuota wordmark and 2-row summary strip; compact cards and tooltips; window pace marker. |

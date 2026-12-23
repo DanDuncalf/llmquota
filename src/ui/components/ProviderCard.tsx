@@ -40,6 +40,7 @@ import {
   PULSE_VIEW_OPTIONS,
 } from '../../lib/pulse.js';
 import { isPlanRow, orderBuckets, visibleRows, windowFor, windowHours } from '../../lib/windows.js';
+import { ALERT_THRESHOLD_OPTIONS } from '../../lib/alerts.js';
 import { bucketStatus, unavailableReason } from '../../lib/status.js';
 import { cardKey } from '../lib/cardOrder.js';
 import { ProviderChip } from './ProviderChip.js';
@@ -781,6 +782,15 @@ export interface CardViewInfo {
   onChange: (seconds: number | null) => void;
 }
 
+/** Per-card alert-threshold state + change handler (hamburger menu). */
+export interface CardAlertInfo {
+  /** Global default threshold (what "Default" resolves to). */
+  globalThreshold: number;
+  /** Explicit per-card override, or null when inheriting the global value. */
+  overrideThreshold: number | null;
+  onChange: (pct: number | null) => void;
+}
+
 export interface CardMenuProps {
   busy: boolean;
   onRefresh: () => void;
@@ -793,10 +803,12 @@ export interface CardMenuProps {
   refresh?: CardRefreshInfo;
   /** Per-card graph-range picker (15 min / 1 h / 8 h / 24 h). */
   view?: CardViewInfo;
+  /** Per-card alert-threshold picker (Default or a specific %). */
+  alerts?: CardAlertInfo;
 }
 
 /** "☰" card menu: actions + per-card Refresh rate and Graph view pickers. */
-function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete, refresh, view }: CardMenuProps) {
+function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete, refresh, view, alerts }: CardMenuProps) {
   const itemCls =
     'block w-full text-left px-3 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
   const optionCls = (active: boolean) =>
@@ -810,6 +822,11 @@ function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete, refresh, view }: 
     view?.overrideSeconds != null &&
     !(PULSE_VIEW_OPTIONS as readonly number[]).includes(view.overrideSeconds)
       ? view.overrideSeconds
+      : null;
+  const alertsCustom =
+    alerts?.overrideThreshold != null &&
+    !(ALERT_THRESHOLD_OPTIONS as readonly number[]).includes(alerts.overrideThreshold)
+      ? alerts.overrideThreshold
       : null;
 
   return (
@@ -942,6 +959,54 @@ function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete, refresh, view }: 
                   })}
                 </>
               )}
+              {alerts && (
+                <>
+                  <div className="my-1 border-t border-surface-700/60" />
+                  <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500">
+                    Alert at
+                  </div>
+                  <button
+                    role="menuitemradio"
+                    aria-checked={alerts.overrideThreshold === null}
+                    className={optionCls(alerts.overrideThreshold === null)}
+                    disabled={busy}
+                    title="Use the global alert threshold"
+                    onClick={run(() => alerts.onChange(null))}
+                  >
+                    <span>Default ({alerts.globalThreshold}%)</span>
+                    {alerts.overrideThreshold === null && <span aria-hidden>✓</span>}
+                  </button>
+                  {alertsCustom != null && (
+                    <button
+                      role="menuitemradio"
+                      aria-checked
+                      className={optionCls(true)}
+                      disabled={busy}
+                      title="Alert threshold set in data/settings.json"
+                      onClick={run(() => alerts.onChange(alertsCustom))}
+                    >
+                      <span>{alertsCustom}% (settings.json)</span>
+                      <span aria-hidden>✓</span>
+                    </button>
+                  )}
+                  {ALERT_THRESHOLD_OPTIONS.map((pct) => {
+                    const active = alerts.overrideThreshold === pct;
+                    return (
+                      <button
+                        key={pct}
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={optionCls(active)}
+                        disabled={busy}
+                        onClick={run(() => alerts.onChange(pct))}
+                      >
+                        <span>{pct}%</span>
+                        {active && <span aria-hidden>✓</span>}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </>
           );
         }}
@@ -961,6 +1026,8 @@ interface Props {
   refresh?: CardRefreshInfo;
   /** Per-card graph-range state + change handler (hamburger menu). */
   view?: CardViewInfo;
+  /** Per-card alert-threshold state + change handler (hamburger menu). */
+  alerts?: CardAlertInfo;
   topRecommendation?: NormalizedQuotaBucket;
   /** "waiting for the scraper" hint when the card has no measurements yet. */
   pending?: boolean;
@@ -979,6 +1046,7 @@ export function ProviderCard({
   pulse,
   refresh,
   view,
+  alerts,
   topRecommendation,
   pending,
   drag,
@@ -1115,7 +1183,7 @@ export function ProviderCard({
             }
           />
         </div>
-        {menu && <CardMenu {...menu} refresh={refresh} view={view} />}
+        {menu && <CardMenu {...menu} refresh={refresh} view={view} alerts={alerts} />}
       </header>
 
       {leadStatus && hasPlanBuckets && (

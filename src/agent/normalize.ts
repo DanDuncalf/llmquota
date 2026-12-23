@@ -14,9 +14,12 @@
 // still answers rather than throwing.
 // =============================================================================
 
-import type { NormalizedQuotaBucket, Provider, QuotaRenewal, TierType, WasteRiskLevel } from '../types/quota.js';
+import type { NormalizedQuotaBucket, Provider, QuotaRenewal, TierType, WasteRiskLevel, ActiveAlert, QuotaStateFile } from '../types/quota.js';
 import { findCard } from '../cards/registry.js';
 import { resolveRenewal } from '../cards/renewal.js';
+import { computeActiveAlerts } from '../lib/alerts.js';
+import { summarizeState } from '../server/summary.js';
+import { loadPulseSettingsFile } from '../settings/pulseSettings.js';
 import { formatDuration, resetSeconds } from '../lib/time.js';
 import {
   compareAvailability,
@@ -209,6 +212,8 @@ export interface QueryPayload {
   data: PayloadMeta;
   providers: Array<NormalizedProvider & { matched_models?: string[] }>;
   recommended_next: RecommendedNext | null;
+  /** Active threshold/unavailable alerts, same derivation as the dashboard. */
+  alerts: ActiveAlert[];
   warnings: string[];
 }
 
@@ -219,6 +224,8 @@ export interface ListPayload {
     models: Array<{ model: string; h24_total: number; h24_requests: number }>;
   }>;
   recommended_next: RecommendedNext | null;
+  /** Active threshold/unavailable alerts, same derivation as the dashboard. */
+  alerts: ActiveAlert[];
   warnings: string[];
 }
 
@@ -315,7 +322,7 @@ function normalizeOne(
   // Hidden cards are templates, not capacity — never expose them to agents.
   if (card?.shown === false) return null;
   // Hide the same rows the dashboard card hides (a 0%-used 5h session behind a
-  // spent weekly cap) so CLI/MCP output matches what the web UI shows.
+  // spent weekly cap) so CLI output matches what the web UI shows.
   const visible = visibleRows(own, (provider) => findCard(provider), own);
   const windows = visible.map(normalizeWindow);
   const fiveHour = windows.find((w) => w.kind === 'five_hour') ?? null;
@@ -635,8 +642,27 @@ export function queryState(
     },
     providers,
     recommended_next: recommendedNext(state),
+    alerts: activeAlerts(state),
     warnings,
   };
+}
+
+/**
+ * The active alert set, derived exactly like the dashboard's: shared
+ * computeActiveAlerts over the visible snapshot, with the daemon's alert
+ * settings and the summary's unavailable group.
+ */
+export function activeAlerts(state: AgentState): ActiveAlert[] {
+  const buckets = (Array.isArray(state?.buckets) ? state.buckets : []) as NormalizedQuotaBucket[];
+  const settings = loadPulseSettingsFile().alerts;
+  const summary = summarizeState({ ...state, buckets } as QuotaStateFile);
+  return computeActiveAlerts({
+    buckets,
+    settings,
+    unavailableProviders: new Set(summary.unavailable.providers),
+    isShown: (p) => findCard(p)?.shown !== false,
+    specFor: (p) => findCard(p),
+  });
 }
 
 /**
@@ -700,6 +726,7 @@ export function listState(
     data: buildMeta(state),
     providers,
     recommended_next: recommendedNext(state),
+    alerts: activeAlerts(state),
     warnings: age > STALE_WARN_SECONDS ? [`snapshot is ${formatDuration(age)} old`] : [],
   };
 }

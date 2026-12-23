@@ -17,5 +17,5 @@
   "shown": false,
   "windows": [],
   "usage": {},
-  "notes": "GLM Coding Plan; plan allowance is console-only."
+  "notes": "GLM Coding Plan; 5h/weekly credit windows via the community-observed api.z.ai monitor endpoint (ZAI_API_KEY)."
 }

@@ -27,7 +27,18 @@
 // =============================================================================
 
 import type { RawBucket } from './base.js';
-import { failBuckets, httpJson, HttpError, planWindowBucket, resetSecondsFrom, roundPct } from './base.js';
+import {
+  accountModelSuffix,
+  failBuckets,
+  httpJson,
+  keyedAccounts,
+  keyAccountName,
+  HttpError,
+  planWindowBucket,
+  resetSecondsFrom,
+  roundPct,
+  unavailableFactory,
+} from './base.js';
 
 const ENDPOINT =
   process.env.MINIMAX_USAGE_ENDPOINT ?? 'https://api.minimax.io/v1/token_plan/remains';
@@ -80,32 +91,46 @@ const UNAVAILABLE_SPEC = {
 } as const;
 
 const fail = failBuckets(UNAVAILABLE_SPEC);
+const failOne = unavailableFactory(UNAVAILABLE_SPEC);
 
 export async function scrapeMiniMax(): Promise<RawBucket[]> {
-  const apiKey = process.env.MINIMAX_API_KEY;
-  if (!apiKey) {
+  const accounts = keyedAccounts('MINIMAX_API_KEY');
+  if (accounts.length === 0) {
     return fail('no MINIMAX_API_KEY set');
   }
 
-  let data: MiniMaxResponse;
-  try {
-    data = await httpJson<MiniMaxResponse>(ENDPOINT, {
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    });
-  } catch (err) {
-    const reason =
-      err instanceof HttpError && err.status === 401
-        ? 'MiniMax key rejected — needs a coding-plan key (sk-cp-…)'
-        : `MiniMax usage fetch failed — ${(err as Error).message}`;
-    return fail(reason);
+  const out: RawBucket[] = [];
+  for (const acct of accounts) {
+    const account = keyAccountName(acct, accounts.length);
+    const suffix = accountModelSuffix(acct, accounts.length);
+    try {
+      out.push(...(await scrapeAccount(acct.key, { account, suffix })));
+    } catch (err) {
+      const reason =
+        err instanceof HttpError && err.status === 401
+          ? 'MiniMax key rejected — needs a coding-plan key (sk-cp-…)'
+          : `MiniMax usage fetch failed — ${(err as Error).message}`;
+      console.warn('[minimax]', reason);
+      out.push(failOne(reason, { account }));
+    }
   }
+  return out;
+}
+
+async function scrapeAccount(
+  apiKey: string,
+  ids: { account?: string; suffix: string },
+): Promise<RawBucket[]> {
+  const data = await httpJson<MiniMaxResponse>(ENDPOINT, {
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+  });
 
   const status = data.base_resp?.status_code ?? 0;
   const remains = data.model_remains ?? data.data?.model_remains ?? null;
 
   if (status !== 0 || !remains || remains.length === 0) {
     const msg = data.base_resp?.status_msg ?? 'no active token plan subscription';
-    return fail(msg);
+    throw new Error(msg);
   }
 
   // Prefer the chat-model entry (highest interval total).
@@ -122,14 +147,15 @@ export async function scrapeMiniMax(): Promise<RawBucket[]> {
     buckets.push(
       planWindowBucket({
         provider: 'minimax',
-        model_id: 'minimax-5h',
-        display_name: 'MiniMax · 5-hour session',
+        model_id: `minimax-5h${ids.suffix}`,
+        display_name: `MiniMax · 5-hour session${ids.account ? ` — ${ids.account}` : ''}`,
         window_label: '5h session',
         tier_type: 'rolling_window',
         used_pct: intervalUsed,
         reset_in_seconds: r.seconds,
         limit_window_hours: 5,
         resets_at: r.at,
+        ...(ids.account !== undefined ? { account: ids.account } : {}),
         limit_label: `${model} coding plan`,
         notes: model,
       }),
@@ -141,14 +167,15 @@ export async function scrapeMiniMax(): Promise<RawBucket[]> {
     buckets.push(
       planWindowBucket({
         provider: 'minimax',
-        model_id: 'minimax-weekly',
-        display_name: 'MiniMax · Weekly',
+        model_id: `minimax-weekly${ids.suffix}`,
+        display_name: `MiniMax · Weekly${ids.account ? ` — ${ids.account}` : ''}`,
         window_label: 'Weekly',
         tier_type: 'periodic_fixed',
         used_pct: weeklyUsed,
         reset_in_seconds: r.seconds,
         limit_window_hours: 168,
         resets_at: r.at,
+        ...(ids.account !== undefined ? { account: ids.account } : {}),
         limit_label: `${model} coding plan`,
         notes: model,
       }),
@@ -156,7 +183,7 @@ export async function scrapeMiniMax(): Promise<RawBucket[]> {
   }
 
   if (buckets.length === 0) {
-    return fail('MiniMax returned no usable usage fields');
+    throw new Error('MiniMax returned no usable usage fields');
   }
 
   return buckets;

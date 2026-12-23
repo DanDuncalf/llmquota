@@ -4,9 +4,12 @@ yarn-error.log*
 
 node_modules/
 dist/
-dist-ui/
 .vite/
 *.tsbuildinfo
+
+# dist-ui/ is COMMITTED: the built dashboard ships with the repo so a runtime
+# install (npm install --omit=dev — no Vite/Tailwind/TypeScript) can serve it.
+# Rebuild with npm run ui:build and commit the result with any src/ui change.
 
 # Runtime state written by the scraper
 data/*

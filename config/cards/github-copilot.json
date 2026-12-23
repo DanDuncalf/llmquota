@@ -14,5 +14,5 @@
   "shown": false,
   "windows": [],
   "usage": {},
-  "notes": "Monthly premium-request allowance."
+  "notes": "Monthly premium-request allowance via `gh api /copilot_internal/user` (needs the gh CLI logged in)."
 }

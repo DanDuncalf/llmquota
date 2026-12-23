@@ -1,5 +1,5 @@
 // =============================================================================
-// Core Type Definitions — Threadbull
+// Core Type Definitions — LLMQuota
 // =============================================================================
 // Shared between the scraper daemon, the API server, and the React dashboard.
 // Keep this file free of runtime imports so it can be consumed from anywhere.
@@ -305,6 +305,44 @@ export interface PulseSettings {
   cards: Record<string, number | null>;
   /** Per-card graph-range overrides keyed by card/provider id; absent or null = default. */
   card_views: Record<string, number | null>;
+  /** Alert thresholds: global used-% alert, unavailable alert, per-card overrides. */
+  alerts: AlertSettings;
+}
+
+/**
+ * Alert configuration. Threshold alerts fire when a plan window's used_pct
+ * reaches the configured value (per-card override ?? global); the unavailable
+ * alert fires when a shown provider has no usable window at all. The daemon
+ * edge-fires service-log notifications; the dashboard tab surfaces new
+ * arrivals as system notifications when `toast` is on.
+ */
+export interface AlertSettings {
+  /** Master switch for computing/firing alerts. */
+  enabled: boolean;
+  /** Fire when a plan window reaches this used-% (1..100). */
+  used_pct_threshold: number;
+  /** Fire when a shown provider lands in the unavailable summary group. */
+  notify_unavailable: boolean;
+  /** System notification (Web Notification API) for new alerts; needs the dashboard tab open. */
+  toast: boolean;
+  /** Per-card used-% overrides; absent or null = inherit the global value. */
+  cards: Record<string, number | null>;
+}
+
+/** One active alert derived from the current snapshot. */
+export interface ActiveAlert {
+  /** Stable signature for edge detection ("threshold:<model_id>" / "unavailable:<provider>"). */
+  id: string;
+  kind: 'threshold' | 'unavailable';
+  provider: string;
+  account?: string;
+  /** Threshold alerts name the window; unavailable alerts name the provider. */
+  model_id?: string;
+  window_label?: string;
+  used_pct?: number;
+  threshold?: number;
+  /** Human-readable one-liner for toasts/agents. */
+  message: string;
 }
 
 /** Computed refresh schedule for one card at the current instant. */
