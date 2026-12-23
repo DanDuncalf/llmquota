@@ -10343,3 +10343,228 @@ test('scraperless audit: 20 audited cards stay unregistered and SCRAPERS has exa
   assert.equal(SCRAPERS['ollama'], undefined);
   assert.equal(scraperless.filter((id) => scrapers.includes(id)).length, 0);
 });
+
+// -----------------------------------------------------------------------------
+// expiring: "Use it or lose it" sort (least window clock left, >= MIN_FREE_PCT free)
+// -----------------------------------------------------------------------------
+import * as expiringMod from '../src/lib/utilization.js';
+import { MIN_FREE_PCT as expMinFree } from '../src/lib/availability.js';
+
+const H = 3600;
+const expCardClaude = () => [
+  { hours: 168, usedPct: 90, resetInSeconds: Math.round(11.32 * H), routingPriority: 10 },
+  { hours: 5, usedPct: 12, resetInSeconds: Math.round(4.82 * H), routingPriority: 1 },
+];
+const expCardAgy = () => [{ hours: 5, usedPct: 3.1, resetInSeconds: Math.round(4.2 * H), routingPriority: 1 }];
+const expCardKimi = () => [
+  { hours: 5, usedPct: 1.9, resetInSeconds: Math.round(4.35 * H), routingPriority: 1 },
+  { hours: 168, usedPct: 26.9, resetInSeconds: Math.round(18.35 * H), routingPriority: 10 },
+  { hours: 720, usedPct: 31.7, resetInSeconds: Math.round(27.77 * 24 * H), routingPriority: 20 },
+];
+
+test('expiring: Claude weekly (clock nearly spent, 10% free) beats Kimi and Antigravity 5h', () => {
+  const a = expiringMod.rankExpiring(expCardClaude());
+  const b = expiringMod.rankExpiring(expCardAgy());
+  const c = expiringMod.rankExpiring(expCardKimi());
+  for (const r of [a, b, c]) assert.equal(r.tier, 'plan');
+  assert.ok(Math.abs(a.score - 93.3) < 0.5, `claude score ${a.score}`);
+  assert.equal(a.remainingPct, expMinFree);
+  assert.ok(expiringMod.compareExpiring(a, b) < 0);
+  assert.ok(expiringMod.compareExpiring(a, c) < 0);
+  // Kimi's weekly (18.35h of 168h left, ~89% elapsed, 73% free) is itself a
+  // genuine candidate, so by the all-windows rule it outranks Antigravity's young 5h.
+  assert.ok(Math.abs(c.score - (100 - (18.35 / 168) * 100)) < 0.01);
+  assert.ok(expiringMod.compareExpiring(c, b) < 0);
+  // Kimi's monthly bar alone (usage far ahead of a mostly-unspent clock) ranks last.
+  const kimiMonthly = expiringMod.rankExpiring([expCardKimi()[2]]);
+  assert.ok(kimiMonthly.score < 10);
+  assert.ok(expiringMod.compareExpiring(b, kimiMonthly) < 0);
+});
+
+test('expiring: window clock fraction beats a shorter absolute countdown', () => {
+  const r = expiringMod.rankExpiring([
+    { hours: 5, usedPct: 20, resetInSeconds: 4 * H }, // 80% of clock left
+    { hours: 168, usedPct: 20, resetInSeconds: 8 * H }, // ~4.8% left, longer countdown
+  ]);
+  assert.equal(r.tier, 'plan');
+  assert.ok(Math.abs(r.score - (100 - (8 / 168) * 100)) < 1e-9);
+});
+
+test('expiring: almost-nothing-left floor excludes <10% free, includes 11%', () => {
+  const low = expiringMod.rankExpiring([{ hours: 5, usedPct: 91, resetInSeconds: 180, routingPriority: 10 }]);
+  assert.equal(low.tier, 'exhausted');
+  assert.ok(Math.abs(low.score - 9) < 1e-9);
+  const ok = expiringMod.rankExpiring([{ hours: 5, usedPct: 89, resetInSeconds: 180, routingPriority: 10 }]);
+  assert.equal(ok.tier, 'plan');
+  assert.ok(Math.abs(ok.remainingPct - 11) < 1e-9);
+  // A floor-failing row never hides a valid sibling, nor wins over it.
+  const mixed = expiringMod.rankExpiring([
+    { hours: 5, usedPct: 95, resetInSeconds: 30 },
+    { hours: 168, usedPct: 50, resetInSeconds: 100 * H },
+  ]);
+  assert.equal(mixed.tier, 'plan');
+  assert.equal(mixed.remainingPct, 50);
+});
+
+test('expiring: tie-breaks pick more headroom, then shorter countdown; comparator ties', () => {
+  // Same elapsed% (50%) on two windows of different length: more free % wins.
+  const r = expiringMod.rankExpiring([
+    { hours: 10, usedPct: 60, resetInSeconds: 5 * H },
+    { hours: 20, usedPct: 30, resetInSeconds: 10 * H },
+  ]);
+  assert.equal(r.score, 50);
+  assert.equal(r.remainingPct, 70);
+  // Fully equal clock and headroom: shorter countdown is chosen (same rank either way).
+  const r2 = expiringMod.rankExpiring([
+    { hours: 20, usedPct: 30, resetInSeconds: 10 * H },
+    { hours: 10, usedPct: 30, resetInSeconds: 5 * H },
+  ]);
+  assert.deepEqual(r2, { tier: 'plan', score: 50, remainingPct: 70 });
+  const p = (score: number, remainingPct: number) => ({ tier: 'plan' as const, score, remainingPct });
+  assert.ok(expiringMod.compareExpiring(p(90, 40), p(90, 20)) < 0);
+  assert.ok(expiringMod.compareExpiring(p(80, 20), p(90, 20)) > 0);
+  assert.equal(expiringMod.compareExpiring(p(90, 20), p(90, 20)), 0);
+});
+
+test('expiring: decoys never qualify as plan candidates', () => {
+  const good = { hours: 168, usedPct: 50, resetInSeconds: 84 * H };
+  const bad = { hours: 5, usedPct: 10, resetInSeconds: 60, routingPriority: 1 };
+  const r = expiringMod.rankExpiring([
+    good,
+    { ...bad, infoOnly: true, metered: true },
+    { ...bad, metered: true },
+    { ...bad, infoOnly: true },
+    { ...bad, unavailable: true },
+    { ...bad, usedPct: 99 },
+    { ...bad, usedPct: 100 },
+    { ...bad, routingPriority: PRIORITY.EXHAUSTED },
+    { ...bad, resetUnknown: true, resetInSeconds: 0 },
+    { ...bad, hours: 0 },
+    { ...bad, hours: undefined },
+    { ...bad, hours: null },
+    { ...bad, hours: Number.NaN },
+    { ...bad, resetInSeconds: -5 },
+    { ...bad, resetInSeconds: Number.POSITIVE_INFINITY },
+    { ...bad, resetInSeconds: null },
+  ]);
+  assert.deepEqual(r, { tier: 'plan', score: 50, remainingPct: 50 });
+  // Decoys alone never make a plan.
+  const only = expiringMod.rankExpiring([
+    { ...bad, hours: 0 },
+    { ...bad, resetUnknown: true, resetInSeconds: 0 },
+    { ...bad, usedPct: 100 },
+  ]);
+  assert.equal(only.tier, 'exhausted');
+  assert.equal(only.score, 90);
+});
+
+test('expiring: fallback tiers exhausted, metered, unavailable', () => {
+  const unknown = expiringMod.rankExpiring([{ usedPct: 30, resetInSeconds: 0, resetUnknown: true }]);
+  const spent = expiringMod.rankExpiring([{ hours: 5, usedPct: 100, resetInSeconds: 100 }]);
+  assert.equal(unknown.tier, 'exhausted');
+  assert.equal(unknown.score, 70);
+  assert.equal(spent.tier, 'exhausted');
+  assert.equal(spent.score, 0);
+  assert.ok(expiringMod.compareExpiring(unknown, spent) < 0);
+
+  const metered = expiringMod.rankExpiring([
+    { metered: true, balanceUsd: 12 },
+    { metered: true, infoOnly: true, balanceUsd: 999 },
+  ]);
+  assert.deepEqual(metered, { tier: 'metered', score: 12, remainingPct: 0 });
+  const info = expiringMod.rankExpiring([{ metered: true, infoOnly: true, balanceUsd: null }]);
+  assert.deepEqual(info, { tier: 'unavailable', score: 0, remainingPct: 0 });
+  assert.deepEqual(expiringMod.rankExpiring([]), { tier: 'unavailable', score: 0, remainingPct: 0 });
+
+  const p = { tier: 'plan' as const, score: 1, remainingPct: 10 };
+  assert.ok(expiringMod.compareExpiring(p, metered) < 0);
+  assert.ok(expiringMod.compareExpiring(metered, unknown) < 0);
+  assert.ok(expiringMod.compareExpiring(unknown, info) < 0);
+  assert.ok(expiringMod.compareExpiring(info, p) > 0);
+});
+
+test('expiring: gated account 5h bar (999) is exhausted via real pipeline', () => {
+  const card = rsCard('anthropic');
+  const mk = (id: string, label: string, used: number, reset: number, hours: number) =>
+    enrichBucket(
+      scraperBase.planWindowBucket({
+        provider: 'anthropic',
+        model_id: id,
+        display_name: 'Claude',
+        window_label: label,
+        tier_type: 'periodic_fixed',
+        used_pct: used,
+        reset_in_seconds: reset,
+        limit_window_hours: hours,
+      }),
+    );
+  // Weekly spent blocks the 5h bar (nearly out of clock, 20% used) -> stamped 999.
+  const gated = gateBlockedPlanWindows(
+    [mk('claude-5h', '5h', 20, 600, 5), mk('claude-weekly', 'Weekly', 100, 100000, 168)],
+    rsSpecFor(card),
+  );
+  const open = gateBlockedPlanWindows([mk('claude-5h', '5h', 70, 14000, 5)], rsSpecFor(card));
+  assert.equal(gated.find((b) => b.model_id === 'claude-5h')!.routing_priority, PRIORITY.EXHAUSTED);
+  const toWin = (b: (typeof gated)[number]) => ({
+    hours: b.capacity.limit_window_hours ?? null,
+    usedPct: b.capacity.used_pct,
+    resetInSeconds: b.capacity.reset_in_seconds,
+    routingPriority: b.routing_priority,
+  });
+  const g = expiringMod.rankExpiring(gated.map(toWin));
+  const o = expiringMod.rankExpiring(open.map(toWin));
+  assert.equal(g.tier, 'exhausted');
+  assert.equal(o.tier, 'plan');
+  assert.ok(expiringMod.compareExpiring(o, g) < 0);
+});
+
+const expState = () => {
+  const mk = (provider: string, id: string, used: number, reset: number, hours: number) =>
+    enrichBucket(
+      scraperBase.planWindowBucket({
+        provider,
+        model_id: id,
+        display_name: provider,
+        window_label: `${hours}h`,
+        tier_type: 'periodic_fixed',
+        used_pct: used,
+        reset_in_seconds: reset,
+        limit_window_hours: hours,
+      }),
+    );
+  // anthropic: weekly 90% used w/ 11.3h left (clock ~93% gone) + 5h bar.
+  // moonshot: monthly 31.7% used w/ most of the month left, young 5h bar.
+  return {
+    buckets: [
+      mk('anthropic', 'claude-5h', 12, Math.round(4.82 * H), 5),
+      mk('anthropic', 'claude-weekly', 90, Math.round(11.32 * H), 168),
+      mk('moonshot', 'kimi-5h', 1.9, Math.round(4.35 * H), 5),
+      mk('moonshot', 'kimi-weekly', 26.9, Math.round(18.35 * H), 168),
+      mk('moonshot', 'kimi-monthly', 31.7, Math.round(27.77 * 24 * H), 720),
+      mk('openai', 'chatgpt-weekly', 10, 300000, 168),
+    ],
+  };
+};
+
+test('expiring: normalizeProviders/listState order by window clock, differ from underutilized, no new keys', () => {
+  const state = expState();
+  const ids = (s: 'underutilized' | 'expiring') =>
+    finalReviewAgentMod.normalizeProviders(state, s).map((p) => p.provider);
+  const exp = ids('expiring');
+  const under = ids('underutilized');
+  assert.deepEqual(exp.slice(0, 3), ['anthropic', 'moonshot', 'openai']);
+  assert.equal(under[0], 'openai');
+  const list = finalReviewAgentMod.listState(state, { sort: 'expiring' });
+  assert.deepEqual(list.providers.slice(0, 3).map((p) => p.provider), ['anthropic', 'moonshot', 'openai']);
+  assert.deepEqual(
+    Object.keys(finalReviewAgentMod.normalizeProviders(state, 'expiring')[0]),
+    Object.keys(finalReviewAgentMod.normalizeProviders(state, 'default')[0]),
+  );
+});
+
+test('expiring: queryState accepts sort expiring', () => {
+  const res = finalReviewAgentMod.queryState(expState(), 'claude', { sort: 'expiring' });
+  assert.equal(res.ok, true);
+  assert.ok(res.providers.every((p) => p.provider === 'anthropic'));
+  assert.ok(res.providers.length >= 1);
+});

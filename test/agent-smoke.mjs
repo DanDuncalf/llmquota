@@ -134,10 +134,10 @@ const list = call(['--list']);
 assert.ok(list.providers.length >= 5, 'expected at least 5 providers');
 console.log('list ok:', list.providers.length, 'providers');
 
-// 7b. available + underutilized sorts are accepted and preserve the set
+// 7b. available, underutilized + expiring sorts are accepted and preserve the set
 const ids = (payload) =>
   payload.providers.map((p) => `${p.provider}\0${p.account ?? ''}`).sort();
-for (const sort of ['available', 'underutilized']) {
+for (const sort of ['available', 'underutilized', 'expiring']) {
   const sorted = call(['--list', '--sort', sort]);
   assert.equal(sorted.providers.length, list.providers.length);
   assert.deepEqual(ids(sorted), ids(list));

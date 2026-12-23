@@ -57,9 +57,11 @@ import { accountKey } from '../../lib/availability.js';
 import { resetSeconds } from '../../lib/time.js';
 import {
   compareAvailability,
+  compareExpiring,
   compareUtilization,
   elapsedPctOf,
   rankAvailability,
+  rankExpiring,
   rankUtilization,
 } from '../../lib/utilization.js';
 import type { UtilizationWindow } from '../../lib/utilization.js';
@@ -135,6 +137,8 @@ const SORT_TITLE: Record<SortMode, string> = {
     'Most available — highest remaining % on the plan\'s highest-level window, then metered balance, then unavailable',
   underutilized:
     'Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable',
+  expiring:
+    'Use it or lose it — least window time left with ≥10% free still to use first (highest % of window clock elapsed), then metered, then low-headroom/unknown-reset, then unavailable',
   custom: 'Your drag-and-drop order',
 };
 
@@ -735,6 +739,9 @@ function utilizationWindowsForGroup(
       elapsedPct: b.capacity.reset_unknown ? null : elapsedPctOf(hours, resetSeconds(b.capacity)),
       balanceUsd: b.capacity.balance_usd ?? null,
       routingPriority: b.routing_priority,
+      resetInSeconds: b.capacity.reset_unknown ? null : resetSeconds(b.capacity),
+      resetUnknown: b.capacity.reset_unknown === true,
+      infoOnly: b.info_only === true,
     };
   });
 }
@@ -777,6 +784,20 @@ function sortGroups(
       const ra = ranks.get(cardKey(a.provider, a.account))!;
       const rb = ranks.get(cardKey(b.provider, b.account))!;
       return compareUtilization(ra, rb) || byLabel(specs, a, b);
+    });
+  }
+
+  if (mode === 'expiring') {
+    const ranks = new Map(
+      list.map((g) => [
+        cardKey(g.provider, g.account),
+        rankExpiring(windows.get(cardKey(g.provider, g.account))!),
+      ]),
+    );
+    return list.sort((a, b) => {
+      const ra = ranks.get(cardKey(a.provider, a.account))!;
+      const rb = ranks.get(cardKey(b.provider, b.account))!;
+      return compareExpiring(ra, rb) || byLabel(specs, a, b);
     });
   }
 
@@ -1181,6 +1202,7 @@ function Header({
                   <option value="alpha">A→Z</option>
                   <option value="availability">⚡ Most available</option>
                   <option value="underutilized">📉 Most underutilized</option>
+                  <option value="expiring">⏳ Use it or lose it</option>
                   {hasCustomOrder && <option value="custom">✋ Custom order</option>}
                 </select>
                 <span

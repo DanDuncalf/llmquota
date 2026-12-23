@@ -48,7 +48,7 @@ llmquota/
     │   ├── status.ts           ← PRIORITY + bucket status vocabulary/routing order
     │   ├── summary.ts          ← shared summary row predicates
     │   ├── time.ts             ← human duration formatting + reset seconds
-    │   ├── utilization.ts      ← most-underutilized ranking (burn vs. elapsed window)
+    │   ├── utilization.ts      ← plan sort rankings (available, underutilized, expiring)
     │   └── windows.ts          ← window classification (kind + order) + row predicates
     ├── types/quota.ts          ← buckets, provider_models, TokenTally, modelKey()
     ├── types/state-schema.ts   ← zod schema for data/state.json (server validation)

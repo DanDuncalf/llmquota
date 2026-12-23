@@ -30,8 +30,8 @@ interface Options {
 }
 
 function parseSort(value: string | undefined): AgentSort {
-  if (value === 'default' || value === 'available' || value === 'underutilized') return value;
-  console.error(`unknown sort: ${value ?? ''} (use default, available or underutilized)`);
+  if (value === 'default' || value === 'available' || value === 'underutilized' || value === 'expiring') return value;
+  console.error(`unknown sort: ${value ?? ''} (use default, available, underutilized or expiring)`);
   process.exit(2);
 }
 
@@ -187,8 +187,8 @@ async function main(): Promise<void> {
     console.log(
       [
         'usage: llmquota [company|model] [--json] [--refresh|--no-refresh] [--no-models]',
-        '                [--sort default|available|underutilized]',
-        '       llmquota --list [--sort default|available|underutilized]',
+        '                [--sort default|available|underutilized|expiring]',
+        '       llmquota --list [--sort default|available|underutilized|expiring]',
         '',
         'With no query, llmquota lists every vendor that has an active card.',
         'Output is human-readable text by default; --json prints the full payload.',
@@ -201,6 +201,7 @@ async function main(): Promise<void> {
         '  llmquota --list --refresh --json',
         '  llmquota --list --sort available       # most remaining plan capacity first',
         '  llmquota --list --sort underutilized   # lowest burn vs. elapsed window first',
+        '  llmquota --list --sort expiring        # window clock nearly out, ≥10% free left first',
         '',
         'env:',
         '  LLMQUOTA_STATE              explicit state.json path',

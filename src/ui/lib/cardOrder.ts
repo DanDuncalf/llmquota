@@ -20,9 +20,12 @@ export const CARD_DENSITY_KEY = 'quota-dashboard.card-density.v1';
  *                   metered accounts by highest balance, then unavailable
  *   underutilized — lowest burn relative to elapsed window time first (see
  *                   src/lib/utilization.ts), then metered/exhausted, then unavailable
+ *   expiring      — use-it-or-lose-it: window clock nearly out with >=10% free left
+ *                   first (see src/lib/utilization.ts), then metered, low-headroom/
+ *                   unknown-reset, unavailable
  *   custom        — the drag-and-drop order the user arranged
  */
-export type SortMode = 'alpha' | 'availability' | 'underutilized' | 'custom';
+export type SortMode = 'alpha' | 'availability' | 'underutilized' | 'expiring' | 'custom';
 
 export function cardKey(provider: string, account?: string): string {
   return `${provider}:${account ?? ''}`;
@@ -65,7 +68,7 @@ export function saveCardOrder(order: string[]): void {
 export function loadSortMode(fallback: SortMode = 'alpha'): SortMode {
   try {
     const raw = localStorage.getItem(SORT_MODE_KEY);
-    if (raw === 'alpha' || raw === 'availability' || raw === 'underutilized' || raw === 'custom') return raw;
+    if (raw === 'alpha' || raw === 'availability' || raw === 'underutilized' || raw === 'expiring' || raw === 'custom') return raw;
   } catch {
     /* ignore */
   }

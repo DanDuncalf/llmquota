@@ -50,7 +50,7 @@ called `kimi`, so `kimi` resolves as a model — query `moonshot` for the compan
 | `--text`, `--plain` | Force text output |
 | `--refresh` / `--no-refresh` | Scrape fresh first / use the snapshot as-is |
 | `--no-models` | Omit the per-model 24h token table (smaller payload) |
-| `--sort default\|available\|underutilized` | Card order: default, most free capacity first, or least burn vs. elapsed window first (across accounts) |
+| `--sort default\|available\|underutilized\|expiring` | Card order: default, most free capacity first, least burn vs. elapsed window first, or `expiring` = least window time left with ≥10% free headroom first (use it or lose it) (across accounts) |
 | `--help`, `-h` | Usage |
 
 ## Output modes
@@ -113,8 +113,8 @@ Each window (`five_hour`, `weekly`, …): `used_pct`, `remaining_pct`,
    money; plan-window quota (%) is already paid for. Use metered as overflow,
    not first choice.
 5. **Use the cheapest window when equal**: lowest `used_pct` with the
-   *longest* time to reset, or `--sort underutilized` (burn vs. elapsed time,
-   so capacity about to expire gets used first).
+   *longest* time to reset, `--sort expiring` (window clock nearly out while free headroom remains), or
+   `--sort underutilized` (burn vs. elapsed time).
 6. **`unavailable_reason`** on a card = no credential, login expired, or
    scrape failure. Tell the user ("Z.ai needs ZAI_API_KEY in .env") instead of
    guessing its quota.

@@ -83,7 +83,8 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
   (status vocabulary), `isSuppressedWindow` (rows the card hides),
   `pickTopRecommendation` + `nextPickEligible` (`recommended_next`),
   `accountHasHeadroom`, `rankAvailability`/`compareAvailability` (most available)
-  and `rankUtilization`/`compareUtilization` (most underutilized) must be imported
+  `rankUtilization`/`compareUtilization` (most underutilized) and
+  `rankExpiring`/`compareExpiring` (expiring / use it or lose it) must be imported
   from `src/lib/`/`src/scraper/calculator`, never re-implemented. A local ranking in `normalize.ts` is how the CLI text
   drifted from the web UI before (available vs cooldown, hidden 5h rows, a
   different "next" pick).

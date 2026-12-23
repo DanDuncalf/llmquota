@@ -11,6 +11,7 @@
 // unavailable cards. Shared by the dashboard card sort and the CLI sort.
 // =============================================================================
 
+import { MIN_FREE_PCT } from './availability.js';
 import { PRIORITY } from './status.js';
 
 /** Used% at/above this counts as an exhausted bar (matches the risk calculator). */
@@ -30,6 +31,12 @@ export interface UtilizationWindow {
   balanceUsd?: number | null;
   /** Account-level gate marks blocked plan windows EXHAUSTED (999). */
   routingPriority?: number;
+  /** Seconds to reset; null/absent when unknown. */
+  resetInSeconds?: number | null;
+  /** Reset clock is a placeholder (`reset_unknown`): never an expiring candidate. */
+  resetUnknown?: boolean;
+  /** Informational row (counts/spend), neither plan nor metered capacity. */
+  infoOnly?: boolean;
 }
 
 export interface UtilizationRank {
@@ -165,5 +172,77 @@ export function compareAvailability(a: AvailabilityRank, b: AvailabilityRank): n
   const tb = AVAILABILITY_TIER_ORDER[b.tier];
   if (ta !== tb) return ta - tb;
   if (a.score !== b.score) return b.score - a.score;
+  return 0;
+}
+
+// -----------------------------------------------------------------------------
+// "Use it or lose it" — window clock nearly spent while real headroom remains
+// -----------------------------------------------------------------------------
+// Score = elapsed% of a window's OWN clock (equivalently: least fraction of its
+// time left), so a weekly bar with 6% of the week left outranks a 5h bar with
+// 80% of its block left regardless of absolute countdowns. A window is only a
+// candidate with >= MIN_FREE_PCT still free ("unless almost nothing is left").
+// ALL usable plan windows on the card compete; gate-blocked (999), exhausted
+// (>=99%), metered, info_only, unavailable, reset_unknown and unknown-duration
+// rows never do. Ties between candidate rows: more free %, then shorter
+// countdown. compareExpiring breaks equal card scores on remainingPct too.
+// Tiers: plan > metered (balance) > exhausted (max remaining %, incl. low
+// headroom/unknown-reset/gated plan rows) > unavailable (incl. info_only-only).
+
+export interface ExpiringRank {
+  tier: UtilizationTier;
+  /** plan: window clock elapsed %; metered: balance; exhausted: remaining %. */
+  score: number;
+  /** Free % of the scoring row (plan/exhausted); 0 otherwise. */
+  remainingPct: number;
+}
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+
+export function rankExpiring(windows: UtilizationWindow[]): ExpiringRank {
+  const plans = windows.filter(
+    (w) => !w.metered && !w.infoOnly && !w.unavailable && finite(w.usedPct),
+  );
+  let best: { el: number; free: number; reset: number } | null = null;
+  for (const w of plans) {
+    const used = w.usedPct as number;
+    if (
+      used >= EXHAUSTED_PCT ||
+      (w.routingPriority ?? 0) >= PRIORITY.EXHAUSTED ||
+      w.resetUnknown === true ||
+      !finite(w.resetInSeconds) ||
+      w.resetInSeconds < 0 ||
+      100 - used < MIN_FREE_PCT
+    ) {
+      continue;
+    }
+    const el = elapsedPctOf(w.hours, w.resetInSeconds);
+    if (el === null) continue;
+    const c = { el, free: 100 - used, reset: w.resetInSeconds };
+    if (
+      !best ||
+      c.el > best.el ||
+      (c.el === best.el && (c.free > best.free || (c.free === best.free && c.reset < best.reset)))
+    ) {
+      best = c;
+    }
+  }
+  if (best) return { tier: 'plan', score: best.el, remainingPct: best.free };
+  const balance = meteredScore(windows.filter((w) => !w.infoOnly));
+  if (balance !== null) return { tier: 'metered', score: balance, remainingPct: 0 };
+  if (plans.length > 0) {
+    const free = Math.max(...plans.map((w) => Math.max(0, 100 - (w.usedPct as number))));
+    return { tier: 'exhausted', score: free, remainingPct: free };
+  }
+  return { tier: 'unavailable', score: 0, remainingPct: 0 };
+}
+
+/** Ascending comparator: least window time left with headroom first. */
+export function compareExpiring(a: ExpiringRank, b: ExpiringRank): number {
+  const ta = TIER_ORDER[a.tier];
+  const tb = TIER_ORDER[b.tier];
+  if (ta !== tb) return ta - tb;
+  if (a.score !== b.score) return b.score - a.score;
+  if (a.remainingPct !== b.remainingPct) return b.remainingPct - a.remainingPct;
   return 0;
 }

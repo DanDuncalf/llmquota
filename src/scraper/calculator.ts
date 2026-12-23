@@ -51,7 +51,7 @@ export interface RiskComputation {
 /**
  * Compute the raw waste score from the spec formula:
  *
- *     Waste Score = (100 - used_pct) / max(1, hours_until_reset)
+ *     Waste Score = (100 - used_pct) / max(1/3600, hours_until_reset)
  *
  * Higher score = more free capacity is about to expire unused = bigger waste
  * if we don't route requests to this bucket.

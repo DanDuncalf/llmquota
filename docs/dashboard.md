@@ -211,7 +211,7 @@ Cards can be dragged into any arrangement; that arrangement becomes the
 (`quota-dashboard.card-order.v1`, mode in `quota-dashboard.card-sort.v1`).
 
 The **Card order** list box selects between **A→Z**, **⚡ Most available**,
-**📉 Most underutilized**, and **✋ Custom order**. Custom order appears once
+**📉 Most underutilized**, **⏳ Use it or lose it**, and **✋ Custom order**. Custom order appears once
 you have dragged a card; a drag always switches to and updates custom mode, and
 positions are computed from what's on screen, so you can drag while in any mode
 and the result is still "put it where I dropped it".
@@ -254,6 +254,39 @@ The elapsed marker on each bar shows the same comparison visually: fill behind
 the marker = underutilized. Use this sort (or the CLI `--sort
 underutilized`) before a reset to spend capacity that would otherwise expire
 unused; see [`agent.md#maximizing-token-utilization`](agent.md#maximizing-token-utilization).
+
+### Use it or lose it (expiring capacity)
+
+Ranks cards by **window clock position**: how little of each window's own time
+is left, while real headroom still remains to use before the reset wipes it.
+
+```
+elapsed%  = (1 - reset_in_seconds / (hours × 3600)) × 100   # 0–100, clamped
+timeLeft% = 100 - elapsed%                                  # least first
+```
+
+`hours` is the declared window length (or the reported `limit_window_hours`).
+A window is a candidate only when it is a plan row with known reset and
+duration, **at least 10% free** (`MIN_FREE_PCT` — "unless almost nothing is
+left"), under 99% used and not gated (priority 999). Metered, `info_only`,
+unavailable and `reset_unknown` rows never qualify.
+
+- **All usable plan windows** on the card compete (not just the longest, unlike
+  Most underutilized). The card's score is its best window's `elapsed%`.
+- Tie-breaks: least time left (highest `elapsed%`), then most free %, then the
+  shorter absolute countdown. Cards tie on score, then on free %.
+- **Tiers:** usable plan -> metered by balance -> exhausted (low headroom
+  <10% free, unknown-reset/duration or gated plan rows; most remaining % first)
+  -> unavailable (including info-only cards) last.
+- Example: Claude weekly at 90% used with 11h19m left of 168h (~6.7% time left,
+  10% free) beats Antigravity's 5h bar at 3.1% used with 4h12m left (~84% time
+  left). Kimi's monthly bar (31.7% used, ~92.6% of the month
+  still ahead) scores only ~7 on its own — usage is ahead of its clock and
+  nothing is about to lapse — so it does not drive Kimi's card; Kimi's card
+  score comes from its weekly bar (~73% free, ~89% of the week elapsed ≈ 89),
+  placing Kimi between Claude and Antigravity. Most underutilized instead compares `elapsed% - used%` on
+  the longest window only.
+- CLI: `--sort expiring`. The `--json` shape is unchanged.
 
 - Drag from anywhere on a card; starting on a link/button or on a scroll box
   that genuinely overflows keeps the native click/scroll behaviour.

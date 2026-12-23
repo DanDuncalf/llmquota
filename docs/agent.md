@@ -53,6 +53,7 @@ llmquota.cmd kimi --json           # the full JSON payload instead of text
 llmquota.cmd --list --refresh      # every vendor, fresh scrape
 llmquota.cmd --list --sort available       # most remaining plan capacity first
 llmquota.cmd --list --sort underutilized   # pace-adjusted underutilized first
+llmquota.cmd --list --sort expiring        # least window time left with ≥10% free first
 ```
 
 On macOS/Linux use `npm run query -- <args>` (or an equivalent `llmquota`
@@ -128,6 +129,40 @@ the bars' elapsed markers show fill behind the clock.
 2. CLI: `llmquota.cmd --list --sort underutilized` (or `--sort available` for
 plain headroom, and add `--json` for scripts).
 
+### Use it or lose it (expiring capacity)
+
+Ranks cards by **window clock position**: how little of each window's own time
+is left, while real headroom still remains to use before the reset wipes it.
+
+```
+elapsed%  = (1 - reset_in_seconds / (hours × 3600)) × 100   # 0–100, clamped
+timeLeft% = 100 - elapsed%                                  # least first
+```
+
+`hours` is the declared window length (or the reported `limit_window_hours`).
+A window is a candidate only when it is a plan row with known reset and
+duration, **at least 10% free** (`MIN_FREE_PCT` — "unless almost nothing is
+left"), under 99% used and not gated (priority 999). Metered, `info_only`,
+unavailable and `reset_unknown` rows never qualify.
+
+- **All usable plan windows** on the card compete (not just the longest, unlike
+  Most underutilized). The card's score is its best window's `elapsed%`.
+- Tie-breaks: least time left (highest `elapsed%`), then most free %, then the
+  shorter absolute countdown. Cards tie on score, then on free %.
+- **Tiers:** usable plan -> metered by balance -> exhausted (low headroom
+  <10% free, unknown-reset/duration or gated plan rows; most remaining % first)
+  -> unavailable (including info-only cards) last.
+- Example: Claude weekly at 90% used with 11h19m left of 168h (~6.7% time left,
+  10% free) beats Antigravity's 5h bar at 3.1% used with 4h12m left (~84% time
+  left). Kimi's monthly bar (31.7% used, ~92.6% of the month
+  still ahead) scores only ~7 on its own — usage is ahead of its clock and
+  nothing is about to lapse — so it does not drive Kimi's card; Kimi's card
+  score comes from its weekly bar (~73% free, ~89% of the week elapsed ≈ 89),
+  placing Kimi between Claude and Antigravity. Most underutilized instead compares `elapsed% - used%` on
+  the longest window only.
+- Invoke: Dashboard **⏳ Use it or lose it**, or `llmquota.cmd --list --sort
+  expiring` / `--sort=expiring`. The `--json` shape is unchanged.
+
 The first usable plan window in that order is the capacity most likely to
 expire unused, so run your next work there before its reset. `recommended_next`
 still names the single window the dashboard's ★ NEXT picks; it is not changed
@@ -169,7 +204,7 @@ with a hint.
 `npm run test:agent` spawns the CLI against the live snapshot: one default text
 run, then `--json` queries for a company (`moonshot`), a model, a prepaid
 balance (`deepseek`), both Agy accounts, an account local-part, an Agy model,
-the full list, both sort orders and an unknown query. It is a live-data smoke
+the full list, all three sort orders and an unknown query. It is a live-data smoke
 test: a failure usually means "check the dashboard state" before assuming a code
 regression.
 

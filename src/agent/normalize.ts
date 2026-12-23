@@ -23,12 +23,14 @@ import { loadPulseSettingsFile } from '../settings/pulseSettings.js';
 import { formatDuration, formatResetLabel, resetSeconds } from '../lib/time.js';
 import {
   compareAvailability,
+  compareExpiring,
   compareUtilization,
   elapsedPctOf,
   rankAvailability,
+  rankExpiring,
   rankUtilization,
 } from '../lib/utilization.js';
-import type { AvailabilityRank, UtilizationRank, UtilizationWindow } from '../lib/utilization.js';
+import type { AvailabilityRank, ExpiringRank, UtilizationRank, UtilizationWindow } from '../lib/utilization.js';
 import { freePct } from '../lib/format.js';
 import { MIN_FREE_PCT, nextPickEligible, providerAvailability } from '../lib/availability.js';
 import {
@@ -114,7 +116,7 @@ export interface AgentState {
 export type { WindowKind };
 
 /** Provider ordering in list/query payloads. */
-export type AgentSort = 'default' | 'available' | 'underutilized';
+export type AgentSort = 'default' | 'available' | 'underutilized' | 'expiring';
 
 export interface NormalizedWindow {
   id: string;
@@ -430,16 +432,21 @@ function utilizationWindowsFor(provider: string, buckets: AgentBucket[]): Utiliz
       elapsedPct: cap.reset_unknown ? null : elapsedPctOf(hours, resetSeconds(cap)),
       balanceUsd: cap.balance_usd ?? null,
       routingPriority: b.routing_priority,
+      resetInSeconds: cap.reset_unknown ? null : resetSeconds(cap),
+      resetUnknown: cap.reset_unknown === true,
+      infoOnly: b.info_only === true,
     };
   });
 }
 
-type SortRank = UtilizationRank | AvailabilityRank;
+type SortRank = UtilizationRank | AvailabilityRank | ExpiringRank;
 
 function rankFor(sort: AgentSort, provider: string, buckets: AgentBucket[]): SortRank | null {
   if (sort === 'default') return null;
   const windows = utilizationWindowsFor(provider, buckets);
-  return sort === 'available' ? rankAvailability(windows) : rankUtilization(windows);
+  if (sort === 'available') return rankAvailability(windows);
+  if (sort === 'expiring') return rankExpiring(windows);
+  return rankUtilization(windows);
 }
 
 export function normalizeProviders(
@@ -478,7 +485,9 @@ export function normalizeProviders(
         // Same tie-break as the dashboard: label (with account), then provider id.
         (sort === 'available'
           ? compareAvailability(a.rank as AvailabilityRank, b.rank as AvailabilityRank)
-          : compareUtilization(a.rank as UtilizationRank, b.rank as UtilizationRank)) ||
+          : sort === 'expiring'
+            ? compareExpiring(a.rank as ExpiringRank, b.rank as ExpiringRank)
+            : compareUtilization(a.rank as UtilizationRank, b.rank as UtilizationRank)) ||
         a.provider.display_name.localeCompare(b.provider.display_name) ||
         a.provider.provider.localeCompare(b.provider.provider),
     );

@@ -26,7 +26,10 @@ UI is on `:5173`.)
   countdown; metered providers show balances. Two Google accounts get two cards.
 - **★ NEXT PICK** names the window to use now (most unused capacity per hour
   before reset). **Card order**: A→Z, **Most available**, **Most underutilized**
-  (lowest burn vs. elapsed window time, so capacity about to expire gets used).
+  (lowest burn vs. elapsed window time), **Use it or lose it** (least window
+  time left while at least 10% is still free, across every plan window: use it
+  before the reset wipes it). Underutilized asks who is behind the clock on the
+  longest window; use it or lose it asks whose window clock is nearly out.
 - **Status panels**: critical, cooldown, metered, unavailable.
 - **Token pulse** in each card header: a stacked tokens/s sparkline (output,
   uncached input, cached input) from local CLI logs. Hover for the graph,
@@ -37,7 +40,7 @@ UI is on `:5173`.)
   time frame; the header's **☰** sets global refresh, global graph view and
   smart quiet (idle cards slow to 5-minute checks). Hand-edited
   `data/settings.json` values still show as the checked option.
-- Drag to reorder cards; the **Cards** tab switches on any of the 44 provider
+- Drag to reorder cards; the **Cards** tab switches on any of the 47 provider
   templates.
 
 Screenshots use the built-in demo data (`npm run dev:mock`).
@@ -55,7 +58,7 @@ Text by default; no query lists every active card.
 | `--text`, `--plain` | Force text output |
 | `--refresh` / `--no-refresh` | Scrape fresh first / use the snapshot as-is |
 | `--no-models` | Omit the per-model 24h token table |
-| `--sort default\|available\|underutilized` | Default order, most free capacity first, or least burn vs. elapsed window first |
+| `--sort default\|available\|underutilized\|expiring` | Default order, most free capacity first, least burn vs. elapsed window first, or least window time left with ≥10% free headroom first (use it or lose it) |
 | `--help`, `-h` | Usage |
 
 Env: `LLMQUOTA_STATE` (state file), `LLMQUOTA_AGENT_STATE` (one-shot scrape
@@ -103,6 +106,7 @@ from the checkout, or `llmquota.cmd` on PATH):
 ```bash
 llmquota kimi                  # text — what an agent reads
 llmquota --list --sort available
+llmquota --list --sort expiring   # least window time left with ≥10% free first
 llmquota kimi --json           # machine-readable — for Python or any script
 ```
 
@@ -114,7 +118,8 @@ fields (`five_hour`, `weekly`, `dollars_left`, per-model usage,
 [`docs/agent.md`](docs/agent.md). Answers come from the running dashboard; a
 snapshot older than 5 minutes is re-scraped first, and it works with the
 dashboard stopped too. Tell your agent: "Before long tasks run `llmquota --list
---sort available`; prefer `recommended_next`; use metered providers last."
+--sort available`; prefer `recommended_next`; use metered providers last." Use
+`--sort expiring` to spend capacity whose window is nearly over.
 
 The CLI needs nothing beyond the runtime install (`npm install --omit=dev`): it
 runs through `tsx`, a production dependency here, and the agent layer only reads
