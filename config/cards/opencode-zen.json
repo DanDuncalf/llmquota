@@ -12,7 +12,34 @@
     "zen"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "opencode-zen-5h",
+      "label": "5 hour",
+      "kind": "five_hour",
+      "tier": "rolling_window",
+      "hours": 5,
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "opencode-zen-weekly",
+      "label": "Weekly",
+      "kind": "weekly",
+      "tier": "periodic_fixed",
+      "hours": 168,
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "opencode-zen-monthly",
+      "label": "Monthly",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "display": "percent",
+      "optional": true
+    }
+  ],
   "usage": {},
-  "notes": "Curated model gateway for the OpenCode CLI."
+  "notes": "OpenCode Go subscription windows (5h/weekly/monthly) via OPENCODE_API_KEY (GET opencode.ai/zen/go/v1/usage). Pay-as-you-go Zen balance needs a console session and is not read."
 }

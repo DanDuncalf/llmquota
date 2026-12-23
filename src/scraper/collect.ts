@@ -29,6 +29,13 @@ import { scrapeGeminiApp } from './providers/gemini-app.js';
 import { scrapeTrae } from './providers/trae.js';
 import { scrapePerplexity } from './providers/perplexity.js';
 import { scrapeLlamaCpp } from './providers/llama-cpp.js';
+import { scrapeNovita } from './providers/novita.js';
+import { scrapeHyperbolic } from './providers/hyperbolic.js';
+import { scrapeVercelAi } from './providers/vercel-ai.js';
+import { scrapeOpenCodeZen } from './providers/opencode-zen.js';
+import { scrapeTogether } from './providers/together.js';
+import { scrapeFireworks } from './providers/fireworks.js';
+import { scrapeHuggingFace } from './providers/huggingface.js';
 import type { ProviderScraper, RawBucket } from './providers/base.js';
 import type { LoadedCard } from '../cards/registry.js';
 import type { NormalizedQuotaBucket, Provider } from '../types/quota.js';
@@ -58,6 +65,13 @@ export const SCRAPERS: Record<string, ProviderScraper> = {
   'trae': scrapeTrae,
   'perplexity': scrapePerplexity,
   'llama-cpp': scrapeLlamaCpp,
+  'novita': scrapeNovita,
+  'hyperbolic': scrapeHyperbolic,
+  'vercel-ai': scrapeVercelAi,
+  'opencode-zen': scrapeOpenCodeZen,
+  'together': scrapeTogether,
+  'fireworks': scrapeFireworks,
+  'huggingface': scrapeHuggingFace,
 };
 
 /** Scrape one card and reconcile the result with its declared windows. Never

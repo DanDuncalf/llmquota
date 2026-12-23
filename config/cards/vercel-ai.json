@@ -12,7 +12,24 @@
     "vercel ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "vercel-ai-5h",
+      "label": "Token Pass 5h",
+      "kind": "five_hour",
+      "tier": "periodic_fixed",
+      "hours": 5,
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "vercel-ai-balance",
+      "label": "AI Gateway credits",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "currency"
+    }
+  ],
   "usage": {},
-  "notes": "Gateway credits in the Vercel dashboard."
+  "notes": "Team AI Gateway credits (funded backup) and the Token Pass 5-hour window via AI_GATEWAY_API_KEY (GET /v1/credits). No pass = no 5h row. Empty credits show UNAVAILABLE."
 }

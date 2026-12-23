@@ -11,7 +11,15 @@
     "hyperbolic ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "hyperbolic-balance",
+      "label": "Credits",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "currency"
+    }
+  ],
   "usage": {},
-  "notes": "Credit balance."
+  "notes": "Prepaid credits via HYPERBOLIC_API_KEY (GET /billing/get_current_balance). Shown in Hyperbolic's own credit units, never converted to USD. Empty wallet shows UNAVAILABLE."
 }

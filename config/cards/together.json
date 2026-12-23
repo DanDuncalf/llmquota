@@ -12,7 +12,16 @@
     "together ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "together-spend",
+      "label": "Month-to-date spend",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
-  "notes": "Prepaid credit balance."
+  "notes": "Month-to-date spend (INFO row, no balance) via TOGETHER_API_KEY, a project key (GET /v1/billing/usage, cached 5 min). Together exposes no credit balance API."
 }

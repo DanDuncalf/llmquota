@@ -11,7 +11,15 @@
     "novita ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "novita-balance",
+      "label": "Balance",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "currency"
+    }
+  ],
   "usage": {},
-  "notes": "Credit balance."
+  "notes": "Prepaid credit balance via NOVITA_API_KEY (GET /openapi/v1/billing/balance/detail, 1/10000 USD). Empty wallet shows UNAVAILABLE."
 }

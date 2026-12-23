@@ -11,7 +11,16 @@
     "fireworks ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "fireworks-spend",
+      "label": "30-day spend",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
-  "notes": "Prepaid credits / monthly spend."
+  "notes": "Last-30-days spend (INFO row, no balance) via FIREWORKS_API_KEY; set FIREWORKS_ACCOUNT_SLUG if the key sees several accounts (GET /v1/accounts/{slug}/billing/summary, cached 5 min)."
 }

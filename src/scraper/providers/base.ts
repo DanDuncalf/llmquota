@@ -282,15 +282,15 @@ export interface KeyAccount {
   label?: string;
 }
 
-export function keyedAccounts(baseVar: string): KeyAccount[] {
+export function keyedAccounts(baseVar: string, env: NodeJS.ProcessEnv = process.env): KeyAccount[] {
   const out: KeyAccount[] = [];
   for (let i = 1; ; i++) {
     const varName = i === 1 ? baseVar : `${baseVar}_${i}`;
-    const raw = process.env[varName];
+    const raw = env[varName];
     if (raw === undefined) break; // gap ends the sequence
     const key = raw.trim();
     if (!key) continue;
-    const labelRaw = process.env[i === 1 ? `${baseVar}_LABEL` : `${baseVar}_LABEL_${i}`];
+    const labelRaw = env[i === 1 ? `${baseVar}_LABEL` : `${baseVar}_LABEL_${i}`];
     const label = labelRaw?.trim() || undefined;
     out.push({ key, index: i, label });
   }

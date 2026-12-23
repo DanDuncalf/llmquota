@@ -6440,7 +6440,7 @@ test('gemini-app: card JSON identity, hidden windows, three Google cards distinc
 });
 
 test('gemini-app: SCRAPERS registers only gemini-app and leaves gemini, google and ollama untouched', () => {
-  assert.equal(Object.keys(SCRAPERS).length, 20);
+  assert.ok(Object.keys(SCRAPERS).length >= 20);
   assert.equal(SCRAPERS['gemini-app'], geminiAppMod.scrapeGeminiApp);
   assert.equal(typeof SCRAPERS['gemini-app'], 'function');
   assert.equal(typeof SCRAPERS['gemini'], 'function');
@@ -7135,7 +7135,7 @@ test('trae: card spec, SCRAPERS registration, reconciliation, StateSchema and pu
   assert.ok(!(card.notes ?? '').includes('console-only'));
   assert.ok((card.notes ?? '').length <= 500);
 
-  assert.equal(Object.keys(SCRAPERS).length, 20);
+  assert.ok(Object.keys(SCRAPERS).length >= 20);
   assert.equal(SCRAPERS['trae'], traeMod.scrapeTrae);
   assert.equal(typeof SCRAPERS['trae'], 'function');
   assert.equal(typeof SCRAPERS['gemini-app'], 'function');
@@ -8726,4 +8726,1504 @@ test('final-review: agent normalizeProviders exposes info_only and reset_unknown
   assert.equal(ruWin.reset_in_seconds, null);
   assert.equal(ruWin.reset_in, 'unknown');
   assert.equal('info_only' in ruWin, false);
+});
+
+// -----------------------------------------------------------------------------
+// remaining-scrapers: shared test helpers (every name is prefixed `rs`)
+// -----------------------------------------------------------------------------
+import { describeHttpFailure } from '../src/scraper/providers/failure-reason.js';
+
+type RsRaw = import('../src/scraper/providers/base.js').RawBucket;
+
+/** 2025-12-06T05:46:40.000Z — the fixed clock every remaining-scrapers test uses. */
+const rsNowMs = 1_765_000_000_000;
+
+function rsCard(id: string): LoadedCard {
+  const raw = JSON.parse(
+    kiroFs.readFileSync(new URL(`../config/cards/${id}.json`, import.meta.url), 'utf8'),
+  ) as unknown;
+  return { ...CardSpecSchema.parse(raw), source: 'shipped', source_path: `config/cards/${id}.json` };
+}
+
+function rsSpecFor(card: LoadedCard): (provider: Provider) => LoadedCard | undefined {
+  return (provider) => (provider === card.id ? card : undefined);
+}
+
+interface RsCall {
+  url: string;
+  init?: RequestInit;
+}
+
+/** Stand-in for `httpJsonMeta`: `respond` returns the JSON body or throws (use rsHttpError). */
+function rsFetchJson(respond: (url: string, init?: RequestInit) => unknown): {
+  calls: RsCall[];
+  fetchJson: typeof scraperBase.httpJsonMeta;
+} {
+  const calls: RsCall[] = [];
+  const fetchJson = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    return { data: respond(url, init), status: 200, headers: new Headers() };
+  }) as typeof scraperBase.httpJsonMeta;
+  return { calls, fetchJson };
+}
+
+function rsHeaders(init: RequestInit | undefined): Record<string, string> {
+  return (init?.headers ?? {}) as Record<string, string>;
+}
+
+/** An `HttpError` whose body deliberately contains a secret-looking string. */
+function rsHttpError(status: number, retryAfterSeconds?: number): Error {
+  return new scraperBase.HttpError(status, 'https://upstream.test/x', 'BODY-LEAK-test-key-123', retryAfterSeconds);
+}
+
+/** finalizeBuckets + StateSchema round-trip, as the daemon does after reconcile. */
+function rsFinalize(card: LoadedCard, res: RsRaw[]): NormalizedQuotaBucket[] {
+  const finalized = finalizeBuckets(res, rsSpecFor(card));
+  const parsed = StateSchema.safeParse({
+    schema_version: 1,
+    generated_at: new Date(rsNowMs).toISOString(),
+    source: 'real' as const,
+    buckets: finalized,
+  });
+  assert.equal(parsed.success, true, JSON.stringify(parsed.success ? null : parsed.error.issues));
+  return finalized;
+}
+
+/** Every reason/notes string on a result, for secret-leak assertions. */
+function rsText(res: RsRaw[]): string {
+  return res.map((b) => `${b.unavailable_reason ?? ''}|${b.notes ?? ''}|${b.capacity.limit_label ?? ''}`).join('\n');
+}
+
+test('remaining-scrapers: keyedAccounts reads an injected env and ignores process.env', () => {
+  const env = {
+    RS_KEY: ' key-a ',
+    RS_KEY_LABEL: 'work',
+    RS_KEY_2: 'key-b',
+    RS_KEY_4: 'after-gap',
+  } as NodeJS.ProcessEnv;
+  assert.deepEqual(scraperBase.keyedAccounts('RS_KEY', env), [
+    { key: 'key-a', index: 1, label: 'work' },
+    { key: 'key-b', index: 2, label: undefined },
+  ]);
+  assert.deepEqual(scraperBase.keyedAccounts('RS_KEY', {} as NodeJS.ProcessEnv), []);
+});
+
+test('remaining-scrapers: describeHttpFailure maps statuses to secret-free reasons', () => {
+  assert.equal(describeHttpFailure('Acme', rsHttpError(401)), 'Acme key rejected (HTTP 401)');
+  assert.equal(describeHttpFailure('Acme', rsHttpError(403)), 'Acme key rejected (HTTP 403)');
+  assert.equal(describeHttpFailure('Acme', rsHttpError(429)), 'Acme rate limited (HTTP 429)');
+  assert.equal(describeHttpFailure('Acme', rsHttpError(429, 7)), 'Acme rate limited (HTTP 429) — retry in 7s');
+  assert.equal(describeHttpFailure('Acme', rsHttpError(302)), 'Acme redirect not followed (HTTP 302)');
+  assert.equal(describeHttpFailure('Acme', rsHttpError(503)), 'Acme request failed (HTTP 503)');
+  assert.equal(
+    describeHttpFailure('Acme', new Error('invalid JSON response from https://x.test/p (HTTP 200)')),
+    'Acme request failed, timed out or returned invalid JSON',
+  );
+  for (const status of [401, 429, 500]) {
+    assert.ok(!describeHttpFailure('Acme', rsHttpError(status)).includes('BODY-LEAK'));
+  }
+});
+
+// -----------------------------------------------------------------------------
+// novita: prepaid balance in 1/10000 USD
+// -----------------------------------------------------------------------------
+import * as novitaMod from '../src/scraper/providers/novita.js';
+
+const novitaUrl = 'https://api.novita.ai/openapi/v1/billing/balance/detail';
+const novitaEnv = { NOVITA_API_KEY: 'test-key-123' } as NodeJS.ProcessEnv;
+const novitaBody = {
+  availableBalance: '1000000',
+  cashBalance: '800000',
+  creditLimit: '200000',
+  pendingCharges: '0',
+  outstandingInvoices: '0',
+};
+
+test('novita: card contract, module surface and SCRAPERS registration', () => {
+  const card = rsCard('novita');
+  assert.deepEqual(
+    {
+      id: card.id,
+      label: card.label,
+      company: card.company,
+      url: card.url,
+      website: card.website,
+      palette: card.palette,
+      order: card.order,
+      shown: card.shown,
+    },
+    {
+      id: 'novita',
+      label: 'Novita AI',
+      company: 'Novita',
+      url: 'https://novita.ai/billing',
+      website: 'https://novita.ai',
+      palette: 'teal',
+      order: 250,
+      shown: false,
+    },
+  );
+  assert.deepEqual(card.aliases, ['novita', 'novita ai']);
+  assert.deepEqual(card.usage, {});
+  assert.equal(card.billing, undefined);
+  assert.deepEqual(card.windows, [
+    { id: 'novita-balance', label: 'Balance', kind: 'metered', tier: 'metered', display: 'currency' },
+  ]);
+  assert.ok((card.notes ?? '').includes('NOVITA_API_KEY'));
+  assert.ok((card.notes ?? '').length <= 500);
+  assert.deepEqual(Object.keys(novitaMod), ['scrapeNovita']);
+  const asScraper: scraperBase.ProviderScraper = novitaMod.scrapeNovita;
+  assert.equal(SCRAPERS['novita'], asScraper);
+});
+
+test('novita: healthy 1/10000 USD balance is a funded backup row with scoped headers', async () => {
+  const card = rsCard('novita');
+  const { calls, fetchJson } = rsFetchJson(() => novitaBody);
+  const res = await novitaMod.scrapeNovita({ fetchJson, env: novitaEnv });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, novitaUrl);
+  assert.equal(calls[0].init?.method, 'GET');
+  assert.equal(calls[0].init?.redirect, 'manual');
+  assert.deepEqual(rsHeaders(calls[0].init), { Authorization: 'Bearer test-key-123', Accept: 'application/json' });
+
+  assert.equal(res.length, 1);
+  const row = res[0];
+  assert.equal(row.model_id, 'novita-balance');
+  assert.equal(row.provider, 'novita');
+  assert.equal(row.tier_type, 'metered');
+  assert.equal(row.account, undefined);
+  assert.equal(row.capacity.balance_usd, 100);
+  assert.equal(row.capacity.backup_enabled, true);
+  assert.equal(row.capacity.limit_label, 'Prepaid credits');
+  assert.equal(row.notes, '$100.00 available ($80.00 cash + $20.00 credit limit)');
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+
+  const fin = rsFinalize(card, res);
+  assert.equal(usableBackup(fin[0]), true);
+  assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[0]), true);
+});
+
+test('novita: zero, negative and malformed balances never become fake money', async () => {
+  const card = rsCard('novita');
+  const cases: Array<[unknown, string]> = [
+    [{ ...novitaBody, availableBalance: '0' }, 'Novita balance is $0.00 — top up to use it as backup'],
+    [{ ...novitaBody, availableBalance: '-5000' }, 'Novita balance is $-0.50 — top up to use it as backup'],
+    [{ ...novitaBody, availableBalance: 'abc' }, 'Novita response had no valid availableBalance (shape changed)'],
+    [{ ...novitaBody, availableBalance: '' }, 'Novita response had no valid availableBalance (shape changed)'],
+    [{ ...novitaBody, availableBalance: null }, 'Novita response had no valid availableBalance (shape changed)'],
+    [{ cashBalance: '800000' }, 'Novita response had no valid availableBalance (shape changed)'],
+    [null, 'Novita response had no valid availableBalance (shape changed)'],
+  ];
+  for (const [body, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => body);
+    const res = await novitaMod.scrapeNovita({ fetchJson, env: novitaEnv });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'novita-balance');
+    assert.equal(res[0].unavailable, true);
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.equal(res[0].capacity.balance_usd, undefined);
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    const fin = rsFinalize(card, res);
+    assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[0]), false);
+  }
+});
+
+test('novita: HTTP failures stay on the declared id with secret-free reasons', async () => {
+  const card = rsCard('novita');
+  const cases: Array<[Error, string]> = [
+    [rsHttpError(401), 'Novita key rejected (HTTP 401)'],
+    [rsHttpError(403), 'Novita key rejected (HTTP 403)'],
+    [rsHttpError(429, 7), 'Novita rate limited (HTTP 429) — retry in 7s'],
+    [rsHttpError(302), 'Novita redirect not followed (HTTP 302)'],
+    [rsHttpError(503), 'Novita request failed (HTTP 503)'],
+    [new Error('invalid JSON response test-key-123'), 'Novita request failed, timed out or returned invalid JSON'],
+  ];
+  for (const [err, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => {
+      throw err;
+    });
+    const res = await novitaMod.scrapeNovita({ fetchJson, env: novitaEnv });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'novita-balance');
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.ok(!rsText(res).includes('test-key-123') && !rsText(res).includes('BODY-LEAK'));
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('novita: numbered keys stamp account names and suffix model ids independently', async () => {
+  const env = {
+    NOVITA_API_KEY: 'test-key-1111',
+    NOVITA_API_KEY_LABEL: 'work',
+    NOVITA_API_KEY_2: 'test-key-2222',
+  } as NodeJS.ProcessEnv;
+  const { calls, fetchJson } = rsFetchJson((_url, init) =>
+    rsHeaders(init).Authorization === 'Bearer test-key-2222' ? { availableBalance: '0' } : novitaBody,
+  );
+  const res = await novitaMod.scrapeNovita({ fetchJson, env });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.account, b.unavailable === true]),
+    [
+      ['novita-balance', 'work', false],
+      ['novita-balance-2', 'key ····2222', true],
+    ],
+  );
+  assert.equal(res[0].capacity.balance_usd, 100);
+  assert.ok(!rsText(res).includes('test-key-'));
+  rsFinalize(rsCard('novita'), res);
+});
+
+test('novita: no key makes zero fetches and one placeholder on the declared id', async () => {
+  const card = rsCard('novita');
+  for (const env of [{}, { NOVITA_API_KEY: '   ' }] as NodeJS.ProcessEnv[]) {
+    const { calls, fetchJson } = rsFetchJson(() => novitaBody);
+    const res = await novitaMod.scrapeNovita({ fetchJson, env });
+    assert.equal(calls.length, 0);
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'novita-balance');
+    assert.equal(res[0].unavailable_reason, 'set NOVITA_API_KEY (novita.ai console → API Keys)');
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+// -----------------------------------------------------------------------------
+// hyperbolic: prepaid credits, reported verbatim (never converted to USD)
+// -----------------------------------------------------------------------------
+import * as hyperbolicMod from '../src/scraper/providers/hyperbolic.js';
+
+const hyperbolicUrl = 'https://api.hyperbolic.xyz/billing/get_current_balance';
+const hyperbolicEnv = { HYPERBOLIC_API_KEY: 'test-key-123' } as NodeJS.ProcessEnv;
+
+test('hyperbolic: card contract, module surface and SCRAPERS registration', () => {
+  const card = rsCard('hyperbolic');
+  assert.deepEqual(
+    {
+      id: card.id,
+      label: card.label,
+      company: card.company,
+      url: card.url,
+      website: card.website,
+      palette: card.palette,
+      order: card.order,
+      shown: card.shown,
+    },
+    {
+      id: 'hyperbolic',
+      label: 'Hyperbolic',
+      company: 'Hyperbolic',
+      url: 'https://app.hyperbolic.xyz/settings',
+      website: 'https://hyperbolic.xyz',
+      palette: 'fuchsia',
+      order: 270,
+      shown: false,
+    },
+  );
+  assert.deepEqual(card.aliases, ['hyperbolic', 'hyperbolic ai']);
+  assert.deepEqual(card.usage, {});
+  assert.equal(card.billing, undefined);
+  assert.deepEqual(card.windows, [
+    { id: 'hyperbolic-balance', label: 'Credits', kind: 'metered', tier: 'metered', display: 'currency' },
+  ]);
+  assert.ok((card.notes ?? '').includes('HYPERBOLIC_API_KEY'));
+  assert.ok((card.notes ?? '').length <= 500);
+  assert.deepEqual(Object.keys(hyperbolicMod), ['scrapeHyperbolic']);
+  const asScraper: scraperBase.ProviderScraper = hyperbolicMod.scrapeHyperbolic;
+  assert.equal(SCRAPERS['hyperbolic'], asScraper);
+});
+
+test('hyperbolic: credits are reported verbatim as a funded backup row', async () => {
+  const card = rsCard('hyperbolic');
+  const { calls, fetchJson } = rsFetchJson(() => ({ credits: 1000 }));
+  const res = await hyperbolicMod.scrapeHyperbolic({ fetchJson, env: hyperbolicEnv });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, hyperbolicUrl);
+  assert.equal(calls[0].init?.method, 'GET');
+  assert.equal(calls[0].init?.redirect, 'manual');
+  assert.deepEqual(rsHeaders(calls[0].init), { Authorization: 'Bearer test-key-123', Accept: 'application/json' });
+
+  assert.equal(res.length, 1);
+  const row = res[0];
+  assert.equal(row.model_id, 'hyperbolic-balance');
+  assert.equal(row.provider, 'hyperbolic');
+  assert.equal(row.capacity.balance_credits, 1000);
+  assert.equal(row.capacity.balance_usd, undefined);
+  assert.equal(row.capacity.backup_enabled, true);
+  assert.equal(row.notes, '1000 credits (units as reported by Hyperbolic, not converted to USD)');
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+
+  const fin = rsFinalize(card, res);
+  assert.equal(usableBackup(fin[0]), true);
+  assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[0]), true);
+});
+
+test('hyperbolic: zero, negative and malformed credits never become fake money', async () => {
+  const card = rsCard('hyperbolic');
+  const shape = 'Hyperbolic response had no valid credits field (shape changed)';
+  const cases: Array<[unknown, string]> = [
+    [{ credits: 0 }, 'Hyperbolic balance is 0 credits — top up to use it as backup'],
+    [{ credits: -12.5 }, 'Hyperbolic balance is -12.5 credits — top up to use it as backup'],
+    [{ credits: 'abc' }, shape],
+    [{ credits: '' }, shape],
+    [{ credits: null }, shape],
+    [{ balance: 5 }, shape],
+    [null, shape],
+  ];
+  for (const [body, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => body);
+    const res = await hyperbolicMod.scrapeHyperbolic({ fetchJson, env: hyperbolicEnv });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'hyperbolic-balance');
+    assert.equal(res[0].unavailable, true);
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.equal(res[0].capacity.balance_credits, undefined);
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    const fin = rsFinalize(card, res);
+    assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[0]), false);
+  }
+});
+
+test('hyperbolic: HTTP failures stay on the declared id with secret-free reasons', async () => {
+  const card = rsCard('hyperbolic');
+  const cases: Array<[Error, string]> = [
+    [rsHttpError(401), 'Hyperbolic key rejected (HTTP 401)'],
+    [rsHttpError(403), 'Hyperbolic key rejected (HTTP 403)'],
+    [rsHttpError(429), 'Hyperbolic rate limited (HTTP 429)'],
+    [rsHttpError(307), 'Hyperbolic redirect not followed (HTTP 307)'],
+    [rsHttpError(500), 'Hyperbolic request failed (HTTP 500)'],
+    [new Error('socket hang up test-key-123'), 'Hyperbolic request failed, timed out or returned invalid JSON'],
+  ];
+  for (const [err, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => {
+      throw err;
+    });
+    const res = await hyperbolicMod.scrapeHyperbolic({ fetchJson, env: hyperbolicEnv });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'hyperbolic-balance');
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.ok(!rsText(res).includes('test-key-123') && !rsText(res).includes('BODY-LEAK'));
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('hyperbolic: numbered keys stamp account names and suffix model ids independently', async () => {
+  const env = {
+    HYPERBOLIC_API_KEY: 'test-key-1111',
+    HYPERBOLIC_API_KEY_2: 'test-key-2222',
+    HYPERBOLIC_API_KEY_LABEL_2: 'lab',
+  } as NodeJS.ProcessEnv;
+  const { calls, fetchJson } = rsFetchJson((_url, init) => {
+    if (rsHeaders(init).Authorization === 'Bearer test-key-1111') throw rsHttpError(401);
+    return { credits: 250 };
+  });
+  const res = await hyperbolicMod.scrapeHyperbolic({ fetchJson, env });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.account, b.unavailable === true]),
+    [
+      ['hyperbolic-balance', 'key ····1111', true],
+      ['hyperbolic-balance-2', 'lab', false],
+    ],
+  );
+  assert.equal(res[1].capacity.balance_credits, 250);
+  assert.ok(!rsText(res).includes('test-key-'));
+  rsFinalize(rsCard('hyperbolic'), res);
+});
+
+test('hyperbolic: no key makes zero fetches and one placeholder on the declared id', async () => {
+  const card = rsCard('hyperbolic');
+  for (const env of [{}, { HYPERBOLIC_API_KEY: '' }] as NodeJS.ProcessEnv[]) {
+    const { calls, fetchJson } = rsFetchJson(() => ({ credits: 1 }));
+    const res = await hyperbolicMod.scrapeHyperbolic({ fetchJson, env });
+    assert.equal(calls.length, 0);
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'hyperbolic-balance');
+    assert.equal(res[0].unavailable_reason, 'set HYPERBOLIC_API_KEY (app.hyperbolic.xyz → Settings → API Key)');
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+// -----------------------------------------------------------------------------
+// vercel-ai: team credits (funded backup) + Token Pass 5h plan window
+// -----------------------------------------------------------------------------
+import * as vercelAiMod from '../src/scraper/providers/vercel-ai.js';
+
+const vercelUrl = 'https://ai-gateway.vercel.sh/v1/credits';
+const vercelEnv = { AI_GATEWAY_API_KEY: 'test-key-123' } as NodeJS.ProcessEnv;
+
+function vercelBody(pass: unknown, balance: unknown = '95.50'): Record<string, unknown> {
+  return { balance, total_used: '4.50', token_pass: pass };
+}
+
+const vercelPass = {
+  remaining: '12.34',
+  resets_at: '2025-12-31T00:00:00.000Z',
+  window: {
+    limit: '4.00',
+    used: '1.25',
+    started_at: '2025-12-06T00:46:40.000Z',
+    resets_at: '2025-12-06T10:46:40.000Z',
+  },
+};
+
+async function vercelRun(body: unknown, env: NodeJS.ProcessEnv = vercelEnv) {
+  const { calls, fetchJson } = rsFetchJson(() => body);
+  const res = await vercelAiMod.scrapeVercelAi({ fetchJson, env, nowMs: () => rsNowMs });
+  return { calls, res };
+}
+
+test('vercel-ai: card contract, module surface and SCRAPERS registration', () => {
+  const card = rsCard('vercel-ai');
+  assert.deepEqual(
+    {
+      id: card.id,
+      label: card.label,
+      company: card.company,
+      url: card.url,
+      website: card.website,
+      palette: card.palette,
+      order: card.order,
+      shown: card.shown,
+    },
+    {
+      id: 'vercel-ai',
+      label: 'Vercel AI Gateway',
+      company: 'Vercel',
+      url: 'https://vercel.com/dashboard/ai-gateway',
+      website: 'https://vercel.com',
+      palette: 'rose',
+      order: 430,
+      shown: false,
+    },
+  );
+  assert.deepEqual(card.aliases, ['vercel', 'ai gateway', 'vercel ai']);
+  assert.deepEqual(card.usage, {});
+  assert.equal(card.billing, undefined);
+  assert.deepEqual(card.windows, [
+    { id: 'vercel-ai-5h', label: 'Token Pass 5h', kind: 'five_hour', tier: 'periodic_fixed', hours: 5, display: 'percent', optional: true },
+    { id: 'vercel-ai-balance', label: 'AI Gateway credits', kind: 'metered', tier: 'metered', display: 'currency' },
+  ]);
+  assert.ok((card.notes ?? '').includes('AI_GATEWAY_API_KEY'));
+  assert.ok((card.notes ?? '').length <= 500);
+  assert.deepEqual(Object.keys(vercelAiMod), ['scrapeVercelAi']);
+  const asScraper: scraperBase.ProviderScraper = vercelAiMod.scrapeVercelAi;
+  assert.equal(SCRAPERS['vercel-ai'], asScraper);
+});
+
+test('vercel-ai: credits plus a Token Pass window give a funded backup and a real plan row', async () => {
+  const card = rsCard('vercel-ai');
+  const { calls, res } = await vercelRun(vercelBody(vercelPass));
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, vercelUrl);
+  assert.equal(calls[0].init?.method, 'GET');
+  assert.equal(calls[0].init?.redirect, 'manual');
+  assert.deepEqual(rsHeaders(calls[0].init), { Authorization: 'Bearer test-key-123', Accept: 'application/json' });
+
+  assert.deepEqual(res.map((b) => b.model_id), ['vercel-ai-balance', 'vercel-ai-5h']);
+  const [bal, win] = res;
+  assert.equal(bal.capacity.balance_usd, 95.5);
+  assert.equal(bal.capacity.backup_enabled, true);
+  assert.equal(bal.notes, '$95.50 credits left · $4.50 used to date');
+  // free = min(4 - 1.25, 12.34) = 2.75 of 4 -> 31.25% used (rounds to 31.3)
+  assert.equal(win.tier_type, 'periodic_fixed');
+  assert.equal(win.capacity.used_pct, 31.3);
+  assert.equal(win.capacity.limit_window_hours, 5);
+  assert.equal(win.capacity.resets_at, '2025-12-06T10:46:40.000Z');
+  assert.equal(win.capacity.reset_in_seconds, 18000);
+  assert.equal(win.capacity.limit_label, '$1.25 of $4.00 this window');
+  assert.equal(win.notes, 'Token Pass $12.34 left this month');
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+
+  const fin = rsFinalize(card, res);
+  const spec = rsSpecFor(card);
+  assert.equal(accountHasHeadroom(card, fin), true);
+  assert.equal(usableBackup(fin.find((b) => b.model_id === 'vercel-ai-balance')!), true);
+  assert.equal(nextPickEligible(spec, fin)(fin.find((b) => b.model_id === 'vercel-ai-5h')!), true);
+});
+
+test('vercel-ai: monthly pass credit caps the window headroom and owns the reset', async () => {
+  const pass = { ...vercelPass, remaining: '1.00', window: { ...vercelPass.window, used: '0' } };
+  const { res } = await vercelRun(vercelBody(pass));
+  const win = res.find((b) => b.model_id === 'vercel-ai-5h')!;
+  // free = min(4, 1) = 1 of 4 -> 75% used, and the monthly reset applies
+  assert.equal(win.capacity.used_pct, 75);
+  assert.equal(win.capacity.resets_at, '2025-12-31T00:00:00.000Z');
+  assert.equal(win.capacity.reset_in_seconds, Math.round((Date.parse('2025-12-31T00:00:00.000Z') - rsNowMs) / 1000));
+
+  const spent = await vercelRun(vercelBody({ ...pass, remaining: '0' }));
+  assert.equal(spent.res.find((b) => b.model_id === 'vercel-ai-5h')!.capacity.used_pct, 100);
+});
+
+test('vercel-ai: idle window is reset_unknown, and no pass or no window emits only credits', async () => {
+  const card = rsCard('vercel-ai');
+  const idle = { ...vercelPass, window: { limit: '4.00', used: '0', started_at: null, resets_at: null } };
+  const { res } = await vercelRun(vercelBody(idle));
+  const win = res.find((b) => b.model_id === 'vercel-ai-5h')!;
+  assert.equal(win.capacity.used_pct, 0);
+  assert.equal(win.capacity.reset_unknown, true);
+  assert.equal(win.capacity.reset_in_seconds, 0);
+  assert.equal(win.capacity.resets_at, undefined);
+  const fin = rsFinalize(card, res);
+  const finWin = fin.find((b) => b.model_id === 'vercel-ai-5h')!;
+  assert.equal(finWin.waste_risk, 'NONE');
+  assert.equal(finWin.routing_priority, PRIORITY.UNKNOWN_RESET);
+
+  for (const pass of [null, undefined, { remaining: '5.00', resets_at: '2025-12-31T00:00:00.000Z', window: null }]) {
+    const r = await vercelRun(vercelBody(pass));
+    assert.deepEqual(r.res.map((b) => b.model_id), ['vercel-ai-balance']);
+    assert.deepEqual(reconcileCardWindows(card, r.res), r.res);
+  }
+});
+
+test('vercel-ai: zero credits and malformed fields never become fake money or fake percentages', async () => {
+  const card = rsCard('vercel-ai');
+  const shape = 'Vercel AI Gateway response had no valid balance (shape changed)';
+  for (const body of [vercelBody(null, 'abc'), vercelBody(null, ''), vercelBody(null, null), null, { total_used: '1' }]) {
+    const { res } = await vercelRun(body);
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'vercel-ai-balance');
+    assert.equal(res[0].unavailable_reason, shape);
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+  }
+
+  // $0 credits: the wallet row is UNAVAILABLE but the healthy pass window still reports.
+  const zero = await vercelRun(vercelBody(vercelPass, '0'));
+  assert.deepEqual(zero.res.map((b) => [b.model_id, b.unavailable === true]), [
+    ['vercel-ai-balance', true],
+    ['vercel-ai-5h', false],
+  ]);
+  assert.equal(zero.res[0].unavailable_reason, 'Vercel AI Gateway credits balance is $0.00 — add credits to use it as backup');
+  assert.equal(usableBackup(rsFinalize(card, zero.res)[0]), false);
+
+  // Bad limit/used: unavailable on the exact window id, credits unaffected.
+  const winBad = (w: Record<string, unknown>) => vercelBody({ ...vercelPass, window: { ...vercelPass.window, ...w } });
+  for (const w of [{ limit: '0' }, { limit: 'abc' }, { used: '-1' }, { used: '' }, { limit: null }]) {
+    const { res } = await vercelRun(winBad(w));
+    assert.deepEqual(res.map((b) => [b.model_id, b.unavailable === true]), [
+      ['vercel-ai-balance', false],
+      ['vercel-ai-5h', true],
+    ]);
+    assert.equal(res[1].unavailable_reason, 'Vercel Token Pass window had invalid limit/used (shape changed)');
+    assert.equal(res[1].capacity.used_pct, 0);
+    rsFinalize(card, res);
+  }
+});
+
+test('vercel-ai: HTTP failures collapse to one declared-id row with secret-free reasons', async () => {
+  const card = rsCard('vercel-ai');
+  const cases: Array<[Error, string]> = [
+    [rsHttpError(401), 'Vercel AI Gateway key rejected (HTTP 401)'],
+    [rsHttpError(403), 'Vercel AI Gateway key rejected (HTTP 403)'],
+    [rsHttpError(429, 9), 'Vercel AI Gateway rate limited (HTTP 429) — retry in 9s'],
+    [rsHttpError(301), 'Vercel AI Gateway redirect not followed (HTTP 301)'],
+    [rsHttpError(502), 'Vercel AI Gateway request failed (HTTP 502)'],
+    [new Error('invalid JSON test-key-123'), 'Vercel AI Gateway request failed, timed out or returned invalid JSON'],
+  ];
+  for (const [err, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => {
+      throw err;
+    });
+    const res = await vercelAiMod.scrapeVercelAi({ fetchJson, env: vercelEnv, nowMs: () => rsNowMs });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'vercel-ai-balance');
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.ok(!rsText(res).includes('test-key-123') && !rsText(res).includes('BODY-LEAK'));
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('vercel-ai: numbered keys suffix both row ids per account', async () => {
+  const env = {
+    AI_GATEWAY_API_KEY: 'test-key-1111',
+    AI_GATEWAY_API_KEY_LABEL: 'team-a',
+    AI_GATEWAY_API_KEY_2: 'test-key-2222',
+    AI_GATEWAY_API_KEY_LABEL_2: 'team-b',
+  } as NodeJS.ProcessEnv;
+  const { calls, res } = await vercelRun(vercelBody(vercelPass), env);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.account]),
+    [
+      ['vercel-ai-balance', 'team-a'],
+      ['vercel-ai-5h', 'team-a'],
+      ['vercel-ai-balance-2', 'team-b'],
+      ['vercel-ai-5h-2', 'team-b'],
+    ],
+  );
+  assert.ok(!rsText(res).includes('test-key-'));
+  rsFinalize(rsCard('vercel-ai'), res);
+});
+
+test('vercel-ai: no key makes zero fetches and one placeholder on the declared id', async () => {
+  const card = rsCard('vercel-ai');
+  const { calls, res } = await vercelRun(vercelBody(vercelPass), {} as NodeJS.ProcessEnv);
+  assert.equal(calls.length, 0);
+  assert.equal(res.length, 1);
+  assert.equal(res[0].model_id, 'vercel-ai-balance');
+  assert.equal(res[0].unavailable_reason, 'set AI_GATEWAY_API_KEY (Vercel dashboard → AI Gateway → API Keys)');
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+  rsFinalize(card, res);
+});
+
+// -----------------------------------------------------------------------------
+// opencode-zen: OpenCode Go 5h / weekly / monthly USED-percent windows
+// -----------------------------------------------------------------------------
+import * as openCodeZenMod from '../src/scraper/providers/opencode-zen.js';
+
+const openCodeUrl = 'https://opencode.ai/zen/go/v1/usage';
+const openCodeEnv = { OPENCODE_API_KEY: 'test-key-123' } as NodeJS.ProcessEnv;
+
+function openCodeBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    usage: {
+      rolling: { status: 'ok', percent: 12, resetsAt: '2025-12-06T09:46:40.000Z' },
+      weekly: { status: 'ok', percent: 40, resetsAt: '2025-12-10T05:46:40.000Z' },
+      monthly: { status: 'ok', percent: 7, resetsAt: '2026-01-02T05:46:40.000Z' },
+      ...overrides,
+    },
+  };
+}
+
+async function openCodeRun(body: unknown, env: NodeJS.ProcessEnv = openCodeEnv) {
+  const { calls, fetchJson } = rsFetchJson(() => body);
+  const res = await openCodeZenMod.scrapeOpenCodeZen({ fetchJson, env, nowMs: () => rsNowMs });
+  return { calls, res };
+}
+
+test('opencode-zen: card contract, module surface and SCRAPERS registration', () => {
+  const card = rsCard('opencode-zen');
+  assert.deepEqual(
+    {
+      id: card.id,
+      label: card.label,
+      company: card.company,
+      url: card.url,
+      website: card.website,
+      palette: card.palette,
+      order: card.order,
+      shown: card.shown,
+    },
+    {
+      id: 'opencode-zen',
+      label: 'OpenCode Zen',
+      company: 'OpenCode',
+      url: 'https://opencode.ai/',
+      website: 'https://opencode.ai',
+      palette: 'orange',
+      order: 410,
+      shown: false,
+    },
+  );
+  assert.deepEqual(card.aliases, ['opencode', 'opencode zen', 'zen']);
+  assert.deepEqual(card.usage, {});
+  assert.equal(card.billing, undefined);
+  assert.deepEqual(card.windows, [
+    { id: 'opencode-zen-5h', label: '5 hour', kind: 'five_hour', tier: 'rolling_window', hours: 5, display: 'percent', optional: true },
+    { id: 'opencode-zen-weekly', label: 'Weekly', kind: 'weekly', tier: 'periodic_fixed', hours: 168, display: 'percent', optional: true },
+    { id: 'opencode-zen-monthly', label: 'Monthly', kind: 'monthly', tier: 'periodic_fixed', display: 'percent', optional: true },
+  ]);
+  assert.ok((card.notes ?? '').includes('OPENCODE_API_KEY'));
+  assert.ok((card.notes ?? '').length <= 500);
+  assert.deepEqual(Object.keys(openCodeZenMod), ['scrapeOpenCodeZen']);
+  const asScraper: scraperBase.ProviderScraper = openCodeZenMod.scrapeOpenCodeZen;
+  assert.equal(SCRAPERS['opencode-zen'], asScraper);
+});
+
+test('opencode-zen: healthy windows carry USED percent, server resets and fixed hours', async () => {
+  const card = rsCard('opencode-zen');
+  const { calls, res } = await openCodeRun(openCodeBody());
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, openCodeUrl);
+  assert.equal(calls[0].init?.method, 'GET');
+  assert.equal(calls[0].init?.redirect, 'manual');
+  assert.deepEqual(rsHeaders(calls[0].init), {
+    Authorization: 'Bearer test-key-123',
+    Accept: 'application/json',
+    'User-Agent': 'llmquota',
+  });
+
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.tier_type, b.capacity.used_pct, b.capacity.reset_in_seconds, b.capacity.limit_window_hours]),
+    [
+      ['opencode-zen-5h', 'rolling_window', 12, 14400, 5],
+      ['opencode-zen-weekly', 'periodic_fixed', 40, 345600, 168],
+      ['opencode-zen-monthly', 'periodic_fixed', 7, 2_332_800, undefined],
+    ],
+  );
+  assert.equal(res[0].capacity.resets_at, '2025-12-06T09:46:40.000Z');
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+
+  const fin = rsFinalize(card, res);
+  assert.equal(accountHasHeadroom(card, fin), true);
+  assert.ok(fin.every((b) => nextPickEligible(rsSpecFor(card), fin)(b)));
+  assert.equal(providerAvailability(card, fin), 'available');
+});
+
+test('opencode-zen: rate-limited status forces 100% and a drained 5h gates the account', async () => {
+  const card = rsCard('opencode-zen');
+  const body = openCodeBody({ rolling: { status: 'rate-limited', percent: 63, resetsAt: '2025-12-06T09:46:40.000Z' } });
+  const { res } = await openCodeRun(body);
+  assert.equal(res[0].capacity.used_pct, 100);
+  assert.equal(res[0].notes, 'OpenCode reports this window as rate-limited');
+  const fin = rsFinalize(card, res);
+  assert.equal(accountHasHeadroom(card, fin), false);
+  assert.ok(fin.every((b) => b.routing_priority === PRIORITY.EXHAUSTED));
+  assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[1]), false);
+});
+
+test('opencode-zen: a malformed window is UNAVAILABLE on its own id and never a fake bar', async () => {
+  const card = rsCard('opencode-zen');
+  const bad: unknown[] = [
+    { status: 'ok', percent: 'abc', resetsAt: '2025-12-10T05:46:40.000Z' },
+    { status: 'ok', percent: '', resetsAt: '2025-12-10T05:46:40.000Z' },
+    { status: 'ok', percent: 101, resetsAt: '2025-12-10T05:46:40.000Z' },
+    { status: 'ok', percent: -1, resetsAt: '2025-12-10T05:46:40.000Z' },
+    { status: 'ok', percent: 40, resetsAt: 'not-a-date' },
+    { status: 'ok', percent: 40 },
+    { status: 'paused', percent: 40, resetsAt: '2025-12-10T05:46:40.000Z' },
+    null,
+  ];
+  for (const weekly of bad) {
+    const { res } = await openCodeRun(openCodeBody({ weekly }));
+    assert.deepEqual(res.map((b) => [b.model_id, b.unavailable === true]), [
+      ['opencode-zen-5h', false],
+      ['opencode-zen-weekly', true],
+      ['opencode-zen-monthly', false],
+    ]);
+    assert.equal(res[1].unavailable_reason, 'OpenCode Weekly window missing or malformed (shape changed)');
+    assert.equal(res[1].capacity.used_pct, 0);
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('opencode-zen: request failures and a missing usage object give ONE undeclared placeholder', async () => {
+  const card = rsCard('opencode-zen');
+  const cases: Array<[Error, string]> = [
+    [rsHttpError(401), 'OpenCode key rejected (HTTP 401)'],
+    [rsHttpError(403), 'OpenCode key rejected (HTTP 403) — usage windows need an OpenCode Go subscription'],
+    [rsHttpError(429, 3), 'OpenCode rate limited (HTTP 429) — retry in 3s'],
+    [rsHttpError(302), 'OpenCode redirect not followed (HTTP 302)'],
+    [rsHttpError(500), 'OpenCode request failed (HTTP 500)'],
+    [new Error('invalid JSON test-key-123'), 'OpenCode request failed, timed out or returned invalid JSON'],
+  ];
+  for (const [err, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => {
+      throw err;
+    });
+    const res = await openCodeZenMod.scrapeOpenCodeZen({ fetchJson, env: openCodeEnv, nowMs: () => rsNowMs });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'opencode-go-usage');
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.ok(!rsText(res).includes('test-key-123') && !rsText(res).includes('BODY-LEAK'));
+    assert.deepEqual(reconcileCardWindows(card, res), res, 'placeholder must suppress synthesized rows');
+    rsFinalize(card, res);
+  }
+  for (const body of [{}, { usage: null }, { usage: [] }, null]) {
+    const { res } = await openCodeRun(body);
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'opencode-go-usage');
+    assert.equal(res[0].unavailable_reason, 'OpenCode response had no usage object (shape changed)');
+  }
+});
+
+test('opencode-zen: numbered keys suffix every id and no key makes zero fetches', async () => {
+  const env = {
+    OPENCODE_API_KEY: 'test-key-1111',
+    OPENCODE_API_KEY_2: 'test-key-2222',
+    OPENCODE_API_KEY_LABEL_2: 'team',
+  } as NodeJS.ProcessEnv;
+  const { calls, res } = await openCodeRun(openCodeBody(), env);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.account]),
+    [
+      ['opencode-zen-5h', 'key ····1111'],
+      ['opencode-zen-weekly', 'key ····1111'],
+      ['opencode-zen-monthly', 'key ····1111'],
+      ['opencode-zen-5h-2', 'team'],
+      ['opencode-zen-weekly-2', 'team'],
+      ['opencode-zen-monthly-2', 'team'],
+    ],
+  );
+  assert.ok(!rsText(res).includes('test-key-'));
+  rsFinalize(rsCard('opencode-zen'), res);
+
+  const none = await openCodeRun(openCodeBody(), {} as NodeJS.ProcessEnv);
+  assert.equal(none.calls.length, 0);
+  assert.equal(none.res.length, 1);
+  assert.equal(none.res[0].model_id, 'opencode-go-usage');
+  assert.equal(
+    none.res[0].unavailable_reason,
+    'set OPENCODE_API_KEY (opencode.ai → Zen → API Keys; needs an OpenCode Go subscription)',
+  );
+});
+
+// -----------------------------------------------------------------------------
+// ttl-cache: shared memo for the month-to-date spend scrapers
+// -----------------------------------------------------------------------------
+import * as ttlCacheMod from '../src/scraper/providers/ttl-cache.js';
+
+test('ttl-cache: memoTtl reuses a value until it expires, per key', async () => {
+  const cache: ttlCacheMod.TtlCache<string> = new Map();
+  let n = 0;
+  const compute = (ttlMs: number) => async () => ({ value: `v${++n}`, ttlMs });
+  assert.equal(await ttlCacheMod.memoTtl(cache, 'a', 1000, compute(500)), 'v1');
+  assert.equal(await ttlCacheMod.memoTtl(cache, 'a', 1499, compute(500)), 'v1');
+  assert.equal(await ttlCacheMod.memoTtl(cache, 'b', 1499, compute(500)), 'v2');
+  assert.equal(await ttlCacheMod.memoTtl(cache, 'a', 1500, compute(500)), 'v3');
+  assert.equal(n, 3);
+});
+
+test('ttl-cache: failureTtlMs honors a longer Retry-After and hashKey never echoes the secret', () => {
+  assert.equal(ttlCacheMod.failureTtlMs(rsHttpError(401)), 60_000);
+  assert.equal(ttlCacheMod.failureTtlMs(rsHttpError(429)), 60_000);
+  assert.equal(ttlCacheMod.failureTtlMs(rsHttpError(429, 30)), 60_000);
+  assert.equal(ttlCacheMod.failureTtlMs(rsHttpError(429, 600)), 600_000);
+  assert.equal(ttlCacheMod.failureTtlMs(new Error('boom')), 60_000);
+  assert.equal(ttlCacheMod.SPEND_CACHE_TTL_MS, 300_000);
+  const h = ttlCacheMod.hashKey('test-key-123');
+  assert.match(h, /^[0-9a-f]{16}$/);
+  assert.equal(h, ttlCacheMod.hashKey('test-key-123'));
+  assert.notEqual(h, ttlCacheMod.hashKey('test-key-124'));
+});
+
+// -----------------------------------------------------------------------------
+// together: month-to-date spend as an INFO row (no balance exposed)
+// -----------------------------------------------------------------------------
+import * as togetherMod from '../src/scraper/providers/together.js';
+
+const togetherUrl = 'https://api.together.ai/v1/billing/usage?month=2025-12&granularity=day&limit=1000';
+const togetherEnv = { TOGETHER_API_KEY: 'test-key-123' } as NodeJS.ProcessEnv;
+
+function togetherBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    object: 'list',
+    currency: 'USD',
+    next_cursor: null,
+    data: [
+      {
+        date: '2025-12-04',
+        line_items: [
+          { type: 'usage', cost: '1.25', applied_credit: { type: 'PREPAID' } },
+          { type: 'usage', cost: '0.50' },
+        ],
+      },
+      { date: '2025-12-05', line_items: [{ type: 'fixed', cost: '2.00' }] },
+    ],
+    ...extra,
+  };
+}
+
+async function togetherRun(body: unknown, env: NodeJS.ProcessEnv = togetherEnv, cache?: ttlCacheMod.TtlCache<scraperBase.RawBucket[]>) {
+  const { calls, fetchJson } = rsFetchJson(() => body);
+  const res = await togetherMod.scrapeTogether({ fetchJson, env, nowMs: () => rsNowMs, cache: cache ?? new Map() });
+  return { calls, res };
+}
+
+test('together: card contract, module surface and SCRAPERS registration', () => {
+  const card = rsCard('together');
+  assert.deepEqual(
+    {
+      id: card.id,
+      label: card.label,
+      company: card.company,
+      url: card.url,
+      website: card.website,
+      palette: card.palette,
+      order: card.order,
+      shown: card.shown,
+    },
+    {
+      id: 'together',
+      label: 'Together AI',
+      company: 'Together',
+      url: 'https://api.together.xyz/settings/billing',
+      website: 'https://www.together.ai',
+      palette: 'rose',
+      order: 210,
+      shown: false,
+    },
+  );
+  assert.deepEqual(card.aliases, ['together', 'togetherai', 'together ai']);
+  assert.deepEqual(card.usage, {});
+  assert.equal(card.billing, undefined);
+  assert.deepEqual(card.windows, [
+    { id: 'together-spend', label: 'Month-to-date spend', kind: 'other', tier: 'metered', display: 'note', optional: true },
+  ]);
+  assert.ok((card.notes ?? '').includes('TOGETHER_API_KEY'));
+  assert.ok((card.notes ?? '').length <= 500);
+  assert.deepEqual(Object.keys(togetherMod), ['scrapeTogether']);
+  const asScraper: scraperBase.ProviderScraper = togetherMod.scrapeTogether;
+  assert.equal(SCRAPERS['together'], asScraper);
+});
+
+test('together: line-item costs sum into a non-routing INFO row with the exact request', async () => {
+  const card = rsCard('together');
+  const { calls, res } = await togetherRun(togetherBody());
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, togetherUrl);
+  assert.equal(calls[0].init?.method, 'GET');
+  assert.equal(calls[0].init?.redirect, 'manual');
+  assert.deepEqual(rsHeaders(calls[0].init), { Authorization: 'Bearer test-key-123', Accept: 'application/json' });
+
+  assert.equal(res.length, 1);
+  const row = res[0];
+  assert.equal(row.model_id, 'together-spend');
+  assert.equal(row.info_only, true);
+  assert.equal(row.tier_type, 'metered');
+  assert.equal(row.capacity.balance_count, 3.75);
+  assert.equal(row.capacity.balance_unit_label, 'USD spent this month');
+  assert.equal(row.capacity.backup_enabled, undefined);
+  assert.equal(row.capacity.balance_usd, undefined);
+  assert.equal(row.capacity.spend_usd, undefined);
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+
+  const fin = rsFinalize(card, res);
+  assert.equal(bucketStatus(fin[0]), 'info');
+  assert.equal(providerAvailability(card, fin), 'info');
+  assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[0]), false);
+  assert.equal(usableBackup(fin[0]), false);
+  assert.equal(accountHasHeadroom(card, fin), accountHasHeadroom(card, []));
+
+  const empty = await togetherRun({ ...togetherBody(), data: [] });
+  assert.equal(empty.res[0].capacity.balance_count, 0);
+});
+
+test('together: unusable reports become UNAVAILABLE, never a guessed total', async () => {
+  const card = rsCard('together');
+  const cases: Array<[unknown, string]> = [
+    [{ ...togetherBody(), currency: 'EUR' }, 'Together billing report was not in USD (shape changed)'],
+    [{ ...togetherBody(), next_cursor: 'abc' }, 'Together billing usage was paginated unexpectedly (more than 1000 windows)'],
+    [{ ...togetherBody(), data: 'nope' }, 'Together billing response had no data array (shape changed)'],
+    [{ ...togetherBody(), data: [{ date: 'x' }] }, 'Together billing window had no line_items (shape changed)'],
+    [{ ...togetherBody(), data: [{ line_items: [{ cost: 'abc' }] }] }, 'Together billing line item had an invalid cost (shape changed)'],
+    [{ ...togetherBody(), data: [{ line_items: [{ cost: '' }] }] }, 'Together billing line item had an invalid cost (shape changed)'],
+    [{ ...togetherBody(), data: [{ line_items: [{ cost: '-1' }] }] }, 'Together billing line item had an invalid cost (shape changed)'],
+    [null, 'Together billing response had no data array (shape changed)'],
+  ];
+  for (const [body, reason] of cases) {
+    const { res } = await togetherRun(body);
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'together-spend');
+    assert.equal(res[0].unavailable, true);
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.equal(res[0].capacity.balance_count, undefined);
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('together: HTTP failures stay on the declared id with secret-free reasons', async () => {
+  const card = rsCard('together');
+  const cases: Array<[Error, string]> = [
+    [rsHttpError(401), 'Together key rejected (HTTP 401)'],
+    [rsHttpError(403), 'Together key rejected (HTTP 403) — billing usage needs a project API key'],
+    [rsHttpError(429, 4), 'Together rate limited (HTTP 429) — retry in 4s'],
+    [rsHttpError(308), 'Together redirect not followed (HTTP 308)'],
+    [rsHttpError(404), 'Together request failed (HTTP 404)'],
+    [new Error('invalid JSON test-key-123'), 'Together request failed, timed out or returned invalid JSON'],
+  ];
+  for (const [err, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => {
+      throw err;
+    });
+    const res = await togetherMod.scrapeTogether({ fetchJson, env: togetherEnv, nowMs: () => rsNowMs, cache: new Map() });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'together-spend');
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.ok(!rsText(res).includes('test-key-123') && !rsText(res).includes('BODY-LEAK'));
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('together: results are memoized per key and month, failures for a shorter time', async () => {
+  const cache: ttlCacheMod.TtlCache<scraperBase.RawBucket[]> = new Map();
+  let now = rsNowMs;
+  let fail = false;
+  const { calls, fetchJson } = rsFetchJson(() => {
+    if (fail) throw rsHttpError(500);
+    return togetherBody();
+  });
+  const run = () => togetherMod.scrapeTogether({ fetchJson, env: togetherEnv, nowMs: () => now, cache });
+  await run();
+  now += 299_000;
+  await run();
+  assert.equal(calls.length, 1, 'inside the 5 minute TTL: no refetch');
+  now += 2_000;
+  fail = true;
+  const failed = await run();
+  assert.equal(calls.length, 2, 'after the TTL: one refetch');
+  assert.equal(failed[0].unavailable, true);
+  now += 59_000;
+  await run();
+  assert.equal(calls.length, 2, 'failures are cached for 60 seconds');
+  now += 2_000;
+  fail = false;
+  const healed = await run();
+  assert.equal(calls.length, 3);
+  assert.equal(healed[0].info_only, true);
+});
+
+test('together: numbered keys suffix ids, and no key makes zero fetches', async () => {
+  const env = {
+    TOGETHER_API_KEY: 'test-key-1111',
+    TOGETHER_API_KEY_LABEL: 'proj-a',
+    TOGETHER_API_KEY_2: 'test-key-2222',
+  } as NodeJS.ProcessEnv;
+  const { calls, res } = await togetherRun(togetherBody(), env);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.account]),
+    [
+      ['together-spend', 'proj-a'],
+      ['together-spend-2', 'key ····2222'],
+    ],
+  );
+  assert.ok(!rsText(res).includes('test-key-'));
+  rsFinalize(rsCard('together'), res);
+
+  const none = await togetherRun(togetherBody(), {} as NodeJS.ProcessEnv);
+  assert.equal(none.calls.length, 0);
+  assert.equal(none.res[0].model_id, 'together-spend');
+  assert.equal(
+    none.res[0].unavailable_reason,
+    'set TOGETHER_API_KEY (a project API key from api.together.ai → Settings → API Keys)',
+  );
+});
+
+// -----------------------------------------------------------------------------
+// fireworks: 30-day rated spend as an INFO row (no balance exposed)
+// -----------------------------------------------------------------------------
+import * as fireworksMod from '../src/scraper/providers/fireworks.js';
+
+const fireworksEnv = { FIREWORKS_API_KEY: 'test-key-123' } as NodeJS.ProcessEnv;
+const fireworksSummaryUrl =
+  'https://api.fireworks.ai/v1/accounts/acme/billing/summary?startTime=2025-11-06T05%3A46%3A40.000Z&endTime=2025-12-06T05%3A46%3A40.000Z';
+
+const fireworksSummary = {
+  lineItems: [
+    { totalCost: { currencyCode: 'USD', units: '0', nanos: 530_000_000 } },
+    { totalCost: { currencyCode: 'USD', units: '2', nanos: 250_000_000 } },
+    { totalCost: { currencyCode: 'EUR', units: '99', nanos: 0 } },
+    { sku: 'unrated' },
+  ],
+};
+
+function fireworksRespond(opts: { accounts?: unknown; summary?: unknown } = {}) {
+  return (url: string): unknown => {
+    if (url === 'https://api.fireworks.ai/v1/accounts') return opts.accounts ?? { accounts: [{ name: 'accounts/acme' }] };
+    if (url.startsWith('https://api.fireworks.ai/v1/accounts/') && url.includes('/billing/summary?')) {
+      return opts.summary ?? fireworksSummary;
+    }
+    throw new Error(`unexpected url ${url}`);
+  };
+}
+
+async function fireworksRun(respond: (url: string) => unknown, env: NodeJS.ProcessEnv = fireworksEnv) {
+  const { calls, fetchJson } = rsFetchJson(respond);
+  const res = await fireworksMod.scrapeFireworks({ fetchJson, env, nowMs: () => rsNowMs, cache: new Map() });
+  return { calls, res };
+}
+
+test('fireworks: card contract, module surface and SCRAPERS registration', () => {
+  const card = rsCard('fireworks');
+  assert.deepEqual(
+    {
+      id: card.id,
+      label: card.label,
+      company: card.company,
+      url: card.url,
+      website: card.website,
+      palette: card.palette,
+      order: card.order,
+      shown: card.shown,
+    },
+    {
+      id: 'fireworks',
+      label: 'Fireworks AI',
+      company: 'Fireworks',
+      url: 'https://fireworks.ai/account/billing',
+      website: 'https://fireworks.ai',
+      palette: 'violet',
+      order: 240,
+      shown: false,
+    },
+  );
+  assert.deepEqual(card.aliases, ['fireworks', 'fireworks ai']);
+  assert.deepEqual(card.usage, {});
+  assert.equal(card.billing, undefined);
+  assert.deepEqual(card.windows, [
+    { id: 'fireworks-spend', label: '30-day spend', kind: 'other', tier: 'metered', display: 'note', optional: true },
+  ]);
+  assert.ok((card.notes ?? '').includes('FIREWORKS_API_KEY'));
+  assert.ok((card.notes ?? '').includes('FIREWORKS_ACCOUNT_SLUG'));
+  assert.ok((card.notes ?? '').length <= 500);
+  assert.deepEqual(Object.keys(fireworksMod), ['scrapeFireworks']);
+  const asScraper: scraperBase.ProviderScraper = fireworksMod.scrapeFireworks;
+  assert.equal(SCRAPERS['fireworks'], asScraper);
+});
+
+test('fireworks: discovery then billing summary sums USD units+nanos into a non-routing INFO row', async () => {
+  const card = rsCard('fireworks');
+  const { calls, res } = await fireworksRun(fireworksRespond());
+
+  assert.deepEqual(calls.map((c) => c.url), ['https://api.fireworks.ai/v1/accounts', fireworksSummaryUrl]);
+  for (const c of calls) {
+    assert.equal(c.init?.method, 'GET');
+    assert.equal(c.init?.redirect, 'manual');
+    assert.deepEqual(rsHeaders(c.init), { Authorization: 'Bearer test-key-123', Accept: 'application/json' });
+  }
+
+  assert.equal(res.length, 1);
+  const row = res[0];
+  assert.equal(row.model_id, 'fireworks-spend');
+  assert.equal(row.info_only, true);
+  assert.equal(row.capacity.balance_count, 2.78);
+  assert.equal(row.capacity.balance_unit_label, 'USD spent, last 30 days');
+  assert.equal(row.capacity.backup_enabled, undefined);
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+
+  const fin = rsFinalize(card, res);
+  assert.equal(bucketStatus(fin[0]), 'info');
+  assert.equal(providerAvailability(card, fin), 'info');
+  assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[0]), false);
+  assert.equal(usableBackup(fin[0]), false);
+  assert.equal(accountHasHeadroom(card, fin), accountHasHeadroom(card, []));
+});
+
+test('fireworks: FIREWORKS_ACCOUNT_SLUG skips discovery, empty summary is $0, multi-account asks for a slug', async () => {
+  const withSlug = { ...fireworksEnv, FIREWORKS_ACCOUNT_SLUG: ' acme ' } as NodeJS.ProcessEnv;
+  const { calls, res } = await fireworksRun(fireworksRespond({ summary: {} }), withSlug);
+  assert.deepEqual(calls.map((c) => c.url), [fireworksSummaryUrl]);
+  assert.equal(res[0].capacity.balance_count, 0);
+
+  const several = await fireworksRun(fireworksRespond({ accounts: { accounts: [{ name: 'accounts/a' }, { accountId: 'b' }] } }));
+  assert.equal(several.calls.length, 1, 'no billing call when the account is ambiguous');
+  assert.equal(several.res[0].unavailable_reason, 'Fireworks key sees several accounts — set FIREWORKS_ACCOUNT_SLUG to the one to meter');
+
+  const none = await fireworksRun(fireworksRespond({ accounts: {} }));
+  assert.equal(none.res[0].unavailable_reason, 'Fireworks key sees no accounts — check the key or set FIREWORKS_ACCOUNT_SLUG');
+});
+
+test('fireworks: unusable summaries become UNAVAILABLE, never a guessed total', async () => {
+  const card = rsCard('fireworks');
+  const cases: Array<[unknown, string]> = [
+    [{ lineItems: 'nope' }, 'Fireworks billing summary had no lineItems array (shape changed)'],
+    [{ lineItems: [{ totalCost: { currencyCode: 'EUR', units: '1', nanos: 0 } }] }, 'Fireworks billing summary had no rated USD line items (shape changed)'],
+    [{ lineItems: [{ totalCost: { currencyCode: 'USD', units: 'abc', nanos: 0 } }] }, 'Fireworks billing summary had no rated USD line items (shape changed)'],
+    [{ lineItems: [{ totalCost: { currencyCode: 'USD', units: '', nanos: 5 } }] }, 'Fireworks billing summary had no rated USD line items (shape changed)'],
+  ];
+  for (const [summary, reason] of cases) {
+    const { res } = await fireworksRun(fireworksRespond({ summary }));
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'fireworks-spend');
+    assert.equal(res[0].unavailable, true);
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.equal(res[0].capacity.balance_count, undefined);
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('fireworks: HTTP failures on either call stay on the declared id with secret-free reasons', async () => {
+  const card = rsCard('fireworks');
+  const cases: Array<[Error, string]> = [
+    [rsHttpError(401), 'Fireworks key rejected (HTTP 401)'],
+    [rsHttpError(403), 'Fireworks key rejected (HTTP 403)'],
+    [rsHttpError(429, 5), 'Fireworks rate limited (HTTP 429) — retry in 5s'],
+    [rsHttpError(302), 'Fireworks redirect not followed (HTTP 302)'],
+    [rsHttpError(404), 'Fireworks request failed (HTTP 404)'],
+    [new Error('invalid JSON test-key-123'), 'Fireworks request failed, timed out or returned invalid JSON'],
+  ];
+  for (const [err, reason] of cases) {
+    for (const failAt of ['https://api.fireworks.ai/v1/accounts', 'billing/summary']) {
+      const { fetchJson } = rsFetchJson((url) => {
+        if (url.includes(failAt) && (failAt !== 'https://api.fireworks.ai/v1/accounts' || url === failAt)) throw err;
+        return fireworksRespond()(url);
+      });
+      const res = await fireworksMod.scrapeFireworks({ fetchJson, env: fireworksEnv, nowMs: () => rsNowMs, cache: new Map() });
+      assert.equal(res.length, 1);
+      assert.equal(res[0].model_id, 'fireworks-spend');
+      assert.equal(res[0].unavailable_reason, reason);
+      assert.ok(!rsText(res).includes('test-key-123') && !rsText(res).includes('BODY-LEAK'));
+      assert.deepEqual(reconcileCardWindows(card, res), res);
+      rsFinalize(card, res);
+    }
+  }
+});
+
+test('fireworks: results are memoized for 5 minutes, per key and slug', async () => {
+  const cache: ttlCacheMod.TtlCache<scraperBase.RawBucket[]> = new Map();
+  let now = rsNowMs;
+  const { calls, fetchJson } = rsFetchJson(fireworksRespond());
+  const run = (env: NodeJS.ProcessEnv = fireworksEnv) => fireworksMod.scrapeFireworks({ fetchJson, env, nowMs: () => now, cache });
+  await run();
+  assert.equal(calls.length, 2);
+  now += 299_000;
+  await run();
+  assert.equal(calls.length, 2, 'inside the TTL: no refetch');
+  await run({ ...fireworksEnv, FIREWORKS_ACCOUNT_SLUG: 'acme' } as NodeJS.ProcessEnv);
+  assert.equal(calls.length, 3, 'a slug override is a different cache entry');
+  now += 2_000;
+  await run();
+  assert.equal(calls.length, 5, 'after the TTL both calls repeat');
+});
+
+test('fireworks: numbered keys read per-account slugs, and no key makes zero fetches', async () => {
+  const env = {
+    FIREWORKS_API_KEY: 'test-key-1111',
+    FIREWORKS_ACCOUNT_SLUG: 'acme',
+    FIREWORKS_API_KEY_2: 'test-key-2222',
+    FIREWORKS_API_KEY_LABEL_2: 'other',
+    FIREWORKS_ACCOUNT_SLUG_2: 'other-co',
+  } as NodeJS.ProcessEnv;
+  const { calls, res } = await fireworksRun(fireworksRespond(), env);
+  assert.deepEqual(
+    calls.map((c) => c.url.split('/billing')[0]),
+    ['https://api.fireworks.ai/v1/accounts/acme', 'https://api.fireworks.ai/v1/accounts/other-co'],
+  );
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.account]),
+    [
+      ['fireworks-spend', 'key ····1111'],
+      ['fireworks-spend-2', 'other'],
+    ],
+  );
+  assert.ok(!rsText(res).includes('test-key-'));
+  rsFinalize(rsCard('fireworks'), res);
+
+  const none = await fireworksRun(fireworksRespond(), {} as NodeJS.ProcessEnv);
+  assert.equal(none.calls.length, 0);
+  assert.equal(none.res[0].model_id, 'fireworks-spend');
+  assert.equal(none.res[0].unavailable_reason, 'set FIREWORKS_API_KEY (app.fireworks.ai → API Keys)');
+});
+
+// -----------------------------------------------------------------------------
+// huggingface: month-to-date billable Inference Providers spend as an INFO row
+// -----------------------------------------------------------------------------
+import * as huggingFaceMod from '../src/scraper/providers/huggingface.js';
+
+// 2025-12-01T00:00:00Z = 1764547200 ; rsNowMs / 1000 = 1765000000
+const hfUrl = 'https://huggingface.co/api/settings/billing/usage-v2?startDate=1764547200&endDate=1765000000';
+const hfEnv = { HF_TOKEN: 'test-key-123' } as NodeJS.ProcessEnv;
+
+function hfBody(inference: unknown): unknown {
+  return { usage: { inferenceProviders: inference } };
+}
+const hfHealthy = hfBody({
+  usedNanoUsd: 3_500_000_000,
+  includedNanoUsd: 2_000_000_000,
+  limitNanoUsd: 10_000_000_000,
+  numRequests: 42,
+});
+
+async function hfRun(body: unknown, env: NodeJS.ProcessEnv = hfEnv) {
+  const { calls, fetchJson } = rsFetchJson(() => body);
+  const res = await huggingFaceMod.scrapeHuggingFace({ fetchJson, env, nowMs: () => rsNowMs, cache: new Map() });
+  return { calls, res };
+}
+
+test('huggingface: card contract, module surface and SCRAPERS registration', () => {
+  const card = rsCard('huggingface');
+  assert.deepEqual(
+    {
+      id: card.id,
+      label: card.label,
+      company: card.company,
+      url: card.url,
+      website: card.website,
+      palette: card.palette,
+      order: card.order,
+      shown: card.shown,
+    },
+    {
+      id: 'huggingface',
+      label: 'Hugging Face',
+      company: 'Hugging Face',
+      url: 'https://huggingface.co/settings/billing',
+      website: 'https://huggingface.co',
+      palette: 'emerald',
+      order: 370,
+      shown: false,
+    },
+  );
+  assert.deepEqual(card.aliases, ['huggingface', 'hf', 'hugging face inference']);
+  assert.deepEqual(card.usage, {});
+  assert.equal(card.billing, undefined);
+  assert.deepEqual(card.windows, [
+    { id: 'huggingface-spend', label: 'Inference spend', kind: 'other', tier: 'metered', display: 'note', optional: true },
+  ]);
+  assert.ok((card.notes ?? '').includes('HF_TOKEN'));
+  assert.ok((card.notes ?? '').length <= 500);
+  assert.deepEqual(Object.keys(huggingFaceMod), ['scrapeHuggingFace']);
+  const asScraper: scraperBase.ProviderScraper = huggingFaceMod.scrapeHuggingFace;
+  assert.equal(SCRAPERS['huggingface'], asScraper);
+});
+
+test('huggingface: billable is max(0, used - included) in nano-USD, as a non-routing INFO row', async () => {
+  const card = rsCard('huggingface');
+  const { calls, res } = await hfRun(hfHealthy);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, hfUrl);
+  assert.equal(calls[0].init?.method, 'GET');
+  assert.equal(calls[0].init?.redirect, 'manual');
+  assert.deepEqual(rsHeaders(calls[0].init), { Authorization: 'Bearer test-key-123', Accept: 'application/json' });
+
+  assert.equal(res.length, 1);
+  const row = res[0];
+  assert.equal(row.model_id, 'huggingface-spend');
+  assert.equal(row.info_only, true);
+  assert.equal(row.capacity.balance_count, 1.5);
+  assert.equal(row.capacity.balance_unit_label, 'USD billable this month');
+  assert.equal(row.capacity.backup_enabled, undefined);
+  assert.equal(
+    row.notes,
+    'Inference Providers: $3.50 gross, $2.00 included, spending limit $10.00; prepaid wallet not readable with a token',
+  );
+  assert.deepEqual(reconcileCardWindows(card, res), res);
+
+  const fin = rsFinalize(card, res);
+  assert.equal(bucketStatus(fin[0]), 'info');
+  assert.equal(providerAvailability(card, fin), 'info');
+  assert.equal(nextPickEligible(rsSpecFor(card), fin)(fin[0]), false);
+  assert.equal(usableBackup(fin[0]), false);
+  assert.equal(accountHasHeadroom(card, fin), accountHasHeadroom(card, []));
+
+  const covered = await hfRun(hfBody({ usedNanoUsd: 500_000_000, includedNanoUsd: 2_000_000_000 }));
+  assert.equal(covered.res[0].capacity.balance_count, 0, 'usage inside the included amount bills $0');
+  assert.ok(!(covered.res[0].notes ?? '').includes('spending limit'));
+});
+
+test('huggingface: missing or malformed amounts become UNAVAILABLE, never a $0 guess', async () => {
+  const card = rsCard('huggingface');
+  const bad: unknown[] = [
+    hfBody({ usedNanoUsd: 'abc', includedNanoUsd: 0 }),
+    hfBody({ usedNanoUsd: '', includedNanoUsd: 0 }),
+    hfBody({ usedNanoUsd: -1, includedNanoUsd: 0 }),
+    hfBody({ usedNanoUsd: 5 }),
+    hfBody({ includedNanoUsd: 5 }),
+    hfBody(null),
+    { usage: {} },
+    { usage: null },
+    null,
+    [],
+  ];
+  for (const body of bad) {
+    const { res } = await hfRun(body);
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'huggingface-spend');
+    assert.equal(res[0].unavailable, true);
+    assert.equal(res[0].unavailable_reason, 'Hugging Face billing response missing inferenceProviders usage (shape changed)');
+    assert.equal(res[0].capacity.balance_count, undefined);
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('huggingface: HTTP failures stay on the declared id with secret-free reasons', async () => {
+  const card = rsCard('huggingface');
+  const cases: Array<[Error, string]> = [
+    [rsHttpError(401), 'Hugging Face key rejected (HTTP 401)'],
+    [rsHttpError(403), 'Hugging Face token lacks billing access (HTTP 403) — use a classic read token or enable Billing read'],
+    [rsHttpError(429, 8), 'Hugging Face rate limited (HTTP 429) — retry in 8s'],
+    [rsHttpError(302), 'Hugging Face redirect not followed (HTTP 302)'],
+    [rsHttpError(500), 'Hugging Face request failed (HTTP 500)'],
+    [new Error('invalid JSON test-key-123'), 'Hugging Face request failed, timed out or returned invalid JSON'],
+  ];
+  for (const [err, reason] of cases) {
+    const { fetchJson } = rsFetchJson(() => {
+      throw err;
+    });
+    const res = await huggingFaceMod.scrapeHuggingFace({ fetchJson, env: hfEnv, nowMs: () => rsNowMs, cache: new Map() });
+    assert.equal(res.length, 1);
+    assert.equal(res[0].model_id, 'huggingface-spend');
+    assert.equal(res[0].unavailable_reason, reason);
+    assert.ok(!rsText(res).includes('test-key-123') && !rsText(res).includes('BODY-LEAK'));
+    assert.deepEqual(reconcileCardWindows(card, res), res);
+    rsFinalize(card, res);
+  }
+});
+
+test('huggingface: results are memoized per token and month, and the month rolls the key', async () => {
+  const cache: ttlCacheMod.TtlCache<scraperBase.RawBucket[]> = new Map();
+  let now = rsNowMs;
+  const { calls, fetchJson } = rsFetchJson(() => hfHealthy);
+  const run = () => huggingFaceMod.scrapeHuggingFace({ fetchJson, env: hfEnv, nowMs: () => now, cache });
+  await run();
+  now += 299_000;
+  await run();
+  assert.equal(calls.length, 1, 'inside the 5 minute TTL: no refetch');
+  now += 2_000;
+  await run();
+  assert.equal(calls.length, 2, 'after the TTL: one refetch');
+  now = Date.UTC(2026, 0, 1, 0, 0, 5);
+  await run();
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].url.includes(`startDate=${Date.UTC(2026, 0, 1) / 1000}&`));
+});
+
+test('huggingface: numbered tokens suffix ids, and no token makes zero fetches', async () => {
+  const env = {
+    HF_TOKEN: 'test-key-1111',
+    HF_TOKEN_LABEL: 'me',
+    HF_TOKEN_2: 'test-key-2222',
+  } as NodeJS.ProcessEnv;
+  const { calls, res } = await hfRun(hfHealthy, env);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(
+    res.map((b) => [b.model_id, b.account]),
+    [
+      ['huggingface-spend', 'me'],
+      ['huggingface-spend-2', 'key ····2222'],
+    ],
+  );
+  assert.ok(!rsText(res).includes('test-key-'));
+  rsFinalize(rsCard('huggingface'), res);
+
+  const none = await hfRun(hfHealthy, {} as NodeJS.ProcessEnv);
+  assert.equal(none.calls.length, 0);
+  assert.equal(none.res[0].model_id, 'huggingface-spend');
+  assert.equal(
+    none.res[0].unavailable_reason,
+    'set HF_TOKEN (huggingface.co/settings/tokens; a fine-grained token needs Billing read)',
+  );
+});
+
+// -----------------------------------------------------------------------------
+// scraperless audit: the 20 cards that intentionally keep no scraper
+// -----------------------------------------------------------------------------
+test('scraperless audit: 20 audited cards stay unregistered and SCRAPERS has exactly 27 keys', () => {
+  const scraperless = [
+    'azure-openai', 'baidu', 'bedrock', 'cerebras', 'chutes', 'cohere', 'google', 'groq', 'hunyuan', 'lambda',
+    'lmstudio', 'mistral', 'nebius', 'ollama', 'replicate', 'requesty', 'sambanova', 'siliconflow', 'vertex', 'volcengine',
+  ];
+  const scrapers = ['novita', 'hyperbolic', 'vercel-ai', 'opencode-zen', 'together', 'fireworks', 'huggingface'];
+  assert.equal(scraperless.length, 20);
+  assert.equal(Object.keys(SCRAPERS).length, 27);
+  for (const id of scraperless) {
+    assert.equal(id in SCRAPERS, false, `${id} must stay scraperless`);
+    const card = rsCard(id);
+    assert.equal(card.shown, false, `${id} ships hidden`);
+    assert.deepEqual(card.windows, [], `${id} declares no windows`);
+  }
+  for (const id of scrapers) {
+    assert.equal(typeof SCRAPERS[id], 'function', `${id} must be registered`);
+    assert.equal(rsCard(id).shown, false, `${id} ships hidden`);
+  }
+  assert.equal(typeof SCRAPERS['ollama-cloud'], 'function');
+  assert.equal(SCRAPERS['ollama'], undefined);
+  assert.equal(scraperless.filter((id) => scrapers.includes(id)).length, 0);
 });

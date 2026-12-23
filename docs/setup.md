@@ -32,6 +32,13 @@ Environment variables already present in your OS/user environment always win, so
 | `trae` | Trae | Intl USD allowance (basic + bonus) or CN credits pool (hidden card, `shown: false`) | Intl: `TRAE_ACCESS_TOKEN` (IDE JWT); CN: `TRAE_COOKIE` (`.trae.cn` Cookie header from `api.trae.cn` DevTools); optional `TRAE_REGION`, `TRAE_GLOBAL_CLUSTER`, `TRAE_DEVICE_ID` | `api-sg-central.trae.ai` or `api-us-east.trae.ai` `/trae/api/v1/pay/user_current_entitlement_list` · `api.trae.cn/cloudide/api/v3/common/GetUserToken` + `api.trae.cn/trae/api/v2/pay/user_current_entitlement_list` |
 | `perplexity` | Perplexity | Consumer web remaining query counts (Pro Search, Deep Research, Labs, Agentic Research) as `INFO` count rows — no denominators or reset countdowns (hidden card, `shown: false`) | `PERPLEXITY_SESSION_TOKEN` (session JWT, Bearer — wins over cookie) or `PERPLEXITY_COOKIE` (full Cookie header); optional `PERPLEXITY_USER_AGENT` | `www.perplexity.ai/rest/rate-limit/all` (GET only) |
 | `llama-cpp` | llama.cpp | Local `llama-server` runtime status (model alias, busy/total slots, per-slot `n_ctx`, sleeping flag, deferred requests) as ONE `INFO` note row — no quota bars (hidden card, `shown: false`) | `LLAMA_CPP_API_KEY` (matches `llama-server --api-key`, Bearer on `/props`/`/slots`/`/metrics` only) with `LLAMA_API_KEY` fallback; optional `LLAMA_CPP_BASE_URL` connection override (default `http://127.0.0.1:9931`) | local `<LLAMA_CPP_BASE_URL>` `/health` · `/props` · `/slots` · `/metrics` (GET only) |
+| `novita` | Novita AI | Prepaid credit balance as a funded backup row (hidden card, `shown: false`) | `NOVITA_API_KEY` (novita.ai console → API Keys) | `api.novita.ai/openapi/v1/billing/balance/detail` |
+| `hyperbolic` | Hyperbolic | Prepaid credits in Hyperbolic's own units, funded backup row (hidden card, `shown: false`) | `HYPERBOLIC_API_KEY` (app.hyperbolic.xyz → Settings) | `api.hyperbolic.xyz/billing/get_current_balance` |
+| `vercel-ai` | Vercel AI Gateway | Team credits (funded backup) + Token Pass 5-hour window when the team has one (hidden card, `shown: false`) | `AI_GATEWAY_API_KEY` (a team AI Gateway key) | `ai-gateway.vercel.sh/v1/credits` |
+| `opencode-zen` | OpenCode Zen | OpenCode Go subscription 5h + weekly + monthly percent windows (hidden card, `shown: false`) | `OPENCODE_API_KEY` (opencode.ai → Zen → API Keys; Go plan required) | `opencode.ai/zen/go/v1/usage` |
+| `together` | Together AI | Month-to-date USD spend as an `INFO` count (no balance API; hidden card, `shown: false`) | `TOGETHER_API_KEY` (a project API key) | `api.together.ai/v1/billing/usage` |
+| `fireworks` | Fireworks AI | Last-30-days USD spend as an `INFO` count (no balance API; hidden card, `shown: false`) | `FIREWORKS_API_KEY`; `FIREWORKS_ACCOUNT_SLUG` only when the key sees several accounts | `api.fireworks.ai/v1/accounts` · `…/accounts/{slug}/billing/summary` |
+| `huggingface` | Hugging Face | Month-to-date billable Inference Providers USD as an `INFO` count (hidden card, `shown: false`) | `HF_TOKEN` (classic read, or fine-grained with Billing read) | `huggingface.co/api/settings/billing/usage-v2` |
 | `qwen` | Qwen | *no public API* | — (read from `~/.qwen/settings.json`) | — |
 
 ### Claude — needs one manual step
@@ -633,6 +640,142 @@ uses only `model_alias` (fallback `'model loaded'`), slot busy/total numbers,
 between-scrape throughput gauges are never converted into 1h/5h/24h historical
 rollups or `used_pct` bars. Show the hidden card from the Cards view (or user card
 override `"shown": true`) when running a local `llama-server`.
+
+### Novita AI — prepaid balance (`novita`)
+
+One metered row from `GET https://api.novita.ai/openapi/v1/billing/balance/detail`
+(`Authorization: Bearer`). Every amount is an integer string in **1/10000 USD**
+(`10000` = $1.00). `availableBalance` (cash top-ups plus the credit limit) is what
+a request can spend, so it becomes `balance_usd` with `backup_enabled: true`. A
+zero or negative balance shows UNAVAILABLE instead of a `$0` row so an empty wallet
+never wins next pick. The card ships `shown: false`; show it in the Cards view.
+
+```bash
+NOVITA_API_KEY=
+```
+
+### Hyperbolic — prepaid credits (`hyperbolic`)
+
+One metered row from `GET https://api.hyperbolic.xyz/billing/get_current_balance`
+(`{ "credits": <number> }`). The endpoint is what Hyperbolic's dashboard and the
+Eliza/AgentKit plugins call, but it is not in a published API reference and the
+unit of `credits` is only community-attested, so the number is shown verbatim as
+credits (`balance_credits`, like ChatGPT's) and never converted to USD. Zero shows
+UNAVAILABLE. After setting your key, compare the card with the Hyperbolic dashboard
+once to confirm the number matches.
+
+```bash
+HYPERBOLIC_API_KEY=
+```
+
+### Vercel AI Gateway — team credits and Token Pass (`vercel-ai`)
+
+`GET https://ai-gateway.vercel.sh/v1/credits` returns decimal USD strings:
+`balance` (prepaid AI Gateway Credits, excluding Token Pass credit) becomes the
+funded-backup metered row, and an active Token Pass `window` (fixed 5 hours,
+$5/month pass) becomes the `Token Pass 5h` plan row. The window's free headroom is
+`min(limit - used, pass.remaining)` — with $1 left for the month at most 25% of a
+$4 window is really available, and the monthly reset then applies. An idle window
+has no reset time yet, so it reports `reset unknown`. Once the pass is spent,
+requests draw on the credits balance. Zero credits show UNAVAILABLE. A team without
+a pass simply has no 5h row.
+
+```bash
+AI_GATEWAY_API_KEY=
+```
+
+### OpenCode — Go subscription windows (`opencode-zen`)
+
+`GET https://opencode.ai/zen/go/v1/usage` with the OpenCode API key returns
+`usage.rolling`, `usage.weekly` and `usage.monthly`, each `{ status, percent,
+resetsAt }` — `percent` is already **used** percent and `resetsAt` is computed
+server-side (the monthly window anchors on the subscription anniversary). They
+become the 5 hour, Weekly and Monthly plan rows; a `rate-limited` status forces
+100%. A key without an OpenCode Go subscription gets 403 and the card shows one
+UNAVAILABLE row. The pay-as-you-go Zen balance has no key-authenticated endpoint
+(console session only) and is deliberately not read. The endpoint is source-verified
+against two independent clients; if OpenCode starts requiring extra headers the card
+will show an HTTP-status reason.
+
+```bash
+OPENCODE_API_KEY=
+```
+### Together AI — month-to-date spend (`together`)
+
+`GET https://api.together.ai/v1/billing/usage?month=YYYY-MM&granularity=day&limit=1000`
+(project API key) returns USD line items through yesterday (UTC). The card sums
+every line-item `cost` into one **INFO** count — Together exposes no balance, so
+the row never becomes routable capacity, a plan bar or a next pick. A non-USD report
+or an unexpected `next_cursor` shows UNAVAILABLE instead of a partial total. The
+result is cached for 5 minutes (failures for 1 minute, longer after a 429
+`Retry-After`).
+
+```bash
+TOGETHER_API_KEY=
+```
+
+### Fireworks AI — last-30-days spend (`fireworks`)
+
+The card lists the key's accounts (`GET https://api.fireworks.ai/v1/accounts`),
+then reads `GET /v1/accounts/{slug}/billing/summary?startTime=…&endTime=…` for the
+last 30 days. Costs are Google-Money shaped (`units` string + `nanos / 1e9`); only
+USD line items count. Fireworks has no balance API, so the result is one **INFO**
+count that never becomes routable capacity. A key that sees several accounts shows
+UNAVAILABLE until `FIREWORKS_ACCOUNT_SLUG` (or `_2`, … per key) names the one to
+meter — the card never guesses an org. With a slug set, discovery is skipped.
+Cached for 5 minutes.
+
+```bash
+FIREWORKS_API_KEY=
+FIREWORKS_ACCOUNT_SLUG=
+```
+
+### Hugging Face — month-to-date Inference spend (`huggingface`)
+
+`GET https://huggingface.co/api/settings/billing/usage-v2?startDate=<unix>&endDate=<unix>`
+returns `usage.inferenceProviders.{usedNanoUsd, includedNanoUsd, limitNanoUsd}`.
+The card shows `max(0, used - included) / 1e9` USD as one **INFO** count — exactly
+what the billing page charges — with gross, included and any spending limit in the
+notes. The response is undocumented upstream (field names are source-verified against
+CodexBar), so anything that stops matching shows UNAVAILABLE. A 403 means the token
+lacks Billing read. The prepaid compute-credit wallet only appears to a browser
+session and is not read. Cached for 5 minutes.
+
+```bash
+HF_TOKEN=
+```
+
+### Cards without a quota API
+
+Twenty of the shipped cards intentionally have **no** `SCRAPERS` entry. For each, the
+read-only, env-credentialed, non-billable endpoint that would be needed either does
+not exist, is retired, or needs cookies / cloud IAM signing this project refuses to
+take on (browser-cookie stores, SigV4/TC3/V4 signing, SDKs). They keep `shown: false`
+and `"windows": []`, so `collectCardBuckets()` renders one UNAVAILABLE row ("no
+scraper registered for this card yet") if you show one — never a made-up number.
+
+| Card id | Why there is no scraper |
+|---|---|
+| `azure-openai` | Azure OpenAI has no key-authenticated quota or balance read; spend and quota live in Azure Cost Management / Resource Manager behind Entra (IAM) tokens. CodexBar's own Azure provider only validates a deployment. |
+| `baidu` | ERNIE / Qianfan balance needs Baidu Cloud AK/SK request signing; no env-key balance route was found. |
+| `bedrock` | Needs AWS SigV4 plus Cost Explorer (billed $0.01 per request) or CloudWatch; no env-key quota read, and a polling scraper would add AWS charges. |
+| `cerebras` | Rate limits and billing are console-only; no usage or balance API with an API key was found. |
+| `chutes` | `/users/me/subscription_usage` and `/users/me/quotas` exist (401 without a key) but Chutes' OpenAPI types both responses as plain `string`; CodexBar needs ~300 lines of heuristic parsing. Not implemented rather than guessing fields. |
+| `cohere` | Only per-key rate limits; no balance or usage endpoint. |
+| `google` | AI Studio / Gemini API has no quota or balance endpoint for an API key (limits are per project in the console). Distinct from `gemini` (Antigravity) and `gemini-app`. |
+| `groq` | Spend and usage are only visible to a console browser session (Stytch cookie); an API key sees per-minute rate-limit headers on inference responses only. |
+| `hunyuan` | Tencent Cloud `DescribeAccountBalance` needs TC3-HMAC-SHA256 signing and reports the whole cloud account balance, not Hunyuan quota. |
+| `lambda` | No balance or usage endpoint in Lambda Cloud or the Inference API (console only). |
+| `lmstudio` | Local runtime with no quota. A status row would only repeat the `llama-cpp` runtime pattern, so it stays a template. |
+| `mistral` | Billing usage and credits are only served to an `admin.mistral.ai` browser session (cookies). |
+| `nebius` | Token Factory has no balance endpoint (a feature request is open); the balance is shown in the console only. |
+| `ollama` | Local daemon. AGENTS.md pins local `ollama` scraperless; Ollama Cloud is the separate `ollama-cloud` card. |
+| `replicate` | Spend and credit are only served to a replicate.com browser session (cookies); the API token is not a website credential. |
+| `requesty` | Only per-key usage statistics via a management key and a key UUID (`GET api-v2.requesty.ai/v1/manage/apikey/{id}/usage` with a request body); no balance. |
+| `sambanova` | No balance or usage API was found. |
+| `siliconflow` | `GET /v1/user/info` is retired: `api.siliconflow.com` answers HTTP 410 (code 20092) and CodexBar documents the China API retirement on 2026-08-14; the balance is now console-session only. |
+| `vertex` | Quota comes from Cloud Monitoring and needs gcloud ADC OAuth, not an env key. |
+| `volcengine` | `QueryBalanceAcct` needs Volcengine AK/SK V4 signing. |
 
 ### Qwen — no public quota endpoint
 
