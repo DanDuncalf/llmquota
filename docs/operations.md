@@ -48,6 +48,41 @@ Verification for any non-trivial change: `npm run typecheck` must pass.
 | `src/agent/` | `npm run test:agent` (needs the dashboard or a fresh `data/state.json`) |
 | Any card-related code | `npm run typecheck && npm run cards:check && npm run ui:build` |
 
+## Releasing and pushing
+
+**Rule: every push to a shared branch carries a version label** — an annotated
+git tag `v<version>` that matches `package.json` `version`. Do not push branch
+commits to `master` without its `v*` tag going along in the same push.
+
+Release + push checklist:
+
+1. **Verify clean tree and gates.** `git status --short` clean; run
+   `npm run typecheck`, `npm test`, `npm run cards:check` (and
+   `npm run ui:build` with rebuilt `dist-ui/` committed whenever `src/ui/**`
+   changed). Never stage `data/` state or `.env`.
+2. **Pick a fresh version.** Check remote tags first — tags are never reused or
+   moved: `git ls-remote --tags origin v0.13.0` must print nothing for the new
+   version. Bump with `npm version <patch|minor|major> --no-git-tag-version`
+   (syncs `package-lock.json`; `src/version.ts` reads `package.json`).
+3. **Update README Version history** in the same commit: new version row with
+   release date (`YYYY-MM-DD`) and concise highlights. For 0.13.0 prepared from
+   local history since 0.12.0, `package.json` and `package-lock.json` are
+   already `0.13.0` — only confirm the README row and create the tag.
+4. **Commit and tag (annotated):**
+   ```bash
+   git add package.json package-lock.json README.md
+   git commit -m "chore(release): v0.13.0"   # use the chosen version
+   git tag -a v0.13.0 -m "v0.13.0"          # annotated tag = version label
+   ```
+5. **Push branch and tag together:**
+   ```bash
+   git push --follow-tags origin master
+   git ls-remote origin refs/heads/master refs/tags/v0.13.0
+   ```
+   `--follow-tags` pushes annotated tags that point at commits in the push. For
+   a non-default branch pass the tag explicitly (`git push origin <branch>
+   v0.13.0`). Never push local-only branches such as `local/runbook`.
+
 ## Running the scraper as a service
 
 Ready-made service definitions ship in `scripts/` — install steps are in each

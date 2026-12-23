@@ -17,6 +17,27 @@ runtime version — `src/version.ts` derives from it) and the README **Version
 history** table. Use `npm version <ver> --no-git-tag-version` so
 `package-lock.json` stays in sync automatically.
 
+## Pushing and version labels
+
+- **Every push must carry a version label.** Never `git push` branch commits
+  without an annotated version tag `v<version>` (matching `package.json`
+  `version`) going along in the same push. Use `git push --follow-tags origin
+  <branch>` with annotated tags, or pass `v<version>` explicitly.
+- **Bump and tag before each push to `master`.** Every push that advances
+  `master` to a new release bumps `package.json` with
+  `npm version <patch|minor|major> --no-git-tag-version` (unless preparing a
+  first push of an already-bumped unpushed version like `0.13.0`), updates the
+  README **Version history** row (version, release date, highlights) in a
+  release commit, and puts annotated tag `v<version>` on that commit.
+- **Never reuse or move a tag.** Check `git ls-remote --tags origin v<version>`
+  first: if that tag already exists on the remote, bump to a new version
+  instead. Never delete or force-update a pushed tag, never force-push `master`
+  unless the user explicitly asks, and never push `data/` state or secrets.
+- Run the verification gates in
+  [`docs/operations.md#verification`](docs/operations.md#verification) before
+  tagging. Full step-by-step release/push runbook:
+  [`docs/operations.md#releasing-and-pushing`](docs/operations.md#releasing-and-pushing).
+
 ## Invariants
 
 ### Data contract
