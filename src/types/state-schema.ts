@@ -128,6 +128,7 @@ const UsagePulseSchema = z.object({
   providers: z.array(
     z.object({
       provider: ProviderId,
+      account: z.string().optional(),
       end_ms: z.number(),
       last_activity_ms: z.number().optional(),
       models: z.array(UsagePulseModelSchema),

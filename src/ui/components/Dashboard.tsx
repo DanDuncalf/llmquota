@@ -39,6 +39,7 @@ import type {
 import {
   formatPulseRefresh,
   formatPulseView,
+  pulseKeyOf,
   PULSE_REFRESH_DEFAULT,
   PULSE_REFRESH_OPTIONS,
   PULSE_VIEW_DEFAULT,
@@ -528,9 +529,9 @@ export function Dashboard() {
     return map;
   }, [state.data]);
 
-  const pulseByProvider = useMemo(() => {
+  const pulseByKey = useMemo(() => {
     const map = new Map<string, import('../../types/quota.js').UsagePulseProvider>();
-    for (const p of state.data?.state.usage_pulse?.providers ?? []) map.set(p.provider, p);
+    for (const p of state.data?.state.usage_pulse?.providers ?? []) map.set(pulseKeyOf(p), p);
     return map;
   }, [state.data]);
 
@@ -655,7 +656,7 @@ export function Dashboard() {
                       account={account}
                       buckets={buckets}
                       models={modelsByProvider.get(accountKey({ provider, account }))}
-                      pulse={pulseByProvider.get(provider)}
+                      pulse={pulseByKey.get(pulseKeyOf({ provider, account }))}
                       refresh={refreshInfoFor(provider)}
                       view={viewInfoFor(provider)}
                       alerts={alertInfoFor(provider)}

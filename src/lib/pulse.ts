@@ -51,6 +51,11 @@ export function pulseRangeFor(viewSeconds: number): PulseRangeSpec | undefined {
   return PULSE_RANGES.find((r) => r.range_ms === viewSeconds * 1000);
 }
 
+/** Key for a pulse series: bare provider when unscoped, else provider\0account. */
+export function pulseKeyOf(p: { provider: string; account?: string }): string {
+  return p.account ? `${p.provider}\u0000${p.account}` : p.provider;
+}
+
 export function isValidPulseView(value: unknown): value is number {
   return typeof value === 'number' && PULSE_VIEW_OPTIONS.includes(value);
 }

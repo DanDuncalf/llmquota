@@ -532,7 +532,10 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
   `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`
   (`PLANNER_RESPONSE` `input_tokens` / `cache_read_tokens` / `output_tokens`);
   that source forces the provider to `gemini` because its Gemini/Claude/GPT
-  models all draw on the Antigravity account's pools. Every shown card gets an
+  models all draw on the Antigravity account's pools, and stamps pulse `account`
+  from `antigravity-cli/log/cli-*.log` conversation-to-email records so each
+  per-account card draws only its own graph (`pulseKeyOf` in `src/lib/pulse.ts`).
+  Every shown card gets an
   idle `usage_pulse` entry at daemon boot (and when a card is newly shown) so
   scheduling and smart-quiet work before that provider has local transcript
   activity. The UI draws the header sparkline only when the selected range has

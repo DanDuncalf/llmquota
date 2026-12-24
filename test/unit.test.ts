@@ -57,13 +57,14 @@ import {
   rankAvailability,
   rankUtilization,
 } from '../src/lib/utilization.js';
-import { attributeProvider, parseAgyRecord } from '../src/scraper/usage/local-usage.js';
+import { attributeProvider, parseAgyRecord, parseClaudeRecord, UsageTracker, collectAgyConversationAccounts } from '../src/scraper/usage/local-usage.js';
 import {
   formatPulseView,
   isValidPulseView,
   PULSE_BUCKET_MS,
   PULSE_BUCKETS,
   PULSE_DOMAIN_MS,
+  pulseKeyOf,
 } from '../src/lib/pulse.js';
 import {
   applyPulseSettingsPatch,
@@ -10567,4 +10568,163 @@ test('expiring: queryState accepts sort expiring', () => {
   assert.equal(res.ok, true);
   assert.ok(res.providers.every((p) => p.provider === 'anthropic'));
   assert.ok(res.providers.length >= 1);
+});
+
+type TrackerIngestBridge = {
+  ingestLine: (
+    file: string,
+    source: unknown,
+    o: Record<string, unknown>,
+    state: { model: string },
+    cutoff: number,
+    now: number,
+  ) => void;
+  filterEvents: (keep: (e: { file: string; msgId?: string }) => boolean) => void;
+};
+
+function claudeLine(msgId: string, ts: string, uuid: string, out = 100) {
+  return {
+    type: 'assistant',
+    uuid,
+    timestamp: ts,
+    message: {
+      id: msgId,
+      model: 'claude-opus-5-6',
+      usage: {
+        input_tokens: 10,
+        output_tokens: out,
+        cache_read_input_tokens: 500,
+        cache_creation_input_tokens: 50,
+      },
+    },
+  };
+}
+
+test('local-usage: Claude content-block lines sharing message.id count once in usage and pulse', () => {
+  const tracker = new UsageTracker();
+  const bridge = tracker as unknown as TrackerIngestBridge;
+  const src = { name: 'claude', hint: 'anthropic', parse: parseClaudeRecord };
+  const now = Date.parse('2026-12-24T20:00:00Z');
+  const cutoff = now - 26 * 3600 * 1000;
+  const state = { model: '' };
+  const ts = '2026-12-24T19:59:00.000Z';
+
+  bridge.ingestLine('/p/a.jsonl', src, claudeLine('msg_1', ts, 'u1'), state, cutoff, now);
+  bridge.ingestLine('/p/a.jsonl', src, claudeLine('msg_1', ts, 'u2'), state, cutoff, now);
+  bridge.ingestLine('/p/a.jsonl', src, claudeLine('msg_2', ts, 'u3'), state, cutoff, now);
+
+  const events = tracker.usageEvents(now);
+  assert.equal(events.length, 2);
+  const expectedTotal = 10 + 100 + 500 + 50;
+  assert.equal(events.reduce((s, e) => s + e.input + e.output + e.cacheRead + e.cacheWrite, 0), 2 * expectedTotal);
+
+  const pulse = tracker.snapshot(now);
+  const anthropic = pulse.providers.find((p) => p.provider === 'anthropic');
+  assert.ok(anthropic);
+  const model = anthropic.models.find((m) => m.model === 'claude-opus-5-6');
+  assert.ok(model);
+  const modelTotal = [...model.cached, ...model.output, ...model.uncached].reduce((a, b) => a + b, 0);
+  assert.equal(modelTotal, 2 * expectedTotal);
+});
+
+test('local-usage: Claude message.id dedupe survives separate batches and clears on file drop', () => {
+  const tracker = new UsageTracker();
+  const bridge = tracker as unknown as TrackerIngestBridge;
+  const src = { name: 'claude', hint: 'anthropic', parse: parseClaudeRecord };
+  const now = Date.parse('2026-12-24T20:00:00Z');
+  const cutoff = now - 26 * 3600 * 1000;
+  const ts = '2026-12-24T19:59:30.000Z';
+
+  bridge.ingestLine('/p/a.jsonl', src, claudeLine('msg_a', ts, 'u1'), { model: '' }, cutoff, now);
+  bridge.ingestLine('/p/a.jsonl', src, claudeLine('msg_a', ts, 'u2'), { model: '' }, cutoff, now);
+  bridge.ingestLine('/p/b.jsonl', src, claudeLine('msg_b', ts, 'u3'), { model: '' }, cutoff, now);
+  assert.equal(tracker.usageEvents(now).length, 2);
+
+  bridge.filterEvents((e) => e.file !== '/p/a.jsonl');
+  assert.equal(tracker.usageEvents(now).length, 1);
+
+  bridge.ingestLine('/p/a.jsonl', src, claudeLine('msg_a', ts, 'u4'), { model: '' }, cutoff, now);
+  bridge.ingestLine('/p/b.jsonl', src, claudeLine('msg_b', ts, 'u5'), { model: '' }, cutoff, now);
+  assert.equal(tracker.usageEvents(now).length, 2);
+});
+
+test('pulse: per-account Antigravity events build separate provider+account series and views', () => {
+  const now = Date.parse('2026-12-24T20:00:00Z');
+  const mk = (account: string | undefined, model: string, uncached: number) => ({
+    ts: now - 60_000,
+    provider: 'gemini',
+    ...(account ? { account } : {}),
+    model,
+    cached: 0,
+    output: 0,
+    uncached,
+  });
+  const pulse = buildUsagePulse([
+    mk('philround65535@gmail.com', 'gemini-4-hydrogen-high', 100),
+    mk('dan.duncalf@gmail.com', 'gemini-3-pro', 50),
+    mk(undefined, 'gemini-unscoped', 7),
+  ], now);
+
+  const entries = pulse.providers.filter((p) => p.provider === 'gemini');
+  assert.equal(entries.length, 3);
+  const byAcct = new Map(entries.map((p) => [p.account ?? '', p]));
+  assert.equal(byAcct.get('philround65535@gmail.com')?.models[0]?.uncached.reduce((a, b) => a + b, 0), 100);
+  assert.equal(byAcct.get('dan.duncalf@gmail.com')?.models[0]?.uncached.reduce((a, b) => a + b, 0), 50);
+  assert.equal(byAcct.get('')?.models[0]?.uncached.reduce((a, b) => a + b, 0), 7);
+
+  const philView = byAcct.get('philround65535@gmail.com')?.views?.[0];
+  assert.ok(philView);
+  assert.equal(philView.models[0]?.model, 'gemini-4-hydrogen-high');
+
+  assert.notEqual(
+    pulseKeyOf({ provider: 'gemini', account: 'dan.duncalf@gmail.com' }),
+    pulseKeyOf({ provider: 'gemini' }),
+  );
+  assert.equal(pulseKeyOf({ provider: 'anthropic' }), 'anthropic');
+});
+
+test('agy logs: collectAgyConversationAccounts maps conversations to the active auth email', () => {
+  const text = [
+    'I1224 08:00:00.000000     1 server.go:1] Streaming conversation 11111111-1111-1111-1111-111111111111',
+    'I1224 09:06:20.743684     265 server_oauth.go:390] applyAuthResult: email=philround65535@gmail.com, authMethod=consumer, quotaProject=',
+    'I1224 09:06:47.007856    1368 server.go:1629] Created conversation 22922dae-2672-47c4-8f7a-4aa79ee36f34 (backend=BACKEND_TYPE_UNSPECIFIED)',
+    'I1224 10:00:00.000000     265 server_oauth.go:390] applyAuthResult: email=dan.duncalf@gmail.com, authMethod=consumer, quotaProject=',
+    'I1224 10:05:00.000000    1368 server.go:4456] GetConversationDetail: found conversation 33333333-3333-3333-3333-333333333333 (active=true)',
+    'I1224 10:06:00.000000    1368 server.go:2344] Starting conversation update stream for 33333333-3333-3333-3333-333333333333',
+  ].join('\n');
+  const map = collectAgyConversationAccounts(text, 2026, new Map());
+  assert.equal(map.get('22922dae-2672-47c4-8f7a-4aa79ee36f34')?.email, 'philround65535@gmail.com');
+  assert.equal(map.get('33333333-3333-3333-3333-333333333333')?.email, 'dan.duncalf@gmail.com');
+  assert.equal(map.has('11111111-1111-1111-1111-111111111111'), false);
+  assert.equal(map.size, 2);
+  const expectedTs = new Date(2026, 11, 24, 9, 6, 47, 7).getTime();
+  assert.equal(map.get('22922dae-2672-47c4-8f7a-4aa79ee36f34')?.ts, expectedTs);
+});
+
+test('UsageTracker: agy events carry account into snapshot per account', () => {
+  const tracker = new UsageTracker();
+  (tracker as unknown as { agyAccountFor: (file: string) => string | undefined }).agyAccountFor =
+    (file) => (file.includes('conv-phil') ? 'philround65535@gmail.com' : file.includes('conv-dan') ? 'dan.duncalf@gmail.com' : undefined);
+  const bridge = tracker as unknown as TrackerIngestBridge;
+  const agySrc = { name: 'agy', hint: 'gemini', providerOverride: 'gemini', parse: parseAgyRecord };
+  const now = Date.parse('2026-12-24T20:00:00Z');
+  const cutoff = now - 26 * 3600_000;
+  const rec = (inTok: number, outTok: number) => ({
+    type: 'PLANNER_RESPONSE',
+    created_at: '2026-12-24T19:58:00.000Z',
+    input_tokens: inTok,
+    cache_read_tokens: 0,
+    output_tokens: outTok,
+  });
+  bridge.ingestLine('/fake/.gemini/antigravity-cli/brain/conv-phil/.system_generated/logs/transcript.jsonl', agySrc, rec(100, 20), { model: 'gemini-4-hydrogen-high' }, cutoff, now);
+  bridge.ingestLine('/fake/.gemini/antigravity-cli/brain/conv-dan/.system_generated/logs/transcript.jsonl', agySrc, rec(50, 10), { model: 'gemini-3-pro' }, cutoff, now);
+
+  const snap = tracker.snapshot(now);
+  const gem = snap.providers.filter((p) => p.provider === 'gemini');
+  assert.equal(gem.length, 2);
+  const phil = gem.find((p) => p.account === 'philround65535@gmail.com');
+  const dan = gem.find((p) => p.account === 'dan.duncalf@gmail.com');
+  assert.ok(phil && dan);
+  assert.equal(phil.models[0]?.model, 'gemini-4-hydrogen-high');
+  assert.equal(dan.models[0]?.model, 'gemini-3-pro');
 });

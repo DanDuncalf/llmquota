@@ -21,13 +21,14 @@ import type {
   UsagePulseProvider,
   UsagePulseView,
 } from '../../types/quota.js';
-import { PULSE_BUCKETS, PULSE_RANGES } from '../../lib/pulse.js';
+import { PULSE_BUCKETS, PULSE_RANGES, pulseKeyOf } from '../../lib/pulse.js';
 import type { PulseRangeSpec } from '../../lib/pulse.js';
 
 /** One token record with its three disjoint stacks. */
 export interface PulseEvent {
   ts: number;
   provider: Provider;
+  account?: string;
   model: string;
   cached: number;
   output: number;
@@ -94,26 +95,30 @@ export function buildUsagePulse(
   // The provider list covers providers seen before (quiet right now still get
   // an entry so smart-quiet and the black idle sparkline work across >15-minute
   // gaps and daemon restarts) plus every provider with token events.
-  const lastByProvider = new Map<string, number>();
-  const providerIds = new Set<string>();
-  for (const [provider, ts] of Object.entries(lastActivity)) {
+  const lastByKey = new Map<string, number>();
+  const keys = new Set<string>();
+  for (const [key, ts] of Object.entries(lastActivity)) {
     if (ts > 0) {
-      lastByProvider.set(provider, ts);
-      providerIds.add(provider);
+      lastByKey.set(key, ts);
+      keys.add(key);
     }
   }
   for (const e of events) {
     if (e.cached + e.output + e.uncached <= 0) continue;
-    providerIds.add(e.provider);
-    const prevLast = lastByProvider.get(e.provider) ?? 0;
-    if (e.ts > prevLast) lastByProvider.set(e.provider, e.ts);
+    const key = pulseKeyOf(e);
+    keys.add(key);
+    const prevLast = lastByKey.get(key) ?? 0;
+    if (e.ts > prevLast) lastByKey.set(key, e.ts);
   }
 
-  const providers: UsagePulseProvider[] = [...providerIds]
+  const providers: UsagePulseProvider[] = [...keys]
     .sort((a, b) => a.localeCompare(b))
-    .map((provider) => {
+    .map((key) => {
+      const sep = key.indexOf('\u0000');
+      const provider = (sep < 0 ? key : key.slice(0, sep)) as Provider;
+      const account = sep < 0 ? undefined : key.slice(sep + 1) || undefined;
       const own = events.filter(
-        (e) => e.provider === provider && e.cached + e.output + e.uncached > 0,
+        (e) => pulseKeyOf(e) === key && e.cached + e.output + e.uncached > 0,
       );
       const models = buildRangeModels(own, end, base);
       const views: UsagePulseView[] = [];
@@ -131,8 +136,9 @@ export function buildUsagePulse(
       }
       return {
         provider,
+        ...(account ? { account } : {}),
         end_ms: end,
-        last_activity_ms: lastByProvider.get(provider) ?? end,
+        last_activity_ms: lastByKey.get(key) ?? end,
         models,
         ...(views.length > 0 ? { views } : {}),
       } satisfies UsagePulseProvider;

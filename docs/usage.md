@@ -6,7 +6,7 @@ and documentation index, see [`../README.md`](../README.md).
 
 | Source | Location | Fields |
 |---|---|---|
-| Claude Code | `~/.claude/projects/**/*.jsonl` | `message.usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` |
+| Claude Code | `~/.claude/projects/**/*.jsonl` | `message.usage.{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}`, deduped by `message.id` (each content-block line repeats the full message usage) |
 | Codex CLI | `~/.codex/sessions/**/*.jsonl` | `token_count` → `info.last_token_usage` (per-turn delta) |
 | Kimi Code | `~/.kimi/sessions/**/wire.jsonl` | `StatusUpdate` → `payload.token_usage.{input_other,output,input_cache_read,input_cache_creation}` (model resolved from `~/.kimi/logs/kimi.log`) |
 | Kimi Code (legacy) | `~/.kimi-code/sessions/**/wire.jsonl` | `usage.record` → `model`, `{inputOther, output, inputCacheRead, inputCacheCreation}` |
@@ -69,7 +69,12 @@ configured with provider `deepinfra` (e.g. `zai-org/GLM-5.2`) therefore paints
 the DeepInfra graph and shows in the DeepInfra table. Antigravity
 transcripts (`PLANNER_RESPONSE` records) paint the Antigravity card for every
 model id the harness serves — Gemini, Claude and GPT models all draw on the
-linked Antigravity account's pools. Every shown card gets an idle pulse entry
+linked Antigravity account's pools. Because several Google accounts can share
+one Antigravity profile, pulse entries carry `account`: each conversation UUID
+is matched to the authenticated email in `antigravity-cli/log/cli-*.log`
+(`applyAuthResult` vs `Created/Streaming conversation`), and each account's
+card draws only its own series (no graph when that account has no tokens).
+Every shown card gets an idle pulse entry
 when the daemon starts (so its refresh schedule and smart-quiet work even
 before the source reports tokens), but the sparkline is only drawn when the
 selected range contains tokens — a card with no data shows no graph, so the

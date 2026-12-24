@@ -238,9 +238,11 @@ export function buildPulseSchedule(
   cardIds: string[],
   now = Date.now(),
 ): Record<string, PulseCardSchedule> {
-  const byProvider = new Map(
-    (state?.usage_pulse?.providers ?? []).map((p) => [p.provider, p] as const),
-  );
+  const byProvider = new Map<string, NonNullable<QuotaStateFile['usage_pulse']>['providers'][number]>();
+  for (const p of state?.usage_pulse?.providers ?? []) {
+    const prev = byProvider.get(p.provider);
+    if (!prev || (p.last_activity_ms ?? 0) >= (prev.last_activity_ms ?? 0)) byProvider.set(p.provider, p);
+  }
   const out: Record<string, PulseCardSchedule> = {};
   for (const id of cardIds) {
     const pulse = byProvider.get(id);

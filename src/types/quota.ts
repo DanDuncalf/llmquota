@@ -279,6 +279,8 @@ export interface UsagePulseView {
 
 export interface UsagePulseProvider {
   provider: Provider;
+  /** Present when the series is scoped to one account of a multi-account card (e.g. Antigravity). */
+  account?: string;
   /**
    * Exclusive end (epoch ms, aligned to the 15s bucket grid) of the newest
    * bucket for THIS card's last refresh. Per-card refresh rates mean cards can

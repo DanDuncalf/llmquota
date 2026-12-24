@@ -29,7 +29,7 @@ import { collectCardBuckets, finalizeBuckets } from './collect.js';
 import { loadRegistry } from '../cards/registry.js';
 import { UsageTracker, rollup, type LocalUsageResult } from './usage/local-usage.js';
 import { writeJsonAtomicWithRetry, withStateFileLock } from '../atomic-write.js';
-import { PULSE_BUCKET_MS, PULSE_BUCKETS } from '../lib/pulse.js';
+import { PULSE_BUCKET_MS, PULSE_BUCKETS, pulseKeyOf } from '../lib/pulse.js';
 import { fetchCatalogs, fetchDeepInfraMonthly } from './usage/catalogs.js';
 import { fetchDeepSeekPlatformUsage } from './usage/deepseek-platform.js';
 import { buildProviderModels } from './usage/build.js';
@@ -116,7 +116,7 @@ function seedPublishedPulse(): void {
       const raw = JSON.parse(fs.readFileSync(OUTPUT_PATH, 'utf8')) as Partial<QuotaStateFile>;
       if (raw.source === 'real') {
         for (const p of raw.usage_pulse?.providers ?? []) {
-          if (p.provider && Array.isArray(p.models)) publishedPulse.set(p.provider, p);
+          if (p.provider && Array.isArray(p.models)) publishedPulse.set(pulseKeyOf(p), p);
         }
         // A provider that was active >15m before boot has no pulse entry in the
         // old snapshot (and the baseline walk skips old files), but its last
@@ -283,16 +283,17 @@ function startPulseLoop(): void {
     const settings = loadPulseSettingsFile();
     const candidates = new Set<string>([...shownCardIds, ...publishedPulse.keys()]);
     const due: string[] = [];
-    for (const id of candidates) {
-      const entry = publishedPulse.get(id);
-      const sched = computeCardSchedule(settings, id, {
+    for (const key of candidates) {
+      const entry = publishedPulse.get(key);
+      const cardId = entry?.provider ?? key;
+      const sched = computeCardSchedule(settings, cardId, {
         eligible: Boolean(entry),
         lastActivityMs: entry?.last_activity_ms,
         now,
         resets: settings.resets,
       });
-      const last = lastPulsePublishedAt.get(id) ?? 0;
-      if (!pulseInitialized || now - last >= sched.effective_seconds * 1000) due.push(id);
+      const last = lastPulsePublishedAt.get(key) ?? 0;
+      if (!pulseInitialized || now - last >= sched.effective_seconds * 1000) due.push(key);
     }
     if (due.length === 0) return;
 
@@ -300,17 +301,18 @@ function startPulseLoop(): void {
     try {
       tracker.poll();
       const snap = tracker.snapshot(now);
-      const byProvider = new Map(snap.providers.map((p) => [p.provider, p] as const));
+      const byKey = new Map(snap.providers.map((p) => [pulseKeyOf(p), p] as const));
       const publishIds = new Set(due);
-      // A provider seen for the first time (or whose movement surfaced during
+      // A series seen for the first time (or whose movement surfaced during
       // another card's poll) publishes immediately; its cadence starts now.
       for (const p of snap.providers) {
-        if (!lastPulsePublishedAt.has(p.provider)) publishIds.add(p.provider);
+        const k = pulseKeyOf(p);
+        if (!lastPulsePublishedAt.has(k)) publishIds.add(k);
       }
-      for (const provider of publishIds) {
-        const entry = byProvider.get(provider);
-        if (entry) publishedPulse.set(provider, entry);
-        lastPulsePublishedAt.set(provider, now);
+      for (const key of publishIds) {
+        const entry = byKey.get(key);
+        if (entry) publishedPulse.set(key, entry);
+        lastPulsePublishedAt.set(key, now);
       }
       pulseInitialized = true;
       mergePulseIntoDiskState(pulseStateForWrite() as UsagePulse);
@@ -333,6 +335,7 @@ function startDaemon(): void {
     usageTracker = new UsageTracker(
       [...publishedPulse.values()].map((p) => ({
         provider: p.provider,
+        account: p.account,
         last_activity_ms: p.last_activity_ms,
       })),
     );

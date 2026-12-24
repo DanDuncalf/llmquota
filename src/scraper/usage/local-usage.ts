@@ -64,7 +64,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { modelKey, type Provider, type TokenTally, type UsagePulse } from '../../types/quota.js';
 import { buildUsagePulse, type PulseEvent } from './pulse.js';
-import { PULSE_BUCKET_MS, PULSE_RETENTION_MS } from '../../lib/pulse.js';
+import { PULSE_BUCKET_MS, PULSE_RETENTION_MS, pulseKeyOf } from '../../lib/pulse.js';
 
 const HOME = os.homedir();
 
@@ -122,6 +122,8 @@ export interface RawTokenRecord {
   cacheWrite: number;
   /** Model id carried on the record itself, when the format has one. */
   model?: string;
+  /** Claude API message id — repeated with identical usage on each content-block line. */
+  id?: string;
 }
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -130,7 +132,45 @@ const obj = (v: unknown): Record<string, unknown> | undefined =>
   v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined;
 
 /** Claude Code transcripts. */
-function parseClaudeRecord(o: Record<string, unknown>): RawTokenRecord | null {
+const AGY_LOG_LINE_RE = /^[IWEF](\d{2})(\d{2})\s+(\d{2}):(\d{2}):(\d{2})\.(\d+)/;
+const AGY_LOG_AUTH_RE = /applyAuthResult: email=([^,\s]+)/;
+const AGY_LOG_CONV_RE =
+  /(?:Created conversation|Streaming conversation|Starting conversation update stream for)\s+([0-9a-f-]{36})\b/i;
+
+/**
+ * Antigravity transcripts do not record which Google account ran them, but the
+ * per-process CLI logs (`antigravity-cli/log/cli-YYYYMMDD_HHMMSS.log`) record both
+ * the authenticated email and the conversation UUIDs that process streamed.
+ * Keeps each conversation's earliest timestamp; merges into `into`.
+ */
+export function collectAgyConversationAccounts(
+  text: string,
+  year: number,
+  into: Map<string, { email: string; ts: number }>,
+): Map<string, { email: string; ts: number }> {
+  let email: string | null = null;
+  for (const line of text.split('\n')) {
+    const m = AGY_LOG_LINE_RE.exec(line);
+    if (!m) continue;
+    const frac = m[6].padEnd(3, '0').slice(0, 3);
+    const ts = new Date(year, Number(m[1]) - 1, Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]), Number(frac)).getTime();
+    if (!Number.isFinite(ts)) continue;
+    const auth = AGY_LOG_AUTH_RE.exec(line);
+    if (auth) {
+      email = auth[1].toLowerCase();
+      continue;
+    }
+    if (!email) continue;
+    const cm = AGY_LOG_CONV_RE.exec(line);
+    if (!cm) continue;
+    const id = cm[1].toLowerCase();
+    const prev = into.get(id);
+    if (!prev || ts < prev.ts) into.set(id, { email, ts });
+  }
+  return into;
+}
+
+export function parseClaudeRecord(o: Record<string, unknown>): RawTokenRecord | null {
   if (o.type !== 'assistant') return null;
   const msg = obj(o.message);
   const usage = obj(msg?.usage);
@@ -144,6 +184,7 @@ function parseClaudeRecord(o: Record<string, unknown>): RawTokenRecord | null {
     output: num(usage.output_tokens),
     cacheRead: num(usage.cache_read_input_tokens),
     cacheWrite: num(usage.cache_creation_input_tokens),
+    id: str(msg.id),
   };
 }
 
@@ -358,6 +399,10 @@ export const LOG_SOURCE_LABEL = SOURCES.map((s) => s.label).join(', ');
 interface TrackedEvent extends UsageEvent {
   /** Owning transcript; used to drop duplicates if a file is truncated. */
   file: string;
+  /** Claude message.id for cross-line dedupe (absent for other sources). */
+  msgId?: string;
+  /** Google account for Antigravity transcripts when resolved from CLI logs. */
+  account?: string;
 }
 
 interface ParseState {
@@ -394,6 +439,7 @@ export class UsageTracker {
   private fileSources = new Map<string, Source>();
   private fileState = new Map<string, ParseState>();
   private events: TrackedEvent[] = [];
+  private seenMsgIds = new Set<string>();
   private initialized = false;
   private sourcesScanned = new Set<string>();
   private sourcesMissing = new Set<string>();
@@ -402,13 +448,15 @@ export class UsageTracker {
   private kimiModels = new Map<string, KimiModelInfo>();
   private kimiLogLines: Array<{ t: number; hint: Provider; model: string }> | null = null;
   private kimiLogMtime = -1;
-  /** Latest token event per provider; survives long quiet periods in memory. */
+  /** Latest token event per pulse key (provider or provider+account); survives quiet periods. */
   private lastSeen = new Map<string, number>();
+  private agyConvAccounts: Map<string, string> | null = null;
+  private agyConvAccountsAt = 0;
 
-  constructor(seed?: Array<{ provider: string; last_activity_ms?: number }>) {
+  constructor(seed?: Array<{ provider: string; account?: string; last_activity_ms?: number }>) {
     for (const p of seed ?? []) {
       if (p.last_activity_ms && p.last_activity_ms > 0) {
-        this.lastSeen.set(p.provider, p.last_activity_ms);
+        this.lastSeen.set(pulseKeyOf(p), p.last_activity_ms);
       }
     }
   }
@@ -443,7 +491,7 @@ export class UsageTracker {
         this.offsets.delete(file);
         this.fileSources.delete(file);
         this.fileState.delete(file);
-        this.events = this.events.filter((e) => e.file !== file);
+        this.filterEvents((e) => e.file !== file);
         this.sourceFiles[source.name] = Math.max(0, (this.sourceFiles[source.name] ?? 1) - 1);
         continue;
       }
@@ -454,7 +502,7 @@ export class UsageTracker {
       if (st.size < prev) {
         // Truncated/rewritten (unusual for append-only logs): re-read from the
         // top and drop the old events so the window does not double count.
-        this.events = this.events.filter((e) => e.file !== file);
+        this.filterEvents((e) => e.file !== file);
         this.readAppend(file, source, 0, st.size, false, cutoff, now);
         continue;
       }
@@ -467,7 +515,14 @@ export class UsageTracker {
       this.readAppend(file, source, start, st.size, start > prev, cutoff, now);
     }
 
-    this.events = this.events.filter((e) => e.ts >= cutoff);
+    this.filterEvents((e) => e.ts >= cutoff);
+  }
+
+  private filterEvents(keep: (e: TrackedEvent) => boolean): void {
+    const next = this.events.filter(keep);
+    if (next.length === this.events.length) return;
+    this.events = next;
+    this.seenMsgIds = new Set(next.map((e) => e.msgId).filter((id): id is string => Boolean(id)));
   }
 
   /** Header token-pulse snapshot over the retained events. */
@@ -475,6 +530,7 @@ export class UsageTracker {
     const events: PulseEvent[] = this.events.map((e) => ({
       ts: e.ts,
       provider: e.provider,
+      ...(e.account ? { account: e.account } : {}),
       model: e.model,
       cached: e.cacheRead,
       output: e.output,
@@ -717,19 +773,57 @@ export class UsageTracker {
     if (!model) model = state.model || source.fallbackModel || '';
     if (!model || model === '<synthetic>' || model === 'synthetic') return;
 
+    // Claude writes one JSONL line per content block with the same message.id and
+    // full usage repeated on each; count the API response once.
+    const msgId = source.name === 'claude' ? raw.id : undefined;
+    if (msgId && this.seenMsgIds.has(msgId)) return;
+    if (msgId) this.seenMsgIds.add(msgId);
+
     const provider = source.providerOverride ?? attributeProvider(model, hint);
-    const prevSeen = this.lastSeen.get(provider) ?? 0;
-    if (raw.ts > prevSeen) this.lastSeen.set(provider, raw.ts);
+    const account = source.name === 'agy' ? this.agyAccountFor(file) : undefined;
+    const seenKey = pulseKeyOf({ provider, ...(account ? { account } : {}) });
+    const prevSeen = this.lastSeen.get(seenKey) ?? 0;
+    if (raw.ts > prevSeen) this.lastSeen.set(seenKey, raw.ts);
     this.events.push({
       ts: raw.ts,
       provider,
+      ...(account ? { account } : {}),
       model,
       input: raw.input,
       output: raw.output,
       cacheRead: raw.cacheRead,
       cacheWrite: raw.cacheWrite,
       file,
+      ...(msgId ? { msgId } : {}),
     });
+  }
+
+  /** Resolve an Antigravity transcript's Google account from its conversation UUID. */
+  private agyAccountFor(file: string): string | undefined {
+    const m = /(?:^|[/\\])brain[/\\]([^/\\]+)[/\\]\.system_generated/.exec(file);
+    if (!m) return undefined;
+    if (!this.agyConvAccounts || Date.now() - this.agyConvAccountsAt > 60_000) {
+      const byConv = new Map<string, { email: string; ts: number }>();
+      const dir = path.join(HOME, '.gemini', 'antigravity-cli', 'log');
+      try {
+        for (const f of fs.readdirSync(dir)) {
+          const fm = /^cli-(\d{4})\d{4}_\d{6}\.log$/.exec(f);
+          if (!fm) continue;
+          try {
+            collectAgyConversationAccounts(fs.readFileSync(path.join(dir, f), 'utf8'), Number(fm[1]), byConv);
+          } catch {
+            /* skip unreadable log */
+          }
+        }
+      } catch {
+        /* no log dir */
+      }
+      const map = new Map<string, string>();
+      for (const [id, v] of byConv) map.set(id, v.email);
+      this.agyConvAccounts = map;
+      this.agyConvAccountsAt = Date.now();
+    }
+    return this.agyConvAccounts.get(m[1].toLowerCase());
   }
 
   /**
