@@ -157,6 +157,11 @@ fn run_loop(
         .timeout_read(Duration::from_secs(15))
         .redirects(0)
         .build();
+    let refresh_agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(2))
+        .timeout_read(Duration::from_secs(60))
+        .redirects(0)
+        .build();
     let node_bin = resolve_node_program();
     let mut token: Option<String> = None;
     let mut last_spawn_ms: Option<u64> = None;
@@ -182,7 +187,7 @@ fn run_loop(
                             next_poll = Instant::now();
                         }
                         Command::RefreshCard(id) => {
-                            let msg = do_refresh_card(&agent, &base_url, &mut token, &id);
+                            let msg = do_refresh_card(&refresh_agent, &base_url, &mut token, &id);
                             if ev_tx
                                 .send(WorkerEvent::ActionDone { card_id: Some(id), message: msg })
                                 .is_err()
@@ -230,17 +235,19 @@ fn run_loop(
                     format!("API responded HTTP {code} - retrying")
                 } else if should_spawn(false, last_spawn_ms, now_ms()) {
                     match &repo_root {
-                        Some(root) => match spawn_service_detached(root, &node_bin) {
-                            Ok(()) => {
-                                let now = now_ms();
-                                last_spawn_ms = Some(now);
-                                if first_spawn_ms.is_none() {
-                                    first_spawn_ms = Some(now);
+                        Some(root) => {
+                            let now = now_ms();
+                            last_spawn_ms = Some(now);
+                            match spawn_service_detached(root, &node_bin) {
+                                Ok(()) => {
+                                    if first_spawn_ms.is_none() {
+                                        first_spawn_ms = Some(now);
+                                    }
+                                    format!("Started service.mjs in {}", root.display())
                                 }
-                                format!("Started service.mjs in {}", root.display())
+                                Err(e) => format!("Could not launch {node_bin} scripts/service.mjs: {e}"),
                             }
-                            Err(e) => format!("Could not launch {node_bin} scripts/service.mjs: {e}"),
-                        },
+                        }
                         None => repo_error
                             .clone()
                             .unwrap_or_else(|| "API offline - repo root unknown (pass --repo-root or set LLMQUOTA_ROOT)".into()),
