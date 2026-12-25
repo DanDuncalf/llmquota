@@ -59,7 +59,7 @@ ANSI color.
 | `GET /api/cards` | `{ cards, errors, dirs, writable_dir }` |
 | `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated; **token**) |
 | `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`); **token** |
-| `POST /api/cards/:id/refresh` | re-scrape one card, merge its buckets into `state.json`; also resets smart-quiet for that card; **token**, rate-limited |
+| `POST /api/cards/:id/refresh` | force-scrape one card (`force: true`, bypassing per-scraper freshness caches such as Claude's 5-minute cache while still honoring provider rate-limit backoffs), merge its buckets into `state.json`; returns `{ ok, buckets, cached, message?, errors }`; also resets smart-quiet for that card; **token**, rate-limited |
 | `GET /api/settings` | `{ settings: { refresh_seconds, view_seconds, smart_quiet, cards, card_views }, schedule }` |
 | `PUT /api/settings` | patch `refresh_seconds`, `view_seconds`, `smart_quiet`, `cards` (`{ id: seconds \| null }`), `card_views` (`{ id: view_seconds \| null }`) and/or `alerts` (`{ enabled?, used_pct_threshold? (1–100), notify_unavailable?, toast?, cards: { id: % \| null } }` — per-card alert threshold, null clears to global); **token** |
 
@@ -108,3 +108,7 @@ HTTP 409 and must be hidden with `shown: false` instead. Writes are atomic
 `POST /api/cards/:id/refresh` merges **buckets only** — usage tables and model
 catalogs refresh on the next full daemon tick, and `generated_at` keeps the
 daemon's tick time. It is rejected with HTTP 409 when the snapshot is mock data.
+When a provider still serves cached data (e.g. Claude's active 429/auth backoff
+or a fetch failure falling back to last-good data), `cached` is `true` and
+`message` explains why and when the next retry is due; on a fresh fetch
+`cached` is `false` and `message` is omitted.

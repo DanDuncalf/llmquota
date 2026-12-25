@@ -209,6 +209,16 @@ export function Dashboard() {
   });
   stateRef.current = state;
 
+  // Non-error feedback from card actions (e.g. a manual refresh that had to
+  // serve cached data because the provider is in rate-limit backoff). Kept out
+  // of `state` so `load()` replacing `state` doesn't erase it mid-refresh.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 15_000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
   const load = useCallback(async () => {
     try {
       const [data, health] = await Promise.all([
@@ -268,17 +278,19 @@ export function Dashboard() {
 
   // --- card hamburger actions ------------------------------------------------
   const withMenuBusy = useCallback(
-    async (provider: string, action: () => Promise<unknown>) => {
+    async <T,>(provider: string, action: () => Promise<T>): Promise<T | undefined> => {
       setMenuBusy(provider);
       try {
-        await action();
+        const result = await action();
         await load();
         // The menu action already returned fresh data; restart this card's
         // polling clock instead of immediately polling it again.
         lastPolledRef.current.set(provider, Date.now());
+        return result;
       } catch (err) {
         const msg = err instanceof ApiError ? err.message : String(err);
         setState((s) => ({ ...s, error: msg }));
+        return undefined;
       } finally {
         setMenuBusy(null);
       }
@@ -287,7 +299,11 @@ export function Dashboard() {
   );
 
   const handleCardRefresh = useCallback(
-    (provider: string) => withMenuBusy(provider, () => refreshCard(provider)),
+    async (provider: string) => {
+      const res = await withMenuBusy(provider, () => refreshCard(provider));
+      if (res?.message) setNotice(res.message);
+      else if (res) setNotice(null);
+    },
     [withMenuBusy],
   );
 
@@ -617,6 +633,20 @@ export function Dashboard() {
           <p className="text-sm text-zinc-400 mt-2">
             Is the scraper daemon running? Try <code className="font-mono">npm run dev</code>.
           </p>
+        </div>
+      )}
+
+      {notice && (
+        <div className="mt-6 card border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-3">
+          <p className="text-sm text-amber-100">{notice}</p>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss notice"
+            className="shrink-0 text-xs text-amber-300 hover:text-amber-100 transition-colors"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -1183,8 +1213,12 @@ function Header({
               <button
                 onClick={onRefresh}
                 disabled={loading}
-                title={loading ? 'Refreshing…' : 'Refresh now — reload quota state from the daemon'}
-                aria-label="Refresh now"
+                title={
+                  loading
+                    ? 'Reloading…'
+                    : "Reload displayed data — use a card's menu → Refresh to re-poll a provider"
+                }
+                aria-label="Reload displayed data"
                 className="p-1.5 rounded-md border border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 disabled:opacity-50 transition-colors"
               >
                 <RefreshIcon spinning={loading} />

@@ -10728,3 +10728,389 @@ test('UsageTracker: agy events carry account into snapshot per account', () => {
   assert.equal(phil.models[0]?.model, 'gemini-4-hydrogen-high');
   assert.equal(dan.models[0]?.model, 'gemini-3-pro');
 });
+
+
+// -----------------------------------------------------------------------------
+// Claude cache freshness, forced manual refresh, and reading-age indicators
+// -----------------------------------------------------------------------------
+import {
+  scrapeClaudeWithMeta,
+  type ClaudeUsageCache,
+  type ClaudeUsageResponse,
+} from '../src/scraper/providers/claude.js';
+import { scrapeCardNow } from '../src/scraper/collect.js';
+import {
+  formatDataAge,
+  formatRefreshCacheNotice,
+  readingFreshness,
+} from '../src/lib/freshness.js';
+
+function claudeTestUsage(fiveHourPct: number): ClaudeUsageResponse {
+  return {
+    five_hour: {
+      utilization: fiveHourPct,
+      resets_at: '2027-01-01T08:00:00.000Z',
+    },
+    seven_day: {
+      utilization: 68,
+      resets_at: '2026-12-30T18:00:00.000Z',
+    },
+    extra_usage: { is_enabled: false, user_disabled: true },
+  };
+}
+
+function claudeTestCard(): LoadedCard {
+  const raw = JSON.parse(
+    cursorFs.readFileSync(new URL('../config/cards/anthropic.json', import.meta.url), 'utf8'),
+  ) as unknown;
+  return { ...(raw as object), source: 'shipped', source_path: 'test' } as LoadedCard;
+}
+
+test('claude cache: serves readings younger than 5 min from cache without fetching', async () => {
+  const fetchedMs = Date.parse('2026-12-25T07:20:00.000Z');
+  const nowMs = fetchedMs + 60_000;
+  const cache: ClaudeUsageCache = {
+    fetched_at: new Date(fetchedMs).toISOString(),
+    source: 'OAuth (Claude Code token)',
+    usage: claudeTestUsage(81),
+  };
+  let fetchCalls = 0;
+  const res = await scrapeClaudeWithMeta({
+    deps: {
+      nowMs: () => nowMs,
+      readCache: () => cache,
+      readOrgUuid: () => null,
+      writeCache: () => {},
+      getOauthToken: async () => 'test-token',
+      fetchOauthUsage: async () => {
+        fetchCalls += 1;
+        return claudeTestUsage(90);
+      },
+    },
+  });
+  assert.equal(fetchCalls, 0);
+  assert.equal(res.cached, true);
+  assert.equal(res.cacheReason, 'min_interval');
+  assert.equal(res.fetchedAt, cache.fetched_at);
+  assert.equal(res.buckets.find((b) => b.model_id === 'claude-5h')?.capacity.used_pct, 81);
+});
+
+test('claude force refresh: bypasses the 5-minute cache and persists live usage', async () => {
+  const fetchedMs = Date.parse('2026-12-25T07:20:00.000Z');
+  const nowMs = fetchedMs + 60_000;
+  const cache: ClaudeUsageCache = {
+    fetched_at: new Date(fetchedMs).toISOString(),
+    source: 'OAuth (Claude Code token)',
+    usage: claudeTestUsage(81),
+  };
+  let fetchCalls = 0;
+  let written: ClaudeUsageCache | null = null;
+  const res = await scrapeClaudeWithMeta({
+    force: true,
+    deps: {
+      nowMs: () => nowMs,
+      readCache: () => cache,
+      readOrgUuid: () => null,
+      writeCache: (c) => {
+        written = c;
+      },
+      getOauthToken: async () => 'test-token',
+      fetchOauthUsage: async () => {
+        fetchCalls += 1;
+        return claudeTestUsage(90);
+      },
+    },
+  });
+  assert.equal(fetchCalls, 1);
+  assert.equal(res.cached, false);
+  assert.equal(res.cacheReason, undefined);
+  assert.equal(res.fetchedAt, new Date(nowMs).toISOString());
+  assert.equal(res.buckets.find((b) => b.model_id === 'claude-5h')?.capacity.used_pct, 90);
+  assert.equal((written as ClaudeUsageCache | null)?.usage?.five_hour?.utilization, 90);
+});
+
+test('claude force refresh: still honors an active retry_at backoff and flags cached result', async () => {
+  const fetchedMs = Date.parse('2026-12-25T07:20:00.000Z');
+  const nowMs = fetchedMs + 30_000;
+  const retryAt = new Date(nowMs + 120_000).toISOString();
+  const cache: ClaudeUsageCache = {
+    fetched_at: new Date(fetchedMs).toISOString(),
+    source: 'OAuth (Claude Code token)',
+    usage: claudeTestUsage(81),
+    retry_at: retryAt,
+  };
+  let fetchCalls = 0;
+  const res = await scrapeClaudeWithMeta({
+    force: true,
+    deps: {
+      nowMs: () => nowMs,
+      readCache: () => cache,
+      readOrgUuid: () => null,
+      writeCache: () => {},
+      getOauthToken: async () => 'test-token',
+      fetchOauthUsage: async () => {
+        fetchCalls += 1;
+        return claudeTestUsage(90);
+      },
+    },
+  });
+  assert.equal(fetchCalls, 0);
+  assert.equal(res.cached, true);
+  assert.equal(res.cacheReason, 'backoff');
+  assert.equal(res.retryAt, retryAt);
+  assert.equal(res.buckets.find((b) => b.model_id === 'claude-5h')?.capacity.used_pct, 81);
+});
+
+test('claude force refresh: a 429 fallback to cached data reports cached with retryAt', async () => {
+  const fetchedMs = Date.parse('2026-12-25T07:20:00.000Z');
+  const nowMs = fetchedMs + 60_000;
+  const cache: ClaudeUsageCache = {
+    fetched_at: new Date(fetchedMs).toISOString(),
+    source: 'OAuth (Claude Code token)',
+    usage: claudeTestUsage(81),
+  };
+  let fetchCalls = 0;
+  const origWarn = console.warn;
+  console.warn = () => {};
+  let res: Awaited<ReturnType<typeof scrapeClaudeWithMeta>>;
+  try {
+    res = await scrapeClaudeWithMeta({
+      force: true,
+      deps: {
+        nowMs: () => nowMs,
+        readCache: () => cache,
+        readOrgUuid: () => null,
+        writeCache: () => {},
+        getOauthToken: async () => 'test-token',
+        fetchOauthUsage: async () => {
+          fetchCalls += 1;
+          throw Object.assign(new Error('rate limited'), { status: 429 });
+        },
+      },
+    });
+  } finally {
+    console.warn = origWarn;
+  }
+  assert.equal(fetchCalls, 1);
+  assert.equal(res.cached, true);
+  assert.equal(res.cacheReason, 'fetch_failed');
+  assert.equal(res.retryAt, new Date(nowMs + 10 * 60_000).toISOString());
+  assert.equal(res.buckets.find((b) => b.model_id === 'claude-5h')?.capacity.used_pct, 81);
+});
+
+test('scrapeCardNow: passes force to Claude and returns cache metadata with notice', async () => {
+  const card = claudeTestCard();
+  let seenForce: boolean | undefined;
+  const fetchedAt = new Date(Date.now() - 60_000).toISOString();
+  const retryAt = new Date(Date.now() + 120_000).toISOString();
+  const result = await scrapeCardNow(card, {
+    force: true,
+    claudeScrape: async (opts) => {
+      seenForce = opts?.force;
+      return {
+        buckets: [
+          {
+            model_id: 'claude-5h',
+            provider: 'anthropic',
+            display_name: 'Claude · 5-hour session',
+            window_label: '5h session',
+            tier_type: 'rolling_window',
+            capacity: { used_pct: 81, reset_in_seconds: 3600 },
+            limit_window_hours: 5,
+            last_updated: fetchedAt,
+            notes: `cached ${fetchedAt}`,
+          } as Parameters<typeof enrichBucket>[0],
+        ],
+        cached: true,
+        cacheReason: 'backoff',
+        fetchedAt,
+        retryAt,
+      };
+    },
+  });
+  assert.equal(seenForce, true);
+  assert.ok(result.buckets.length >= 1);
+  assert.equal(result.meta.cached, true);
+  assert.equal(result.meta.retryAt, retryAt);
+  assert.ok(result.meta.message?.includes('Served from cache'));
+});
+
+test('formatDataAge formats reading ages and rejects invalid timestamps', () => {
+  const base = Date.parse('2026-12-25T07:20:00.000Z');
+  assert.equal(formatDataAge(new Date(base).toISOString(), base + 45_000), '45s ago');
+  assert.equal(formatDataAge(new Date(base).toISOString(), base + 4 * 60_000), '4m ago');
+  assert.equal(formatDataAge(new Date(base).toISOString(), base + (2 * 60 + 3) * 60_000), '2h ago');
+  assert.equal(formatDataAge(new Date(base + 10_000).toISOString(), base), '0s ago');
+  assert.equal(formatDataAge(undefined, base), null);
+  assert.equal(formatDataAge('not-a-date', base), null);
+});
+
+test('readingFreshness flags cached readings and readings older than 5 minutes', () => {
+  const base = Date.parse('2026-12-25T07:20:00.000Z');
+  const fresh = readingFreshness(
+    { last_updated: new Date(base - 60_000).toISOString(), notes: 'OAuth (Claude Code token)' },
+    base,
+  );
+  assert.deepEqual(fresh, { ageLabel: '1m ago', isCached: false, isStale: false });
+
+  const cached = readingFreshness(
+    { last_updated: new Date(base - 60_000).toISOString(), notes: 'cached Dec 25, 07:19 AM' },
+    base,
+  );
+  assert.deepEqual(cached, { ageLabel: '1m ago', isCached: true, isStale: true });
+
+  const oldLive = readingFreshness(
+    { last_updated: new Date(base - 6 * 60_000).toISOString(), notes: 'OAuth (Claude Code token)' },
+    base,
+  );
+  assert.deepEqual(oldLive, { ageLabel: '6m ago', isCached: false, isStale: true });
+});
+
+test('formatRefreshCacheNotice only speaks when cached data was served', () => {
+  const base = Date.parse('2026-12-25T07:20:00.000Z');
+  assert.equal(formatRefreshCacheNotice({ cached: false }, base), null);
+  assert.equal(
+    formatRefreshCacheNotice(
+      {
+        cached: true,
+        fetchedAt: new Date(base - 4 * 60_000).toISOString(),
+        retryAt: new Date(base + 120_000).toISOString(),
+      },
+      base,
+    ),
+    'Served from cache (reading from 4m ago) — provider backoff active, retry in 2m',
+  );
+  assert.equal(
+    formatRefreshCacheNotice(
+      { cached: true, fetchedAt: new Date(base - 4 * 60_000).toISOString() },
+      base,
+    ),
+    'Served from cache (reading from 4m ago) — fresh fetch unavailable, kept last good data',
+  );
+});
+
+
+// -----------------------------------------------------------------------------
+// Weekly limit remaining label (shown alongside % used on weekly rows)
+// -----------------------------------------------------------------------------
+import { weeklyRemainingText } from '../src/lib/format.js';
+
+test('weeklyRemainingText formats remaining percent (100 - used_pct), clamped to 0..100', () => {
+  assert.equal(weeklyRemainingText(23), '77%');
+  assert.equal(weeklyRemainingText(41), '59%');
+  assert.equal(weeklyRemainingText(23.5), '76.5%');
+  assert.equal(weeklyRemainingText(0), '100%');
+  assert.equal(weeklyRemainingText(100), '0%');
+  assert.equal(weeklyRemainingText(105), '0%');
+  assert.equal(weeklyRemainingText(-5), '100%');
+});
+
+
+// -----------------------------------------------------------------------------
+// Antigravity summary merge: Claude 5h + weekly pools omitted by per-model API
+// -----------------------------------------------------------------------------
+test('gemini (Antigravity): summaryBuckets emits 5h/weekly Claude rows and reset_unknown when resetTime omitted', () => {
+  const nowMs = Date.parse('2026-12-25T20:00:00.000Z');
+  const summary = {
+    groups: [
+      {
+        displayName: 'Claude and GPT models',
+        description: 'Models within this group: Claude Opus, Claude Sonnet, GPT-OSS',
+        buckets: [
+          { bucketId: '3p-weekly', displayName: 'Weekly Limit Remaining', window: 'weekly', remainingFraction: 1 },
+          { bucketId: '3p-5h', displayName: 'Five Hour Limit Remaining', window: '5h', remainingFraction: 0.75 },
+        ],
+      },
+    ],
+  };
+  const rows = geminiMod.summaryBuckets({ id: 'dan', email: 'dan@example.com' }, summary, 'Antigravity Starter Quota', nowMs);
+  assert.equal(rows.length, 2);
+  const wk = rows.find((r) => r.model_id === 'gemini-dan-claude-weekly');
+  const fh = rows.find((r) => r.model_id === 'gemini-dan-claude-5h');
+  assert.ok(wk && fh);
+  assert.equal(fh.window_label, 'Claude · 5h session');
+  assert.equal(fh.capacity.limit_window_hours, 5);
+  assert.equal(fh.capacity.used_pct, 25);
+  assert.equal(fh.capacity.reset_unknown, true);
+  assert.equal(fh.capacity.reset_in_seconds, 0);
+  assert.equal(fh.capacity.resets_at, undefined);
+  assert.equal(wk.window_label, 'Claude · Weekly');
+  assert.equal(wk.capacity.limit_window_hours, 168);
+  assert.equal(wk.capacity.reset_unknown, true);
+  assert.equal(classifyWindow(undefined, fh), 'five_hour');
+  assert.equal(classifyWindow(undefined, wk), 'weekly');
+
+  const enriched = enrichBucket(fh);
+  assert.equal(enriched.waste_risk, 'NONE');
+  assert.equal(enriched.routing_priority, 50);
+
+  const withReset = geminiMod.summaryBuckets(
+    { id: 'dan', email: 'dan@example.com' },
+    { groups: [{ displayName: 'Claude and GPT models', buckets: [{ bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.5, resetTime: '2026-12-28T20:00:00.000Z' }] }] },
+    'Antigravity Starter Quota',
+    nowMs,
+  );
+  assert.equal(withReset[0].capacity.resets_at, '2026-12-28T20:00:00.000Z');
+  assert.equal(withReset[0].capacity.reset_unknown, undefined);
+});
+
+test('gemini (Antigravity): mergeAccountRows adds missing Claude pools to Starter per-model weekly without duplicates', () => {
+  const nowMs = Date.parse('2026-12-25T20:00:00.000Z');
+  const perModel = geminiMod.poolBuckets(
+    { id: 'dan', email: 'dan@example.com' },
+    { buckets: [{ modelId: 'gemini-3-flash', remainingFraction: 1, resetTime: '2027-01-01T20:00:00Z' }] },
+    'Antigravity Starter Quota',
+    'free-tier',
+    nowMs,
+  );
+  const summaryRows = geminiMod.summaryBuckets(
+    { id: 'dan', email: 'dan@example.com' },
+    {
+      groups: [
+        { displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 1, resetTime: '2027-01-01T20:00:00Z' }] },
+        { displayName: 'Claude and GPT models', buckets: [
+          { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 1 },
+          { bucketId: '3p-5h', window: '5h', remainingFraction: 1 },
+        ] },
+      ],
+    },
+    'Antigravity Starter Quota',
+    nowMs,
+  );
+  const merged = geminiMod.mergeAccountRows(perModel, summaryRows);
+  assert.equal(merged.length, 3);
+  assert.deepEqual(new Set(merged.map((r) => r.window_label)), new Set(['Gemini · Weekly', 'Claude · Weekly', 'Claude · 5h session']));
+  assert.ok(merged.some((r) => r.model_id === 'gemini-dan-claude-5h'));
+  assert.equal(merged.filter((r) => r.window_label === 'Gemini · Weekly').length, 1);
+
+  // Pro per-model already supplies Claude 5h: summary adds only Claude weekly, never a duplicate 5h.
+  const proPerModel = geminiMod.poolBuckets(
+    { id: 'phil', email: 'phil@example.com' },
+    {
+      buckets: [
+        { modelId: 'claude-sonnet-5-5-high', remainingFraction: 0.9, resetTime: '2026-12-26T01:00:00Z' },
+        { modelId: 'gemini-3-flash', remainingFraction: 0.95, resetTime: '2026-12-26T01:00:00Z' },
+      ],
+    },
+    'Google AI Pro',
+    'g1-pro-tier',
+    nowMs,
+  );
+  const proSummary = geminiMod.summaryBuckets(
+    { id: 'phil', email: 'phil@example.com' },
+    { groups: [{ displayName: 'Claude and GPT models', buckets: [
+      { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.77 },
+      { bucketId: '3p-5h', window: '5h', remainingFraction: 0.1 },
+    ] }] },
+    'Google AI Pro',
+    nowMs,
+  );
+  const proMerged = geminiMod.mergeAccountRows(proPerModel, proSummary);
+  assert.equal(proMerged.length, 3);
+  assert.equal(proMerged.filter((r) => r.window_label === 'Claude · 5h session').length, 1);
+  assert.equal(proMerged.find((r) => r.window_label === 'Claude · 5h session')?.capacity.used_pct, 10);
+  const proWeekly = proMerged.find((r) => r.model_id === 'gemini-phil-claude-weekly');
+  assert.ok(proWeekly);
+  assert.equal(proWeekly.capacity.used_pct, 23);
+  assert.equal(proWeekly.capacity.reset_unknown, true);
+});

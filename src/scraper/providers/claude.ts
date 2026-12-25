@@ -94,7 +94,7 @@ interface ClaudeOverageSpendLimit {
   currency?: string | null;
 }
 
-interface ClaudeUsageResponse {
+export interface ClaudeUsageResponse {
   five_hour?: UsageWindow | null;
   seven_day?: UsageWindow | null;
   seven_day_sonnet?: UsageWindow | null;
@@ -127,7 +127,7 @@ const CACHE_PATH = path.resolve(
   '../../../data/claude-usage-cache.json',
 );
 
-interface ClaudeUsageCache {
+export interface ClaudeUsageCache {
   fetched_at: string;
   source: string;
   usage: ClaudeUsageResponse | null;
@@ -163,9 +163,9 @@ function writeCache(cache: ClaudeUsageCache): void {
   }
 }
 
-function cacheAgeMs(cache: ClaudeUsageCache): number {
+function cacheAgeMs(cache: ClaudeUsageCache, now: number): number {
   const t = Date.parse(cache.fetched_at);
-  return Number.isFinite(t) ? Date.now() - t : Number.POSITIVE_INFINITY;
+  return Number.isFinite(t) ? now - t : Number.POSITIVE_INFINITY;
 }
 
 /** The scraper only renders these two windows; a cache without them is useless. */
@@ -671,13 +671,49 @@ const USAGE_UNAVAILABLE_SPEC = {
 
 const unavailable = unavailableFactory(USAGE_UNAVAILABLE_SPEC);
 
-export async function scrapeClaude(): Promise<RawBucket[]> {
-  const cache = readCache();
-  const now = Date.now();
+export interface ClaudeScraperDeps {
+  readCache?: () => ClaudeUsageCache | null;
+  writeCache?: (cache: ClaudeUsageCache) => void;
+  getOauthToken?: (force?: boolean) => Promise<string | null>;
+  fetchOauthUsage?: (token: string) => Promise<ClaudeUsageResponse>;
+  fetchWebUsage?: (sessionKey: string, orgUuid: string) => Promise<ClaudeUsageResponse>;
+  readOrgUuid?: () => string | null;
+  nowMs?: () => number;
+}
+
+export type ClaudeCacheReason = 'backoff' | 'min_interval' | 'fetch_failed';
+
+export interface ClaudeScrapeResult {
+  buckets: RawBucket[];
+  cached: boolean;
+  cacheReason?: ClaudeCacheReason;
+  fetchedAt?: string;
+  retryAt?: string;
+}
+
+/**
+ * `force` (per-card manual Refresh) skips the MIN_FETCH_INTERVAL_MS cache only;
+ * an active `retry_at` backoff from a 429 or auth failure still wins so a manual
+ * click cannot hammer Anthropic into a fresh 10-minute lockout.
+ */
+export async function scrapeClaudeWithMeta(
+  opts: { force?: boolean; deps?: ClaudeScraperDeps } = {},
+): Promise<ClaudeScrapeResult> {
+  const deps = opts.deps ?? {};
+  const readCacheFn = deps.readCache ?? readCache;
+  const writeCacheFn = deps.writeCache ?? writeCache;
+  const nowMsFn = deps.nowMs ?? (() => Date.now());
+  const getOauthTokenFn = deps.getOauthToken ?? getOauthToken;
+  const fetchOauthUsageFn = deps.fetchOauthUsage ?? fetchOauthUsage;
+  const fetchWebUsageFn = deps.fetchWebUsage ?? fetchWebUsage;
+  const readOrgUuidFn = deps.readOrgUuid ?? readOrgUuid;
+
+  const cache = readCacheFn();
+  const now = nowMsFn();
   const cacheIsFresh = !!(
     cache?.usage &&
     hasWindows(cache.usage) &&
-    cacheAgeMs(cache) <= CACHE_MAX_AGE_MS
+    cacheAgeMs(cache, now) <= CACHE_MAX_AGE_MS
   );
   const retryAt = cache?.retry_at ? Date.parse(cache.retry_at) : NaN;
 
@@ -687,31 +723,40 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
   //    endpoint on every tick (once a minute from the daemon), which the
   //    backoff exists to prevent.
   if (cache && Number.isFinite(retryAt) && retryAt > now) {
-    if (cacheIsFresh && cache?.usage) {
-      return buildBuckets(
-        cache.usage,
-        cache.source,
-        cache.fetched_at,
-        `cached ${shortTime(cache.fetched_at)} · rate limited`,
-      );
+    if (cacheIsFresh && cache.usage) {
+      return {
+        buckets: buildBuckets(
+          cache.usage,
+          cache.source,
+          cache.fetched_at,
+          `cached ${shortTime(cache.fetched_at)} · rate limited`,
+        ),
+        cached: true,
+        cacheReason: 'backoff',
+        fetchedAt: cache.fetched_at,
+        ...(cache.retry_at !== undefined ? { retryAt: cache.retry_at } : {}),
+      };
     }
-    return [
-      unavailable(
-        `${cache.last_error ?? 'Claude usage rate limited'} — retrying after ${shortTime(cache.retry_at!)}`,
-      ),
-    ];
+    return {
+      buckets: [
+        unavailable(
+          `${cache.last_error ?? 'Claude usage rate limited'} — retrying after ${shortTime(cache.retry_at!)}`,
+        ),
+      ],
+      cached: false,
+    };
   }
 
   let oauth: string | null = null;
   let authProblem: string | null = null;
   try {
-    oauth = await getOauthToken();
+    oauth = await getOauthTokenFn();
   } catch (err) {
     authProblem = (err as Error).message;
     console.warn('[claude] OAuth unavailable:', authProblem);
   }
   const sessionKey = process.env.CLAUDE_SESSION_KEY;
-  const orgUuid = readOrgUuid();
+  const orgUuid = readOrgUuidFn();
 
   if (!oauth && !(sessionKey && orgUuid)) {
     const reason = authProblem
@@ -719,14 +764,25 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
       : !orgUuid
       ? 'no Claude org UUID — log into Claude Code once, or set CLAUDE_ORG_UUID'
       : 'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN';
-    return [unavailable(reason, { window_label: 'plan windows' })];
+    return { buckets: [unavailable(reason, { window_label: 'plan windows' })], cached: false };
   }
 
   // 2. Poll at most once per MIN_FETCH_INTERVAL_MS, however often the scraper
-  //    is invoked. The quota windows move over hours, not seconds.
+  //    is invoked — except when a user explicitly presses Refresh on the card.
   const lastGood = cache ? Date.parse(cache.fetched_at) : NaN;
-  if (cacheIsFresh && cache?.usage && Number.isFinite(lastGood) && now - lastGood < MIN_FETCH_INTERVAL_MS) {
-    return buildBuckets(cache.usage, cache.source, cache.fetched_at, `cached ${shortTime(cache.fetched_at)}`);
+  if (
+    !opts.force &&
+    cacheIsFresh &&
+    cache?.usage &&
+    Number.isFinite(lastGood) &&
+    now - lastGood < MIN_FETCH_INTERVAL_MS
+  ) {
+    return {
+      buckets: buildBuckets(cache.usage, cache.source, cache.fetched_at, `cached ${shortTime(cache.fetched_at)}`),
+      cached: true,
+      cacheReason: 'min_interval',
+      fetchedAt: cache.fetched_at,
+    };
   }
 
   let usage: ClaudeUsageResponse | null = null;
@@ -735,13 +791,13 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
   try {
     if (oauth) {
       try {
-        usage = await fetchOauthUsage(oauth);
+        usage = await fetchOauthUsageFn(oauth);
       } catch (e) {
         const st = (e as { status?: number }).status;
         // Token rejected despite looking valid (revoked / clock skew): refresh once and retry.
         if ((st === 401 || st === 403) && !process.env.CLAUDE_CODE_OAUTH_TOKEN) {
-          oauth = await getOauthToken(true);
-          usage = await fetchOauthUsage(oauth!);
+          oauth = await getOauthTokenFn(true);
+          usage = await fetchOauthUsageFn(oauth!);
         } else {
           throw e;
         }
@@ -759,7 +815,7 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
         }
       }
     } else if (sessionKey && orgUuid) {
-      usage = await fetchWebUsage(sessionKey, orgUuid);
+      usage = await fetchWebUsageFn(sessionKey, orgUuid);
       source = 'claude.ai web session';
     }
   } catch (err) {
@@ -775,47 +831,64 @@ export async function scrapeClaude(): Promise<RawBucket[]> {
     const friendly = isAuthFailure
       ? (err instanceof ClaudeAuthError ? err.message : authProblem ?? LOGIN_HINT)
       : undefined;
+    const nextRetryAt = transient
+      ? new Date(now + RATE_LIMIT_BACKOFF_MS).toISOString()
+      : isAuthFailure
+        ? new Date(now + AUTH_BACKOFF_MS).toISOString()
+        : cache?.retry_at;
 
-    writeCache({
+    writeCacheFn({
       fetched_at: cache?.fetched_at ?? new Date(now).toISOString(),
       source: cache?.source ?? '',
       usage: cache?.usage ?? null,
-      retry_at: transient
-        ? new Date(now + RATE_LIMIT_BACKOFF_MS).toISOString()
-        : isAuthFailure
-          ? new Date(now + AUTH_BACKOFF_MS).toISOString()
-          : cache?.retry_at,
+      ...(nextRetryAt !== undefined ? { retry_at: nextRetryAt } : {}),
       last_error: friendly,
     });
 
     if (transient && cacheIsFresh && cache?.usage) {
-      return buildBuckets(
-        cache.usage,
-        cache.source,
-        cache.fetched_at,
-        `cached ${shortTime(cache.fetched_at)} · fetch failed`,
-      );
+      return {
+        buckets: buildBuckets(
+          cache.usage,
+          cache.source,
+          cache.fetched_at,
+          `cached ${shortTime(cache.fetched_at)} · fetch failed`,
+        ),
+        cached: true,
+        cacheReason: 'fetch_failed',
+        fetchedAt: cache.fetched_at,
+        ...(nextRetryAt !== undefined ? { retryAt: nextRetryAt } : {}),
+      };
     }
 
-    return [unavailable(friendly ?? `Claude usage fetch failed — ${safeMessage}`)];
+    return { buckets: [unavailable(friendly ?? `Claude usage fetch failed — ${safeMessage}`)], cached: false };
   }
 
   if (!usage) {
-    return [
-      unavailable(
-        'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN',
-        { window_label: 'plan windows' },
-      ),
-    ];
+    return {
+      buckets: [
+        unavailable(
+          'no Claude credential — set CLAUDE_SESSION_KEY (claude.ai cookie) or CLAUDE_CODE_OAUTH_TOKEN',
+          { window_label: 'plan windows' },
+        ),
+      ],
+      cached: false,
+    };
   }
 
   const fetchedAt = new Date(now).toISOString();
-  writeCache({ fetched_at: fetchedAt, source, usage });
+  writeCacheFn({ fetched_at: fetchedAt, source, usage });
 
   const buckets = buildBuckets(usage, source, fetchedAt);
   if (buckets.length === 0) {
-    return [unavailable('Claude reported no plan windows for this account', { window_label: 'plan windows' })];
+    return {
+      buckets: [unavailable('Claude reported no plan windows for this account', { window_label: 'plan windows' })],
+      cached: false,
+    };
   }
 
-  return buckets;
+  return { buckets, cached: false, fetchedAt };
+}
+
+export async function scrapeClaude(): Promise<RawBucket[]> {
+  return (await scrapeClaudeWithMeta()).buckets;
 }

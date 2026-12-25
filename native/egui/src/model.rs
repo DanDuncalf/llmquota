@@ -1470,6 +1470,15 @@ pub fn row_value_text(b: &Bucket) -> String {
     format!("{}% used", trim_num(b.capacity.used_pct))
 }
 
+pub fn weekly_remaining_text(used_pct: f64) -> String {
+    let rem = if used_pct.is_finite() {
+        (100.0 - used_pct).clamp(0.0, 100.0)
+    } else {
+        100.0
+    };
+    format!("{}%", trim_num(rem))
+}
+
 pub fn row_note(b: &Bucket) -> Option<String> {
     let skip = (b.unavailable && b.unavailable_reason.is_none())
         || (b.info_only && b.capacity.balance_count.is_none());
@@ -1929,6 +1938,12 @@ mod tests {
         assert_eq!(row_value_text(&m), "$3.50 spend");
         assert_eq!(trim_num(20.0), "20");
         assert_eq!(trim_num(20.25), "20.2");
+        assert_eq!(weekly_remaining_text(23.0), "77%");
+        assert_eq!(weekly_remaining_text(41.0), "59%");
+        assert_eq!(weekly_remaining_text(23.5), "76.5%");
+        assert_eq!(weekly_remaining_text(100.0), "0%");
+        assert_eq!(weekly_remaining_text(105.0), "0%");
+        assert_eq!(weekly_remaining_text(-5.0), "100%");
     }
 
     #[test]

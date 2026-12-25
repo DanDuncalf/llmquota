@@ -341,8 +341,9 @@ app.delete('/api/cards/:id', originGuard, requireWriteToken(apiToken), (req, res
   res.json({ ok: true, file: result.file, errors: [] });
 });
 
-// Scrape one card on demand and merge its fresh buckets into state.json, so
-// the dashboard grid updates immediately instead of waiting for the next
+// Scrape one card on demand (force-bypassing per-scraper freshness caches, but
+// never provider rate-limit backoffs) and merge its buckets into state.json,
+// so the dashboard grid updates immediately instead of waiting for the next
 // daemon tick. Only quota buckets are replaced — provider_models (catalogs /
 // local log rollups) refresh on the next full tick. `generated_at` stays the
 // daemon's tick time: a per-card refresh does not make the rest of the
@@ -378,7 +379,7 @@ app.post(
     }
 
     try {
-      const fresh = await scrapeCardNow(card);
+      const result = await scrapeCardNow(card, { force: true });
       // Read-modify-write against the daemon's file, inside the shared merge
       // lock (see src/atomic-write.ts): the pulse publisher rewrites this
       // file every couple of seconds, and without the lock a publish landing
@@ -389,7 +390,7 @@ app.post(
         const current = readState() ?? state;
         current.buckets = sortByRoutingPriority([
           ...current.buckets.filter((b) => b.provider !== card.id),
-          ...fresh,
+          ...result.buckets,
         ]);
         writeJsonAtomicWithRetry(STATE_PATH, current);
       });
@@ -397,7 +398,13 @@ app.post(
       // configured cadence immediately (and stays there until it is quiet 5m
       // again). The scraper scheduler picks this up on its next 1s pass.
       recordCardRefresh(card.id);
-      res.json({ ok: true, buckets: fresh.length, errors: [] });
+      res.json({
+        ok: true,
+        buckets: result.buckets.length,
+        cached: result.meta.cached,
+        ...(result.meta.message !== undefined ? { message: result.meta.message } : {}),
+        errors: [],
+      });
     } catch (err) {
       console.error(`[api] refresh ${card.id} failed:`, err);
       res.status(500).json({

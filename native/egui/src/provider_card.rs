@@ -3,7 +3,7 @@ use crate::model::{
     display_of, fmt_pct, fmt_tokens, format_credits, format_hms, format_usd, has_plan_buckets,
     host_of, is_next_pick, lead_bucket, marker_color, now_epoch, palette_chip_style,
     reset_seconds, resolve_renewal, status_kind, status_meta, tally_title, today_naive_date,
-    trim_num, Bucket, Capacity, CardGroup, CardSpec, CardWindow, ProviderModels, ResolvedRenewal,
+    trim_num, weekly_remaining_text, Bucket, Capacity, CardGroup, CardSpec, CardWindow, ProviderModels, ResolvedRenewal,
     StatusMetaView, UsageResetCredit,
 };
 use crate::pulse::{catalog_label_for, model_key};
@@ -826,6 +826,30 @@ fn draw_percent_body(
             }
         },
     );
+
+    if crate::model::classify_window(spec, b) == "weekly" {
+        let label = "Weekly limit remaining";
+        let rem_txt = weekly_remaining_text(b.capacity.used_pct);
+        let label_w = text_width(ui, label, egui::FontId::proportional(11.0));
+        let right_w = text_width(ui, &rem_txt, egui::FontId::new(11.0, egui::FontFamily::Monospace));
+        draw_split_row(
+            ui,
+            label_w,
+            right_w,
+            Align::BOTTOM,
+            |ui| {
+                ui.add(
+                    egui::Label::new(RichText::new(label).size(11.0).color(ZINC_400)).selectable(false),
+                );
+            },
+            |ui, _| {
+                ui.add(
+                    egui::Label::new(RichText::new(rem_txt.as_str()).size(11.0).color(EMERALD_300))
+                        .selectable(false),
+                );
+            },
+        );
+    }
 
     draw_caption(ui, caption, compact);
 }

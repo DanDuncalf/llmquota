@@ -458,7 +458,12 @@ history** table. Use `npm version <ver> --no-git-tag-version` so
 - **Claude's usage endpoint rate-limits (429).** Keep the cache/poll/backoff
   behavior in `claude.ts` (see
   [`docs/setup.md#claude--needs-one-manual-step`](docs/setup.md#claude--needs-one-manual-step)).
-  Do not go back to "one failed fetch = UNAVAILABLE".
+  Do not go back to "one failed fetch = UNAVAILABLE". Per-card manual Refresh
+  calls `scrapeCardNow(card, { force: true })` → `scrapeClaudeWithMeta({ force: true })`,
+  which bypasses ONLY `MIN_FETCH_INTERVAL_MS` — never the `retry_at` backoff — and
+  returns `cached`/`message` metadata that the server passes through and the UI
+  surfaces instead of reporting a plain fresh success on cached data. OAuth stays
+  preferred over `CLAUDE_SESSION_KEY` whenever an OAuth token is available.
 - **Do not replace the Claude web fetch's `curl` call with Node `fetch`** —
   claude.ai's Cloudflare protection rejects Node's TLS fingerprint. Pass the
   `sessionKey` cookie via `curl -K -` config on stdin, never in argv (process

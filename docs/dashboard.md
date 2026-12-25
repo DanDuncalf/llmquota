@@ -128,7 +128,22 @@ shown card gets an idle pulse entry, so every card renders the header sparkline
 (black while idle) even before its local transcript source has reported tokens.
 
 Each visible card is polled on its own schedule (`GET /api/quota-state?provider=<id>`),
-so a slow or quiet card does not hold back the others.
+so a slow or quiet card does not hold back the others. Polling and the header
+refresh button only reload what the daemon has already written to `state.json`
+(the header button's tooltip says *Reload displayed data*). To re-poll a single
+provider immediately, use **☰ → Refresh** on that card — it calls
+`POST /api/cards/<id>/refresh` with `force: true`, bypassing provider freshness
+caches (such as Claude's 5-minute cache) while still honoring active 429/auth
+backoffs. If the refresh still serves cached data, an amber banner explains why
+and when the next retry is due.
+
+Weekly rows show a **Weekly limit remaining** percentage (`100 - used_pct`)
+below the `% used` / reset line on every UI (web, Rust egui, and the C++ ImGui
+spec); the headline number and bar remain `% used`. Non-unavailable rows also
+show their reading age (like `4m ago`, based on `last_updated`) next to the
+status chip; cached or ≥5-minute-old
+readings turn amber and carry a `cached ·` prefix so a lagging percentage is
+distinguishable from a fresh fetch.
 
 When a billing date is known, the card header adds a line such as
 `⟳ renews Dec 8 · monthly · in 10d` (provider-reported or declared on the card).

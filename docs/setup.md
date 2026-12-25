@@ -14,7 +14,7 @@ Environment variables already present in your OS/user environment always win, so
 |---|---|---|---|---|
 | `anthropic` | Claude | OAuth or claude.ai session | `~/.claude/.credentials.json` or `CLAUDE_SESSION_KEY` | `api.anthropic.com/api/oauth/usage` · `claude.ai/api/organizations/{org}/usage` |
 | `openai` | ChatGPT | Codex session | `~/.codex/auth.json` (`codex login`) | `chatgpt.com/backend-api/wham/usage` |
-| `gemini` | Antigravity | Antigravity / Code Assist OAuth, one card per account | `~/.gemini-profiles/<slug>/.gemini/oauth_creds.json` (`npm run gemini-login`) | `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` |
+| `gemini` | Antigravity | Antigravity / Code Assist OAuth, one card per account | `~/.gemini-profiles/<slug>/.gemini/oauth_creds.json` (`npm run gemini-login`) | `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` + `…:retrieveUserQuotaSummary` (merged pools) |
 | `moonshot` | Kimi | Kimi Code Plan + backup wallet | `KIMI_API_KEY` (`sk-kimi-…`) or the Kimi Code OAuth credential file (self-refreshed); optional `KIMI_WEB_TOKEN` web refresh token for the monthly total cap | `api.kimi.com/coding/v1/usages` · `www.kimi.ai/apiv2/.../GetSubscriptionStats` |
 | `minimax` | MiniMax | MiniMax coding plan | `MINIMAX_API_KEY` (`sk-cp-…`) | `api.minimax.io/v1/token_plan/remains` |
 | `deepinfra` | DeepInfra | API key (metered spend) | `DEEPINFRA_API_KEY` | `api.deepinfra.com/payment/usage` |
@@ -105,9 +105,13 @@ number is invented. The claude.ai web fallback also polls
 - Anthropic rate-limits the OAuth usage endpoint (HTTP 429). The scraper keeps
   the last good reading in `data/claude-usage-cache.json`, shows it with a
   `cached …` label instead of blanking the card, polls at most once every
-  5 minutes, and backs off for 10 minutes after a 429. Tune with
-  `CLAUDE_MIN_FETCH_INTERVAL_MS`, `CLAUDE_RATE_LIMIT_BACKOFF_MS`, and
-  `CLAUDE_CACHE_MAX_AGE_MS`.
+  5 minutes, and backs off for 10 minutes after a 429. Pressing **Refresh** in
+  the card's **☰** menu forces a live fetch past the 5-minute cache, but still
+  honors an active rate-limit/auth backoff (and tells you when it served
+  cached data). Tune with `CLAUDE_MIN_FETCH_INTERVAL_MS`,
+  `CLAUDE_RATE_LIMIT_BACKOFF_MS`, and `CLAUDE_CACHE_MAX_AGE_MS`. The OAuth
+  endpoint is preferred whenever an OAuth token is available; `CLAUDE_SESSION_KEY`
+  (claude.ai web session) is only used when there is no OAuth login.
 - `sessionKey` dies when you sign out of claude.ai — re-grab and update `.env`.
 - The Claude **web** fetch already uses `curl` instead of Node `fetch`, because
   claude.ai's Cloudflare bot protection 403s Node's undici TLS fingerprint.
@@ -219,14 +223,19 @@ Every profile is a valid `GEMINI_CLI_HOME`, so
 The scraper refreshes expired access tokens in place (backup:
 `oauth_creds.json.bak-quota-dashboard`) and renders one card per account.
 
-Quota rows come from the per-model buckets in `retrieveUserQuota` on
+Quota rows start from the per-model buckets in `retrieveUserQuota` on
 `daily-cloudcode-pa.googleapis.com` — the deployment Antigravity's own quota
-manager polls — then collapse to one row per shared pool: **Gemini** and
-**Claude** (the Claude pool also carries GPT-OSS). Every Gemini model moves
-together because they share one weekly limit; Claude-family models share the
-other. Rows are ordered most-used first. `retrieveUserQuotaSummary` is only a
-fallback for legacy Gemini CLI accounts: its production deployment returns a
-placeholder “100% remaining, resets in 7d” response for Starter-tier accounts.
+manager polls — collapsed per shared pool (**Gemini** and **Claude** / GPT-OSS),
+then **merge in the pool windows that only `retrieveUserQuotaSummary` reports**
+(deduped by pool + window label, keeping per-model rows and their live reset
+times when both have them). The merge matters because Starter per-model
+responses contain only Gemini weekly buckets while the Claude/GPT 5h (`3p-5h`)
+and weekly (`3p-weekly`) pools appear only in the summary; Pro accounts likewise
+get their Claude weekly cap merged alongside their 5h rows. Summary buckets that
+omit `resetTime` are marked `capacity.reset_unknown: true` (`reset_in_seconds: 0`,
+no `resets_at`, priority 50) rather than inventing a reset countdown. If the
+summary fetch fails when per-model rows already exist, the per-model rows are
+kept; summary-only remains the fallback for legacy Gemini CLI accounts.
 
 Existing CLI homes can also be picked up without moving files:
 

@@ -43,7 +43,6 @@ import {
   futureIso,
   decodeJwt,
   planWindowBucket,
-  resetSecondsFrom,
   failBuckets,
   roundPct,
 } from './base.js';
@@ -141,7 +140,7 @@ interface QuotaSummaryGroup {
   buckets?: BucketInfo[];
 }
 
-interface RetrieveUserQuotaSummaryResponse {
+export interface RetrieveUserQuotaSummaryResponse {
   groups?: QuotaSummaryGroup[];
 }
 
@@ -511,10 +510,6 @@ function summaryWindowHours(label: string): number | undefined {
   return undefined;
 }
 
-function resetSeconds(iso: string | undefined): number {
-  return resetSecondsFrom({ iso, default: DEFAULT_RESET_SECONDS }).seconds;
-}
-
 function usedPct(bucket: BucketInfo): number {
   const fraction =
     typeof bucket.remainingFraction === 'number' ? clamp(bucket.remainingFraction, 0, 1) : 1;
@@ -529,12 +524,13 @@ function poolLabel(group: QuotaSummaryGroup): string {
   return group.displayName?.replace(/\s*models?$/i, '') ?? 'Quota';
 }
 
-function summaryBuckets(
-  acct: GeminiAccount,
+export function summaryBuckets(
+  acct: Pick<GeminiAccount, 'id' | 'email'>,
   summary: RetrieveUserQuotaSummaryResponse,
   tier: string,
+  nowMs: number = Date.now(),
 ): RawBucket[] {
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date(nowMs).toISOString();
   const out: RawBucket[] = [];
 
   for (const group of summary.groups ?? []) {
@@ -542,22 +538,22 @@ function summaryBuckets(
     for (const bucket of group.buckets ?? []) {
       if (typeof bucket.remainingFraction !== 'number') continue;
       const label = windowLabel(bucket);
-      const seconds = resetSeconds(bucket.resetTime);
+      const windowSlug =
+        label === '5h session' ? '5h' : label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const hours = summaryWindowHours(label);
+      const { seconds, hasReset } = resetSecondsAt(bucket.resetTime, nowMs);
       out.push(
         planWindowBucket({
-          model_id: `gemini-${acct.id}-${pool.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${label
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')}`,
+          model_id: `gemini-${acct.id}-${pool.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${windowSlug}`,
           provider: 'gemini',
           account: acct.email,
           display_name: `Antigravity · ${pool} · ${label}`,
           window_label: `${pool} · ${label}`,
           tier_type: 'rolling_window',
           used_pct: usedPct(bucket),
-          reset_in_seconds: seconds,
+          reset_in_seconds: hasReset ? seconds : 0,
           ...(hours !== undefined ? { limit_window_hours: hours } : {}),
-          resets_at: bucket.resetTime ?? futureIso(seconds),
+          ...(hasReset ? { resets_at: bucket.resetTime } : { reset_unknown: true }),
           limit_label: tier,
           last_updated: nowIso,
           notes: `${acct.email} · ${tier}`,
@@ -566,6 +562,21 @@ function summaryBuckets(
     }
   }
 
+  return out;
+}
+
+/** Add summary pools the per-model response omitted (or didn't have at all),
+ *  without duplicating a pool+window already reported with a live reset. */
+export function mergeAccountRows(primary: RawBucket[], extra: RawBucket[]): RawBucket[] {
+  const seenLabels = new Set(primary.map((r) => r.window_label));
+  const seenIds = new Set(primary.map((r) => r.model_id));
+  const out = [...primary];
+  for (const row of extra) {
+    if (seenLabels.has(row.window_label) || seenIds.has(row.model_id)) continue;
+    out.push(row);
+    seenLabels.add(row.window_label);
+    seenIds.add(row.model_id);
+  }
   return out;
 }
 
@@ -659,15 +670,23 @@ export async function scrapeGemini(): Promise<RawBucket[]> {
       try {
         const plan = await loadAssistPlan(acct);
 
-        // Per-model buckets are the real source of truth; the group summary is
-        // only a fallback (legacy Gemini CLI accounts, or a partial response).
+        // Per-model buckets carry live rolling resets, but omit pools on some
+        // tiers (Starter per-model has no Claude buckets at all). The summary
+        // carries the 5h/weekly pool split (3p-5h / 3p-weekly) — merge in the
+        // summary pools per-model omitted rather than returning early.
         const perModel = await fetchPerModelQuota(acct, plan.project);
         const rows = poolBuckets(acct, perModel, plan.tier, plan.tierId);
-        if (rows.length > 0) return rows;
+        let summaryRows: RawBucket[] = [];
+        try {
+          const summary = await fetchQuotaSummary(acct, plan.project);
+          summaryRows = summaryBuckets(acct, summary, plan.tier);
+        } catch (err) {
+          if (rows.length === 0) throw err;
+          console.warn(`[gemini] ${acct.email} summary merge failed:`, (err as Error).message);
+        }
 
-        const summary = await fetchQuotaSummary(acct, plan.project);
-        const summaryRows = summaryBuckets(acct, summary, plan.tier);
-        if (summaryRows.length > 0) return summaryRows;
+        const merged = mergeAccountRows(rows, summaryRows);
+        if (merged.length > 0) return merged;
 
         return [accountFailure(acct, 'Code Assist returned no quota buckets')];
       } catch (err) {

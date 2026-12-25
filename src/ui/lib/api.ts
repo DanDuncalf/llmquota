@@ -142,13 +142,15 @@ export async function deleteCard(id: string): Promise<{ ok: true; file?: string 
 }
 
 /** Re-scrape one card on the server and merge its buckets into state.json. */
-export async function refreshCard(id: string): Promise<{ ok: true; buckets: number }> {
+export async function refreshCard(
+  id: string,
+): Promise<{ ok: true; buckets: number; cached?: boolean; message?: string }> {
   const r = await apiFetch(`/api/cards/${encodeURIComponent(id)}/refresh`, {
     method: 'POST',
     headers: { Accept: 'application/json' },
   });
   if (!r.ok) throw await failure(r);
-  return (await r.json()) as { ok: true; buckets: number };
+  return (await r.json()) as { ok: true; buckets: number; cached?: boolean; message?: string };
 }
 
 export interface HealthStatus {

@@ -9,7 +9,8 @@
 import { reconcileCardWindows, synthesizeUnavailable } from './cards.js';
 import { enrichBucket, sortByRoutingPriority } from './calculator.js';
 import { gateBlockedPlanWindows } from '../lib/availability.js';
-import { scrapeClaude } from './providers/claude.js';
+import { formatRefreshCacheNotice } from '../lib/freshness.js';
+import { scrapeClaude, scrapeClaudeWithMeta } from './providers/claude.js';
 import { scrapeChatGPT } from './providers/chatgpt.js';
 import { scrapeGemini } from './providers/gemini.js';
 import { scrapeKimi } from './providers/kimi.js';
@@ -74,24 +75,42 @@ export const SCRAPERS: Record<string, ProviderScraper> = {
   'huggingface': scrapeHuggingFace,
 };
 
+type ClaudeWithMetaFn = typeof scrapeClaudeWithMeta;
+
+interface OneCardScrape {
+  raw: RawBucket[];
+  claude?: Awaited<ReturnType<ClaudeWithMetaFn>>;
+}
+
 /** Scrape one card and reconcile the result with its declared windows. Never
  *  throws: a failing scraper becomes an UNAVAILABLE card. */
-async function scrapeOneCard(card: LoadedCard): Promise<RawBucket[]> {
+async function scrapeOneCard(
+  card: LoadedCard,
+  opts?: { force?: boolean; claudeScrape?: ClaudeWithMetaFn },
+): Promise<OneCardScrape> {
   const scraper = SCRAPERS[card.id];
   if (!scraper) {
-    return synthesizeUnavailable(
-      card,
-      'no scraper registered for this card yet — showing the card without measurements',
-    );
+    return {
+      raw: synthesizeUnavailable(
+        card,
+        'no scraper registered for this card yet — showing the card without measurements',
+      ),
+    };
   }
   try {
-    return reconcileCardWindows(card, await scraper());
+    if (card.id === 'anthropic') {
+      const claude = await (opts?.claudeScrape ?? scrapeClaudeWithMeta)({ force: opts?.force });
+      return { raw: reconcileCardWindows(card, claude.buckets), claude };
+    }
+    return { raw: reconcileCardWindows(card, await scraper()) };
   } catch (err) {
     console.error(`[scraper] ${card.id} failed:`, err);
-    return synthesizeUnavailable(
-      card,
-      `scrape failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    return {
+      raw: synthesizeUnavailable(
+        card,
+        `scrape failed: ${err instanceof Error ? err.message : String(err)}`,
+      ),
+    };
   }
 }
 
@@ -101,7 +120,7 @@ async function scrapeOneCard(card: LoadedCard): Promise<RawBucket[]> {
  */
 export async function collectCardBuckets(cards: LoadedCard[]): Promise<RawBucket[]> {
   const results = await Promise.all(
-    cards.map(async (card) => (card.shown ? scrapeOneCard(card) : [])),
+    cards.map(async (card) => (card.shown ? (await scrapeOneCard(card)).raw : [])),
   );
   return results.flat();
 }
@@ -119,12 +138,41 @@ export function finalizeBuckets(
   );
 }
 
+export interface CardRefreshMeta {
+  cached: boolean;
+  fetchedAt?: string;
+  retryAt?: string;
+  message?: string;
+}
+
 /**
- * Scrape a single card NOW and return its enriched buckets — for the API's
- * per-card refresh. Unlike the daemon pass this runs even for hidden cards:
- * the caller decides whether merging them into state.json makes sense.
+ * Scrape a single card NOW and return its enriched buckets plus refresh
+ * metadata — for the API's per-card refresh. Unlike the daemon pass this runs
+ * even for hidden cards. `force` lets Claude skip its 5-minute freshness cache
+ * (never an active rate-limit backoff).
  */
-export async function scrapeCardNow(card: LoadedCard): Promise<NormalizedQuotaBucket[]> {
-  const raw = await scrapeOneCard(card);
-  return finalizeBuckets(raw, (provider) => (provider === card.id ? card : undefined));
+export async function scrapeCardNow(
+  card: LoadedCard,
+  opts?: { force?: boolean; claudeScrape?: ClaudeWithMetaFn },
+): Promise<{ buckets: NormalizedQuotaBucket[]; meta: CardRefreshMeta }> {
+  const { raw, claude } = await scrapeOneCard(card, opts);
+  const buckets = finalizeBuckets(raw, (provider) => (provider === card.id ? card : undefined));
+  const cached = claude?.cached ?? false;
+  const message = formatRefreshCacheNotice(
+    {
+      cached,
+      ...(claude?.fetchedAt !== undefined ? { fetchedAt: claude.fetchedAt } : {}),
+      ...(claude?.retryAt !== undefined ? { retryAt: claude.retryAt } : {}),
+    },
+    Date.now(),
+  );
+  return {
+    buckets,
+    meta: {
+      cached,
+      ...(claude?.fetchedAt !== undefined ? { fetchedAt: claude.fetchedAt } : {}),
+      ...(claude?.retryAt !== undefined ? { retryAt: claude.retryAt } : {}),
+      ...(message !== null ? { message } : {}),
+    },
+  };
 }
