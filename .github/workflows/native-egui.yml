@@ -1,0 +1,44 @@
+name: native-egui
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'native/egui/**'
+      - '.github/workflows/native-egui.yml'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux window/OpenGL dev libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxext-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config
+      - name: Unit tests
+        run: cargo test --locked --manifest-path native/egui/Cargo.toml
+      - name: Release build
+        run: cargo build --release --locked --manifest-path native/egui/Cargo.toml
+      - name: Stage release binary
+        shell: bash
+        run: |
+          mkdir -p native/egui/out
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp native/egui/target/release/llmquota-egui.exe native/egui/out/
+          else
+            cp native/egui/target/release/llmquota-egui native/egui/out/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llmquota-egui-${{ matrix.os }}
+          path: native/egui/out/
+          if-no-files-found: error
