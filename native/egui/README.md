@@ -14,15 +14,41 @@ ImGui client.
   from the LLMQuota repo root (at most one launch per 15 s). `service.mjs`
   starts both the scraper daemon and the Express API on `:8787` and exits
   without starting a duplicate if `:8787` is already served.
-- Shows the status summary counts, next-pick recommendation, active alerts,
-  and one native card per `(provider, account)` with declared window order,
-  hidden 0%-5h-behind-exhausted-weekly suppression, `shown: false` card
-  exclusion, status labels, plan-only percent bars, metered balances,
-  info-only counts/notes and reset countdowns (`reset unknown` honored).
-- Per-card **Refresh** calls `POST /api/cards/{id}/refresh` with Bearer token
-  obtained lazily from `GET /api/session`. It sends no `Origin` header and
-  handles 429 `Retry-After`, 401 (one token refresh + retry) and 409 (mock).
+- Renders a dark web-parity dashboard:
+  - Header with Threadbull logo link, version/live/mock badges,
+    `Dashboard | Cards (N)` view switcher, manual **Refresh**, sort selector
+    (`A→Z`, `Most available`, `Most underutilized`, `Use it or lose it`, and
+    `Custom order` once arranged), comfortable/compact density toggle, and
+    global `☰` settings menu.
+  - 7 `StatusStat` summary panels (`Available`, `Paid backup`, `Critical`,
+    `High`, `Cooldown`, `Unavailable`, `Metered`), `NEXT PICK` banner, and
+    `Status legend` footer.
+  - Equal-height-per-row provider cards (one per `(provider, account)`) with
+    bounded scrolling body, left status accent stripe, `★ NEXT` golden ring,
+    lead status chip, renewal dates, banked reset credits, gradient capacity
+    bars with elapsed-clock needles, live countdowns (`reset unknown` honored),
+    metered/currency/info-only rows, `TOKEN USAGE` tables with expandable model
+    catalogs, and footer console/company links.
+  - Account-specific token-rate pulse sparklines (`15m`, `1h`, `8h`, `24h`) with
+    150 ms hover-grace chart popups, Okabe-Ito stack totals, model labels, and
+    refresh/quiet status notes (omitted when activity in the selected range is
+    zero).
+  - Drag-and-drop card reordering from the `⠿` handle or header whitespace,
+    with grab/grabbing cursor, source dimming, emerald drop-target ring, and
+    custom order persistence.
+  - Global and per-card `☰` menus (`PUT /api/settings`, `POST /api/cards/{id}/refresh`,
+    and `PUT /api/cards/{id}` hide/show) plus the `Cards` registry view with
+    search filter and reversible `Show` / `Hide` controls. All writes fetch
+    a Bearer token lazily from `GET /api/session`, send no `Origin` header,
+    and handle 429 `Retry-After`, 401 (one token refresh + retry), and 409 (mock).
 - Closing the window does NOT stop the scraper or API service.
+
+## UI preferences
+
+- Stored in `<repo_root>/data/native-egui-ui.json` (gitignored, written
+  atomically). Persists `custom_order`, `sort_mode`, and `compact` density across
+  restarts (falling back to `alpha` if `sort_mode` is `custom` with an empty
+  `custom_order`).
 
 ## Prerequisites
 
@@ -78,8 +104,16 @@ Security: `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or
 `[::1]` (no userinfo, no path). Redirects and environment HTTP proxies are
 disabled in the client so the write token cannot be forwarded off loopback.
 
-## MVP scope intentionally omitted
+## Scope limits
 
-Card create/edit/delete, settings editing, drag-and-drop ordering, model usage
-tables, token pulse sparklines and OS toast notifications. The existing web UI
-at `http://127.0.0.1:8787` remains available for those tasks.
+- **Card creation, full-spec editing, and deletion**: only `Show` / `Hide`
+  toggling is supported in the native UI (`Cards` view and card `☰` menu).
+  Creating cards, editing billing dates, or deleting user cards still uses
+  the web UI at `http://127.0.0.1:8787` or JSON files under `data/cards/`.
+- **OS desktop toast notifications**: the `System notification` (`alerts.toast`)
+  setting can be toggled from the global `☰` menu, but the native client does
+  not emit OS desktop notifications itself.
+- **Background refresh cadence**: the native client polls the full
+  `/api/quota-state?format=json` snapshot every 15 s rather than running
+  independent per-card client timers; per-card refresh rates configure the
+  daemon schedule on the server via `PUT /api/settings`.

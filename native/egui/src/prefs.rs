@@ -1,0 +1,106 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io;
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiPrefs {
+    pub custom_order: Vec<String>,
+    pub sort_mode: String,
+    pub compact: bool,
+}
+
+impl Default for UiPrefs {
+    fn default() -> Self {
+        Self {
+            custom_order: Vec::new(),
+            sort_mode: "alpha".to_string(),
+            compact: false,
+        }
+    }
+}
+
+fn normalize_sort_mode(mode: &str, has_custom_order: bool) -> String {
+    match mode {
+        "alpha" | "availability" | "underutilized" | "expiring" => mode.to_string(),
+        "custom" if has_custom_order => "custom".to_string(),
+        _ => "alpha".to_string(),
+    }
+}
+
+pub fn load(path: &Path) -> UiPrefs {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return UiPrefs::default();
+    };
+    let Ok(mut prefs) = serde_json::from_str::<UiPrefs>(&raw) else {
+        return UiPrefs::default();
+    };
+    prefs.sort_mode = normalize_sort_mode(&prefs.sort_mode, !prefs.custom_order.is_empty());
+    prefs
+}
+
+pub fn save(path: &Path, prefs: &UiPrefs) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let json = serde_json::to_string_pretty(prefs)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("prefs.json");
+    let tmp = path.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
+    fs::write(&tmp, json)?;
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir().join(format!("llmquota-egui-{tag}-{}-{nanos}", std::process::id()))
+    }
+
+    #[test]
+    fn load_missing_or_corrupt_returns_default_and_round_trips() {
+        let dir = temp_dir("prefs");
+        let path = dir.join("nested").join("native-egui-ui.json");
+
+        assert_eq!(load(&path), UiPrefs::default());
+
+        let saved = UiPrefs {
+            custom_order: vec!["claude:".into(), "openai:".into()],
+            sort_mode: "custom".into(),
+            compact: true,
+        };
+        save(&path, &saved).expect("save succeeds");
+        assert_eq!(load(&path), saved);
+
+        fs::write(&path, "{not-json").expect("write corrupt");
+        assert_eq!(load(&path), UiPrefs::default());
+
+        let empty_custom = UiPrefs {
+            custom_order: Vec::new(),
+            sort_mode: "custom".into(),
+            compact: false,
+        };
+        save(&path, &empty_custom).expect("save empty custom");
+        let loaded = load(&path);
+        assert_eq!(loaded.sort_mode, "alpha");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

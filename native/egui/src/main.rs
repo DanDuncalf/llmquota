@@ -1,8 +1,53 @@
+#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
+mod pulse_widget;
+mod settings_menu;
+mod theme;
 
 use llmquota_egui::client::spawn_worker;
 use llmquota_egui::service::{find_repo_root, validate_base_url};
 use std::path::PathBuf;
+
+#[cfg(windows)]
+fn attach_parent_console_if_needed() {
+    use std::ffi::c_void;
+
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+    const STD_ERROR_HANDLE: u32 = -12i32 as u32;
+    const FILE_TYPE_UNKNOWN: u32 = 0;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(dw_process_id: u32) -> i32;
+        fn GetStdHandle(n_std_handle: u32) -> *mut c_void;
+        fn SetStdHandle(n_std_handle: u32, h_handle: *mut c_void) -> i32;
+        fn GetFileType(h_file: *mut c_void) -> u32;
+    }
+
+    unsafe fn valid_handle(h: *mut c_void) -> bool {
+        !h.is_null() && (h as isize) != -1 && GetFileType(h) != FILE_TYPE_UNKNOWN
+    }
+
+    unsafe {
+        let out = GetStdHandle(STD_OUTPUT_HANDLE);
+        let err = GetStdHandle(STD_ERROR_HANDLE);
+        let out_ok = valid_handle(out);
+        let err_ok = valid_handle(err);
+        if out_ok && err_ok {
+            return;
+        }
+        if AttachConsole(ATTACH_PARENT_PROCESS) != 0 {
+            if out_ok {
+                let _ = SetStdHandle(STD_OUTPUT_HANDLE, out);
+            }
+            if err_ok {
+                let _ = SetStdHandle(STD_ERROR_HANDLE, err);
+            }
+        }
+    }
+}
 
 fn parse_args() -> (Option<PathBuf>, String) {
     let mut root: Option<String> = std::env::var("LLMQUOTA_ROOT")
@@ -19,6 +64,8 @@ fn parse_args() -> (Option<PathBuf>, String) {
                 }
             }
             "--help" | "-h" => {
+                #[cfg(windows)]
+                attach_parent_console_if_needed();
                 println!(
                     "llmquota-egui [--repo-root <path>] [--base-url http://127.0.0.1:8787]\n\
                      \x20 --repo-root  LLMQuota checkout for auto-starting scripts/service.mjs (or env LLMQUOTA_ROOT)\n\
@@ -37,6 +84,8 @@ fn main() -> eframe::Result<()> {
     let base_url = match validate_base_url(&raw_base) {
         Ok(b) => b,
         Err(e) => {
+            #[cfg(windows)]
+            attach_parent_console_if_needed();
             eprintln!("invalid --base-url '{raw_base}': {e}");
             std::process::exit(2);
         }
@@ -56,18 +105,25 @@ fn main() -> eframe::Result<()> {
         None
     };
 
+    let prefs_path = repo_root
+        .as_ref()
+        .map(|root| root.join("data").join("native-egui-ui.json"));
     let handle = spawn_worker(base_url, repo_root, repo_error);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_inner_size([1360.0, 900.0]),
         ..Default::default()
     };
-    eframe::run_native(
+    let res = eframe::run_native(
         "LLMQuota",
         options,
         Box::new(move |cc| {
-            cc.egui_ctx.set_theme(eframe::egui::ThemePreference::Dark);
-            cc.egui_ctx.set_visuals(eframe::egui::Visuals::dark());
-            Ok(Box::new(app::LlmQuotaApp::new(handle)))
+            theme::setup_fonts_and_theme(&cc.egui_ctx);
+            Ok(Box::new(app::LlmQuotaApp::new(handle, prefs_path)))
         }),
-    )
+    );
+    if res.is_err() {
+        #[cfg(windows)]
+        attach_parent_console_if_needed();
+    }
+    res
 }
