@@ -14,6 +14,30 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use llmquota_core::paths;
+
+mod assets {
+    include!(concat!(env!("OUT_DIR"), "/assets.rs"));
+}
+
+/// Write the embedded UI and cards into `dir` (once per version; a partial
+/// copy from a crash is completed). Returns the number of files written.
+fn unpack_assets(dir: &Path) -> std::io::Result<usize> {
+    let mut wrote = 0;
+    for (rel, bytes) in assets::ASSETS {
+        let path = dir.join(rel);
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() == bytes.len() as u64) {
+            continue;
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let tmp = path.with_extension("tmp-unpack");
+        std::fs::write(&tmp, bytes)?;
+        std::fs::rename(&tmp, &path)?;
+        wrote += 1;
+    }
+    Ok(wrote)
+}
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -178,7 +202,7 @@ fn main() -> ExitCode {
         };
     }
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("llmquotad"));
-    let layout = paths::resolve(&exe, args.data_dir.as_deref(), &paths::process_var);
+    let mut layout = paths::resolve(&exe, args.data_dir.as_deref(), &paths::process_var);
     if args.print_data_dir {
         println!("{}", layout.data.display());
         return ExitCode::SUCCESS;
@@ -205,6 +229,16 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     load_env_file(&layout.env_file);
+    // An installed copy has no checkout above it: serve the embedded UI.
+    if !layout.has_assets() {
+        let dir = layout.unpacked_assets();
+        match unpack_assets(&dir) {
+            Ok(_) => {
+                layout.use_unpacked_assets();
+            }
+            Err(e) => eprintln!("llmquotad: cannot unpack the dashboard into {}: {e}", dir.display()),
+        }
+    }
 
     let lock_path = layout.data.join("llmquotad.lock");
     let mut lock = match std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&lock_path) {

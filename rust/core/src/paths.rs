@@ -69,6 +69,26 @@ pub fn resolve(exe: &Path, data_flag: Option<&Path>, var: &dyn Fn(&str) -> Optio
 }
 
 impl Layout {
+    /// Where an installed daemon unpacks its embedded UI and cards.
+    pub fn unpacked_assets(&self) -> PathBuf {
+        self.data.join("app").join(crate::text::APP_VERSION)
+    }
+
+    /// With no assets above the executable, use the unpacked copy when the
+    /// daemon has written one. Returns true when the root changed.
+    pub fn use_unpacked_assets(&mut self) -> bool {
+        let unpacked = self.unpacked_assets();
+        if has_assets(&self.root) || !has_assets(&unpacked) {
+            return false;
+        }
+        self.root = unpacked;
+        true
+    }
+
+    pub fn has_assets(&self) -> bool {
+        has_assets(&self.root)
+    }
+
     /// The process environment with this layout's `.env` filled in underneath.
     pub fn env(&self) -> std::collections::HashMap<String, String> {
         let mut env: std::collections::HashMap<String, String> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
@@ -78,10 +98,13 @@ impl Layout {
         env
     }
 
-    /// The layout of the running `llmquota` or `llmquotad` (no `--data-dir`).
+    /// The layout of the running `llmquota` or `llmquotad` (no `--data-dir`),
+    /// using the daemon's unpacked assets when nothing sits above the exe.
     pub fn current() -> Layout {
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("llmquota"));
-        resolve(&exe, None, &process_var)
+        let mut l = resolve(&exe, None, &process_var);
+        l.use_unpacked_assets();
+        l
     }
 }
 
