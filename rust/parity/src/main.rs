@@ -248,6 +248,7 @@ fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
                 if want.get(key) != got.get(key) {
                     bad += 1;
                     println!("  MISMATCH scrape {name} :: {key}");
+                    print_first_diffs(want.get(key), got.get(key));
                 }
             }
             println!("{} scrape {name} ({mode})", if bad == before { "ok  " } else { "FAIL" });
@@ -331,6 +332,25 @@ fn main() -> ExitCode {
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// The first few lines where two JSON values differ (CI logs have no files).
+fn print_first_diffs(want: Option<&Value>, got: Option<&Value>) {
+    let pretty = |v: Option<&Value>| v.map(|v| serde_json::to_string_pretty(v).unwrap()).unwrap_or_default();
+    let (w, g) = (pretty(want), pretty(got));
+    let (wl, gl): (Vec<&str>, Vec<&str>) = (w.lines().collect(), g.lines().collect());
+    let mut shown = 0;
+    for i in 0..wl.len().max(gl.len()) {
+        let (a, b) = (wl.get(i).copied().unwrap_or("<end>"), gl.get(i).copied().unwrap_or("<end>"));
+        if a != b {
+            println!("    line {}: want {}", i + 1, a.trim());
+            println!("    line {}: got  {}", i + 1, b.trim());
+            shown += 1;
+            if shown == 8 {
+                break;
+            }
         }
     }
 }
