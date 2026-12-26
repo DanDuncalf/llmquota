@@ -76,3 +76,49 @@ mod tests {
         assert_eq!(px.len(), 32 * 32 * 4);
     }
 }
+
+/// What answers on `127.0.0.1:<port>`.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Probe {
+    /// llmquota's `/api/health` shape.
+    Ours,
+    /// Something else holds the port.
+    Other,
+    Nothing,
+}
+
+/// `GET /api/health` on loopback, as the viewer and `llmquotad` check it.
+pub fn probe(port: u16, timeout: std::time::Duration) -> Probe {
+    use std::io::{Read, Write};
+    let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), timeout) else { return Probe::Nothing };
+    let _ = s.set_read_timeout(Some(timeout));
+    let _ = s.set_write_timeout(Some(timeout));
+    if s.write_all(format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()).is_err() {
+        return Probe::Other;
+    }
+    let mut buf = Vec::new();
+    let _ = s.read_to_end(&mut buf);
+    let text = String::from_utf8_lossy(&buf);
+    if text.starts_with("HTTP/1.1 200") && text.contains("\"state_present\"") && text.contains("\"card_count\"") {
+        Probe::Ours
+    } else {
+        Probe::Other
+    }
+}
+
+/// Linux: is WebKitGTK 4.1 installed? The viewer links it, so without it the
+/// tray opens the browser instead. Always true elsewhere.
+pub fn webview_runtime_present() -> bool {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let dirs = ["/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/local/lib"];
+        if dirs.iter().any(|d| Path::new(d).join("libwebkit2gtk-4.1.so.0").exists()) {
+            return true;
+        }
+        Command::new("ldconfig").arg("-p").output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("libwebkit2gtk-4.1.so.0"))
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        true
+    }
+}

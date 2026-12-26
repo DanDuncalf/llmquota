@@ -12,7 +12,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use llmquota_core::paths;
-use std::io::{Read, Seek, Write};
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -102,18 +102,6 @@ fn load_env_file(path: &Path) {
     }
 }
 
-/// Does `127.0.0.1:<port>` answer `/api/health` with the llmquota shape?
-fn llmquota_answers(port: u16) -> bool {
-    let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(1500)) else { return false };
-    let _ = s.set_read_timeout(Some(Duration::from_millis(1500)));
-    if s.write_all(format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()).is_err() {
-        return false;
-    }
-    let mut buf = String::new();
-    let _ = s.read_to_string(&mut buf);
-    buf.starts_with("HTTP/1.1 200") && buf.contains("\"state_present\"") && buf.contains("\"card_count\"")
-}
-
 async fn shutdown_signal() {
     #[cfg(unix)]
     {
@@ -184,7 +172,7 @@ fn main() -> ExitCode {
     }
     let port: u16 = std::env::var("API_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8787);
     let host = std::env::var("API_HOST").unwrap_or_else(|_| "127.0.0.1".into());
-    if llmquota_answers(port) {
+    if llmquota_platform::probe(port, Duration::from_millis(1500)) == llmquota_platform::Probe::Ours {
         println!("llmquotad: :{port} is already served — leaving it alone");
         return ExitCode::SUCCESS;
     }

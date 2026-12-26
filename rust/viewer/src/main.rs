@@ -1,0 +1,228 @@
+//! llmquota-app — the desktop viewer (spec M7). Finds the daemon on
+//! `/api/health`, starts it if nothing answers (through the Launch at Login
+//! entry when there is one, so its restart policy applies, else a detached
+//! `llmquotad --background`), then shows the dashboard in a webview. Closing
+//! the window leaves the daemon and tray running. A second launch brings the
+//! open window to the front. Without a webview runtime it opens the browser.
+
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+use llmquota_platform::Probe;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use tao::dpi::{LogicalPosition, LogicalSize};
+use tao::event::{Event, StartCause, WindowEvent};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
+use tao::window::WindowBuilder;
+
+const TITLE: &str = "LLM Quota Dashboard";
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+struct WindowState {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    maximized: bool,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        WindowState { x: f64::NAN, y: f64::NAN, width: 1280.0, height: 860.0, maximized: false }
+    }
+}
+
+fn load_state(path: &Path) -> WindowState {
+    std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<WindowState>(&b).ok()).filter(|s| s.width >= 200.0 && s.height >= 150.0).unwrap_or_default()
+}
+
+fn save_state(path: &Path, s: &WindowState) {
+    if let Ok(text) = serde_json::to_string_pretty(s) {
+        let _ = std::fs::write(path, text + "\n");
+    }
+}
+
+/// Start the daemon: through the OS entry when installed, else detached.
+fn start_daemon() -> Result<(), String> {
+    if llmquota_platform::autostart::start_now() {
+        return Ok(());
+    }
+    let exe = llmquota_platform::sibling_exe("llmquotad").ok_or("llmquotad is not next to llmquota-app")?;
+    llmquota_platform::spawn_detached(&exe, &["--background"]).map_err(|e| format!("cannot start {}: {e}", exe.display()))
+}
+
+/// Wait for the daemon: 100 ms doubling to 1 s, for up to `limit`.
+fn wait_for_daemon(port: u16, limit: Duration) -> Probe {
+    let end = Instant::now() + limit;
+    let mut delay = Duration::from_millis(100);
+    loop {
+        match llmquota_platform::probe(port, Duration::from_millis(500)) {
+            Probe::Nothing if Instant::now() < end => {
+                std::thread::sleep(delay);
+                delay = (delay * 2).min(Duration::from_secs(1));
+            }
+            other => return other,
+        }
+    }
+}
+
+fn error_page(message: &str) -> String {
+    let esc = message.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    format!(
+        "<!doctype html><meta charset=utf-8><title>{TITLE}</title><body style=\"font:15px system-ui,sans-serif;margin:3em;color:#ddd;background:#111\"><h2>{TITLE} could not open</h2><p>{esc}</p></body>"
+    )
+}
+
+/// What the window should show: the dashboard, or an error page.
+enum Content {
+    Url(String),
+    Error(String),
+}
+
+fn resolve_content(port: u16) -> Content {
+    let url = format!("http://127.0.0.1:{port}/");
+    match llmquota_platform::probe(port, Duration::from_millis(500)) {
+        Probe::Ours => Content::Url(url),
+        Probe::Other => Content::Error(format!("Another program is using port {port}, so the dashboard cannot start there. Close that program, or set API_PORT in the .env file in your llmquota data folder.")),
+        Probe::Nothing => {
+            if let Err(e) = start_daemon() {
+                return Content::Error(e);
+            }
+            match wait_for_daemon(port, Duration::from_secs(20)) {
+                Probe::Ours => Content::Url(url),
+                Probe::Other => Content::Error(format!("Another program answered on port {port} instead of the dashboard.")),
+                Probe::Nothing => Content::Error(format!("The dashboard did not start within 20 seconds. Its log is llmquotad.log in your llmquota data folder.")),
+            }
+        }
+    }
+}
+
+fn main() {
+    let layout = llmquota_core::paths::Layout::current();
+    let _ = std::fs::create_dir_all(&layout.data);
+    let env = layout.env();
+    let port: u16 = env.get("API_PORT").and_then(|p| p.parse().ok()).unwrap_or(8787);
+
+    // Single instance: the first copy holds viewer.lock and watches for
+    // viewer.focus, which a second copy touches before it exits.
+    let lock_path = layout.data.join("viewer.lock");
+    let focus_path = layout.data.join("viewer.focus");
+    let lock = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&lock_path);
+    let Ok(lock) = lock else { return };
+    if lock.try_lock().is_err() {
+        let _ = std::fs::write(&focus_path, b"");
+        return;
+    }
+    let _ = std::fs::remove_file(&focus_path);
+
+    let content = resolve_content(port);
+    if !llmquota_platform::webview_runtime_present() {
+        if let Content::Url(url) = &content {
+            let _ = llmquota_platform::open_url(url);
+        }
+        return;
+    }
+    run_window(content, &layout.data.join("viewer.json"), &focus_path);
+    drop(lock);
+}
+
+fn run_window(content: Content, state_path: &PathBuf, focus_path: &Path) {
+    let event_loop = EventLoopBuilder::new().build();
+    let mut state = load_state(state_path);
+    let mut builder = WindowBuilder::new().with_title(TITLE).with_inner_size(LogicalSize::new(state.width, state.height)).with_maximized(state.maximized);
+    if state.x.is_finite() && state.y.is_finite() {
+        builder = builder.with_position(LogicalPosition::new(state.x, state.y));
+    }
+    let window = match builder.build(&event_loop) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("llmquota-app: cannot open a window: {e}");
+            if let Content::Url(url) = &content {
+                let _ = llmquota_platform::open_url(url);
+            }
+            return;
+        }
+    };
+    let wb = match &content {
+        Content::Url(url) => wry::WebViewBuilder::new().with_url(url),
+        Content::Error(msg) => wry::WebViewBuilder::new().with_html(error_page(msg)),
+    };
+    #[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "android")))]
+    let built = {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        wb.build_gtk(window.default_vbox().expect("tao gtk window has a vbox"))
+    };
+    #[cfg(any(windows, target_os = "macos", target_os = "ios", target_os = "android"))]
+    let built = wb.build(&window);
+    let _webview = match built {
+        Ok(w) => w,
+        Err(e) => {
+            // No WebView2 on this Windows, for example: use the browser.
+            eprintln!("llmquota-app: no webview ({e}); opening the browser");
+            if let Content::Url(url) = &content {
+                let _ = llmquota_platform::open_url(url);
+            }
+            return;
+        }
+    };
+
+    let state_path = state_path.clone();
+    let focus_path = focus_path.to_path_buf();
+    event_loop.run(move |event, _, cf| {
+        *cf = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(500));
+        match event {
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
+                if std::fs::remove_file(&focus_path).is_ok() {
+                    window.set_minimized(false);
+                    window.set_visible(true);
+                    window.set_focus();
+                }
+            }
+            Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_), .. } => {
+                let scale = window.scale_factor();
+                state.maximized = window.is_maximized();
+                if !state.maximized && !window.is_minimized() {
+                    if let Ok(pos) = window.outer_position() {
+                        let p = pos.to_logical::<f64>(scale);
+                        state.x = p.x;
+                        state.y = p.y;
+                    }
+                    let size = window.inner_size().to_logical::<f64>(scale);
+                    state.width = size.width;
+                    state.height = size.height;
+                }
+            }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                save_state(&state_path, &state);
+                *cf = ControlFlow::Exit;
+            }
+            _ => {}
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_state_round_trips_and_rejects_tiny_sizes() {
+        let dir = std::env::temp_dir().join(format!("llmq-viewer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("viewer.json");
+        assert_eq!(load_state(&p).width, 1280.0);
+        let s = WindowState { x: 10.0, y: 20.0, width: 900.0, height: 700.0, maximized: true };
+        save_state(&p, &s);
+        assert_eq!(load_state(&p), s);
+        std::fs::write(&p, r#"{"x":0,"y":0,"width":10,"height":10,"maximized":false}"#).unwrap();
+        assert_eq!(load_state(&p).width, 1280.0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn error_page_escapes_markup() {
+        assert!(error_page("a <b> & c").contains("a &lt;b&gt; &amp; c"));
+    }
+}

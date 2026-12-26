@@ -25,6 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: WebKitGTK for the desktop viewer (Linux only)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
       - name: Unit tests
         run: cargo test --workspace
       - name: Build the daemon with the parity clock seam, and the harness with its shim
@@ -50,12 +53,14 @@ jobs:
           bin=target/debug/llmquota
           [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquota.exe
           cargo run -q -p llmquota-parity -- agent check --target "rust:$bin"
-      - name: Size budget (llmquotad must stay under 15 MB)
+      - name: Size budget (each binary must stay under 15 MB)
         shell: bash
         run: |
-          cargo build --release -p llmquotad
-          f=target/release/llmquotad
-          [ "$RUNNER_OS" = "Windows" ] && f=target/release/llmquotad.exe
-          size=$(wc -c < "$f")
-          echo "llmquotad: $size bytes"
-          [ "$size" -le 15728640 ]
+          cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app
+          ext=""
+          [ "$RUNNER_OS" = "Windows" ] && ext=.exe
+          for b in llmquotad llmquota llmquota-app; do
+            size=$(wc -c < "target/release/$b$ext")
+            echo "$b: $size bytes"
+            [ "$size" -le 15728640 ]
+          done

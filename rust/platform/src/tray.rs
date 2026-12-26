@@ -28,7 +28,7 @@ fn open_browser(cfg: &TrayConfig) {
 }
 
 fn open_viewer(cfg: &TrayConfig) {
-    match &cfg.viewer_exe {
+    match cfg.viewer_exe.as_ref().filter(|_| crate::webview_runtime_present()) {
         Some(exe) => {
             if let Err(e) = crate::spawn_detached(exe, &[]) {
                 eprintln!("tray: cannot start {}: {e}", exe.display());
