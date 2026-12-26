@@ -5,3 +5,5 @@ pub mod jsparse;
 pub mod zod;
 pub mod cards;
 pub mod state;
+pub mod settings;
+pub mod clock;

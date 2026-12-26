@@ -114,6 +114,7 @@ impl App {
             Route::Session => self.session(headers),
             Route::Health => self.health(headers),
             Route::Cards => self.cards(headers),
+            Route::SettingsGet => self.settings_get(headers),
             _ => return None,
         })
     }

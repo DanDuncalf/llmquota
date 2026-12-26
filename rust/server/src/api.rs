@@ -3,7 +3,7 @@
 use crate::express::{self, Resp};
 use crate::App;
 use hyper::HeaderMap;
-use llmquota_core::{cards, json, state};
+use llmquota_core::{cards, clock, json, settings, state};
 use serde_json::{json, Value};
 
 /// `loadOrCreateApiToken()` (src/server/auth.ts).
@@ -62,6 +62,32 @@ impl App {
 
     fn read_state(&self) -> Option<Value> {
         state::read_state(&self.cfg.data.join("state.json"))
+    }
+
+    /// `pulseSettingsView(state)`: card ids, then pulse providers, then bucket providers.
+    pub(crate) fn pulse_settings_view(&self, st: Option<&Value>) -> Value {
+        let reg = self.registry();
+        let mut ids: Vec<String> = reg.cards.iter().map(|c| c.id.clone()).collect();
+        let mut add = |p: &Value| {
+            let p = p.as_str().unwrap_or("").to_string();
+            if !ids.contains(&p) {
+                ids.push(p);
+            }
+        };
+        if let Some(st) = st {
+            for p in st["usage_pulse"]["providers"].as_array().into_iter().flatten() {
+                add(&p["provider"]);
+            }
+            for b in st["buckets"].as_array().into_iter().flatten() {
+                add(&b["provider"]);
+            }
+        }
+        settings::view(&settings::load(&self.cfg.data), st, &ids, clock::now_ms())
+    }
+
+    pub(crate) fn settings_get(&self, h: &HeaderMap) -> Resp {
+        let st = self.read_state();
+        express::json(h, 200, json::stringify(&self.pulse_settings_view(st.as_ref())))
     }
 
     pub(crate) fn session(&self, h: &HeaderMap) -> Resp {

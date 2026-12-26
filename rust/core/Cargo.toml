@@ -9,3 +9,7 @@ description = "llmquota rules, state and card types, and JS-compatible JSON"
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 ryu-js = "1"
+
+[features]
+# Test seam: PARITY_CLOCK_FILE drives the clock (parity harness only).
+parity = []
