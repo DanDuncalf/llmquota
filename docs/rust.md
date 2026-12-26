@@ -68,8 +68,11 @@ switch is saved in `<data>/lan.json`; `LLMQUOTA_LAN=1` or `0` overrides it.
    start the Rust daemon beside it on another port with its own data folder:
 
    ```bash
-   API_PORT=8788 llmquotad --data-dir ~/llmquota-shadow --no-tray
+   API_PORT=8788 LLMQUOTA_LOCK_DIR=<checkout>/data llmquotad --data-dir ~/llmquota-shadow --no-tray
    ```
+
+   `LLMQUOTA_LOCK_DIR` makes both daemons take the same OAuth refresh locks,
+   since they refresh the same Claude and Kimi logins.
 
    Copy your `.env` into `~/llmquota-shadow/` first if the checkout's `.env`
    holds your keys. Compare the two snapshots from time to time:

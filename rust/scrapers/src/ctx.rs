@@ -63,6 +63,13 @@ impl Ctx {
     pub fn path_env(&self, k: &str, default: std::path::PathBuf) -> std::path::PathBuf {
         self.var(k).map(std::path::PathBuf::from).unwrap_or(default)
     }
+
+    /// An OAuth refresh lock file. `LLMQUOTA_LOCK_DIR` lets a shadow daemon
+    /// with its own data folder share the Node service's locks (both refresh
+    /// the same rotating tokens).
+    pub fn lock_path(&self, name: &str) -> std::path::PathBuf {
+        self.path_env("LLMQUOTA_LOCK_DIR", self.data.clone()).join(name)
+    }
 }
 
 /// `d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour:

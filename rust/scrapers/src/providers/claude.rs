@@ -73,7 +73,7 @@ impl OauthRefresh for Refresh<'_> {
         c.oauth.get("refreshToken").and_then(Value::as_str).map(str::to_string)
     }
     fn lock_path(&self) -> PathBuf {
-        self.0.data.join("claude-refresh.lock")
+        self.0.lock_path("claude-refresh.lock")
     }
     fn lock_timeout_message(&self) -> &'static str {
         "timed out waiting for Claude token refresh lock"

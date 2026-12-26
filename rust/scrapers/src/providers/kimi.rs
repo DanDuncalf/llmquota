@@ -155,7 +155,7 @@ async fn refresh_web(ctx: &Ctx, refresh: &str, file: Option<&PathBuf>) -> Result
         *WEB_CRED_CACHE.lock().unwrap() = Some(next.clone());
         return Ok(next);
     };
-    let lock = ctx.data.join("kimi-web-refresh.lock");
+    let lock = ctx.lock_path("kimi-web-refresh.lock");
     with_file_lock(&lock, "timed out waiting for Kimi web token refresh lock", || async {
         let current = read_web_cred(ctx);
         if let Some((c, _)) = &current {
@@ -287,7 +287,7 @@ impl OauthRefresh for Refresh<'_> {
         c.1.get("refresh_token").filter(|v| !v.is_null()).map(js_string)
     }
     fn lock_path(&self) -> PathBuf {
-        self.0.data.join("kimi-refresh.lock")
+        self.0.lock_path("kimi-refresh.lock")
     }
     fn lock_timeout_message(&self) -> &'static str {
         "timed out waiting for Kimi token refresh lock"
