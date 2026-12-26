@@ -139,3 +139,102 @@ impl App {
         express::json(h, 200, json::stringify(&body))
     }
 }
+
+/// `qs`-style query values for one key (percent-decoded, `+` as space).
+pub fn query_values(url: &str, key: &str) -> Vec<String> {
+    let Some((_, q)) = url.split_once('?') else { return vec![] };
+    q.split('&')
+        .filter_map(|pair| {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            (decode_component(k) == key).then(|| decode_component(v))
+        })
+        .collect()
+}
+
+fn decode_component(s: &str) -> String {
+    let s = s.replace('+', " ");
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        if let (b'%', Some(byte)) = (b[i], hex) {
+            out.push(byte);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+impl App {
+    /// `buildResponse(state, providerFilter)`.
+    pub(crate) fn quota_state_json(&self, st: &Value, filter: Option<&str>) -> Value {
+        use llmquota_core::rules;
+        let reg = self.registry();
+        let sum = rules::summarize(st, &reg);
+        let alert_settings = settings::load(&self.cfg.data).0["alerts"].clone();
+        let all: Vec<Value> = st["buckets"].as_array().cloned().unwrap_or_default();
+        let alerts = rules::active_alerts(&all, &alert_settings, &sum.unavailable_providers, &reg);
+        let out_state = match filter {
+            None => st.clone(),
+            Some(p) => {
+                let mut o = st.as_object().cloned().unwrap_or_default();
+                let keep = |v: &Value| -> Value {
+                    Value::Array(v.as_array().into_iter().flatten().filter(|x| x["provider"] == p).cloned().collect())
+                };
+                o.insert("buckets".into(), keep(&st["buckets"]));
+                if let Some(pm) = st.get("provider_models") {
+                    o.insert("provider_models".into(), keep(pm));
+                }
+                if let Some(up) = st.get("usage_pulse") {
+                    let mut u = up.as_object().cloned().unwrap_or_default();
+                    u.insert("providers".into(), keep(&up["providers"]));
+                    o.insert("usage_pulse".into(), Value::Object(u));
+                }
+                Value::Object(o)
+            }
+        };
+        let mut summary = serde_json::Map::new();
+        summary.insert("total_buckets".into(), json!(sum.visible.len()));
+        summary.insert("total_providers".into(), json!(sum.providers.len()));
+        summary.insert("providers".into(), json!(sum.providers));
+        summary.insert("available".into(), sum.available);
+        summary.insert("backup".into(), sum.backup);
+        summary.insert("critical".into(), sum.critical);
+        summary.insert("high".into(), sum.high);
+        summary.insert("exhausted".into(), sum.exhausted);
+        summary.insert("unavailable".into(), sum.unavailable);
+        summary.insert("metered".into(), sum.metered);
+        summary.insert("metered_fallback".into(), json!(sum.metered_fallback));
+        if let Some(top) = sum.top {
+            summary.insert("top_recommendation".into(), top);
+        }
+        json!({
+            "state": out_state,
+            "cards": reg.cards_json(),
+            "card_errors": reg.errors_json(),
+            "pulse_settings": self.pulse_settings_view(Some(st)),
+            "alerts": alerts,
+            "summary": Value::Object(summary),
+        })
+    }
+
+    pub(crate) fn quota_state(&self, url: &str, h: &HeaderMap) -> Option<Resp> {
+        let Some(st) = self.read_state() else {
+            return Some(express::json(
+                h,
+                503,
+                json::stringify(&json!({"error": "state_unavailable", "message": "state.json not found or invalid — is the scraper running?"})),
+            ));
+        };
+        if crate::wants_text(url, h) {
+            return None; // text report: M1 task 5
+        }
+        let provider = query_values(url, "provider");
+        let filter = (provider.len() == 1 && !provider[0].is_empty()).then(|| provider[0].as_str());
+        Some(express::json(h, 200, json::stringify(&self.quota_state_json(&st, filter))))
+    }
+}

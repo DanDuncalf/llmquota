@@ -7,3 +7,4 @@ pub mod cards;
 pub mod state;
 pub mod settings;
 pub mod clock;
+pub mod rules;

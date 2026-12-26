@@ -88,7 +88,7 @@ impl App {
             }
         }
         if let Some((route, params)) = routes::find(method, path) {
-            if let Some(resp) = self.api(route, &params, headers) {
+            if let Some(resp) = self.api(route, &params, url, headers) {
                 return strip_body(resp, head);
             }
         }
@@ -108,16 +108,30 @@ impl App {
     }
 
     /// API route handlers. `None` means not implemented yet (falls through).
-    fn api(&self, route: routes::Route, _params: &[String], headers: &HeaderMap) -> Option<Resp> {
+    fn api(&self, route: routes::Route, _params: &[String], url: &str, headers: &HeaderMap) -> Option<Resp> {
         use routes::Route;
         Some(match route {
             Route::Session => self.session(headers),
             Route::Health => self.health(headers),
             Route::Cards => self.cards(headers),
             Route::SettingsGet => self.settings_get(headers),
+            Route::QuotaState => return self.quota_state(url, headers),
             _ => return None,
         })
     }
+}
+
+/// `wantsText` (src/server/text-render.ts).
+pub(crate) fn wants_text(url: &str, h: &HeaderMap) -> bool {
+    let fmt = api::query_values(url, "format").join(",").to_lowercase();
+    if fmt == "text" || fmt == "txt" || fmt == "plain" {
+        return true;
+    }
+    if fmt == "json" {
+        return false;
+    }
+    let accept = h.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("");
+    accept.contains("text/plain") && !accept.contains("application/json")
 }
 
 fn strip_body(resp: Resp, head: bool) -> Resp {
