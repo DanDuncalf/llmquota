@@ -218,6 +218,8 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "llmquota-core",
+ "serde_json",
  "sha1",
  "tokio",
 ]

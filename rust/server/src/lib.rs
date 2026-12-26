@@ -1,6 +1,7 @@
 //! llmquota HTTP server: a byte-compatible port of `src/server/index.ts`
 //! (Express 4) and its static/SPA serving.
 
+mod api;
 pub mod express;
 mod routes;
 mod statics;
@@ -45,6 +46,7 @@ impl Config {
 pub struct App {
     pub cfg: Config,
     allowed_hosts: Vec<String>,
+    token: String,
 }
 
 impl App {
@@ -54,7 +56,8 @@ impl App {
             .into_iter()
             .map(|h| h.to_lowercase())
             .collect();
-        App { cfg, allowed_hosts }
+        let token = api::load_or_create_token(&cfg.data);
+        App { cfg, allowed_hosts, token }
     }
 
     fn dist(&self) -> PathBuf {
@@ -78,7 +81,10 @@ impl App {
         if method == "OPTIONS" {
             let allow = routes::allowed_methods(path);
             if !allow.is_empty() {
-                return express::send(headers, 200, "text/html; charset=utf-8", allow.join(",").into_bytes());
+                let allow = allow.join(",");
+                let mut resp = express::send(headers, 200, "text/html; charset=utf-8", allow.clone().into_bytes());
+                resp.headers_mut().insert("allow", allow.parse().unwrap());
+                return resp;
             }
         }
         if let Some((route, params)) = routes::find(method, path) {
@@ -102,8 +108,14 @@ impl App {
     }
 
     /// API route handlers. `None` means not implemented yet (falls through).
-    fn api(&self, _route: routes::Route, _params: &[String], _headers: &HeaderMap) -> Option<Resp> {
-        None
+    fn api(&self, route: routes::Route, _params: &[String], headers: &HeaderMap) -> Option<Resp> {
+        use routes::Route;
+        Some(match route {
+            Route::Session => self.session(headers),
+            Route::Health => self.health(headers),
+            Route::Cards => self.cards(headers),
+            _ => return None,
+        })
     }
 }
 

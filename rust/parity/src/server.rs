@@ -59,9 +59,7 @@ impl Running {
                 c
             }
             Target::Rust { bin } => {
-                let mut c = Command::new(bin);
-                c.env("LLMQUOTA_DATA", sb.data()).env("LLMQUOTA_ROOT", sb.root());
-                c
+                Command::new(bin)
             }
         };
         cmd.current_dir(sb.root()).env_clear();
@@ -76,6 +74,9 @@ impl Running {
             .env("TZ", "UTC")
             .env("API_PORT", port.to_string())
             .env("PARITY_CLOCK_FILE", &clock_file);
+        if let Target::Rust { .. } = target {
+            cmd.env("LLMQUOTA_DATA", sb.data()).env("LLMQUOTA_ROOT", sb.root());
+        }
         for (k, v) in env {
             cmd.env(k, v);
         }

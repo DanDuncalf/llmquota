@@ -1,0 +1,115 @@
+//! Read-only API handlers. Port of the GET routes in src/server/index.ts.
+
+use crate::express::{self, Resp};
+use crate::App;
+use hyper::HeaderMap;
+use llmquota_core::{cards, json, state};
+use serde_json::{json, Value};
+
+/// `loadOrCreateApiToken()` (src/server/auth.ts).
+pub fn load_or_create_token(data: &std::path::Path) -> String {
+    let path = data.join("api-token");
+    if let Ok(existing) = std::fs::read_to_string(&path) {
+        let t = existing.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    let mut bytes = [0u8; 24];
+    getrandom(&mut bytes);
+    let token = base64url(&bytes);
+    let _ = std::fs::create_dir_all(data);
+    let _ = std::fs::write(&path, format!("{token}\n"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    token
+}
+
+/// Entropy from the OS without a dependency: hash of time, pid and a stack address.
+/// shortcut: not a CSPRNG stream; swap for `getrandom` when the daemon gains deps in M6.
+fn getrandom(buf: &mut [u8]) {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    for chunk in buf.chunks_mut(8) {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+        h.write_u32(std::process::id());
+        let v = h.finish().to_le_bytes();
+        chunk.copy_from_slice(&v[..chunk.len()]);
+    }
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
+        for k in 0..=chunk.len() {
+            out.push(T[(n >> (18 - 6 * k) & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+impl App {
+    fn registry(&self) -> cards::Registry {
+        cards::load_registry(&self.cfg.root, &self.cfg.data)
+    }
+
+    fn read_state(&self) -> Option<Value> {
+        state::read_state(&self.cfg.data.join("state.json"))
+    }
+
+    pub(crate) fn session(&self, h: &HeaderMap) -> Resp {
+        express::json(h, 200, json::stringify(&json!({ "token": self.token })))
+    }
+
+    pub(crate) fn health(&self, h: &HeaderMap) -> Resp {
+        let st = self.read_state();
+        let reg = self.registry();
+        let empty = vec![];
+        let buckets = st.as_ref().and_then(|s| s["buckets"].as_array()).unwrap_or(&empty);
+        let mut bucket_providers: Vec<String> = Vec::new();
+        for b in buckets {
+            let p = b["provider"].as_str().unwrap_or("").to_string();
+            if !bucket_providers.contains(&p) {
+                bucket_providers.push(p);
+            }
+        }
+        let model_count: usize = st
+            .as_ref()
+            .and_then(|s| s["provider_models"].as_array())
+            .map(|pm| pm.iter().map(|m| m["usage"].as_array().map_or(0, |u| u.len())).sum())
+            .unwrap_or(0);
+        let body = json!({
+            "ok": true,
+            "state_present": st.is_some(),
+            "state_generated_at": st.as_ref().map(|s| s["generated_at"].clone()).unwrap_or(Value::Null),
+            "bucket_count": buckets.len(),
+            "provider_count": bucket_providers.len(),
+            "model_count": model_count,
+            "card_count": reg.cards.len(),
+            "card_errors": reg.errors_json(),
+            "orphan_providers": bucket_providers.iter().filter(|p| reg.find(p).is_none()).collect::<Vec<_>>(),
+            "cards_without_data": reg.cards.iter().filter(|c| c.shown && !bucket_providers.contains(&c.id)).map(|c| c.id.clone()).collect::<Vec<_>>(),
+            "cards_hidden": reg.cards.iter().filter(|c| !c.shown).count(),
+            "card_dirs": reg.dirs_json(),
+        });
+        express::json(h, 200, json::stringify(&body))
+    }
+
+    pub(crate) fn cards(&self, h: &HeaderMap) -> Resp {
+        let reg = self.registry();
+        let body = json!({
+            "cards": reg.cards_json(),
+            "errors": reg.errors_json(),
+            "dirs": reg.dirs_json(),
+            "writable_dir": reg.dirs.last().map(|d| cards::path_str(d)),
+        });
+        express::json(h, 200, json::stringify(&body))
+    }
+}
