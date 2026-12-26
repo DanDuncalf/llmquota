@@ -65,7 +65,7 @@ impl Running {
             }
         };
         cmd.current_dir(sb.root()).env_clear();
-        for key in ["PATH", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"] {
+        for key in ["PATH", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "LLMQUOTA_LAN"] {
             if let Ok(v) = std::env::var(key) {
                 cmd.env(key, v);
             }

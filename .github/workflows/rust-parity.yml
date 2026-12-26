@@ -40,6 +40,11 @@ jobs:
           bin=target/debug/llmquotad
           [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquotad.exe
           cargo run -q -p llmquota-parity -- check --target "rust:$bin"
+      - name: Golden parity with LAN mode on (loopback answers must not change)
+        if: runner.os == 'Linux'
+        env:
+          LLMQUOTA_LAN: '1'
+        run: cargo run -q -p llmquota-parity -- check --target rust:target/debug/llmquotad
       - name: Scraper parity (replayed upstreams, recorded from the TS scraper)
         shell: bash
         run: |

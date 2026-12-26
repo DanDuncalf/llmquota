@@ -184,9 +184,11 @@ fn strip_body(resp: Resp, head: bool) -> Resp {
 }
 
 /// Bind and serve until the process ends.
+/// LAN mode follows `<data>/lan.json` and `LLMQUOTA_LAN`, as in the daemon.
 pub async fn serve(cfg: Config) -> std::io::Result<()> {
     let listener = TcpListener::bind((cfg.host.as_str(), cfg.port)).await?;
-    serve_on(listener, cfg, std::future::pending()).await
+    let lan = lan::Lan::load(&cfg.data, cfg.port);
+    serve_with_lan(listener, cfg, lan, std::future::pending()).await
 }
 
 /// Serve on a bound listener until `shutdown` resolves; then stop accepting.

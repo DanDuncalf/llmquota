@@ -6,6 +6,7 @@
 //! leaves the machine. Turning it off closes those listeners and their open
 //! connections at once; loopback keeps serving throughout.
 //!
+//! `LLMQUOTA_LAN=1` or `0` overrides the saved switch.
 //! The switch is kept in `<data>/lan.json` rather than `settings.json`, so the
 //! TypeScript server's settings schema (and the parity goldens) never see it.
 
@@ -26,7 +27,12 @@ impl Lan {
     /// LAN mode for `port`, restored from `<data>/lan.json`.
     pub fn load(data: &std::path::Path, port: u16) -> Arc<Lan> {
         let file = data.join("lan.json");
-        let on = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|v| v["enabled"] == true);
+        // LLMQUOTA_LAN=1|0 overrides the saved switch (headless installs).
+        let on = match std::env::var("LLMQUOTA_LAN").as_deref() {
+            Ok("1") => true,
+            Ok("0") => false,
+            _ => std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|v| v["enabled"] == true),
+        };
         let lan = Arc::new(Lan { port, file: Some(file), on: watch::channel(false).0, hosts: RwLock::new(Vec::new()) });
         if on {
             lan.apply(true);
