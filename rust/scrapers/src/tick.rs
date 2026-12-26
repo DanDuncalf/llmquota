@@ -99,8 +99,8 @@ impl Engine {
         }
         let local = match self.tracker.as_mut() {
             Some(t) => {
-                t.poll();
-                t.local_usage()
+                t.poll(ctx);
+                t.local_usage(ctx.now_ms())
             }
             None => Default::default(),
         };

@@ -1,0 +1,2 @@
+{"type": "usage.record", "time": 1797786000000, "model": "kimi-k2-turbo", "usage": {"inputOther": 30, "output": 20, "inputCacheRead": 200, "inputCacheCreation": 0}}
+{"timestamp": 1797787800, "message": {"type": "StatusUpdate", "payload": {"token_usage": {"input_other": 11, "output": 12, "input_cache_read": 13, "input_cache_creation": 14}}}}

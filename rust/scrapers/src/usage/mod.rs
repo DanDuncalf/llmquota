@@ -5,3 +5,4 @@ pub mod build;
 pub mod catalogs;
 pub mod deepseek_platform;
 pub mod local;
+pub mod tracker;

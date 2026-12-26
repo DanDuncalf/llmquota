@@ -1,8 +1,6 @@
 //! Local CLI usage: shared types, rollup and the tracker interface.
 //! Port of the type/aggregation half of src/scraper/usage/local-usage.ts.
-//! shortcut: the transcript tracker (SOURCES walk + incremental reads) lands in
-//! M3 task 6; until then `Tracker::local_usage` returns what TS returns for a
-//! home with no transcripts.
+//! The transcript reader itself is in `tracker.rs`.
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -97,21 +95,7 @@ pub fn rollup(events: &[UsageEvent], now: i64) -> Vec<ModelRollup> {
     out
 }
 
-/// The incremental transcript reader (`UsageTracker`).
-#[derive(Default)]
-pub struct Tracker {
-    usage: LocalUsage,
-}
-
-impl Tracker {
-    pub fn new() -> Tracker {
-        Tracker::default()
-    }
-    pub fn poll(&mut self) {}
-    pub fn local_usage(&self) -> LocalUsage {
-        self.usage.clone()
-    }
-}
+pub use super::tracker::Tracker;
 
 /// `modelKey`: lower-cased last path segment.
 pub fn model_key(m: &str) -> String {

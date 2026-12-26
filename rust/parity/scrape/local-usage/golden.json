@@ -1,0 +1,521 @@
+{
+  "exit_code": 0,
+  "state": {
+    "schema_version": 1,
+    "generated_at": "2026-12-20T18:00:00.000Z",
+    "source": "real",
+    "buckets": [
+      {
+        "model_id": "claude-usage",
+        "provider": "anthropic",
+        "display_name": "Claude",
+        "window_label": "plan windows",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no Claude org UUID — log into Claude Code once, or set CLAUDE_ORG_UUID",
+        "unavailable": true,
+        "unavailable_reason": "no Claude org UUID — log into Claude Code once, or set CLAUDE_ORG_UUID",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "chatgpt-usage",
+        "provider": "openai",
+        "display_name": "ChatGPT",
+        "window_label": "rate limits",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no Codex auth — run `codex login` (or set OPENAI_SESSION_TOKEN)",
+        "unavailable": true,
+        "unavailable_reason": "no Codex auth — run `codex login` (or set OPENAI_SESSION_TOKEN)",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "gemini-quota",
+        "provider": "gemini",
+        "display_name": "Antigravity",
+        "window_label": "quota",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no Gemini accounts — run `npm run gemini-login -- <email>` to link one",
+        "unavailable": true,
+        "unavailable_reason": "no Gemini accounts — run `npm run gemini-login -- <email>` to link one",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "kimi-usage",
+        "provider": "moonshot",
+        "display_name": "Kimi",
+        "window_label": "plan windows",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no KIMI_API_KEY set and no Kimi Code credential file found (run `kimi` to log in)",
+        "unavailable": true,
+        "unavailable_reason": "no KIMI_API_KEY set and no Kimi Code credential file found (run `kimi` to log in)",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "deepinfra-spend",
+        "provider": "deepinfra",
+        "display_name": "DeepInfra",
+        "window_label": "metered spend",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no DEEPINFRA_API_KEY set",
+        "unavailable": true,
+        "unavailable_reason": "no DEEPINFRA_API_KEY set",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "deepseek-balance",
+        "provider": "deepseek",
+        "display_name": "DeepSeek",
+        "window_label": "metered balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no DEEPSEEK_API_KEY set",
+        "unavailable": true,
+        "unavailable_reason": "no DEEPSEEK_API_KEY set",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "qwen-plan",
+        "provider": "qwen",
+        "display_name": "Qwen · ModelStudio Token Plan",
+        "window_label": "token plan",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no public quota endpoint for the ModelStudio Token Plan — token usage shown below",
+        "unavailable": true,
+        "unavailable_reason": "no public quota endpoint for the ModelStudio Token Plan — token usage shown below",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      }
+    ],
+    "provider_models": [
+      {
+        "provider": "anthropic",
+        "catalog": [
+          "claude-opus-4-5",
+          "claude-sonnet-4-5"
+        ],
+        "catalog_source": "observed",
+        "usage": [
+          {
+            "model": "claude-sonnet-4-5",
+            "windows": {
+              "h1": {
+                "input": 200,
+                "output": 100,
+                "cache_read": 2000,
+                "cache_write": 20,
+                "total": 2320,
+                "requests": 2
+              },
+              "h5": {
+                "input": 207,
+                "output": 103,
+                "cache_read": 2000,
+                "cache_write": 20,
+                "total": 2330,
+                "requests": 3
+              },
+              "h24": {
+                "input": 207,
+                "output": 103,
+                "cache_read": 2000,
+                "cache_write": 20,
+                "total": 2330,
+                "requests": 3
+              }
+            },
+            "last_seen": "2026-12-20T18:00:10.000Z",
+            "in_catalog": false
+          },
+          {
+            "model": "claude-opus-4-5",
+            "windows": {
+              "h1": {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "total": 0,
+                "requests": 0
+              },
+              "h5": {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "total": 0,
+                "requests": 0
+              },
+              "h24": {
+                "input": 100,
+                "output": 50,
+                "cache_read": 1000,
+                "cache_write": 10,
+                "total": 1160,
+                "requests": 1
+              }
+            },
+            "last_seen": "2026-12-19T20:00:00.000Z",
+            "in_catalog": false
+          }
+        ],
+        "usage_source": "local CLI logs (Claude Code, Codex, Kimi Code, Qwen, Antigravity)",
+        "last_activity": "2026-12-20T17:59:00.000Z",
+        "note": "catalog inferred from local usage (no public model list for this provider)"
+      },
+      {
+        "provider": "openai",
+        "catalog": [
+          "codex",
+          "gpt-5.1-codex"
+        ],
+        "catalog_source": "observed",
+        "usage": [
+          {
+            "model": "codex",
+            "windows": {
+              "h1": {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "total": 0,
+                "requests": 0
+              },
+              "h5": {
+                "input": 400,
+                "output": 25,
+                "cache_read": 100,
+                "cache_write": 0,
+                "total": 525,
+                "requests": 1
+              },
+              "h24": {
+                "input": 400,
+                "output": 25,
+                "cache_read": 100,
+                "cache_write": 0,
+                "total": 525,
+                "requests": 1
+              }
+            },
+            "last_seen": "2026-12-20T15:00:00.000Z",
+            "in_catalog": false
+          },
+          {
+            "model": "gpt-5.1-codex",
+            "windows": {
+              "h1": {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "total": 0,
+                "requests": 0
+              },
+              "h5": {
+                "input": 0,
+                "output": 10,
+                "cache_read": 80,
+                "cache_write": 0,
+                "total": 90,
+                "requests": 1
+              },
+              "h24": {
+                "input": 0,
+                "output": 10,
+                "cache_read": 80,
+                "cache_write": 0,
+                "total": 90,
+                "requests": 1
+              }
+            },
+            "last_seen": "2026-12-20T15:02:00.000Z",
+            "in_catalog": false
+          }
+        ],
+        "usage_source": "local CLI logs (Claude Code, Codex, Kimi Code, Qwen, Antigravity)",
+        "last_activity": "2026-12-20T17:59:00.000Z",
+        "note": "catalog inferred from local usage (no public model list for this provider)"
+      },
+      {
+        "provider": "moonshot",
+        "catalog": [
+          "kimi",
+          "kimi-k2-turbo",
+          "moonshotai/Kimi-K2-Instruct"
+        ],
+        "catalog_source": "unavailable",
+        "usage": [
+          {
+            "model": "moonshotai/Kimi-K2-Instruct",
+            "windows": {
+              "h1": {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "total": 0,
+                "requests": 0
+              },
+              "h5": {
+                "input": 100,
+                "output": 50,
+                "cache_read": 1000,
+                "cache_write": 10,
+                "total": 1160,
+                "requests": 1
+              },
+              "h24": {
+                "input": 100,
+                "output": 50,
+                "cache_read": 1000,
+                "cache_write": 10,
+                "total": 1160,
+                "requests": 1
+              }
+            },
+            "last_seen": "2026-12-20T16:05:00.000Z",
+            "in_catalog": false
+          },
+          {
+            "model": "kimi-k2-turbo",
+            "windows": {
+              "h1": {
+                "input": 30,
+                "output": 20,
+                "cache_read": 200,
+                "cache_write": 0,
+                "total": 250,
+                "requests": 1
+              },
+              "h5": {
+                "input": 30,
+                "output": 20,
+                "cache_read": 200,
+                "cache_write": 0,
+                "total": 250,
+                "requests": 1
+              },
+              "h24": {
+                "input": 30,
+                "output": 20,
+                "cache_read": 200,
+                "cache_write": 0,
+                "total": 250,
+                "requests": 1
+              }
+            },
+            "last_seen": "2026-12-20T17:00:00.000Z",
+            "in_catalog": false
+          },
+          {
+            "model": "kimi",
+            "windows": {
+              "h1": {
+                "input": 11,
+                "output": 12,
+                "cache_read": 13,
+                "cache_write": 14,
+                "total": 50,
+                "requests": 1
+              },
+              "h5": {
+                "input": 11,
+                "output": 12,
+                "cache_read": 13,
+                "cache_write": 14,
+                "total": 50,
+                "requests": 1
+              },
+              "h24": {
+                "input": 11,
+                "output": 12,
+                "cache_read": 13,
+                "cache_write": 14,
+                "total": 50,
+                "requests": 1
+              }
+            },
+            "last_seen": "2026-12-20T17:30:00.000Z",
+            "in_catalog": false
+          }
+        ],
+        "usage_source": "local CLI logs (Claude Code, Codex, Kimi Code, Qwen, Antigravity)",
+        "last_activity": "2026-12-20T17:59:00.000Z",
+        "note": "catalog unavailable (no KIMI_API_KEY)"
+      },
+      {
+        "provider": "deepinfra",
+        "catalog": [],
+        "catalog_source": "unavailable",
+        "usage": [],
+        "usage_source": "deepinfra billing API (monthly)",
+        "note": "catalog unavailable (HTTP 404 from https://api.deepinfra.com/v1/openai/models) · no token data returned by billing API"
+      },
+      {
+        "provider": "deepseek",
+        "catalog": [],
+        "catalog_source": "unavailable",
+        "usage": [],
+        "usage_source": "none",
+        "note": "catalog unavailable (no DEEPSEEK_API_KEY)"
+      },
+      {
+        "provider": "qwen",
+        "catalog": [
+          "qwen3-coder-plus"
+        ],
+        "catalog_source": "unavailable",
+        "usage": [
+          {
+            "model": "qwen3-coder-plus",
+            "windows": {
+              "h1": {
+                "input": 600,
+                "output": 42,
+                "cache_read": 300,
+                "cache_write": 0,
+                "total": 942,
+                "requests": 1
+              },
+              "h5": {
+                "input": 600,
+                "output": 42,
+                "cache_read": 300,
+                "cache_write": 0,
+                "total": 942,
+                "requests": 1
+              },
+              "h24": {
+                "input": 600,
+                "output": 42,
+                "cache_read": 300,
+                "cache_write": 0,
+                "total": 942,
+                "requests": 1
+              }
+            },
+            "last_seen": "2026-12-20T17:10:00.000Z",
+            "in_catalog": false
+          }
+        ],
+        "usage_source": "local CLI logs (Claude Code, Codex, Kimi Code, Qwen, Antigravity)",
+        "last_activity": "2026-12-20T17:59:00.000Z",
+        "note": "catalog unavailable (ENOENT: no such file or directory, open '<ROOT>/home/.qwen/settings.json')"
+      }
+    ],
+    "usage_pulse": {
+      "bucket_ms": 15000,
+      "buckets": 60,
+      "providers": [
+        {
+          "provider": "anthropic",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "deepinfra",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "deepseek",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "gemini",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "moonshot",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "openai",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "qwen",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        }
+      ]
+    }
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/v1/openai/models",
+      "headers": {
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    }
+  ],
+  "shim_calls": [],
+  "data_changes": {
+    "alerts.json": {
+      "before": null,
+      "after": "{\n  \"fired\": [\n    \"unavailable:anthropic\",\n    \"unavailable:openai\",\n    \"unavailable:gemini\",\n    \"unavailable:moonshot\",\n    \"unavailable:deepinfra\",\n    \"unavailable:deepseek\",\n    \"unavailable:qwen\"\n  ]\n}"
+    }
+  },
+  "home_changes": {}
+}

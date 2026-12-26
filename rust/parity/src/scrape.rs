@@ -64,6 +64,22 @@ fn diff(before: &BTreeMap<String, Vec<u8>>, after: &BTreeMap<String, Vec<u8>>, r
     Value::Object(out)
 }
 
+fn pin_mtimes(base: &Path, dir: &Path, default_ms: i64, overrides: &Value) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            pin_mtimes(base, &p, default_ms, overrides);
+        }
+        let rel = p.strip_prefix(base).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+        let ms = overrides.get(&rel).and_then(Value::as_i64).unwrap_or(default_ms);
+        let t = std::time::UNIX_EPOCH + Duration::from_millis(ms.max(0) as u64);
+        if let Ok(f) = std::fs::File::open(&p) {
+            let _ = f.set_modified(t);
+        }
+    }
+}
+
 /// Run one scrape for `name` (the TypeScript scraper, or `rust_cli`'s
 /// `scrape --once`); returns the comparable result.
 pub fn run(repo: &Path, name: &str, rust_cli: Option<&Path>) -> Result<Value, String> {
@@ -73,6 +89,11 @@ pub fn run(repo: &Path, name: &str, rust_cli: Option<&Path>) -> Result<Value, St
     if dir.join("home").is_dir() {
         copy_dir(&dir.join("home"), &sb.home()).map_err(|e| e.to_string())?;
     }
+    // Transcript readers look at mtimes: pin them to the fake clock so a
+    // scenario reads the same on every machine (`mtimes.json` overrides by
+    // home-relative path, in epoch ms).
+    let overrides = read_json(&dir.join("mtimes.json"));
+    pin_mtimes(&sb.home(), &sb.home(), PARITY_NOW_MS - 60_000, &overrides);
     let bin = sb.root().join("bin");
     std::fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
     let shim = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(format!("parity-shim{}", std::env::consts::EXE_SUFFIX));
