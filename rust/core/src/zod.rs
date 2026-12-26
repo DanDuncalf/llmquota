@@ -146,9 +146,10 @@ pub fn parse(s: &S, v: Option<&Value>, path: &mut Vec<Value>, issues: &mut Vec<V
             Some(_) => parse(inner, v, path, issues),
         },
         S::Refine(inner, ok, msg) => {
-            let before = issues.len();
+            // Zod runs a refinement unless the inner parse aborted (type error);
+            // failed checks only make it dirty.
             let out = parse(inner, v, path, issues);
-            if issues.len() == before {
+            {
                 if let Some(o) = &out {
                     if !ok(o) {
                         issues.push(issue(vec![("code", "custom".into()), ("message", (*msg).into()), ("path", path_value(path))]));

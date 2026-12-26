@@ -51,6 +51,28 @@ fn matches(pattern: &str, path: &str) -> Option<Vec<String>> {
     Some(params)
 }
 
+/// Express's `decode_param` (decodeURIComponent; shortcut: invalid escapes
+/// stay as typed instead of Express's 400 URIError page).
+pub fn decode_param(p: &str) -> String {
+    let b = p.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (b[i], hex) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                i += 3;
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| p.to_string())
+}
+
 /// The first route for this method and path. HEAD matches GET routes.
 pub fn find(method: &str, path: &str) -> Option<(Route, Vec<String>)> {
     let method = if method == "HEAD" { "GET" } else { method };

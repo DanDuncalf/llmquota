@@ -29,13 +29,12 @@ jobs:
         run: cargo test --workspace
       - name: Build the daemon with the parity clock seam
         run: cargo build -p llmquotad --features llmquotad/parity
-      - name: Read surface (M1)
+      - name: Golden parity (all scenarios except a real-scraper refresh, which needs M4)
         shell: bash
         run: |
           bin=target/debug/llmquotad
           [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquotad.exe
-          cargo run -q -p llmquota-parity -- check --target "rust:$bin" --only 'reads-*'
-          cargo run -q -p llmquota-parity -- check --target "rust:$bin" --only http-surface
+          cargo run -q -p llmquota-parity -- check --target "rust:$bin" --skip refresh-no-key
       - name: Size budget (llmquotad must stay under 15 MB)
         shell: bash
         run: |

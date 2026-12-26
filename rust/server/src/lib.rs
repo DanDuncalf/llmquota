@@ -5,6 +5,7 @@ mod api;
 pub mod express;
 mod routes;
 mod statics;
+mod writes;
 
 use bytes::Bytes;
 use express::Resp;
@@ -47,6 +48,7 @@ pub struct App {
     pub cfg: Config,
     allowed_hosts: Vec<String>,
     token: String,
+    limiter: writes::Limiter,
 }
 
 impl App {
@@ -57,7 +59,8 @@ impl App {
             .map(|h| h.to_lowercase())
             .collect();
         let token = api::load_or_create_token(&cfg.data);
-        App { cfg, allowed_hosts, token }
+        let limiter = std::sync::Mutex::new(writes::RateLimiter::new(llmquota_core::clock::now_ms()));
+        App { cfg, allowed_hosts, token, limiter }
     }
 
     fn dist(&self) -> PathBuf {
@@ -65,7 +68,7 @@ impl App {
     }
 
     /// The whole Express middleware chain for one request.
-    pub fn handle(&self, method: &str, url: &str, headers: &HeaderMap, _body: &[u8]) -> Resp {
+    pub fn handle(&self, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
         // Node's HTTP parser rejects an HTTP/1.1 request without Host.
         let Some(host) = headers.get("host") else {
             return express::response(400, &[], Bytes::new());
@@ -75,6 +78,11 @@ impl App {
         if host.is_empty() || !self.allowed_hosts.contains(&host) {
             return express::json(headers, 403, r#"{"ok":false,"errors":["forbidden host"]}"#.into());
         }
+        // express.json() runs for every request before routing.
+        let body = match self.parse_body(headers, body) {
+            Ok(v) => v,
+            Err(page) => return page,
+        };
         let path = url.split('?').next().unwrap_or("");
         let head = method == "HEAD";
 
@@ -88,7 +96,7 @@ impl App {
             }
         }
         if let Some((route, params)) = routes::find(method, path) {
-            if let Some(resp) = self.api(route, &params, url, headers) {
+            if let Some(resp) = self.api(route, &params, url, headers, &body) {
                 return strip_body(resp, head);
             }
         }
@@ -108,16 +116,25 @@ impl App {
     }
 
     /// API route handlers. `None` means not implemented yet (falls through).
-    fn api(&self, route: routes::Route, _params: &[String], url: &str, headers: &HeaderMap) -> Option<Resp> {
+    fn api(&self, route: routes::Route, params: &[String], url: &str, headers: &HeaderMap, body: &serde_json::Value) -> Option<Resp> {
         use routes::Route;
+        if matches!(route, Route::SettingsPut | Route::CardPut | Route::CardDelete | Route::CardRefresh) {
+            if let Some(denied) = self.write_guards(headers) {
+                return Some(denied);
+            }
+        }
+        let id = params.first().map(|p| routes::decode_param(p)).unwrap_or_default();
         Some(match route {
+            Route::SettingsPut => self.settings_put(headers, body),
+            Route::CardPut => self.card_put(headers, &id, body),
+            Route::CardDelete => self.card_delete(headers, &id),
+            Route::CardRefresh => self.card_refresh(headers, &id),
             Route::Session => self.session(headers),
             Route::Health => self.health(headers),
             Route::Cards => self.cards(headers),
             Route::SettingsGet => self.settings_get(headers),
             Route::QuotaState => return self.quota_state(url, headers),
             Route::Summary => self.summary(url, headers),
-            _ => return None,
         })
     }
 }

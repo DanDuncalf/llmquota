@@ -56,11 +56,11 @@ fn base64url(bytes: &[u8]) -> String {
 }
 
 impl App {
-    fn registry(&self) -> cards::Registry {
+    pub(crate) fn registry(&self) -> cards::Registry {
         cards::load_registry(&self.cfg.root, &self.cfg.data)
     }
 
-    fn read_state(&self) -> Option<Value> {
+    pub(crate) fn read_state(&self) -> Option<Value> {
         state::read_state(&self.cfg.data.join("state.json"))
     }
 

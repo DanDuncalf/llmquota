@@ -26,6 +26,7 @@ struct Args {
     tzs: Vec<String>,
     only: Option<String>,
     matching: Option<String>,
+    skip: Vec<String>,
     target: String,
     a: String,
     b: String,
@@ -35,13 +36,14 @@ struct Args {
 fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     let cmd = it.next().ok_or("usage: parity record|check|diff [options]")?;
-    let mut a = Args { cmd, tzs: vec![], only: None, matching: None, target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1 };
+    let mut a = Args { cmd, tzs: vec![], only: None, matching: None, skip: vec![], target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1 };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
             "--tz" => a.tzs.push(val()?),
             "--only" => a.only = Some(val()?),
             "--match" => a.matching = Some(val()?),
+            "--skip" => a.skip.push(val()?),
             "--target" => a.target = val()?,
             "--a" => a.a = val()?,
             "--b" => a.b = val()?,
@@ -67,13 +69,14 @@ fn blob_dir(repo: &Path) -> PathBuf {
     repo.join("rust/parity/golden/blobs")
 }
 
-fn scenarios(only: &Option<String>) -> Vec<corpus::Scenario> {
+fn scenarios(only: &Option<String>, skip: &[String]) -> Vec<corpus::Scenario> {
     corpus::all()
         .into_iter()
         .filter(|s| only.as_ref().is_none_or(|o| match o.strip_suffix('*') {
             Some(prefix) => s.name.starts_with(prefix),
             None => &s.name == o,
         }))
+        .filter(|s| !skip.contains(&s.name))
         .collect()
 }
 
@@ -95,7 +98,7 @@ fn record(args: &Args, repo: &Path) -> Result<(), String> {
     for tz in &args.tzs {
         let dir = golden_dir(repo, tz);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        for sc in scenarios(&args.only) {
+        for sc in scenarios(&args.only, &args.skip) {
             let recs = record::run(&target, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
             for (sha, text) in recs.iter().filter_map(|r| r.blob.as_ref()) {
                 std::fs::write(blob_dir(repo).join(format!("{sha}.txt")), text).map_err(|e| e.to_string())?;
@@ -169,7 +172,7 @@ fn check(args: &Args, repo: &Path) -> Result<usize, String> {
     let target = Target::parse(&args.target, repo)?;
     let mut bad = 0;
     for tz in &args.tzs {
-        for sc in scenarios(&args.only) {
+        for sc in scenarios(&args.only, &args.skip) {
             let path = golden_dir(repo, tz).join(format!("{}.json", sc.name));
             let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let mut expected: Vec<Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -192,7 +195,7 @@ fn diff(args: &Args, repo: &Path) -> Result<usize, String> {
     let mut bad = 0;
     for round in 1..=args.repeat {
         for tz in &args.tzs {
-            for sc in scenarios(&args.only) {
+            for sc in scenarios(&args.only, &args.skip) {
                 let ra = record::run(&a, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
                 let rb = record::run(&b, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
                 let expected: Vec<Value> = ra.into_iter().map(|r| r.value).collect();
