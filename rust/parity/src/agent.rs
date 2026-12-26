@@ -22,6 +22,7 @@ pub struct Case {
 
 const QUERY: (&str, &[&str]) = ("src/agent/cli.ts", &[]);
 const CARDS_CHECK: (&str, &[&str]) = ("src/scripts/cards-check.ts", &["cards", "check"]);
+const RESET_STATE: (&str, &[&str]) = ("src/scripts/reset-state.ts", &["reset-state"]);
 
 const fn c(id: &'static str, fixture: &'static str, args: &'static [&'static str]) -> Case {
     Case { id, fixture, args, later_s: 0, env: &[], tool: QUERY }
@@ -64,6 +65,7 @@ pub const CASES: &[Case] = &[
     Case { id: "cards-check-full", fixture: "full", args: &[], later_s: 0, env: &[], tool: CARDS_CHECK },
     Case { id: "cards-check-broken", fixture: "cards", args: &[], later_s: 0, env: &[], tool: CARDS_CHECK },
     Case { id: "cards-check-empty", fixture: "empty", args: &[], later_s: 0, env: &[], tool: CARDS_CHECK },
+    Case { id: "reset-state", fixture: "full", args: &["--keep"], later_s: 0, env: &[("PARITY_SEED", "3")], tool: RESET_STATE },
 ];
 
 /// Run one case; `rust_cli` is the Rust `llmquota`, else the TypeScript CLI.

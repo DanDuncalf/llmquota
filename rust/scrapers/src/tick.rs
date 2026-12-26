@@ -27,6 +27,8 @@ pub struct Engine {
     pub tracker: Option<Tracker>,
     /// Last published pulse entry per card/provider key.
     pub published_pulse: Vec<(String, Value)>,
+    /// `--mock`: the drifting mock generator instead of the scrapers.
+    pub mock: Option<crate::mock::Rng>,
 }
 
 /// `scrapeOneCard`: never fails; a failing scraper becomes UNAVAILABLE rows.
@@ -147,7 +149,10 @@ impl Engine {
     /// `tick`: collect, write, alert.
     pub async fn tick(&mut self, ctx: &Ctx, out: &Path) -> std::io::Result<Value> {
         let t0 = std::time::Instant::now();
-        let state = self.collect_real(ctx).await;
+        let state = match self.mock.as_mut() {
+            Some(rng) => crate::mock::generate(ctx, out, rng),
+            None => self.collect_real(ctx).await,
+        };
         write_state(out, &state)?;
         let reg = load_registry(&ctx.root, &ctx.data);
         process_alerts(&ctx.data, &state, &reg);

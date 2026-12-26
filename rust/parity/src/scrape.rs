@@ -123,6 +123,14 @@ pub fn run(repo: &Path, name: &str, rust_cli: Option<&Path>) -> Result<Value, St
             c
         }
     };
+    // `args.json`: extra scraper flags (e.g. ["--mock"]); `prev-state.json`:
+    // the snapshot a previous tick left at the output path.
+    for a in read_json(&dir.join("args.json")).as_array().into_iter().flatten() {
+        cmd.arg(a.as_str().unwrap_or(""));
+    }
+    if dir.join("prev-state.json").is_file() {
+        std::fs::copy(dir.join("prev-state.json"), &out).map_err(|e| e.to_string())?;
+    }
     cmd.arg(format!("--out={}", out.display())).current_dir(sb.root()).env_clear();
     if rust_cli.is_some() {
         cmd.env("LLMQUOTA_ROOT", sb.root()).env("LLMQUOTA_DATA", sb.data());

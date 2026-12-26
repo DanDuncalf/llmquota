@@ -10,6 +10,7 @@ use std::process::ExitCode;
 mod cards_check;
 mod gemini_login;
 mod query;
+mod reset_state;
 
 
 fn main() -> ExitCode {
@@ -17,6 +18,7 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("scrape") => scrape(&args[1..]),
         Some("query") => query::run(&args[1..]),
+        Some("reset-state") => reset_state::run(&args[1..]),
         Some("gemini-login") => gemini_login::run(&args[1..]),
         Some("cards") if args.get(1).map(String::as_str) == Some("check") => cards_check::run(),
         _ => query::run(&args),
@@ -29,11 +31,6 @@ fn scrape(args: &[String]) -> ExitCode {
     let env = llmquota_core::env::load(&root);
     let once = args.iter().any(|a| a == "--once");
     let mock = args.iter().any(|a| a == "--mock") || (!args.iter().any(|a| a == "--real") && env.get("USE_REAL_SCRAPERS").is_some_and(|v| v == "0"));
-    if mock {
-        // shortcut: the drifting mock generator is ported with the daemon (M6).
-        eprintln!("[scraper] mock mode is not ported to Rust yet");
-        return ExitCode::from(1);
-    }
     let out = args
         .iter()
         .find_map(|a| a.strip_prefix("--out="))
@@ -48,7 +45,11 @@ fn scrape(args: &[String]) -> ExitCode {
     }
     let ctx = Ctx::new(env, root, data);
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let mut engine = Engine { tracker: Some(Tracker::new()), ..Default::default() };
+    let mut engine = if mock {
+        Engine { mock: Some(llmquota_scrapers::mock::Rng::from_env(&ctx)), ..Default::default() }
+    } else {
+        Engine { tracker: Some(Tracker::new()), ..Default::default() }
+    };
     match rt.block_on(engine.tick(&ctx, &out)) {
         Ok(_) => {
             println!("[scraper] one-shot complete");

@@ -1,0 +1,9 @@
+{
+  "args": [
+    "--keep"
+  ],
+  "fixture": "full",
+  "exit_code": 0,
+  "stdout": "[reset-state] --keep flag is a no-op in the current implementation\n[reset-state] wrote 16 buckets to data/state.json\n  claude-5h            NONE       used= 90.6% reset=5205s\n  claude-weekly        NONE       used= 99.2% reset=540000s\n  claude-backup        NONE       used=  0.0% reset=0s\n  chatgpt-5h           NONE       used= 89.2% reset=1554s\n  chatgpt-weekly       NONE       used= 97.2% reset=540000s\n  chatgpt-backup       NONE       used=  0.0% reset=0s\n  gemini-a-pro         CRITICAL   used=  9.1% reset=72420s\n  gemini-a-flash       HIGH       used= 46.1% reset=38655s\n  gemini-b-pro         CRITICAL   used= 25.0% reset=24729s\n  gemini-b-flash       CRITICAL   used= 25.0% reset=17822s\n  kimi-5h              NONE       used= 87.2% reset=1919s\n  kimi-weekly          NONE       used= 98.0% reset=540000s\n  kimi-monthly         NONE       used= 98.0% reset=972000s\n  kimi-backup          NONE       used=  0.0% reset=0s\n  deepseek-balance     NONE       used=  0.0% reset=0s\n  deepinfra-spend      NONE       used=  0.0% reset=0s\n",
+  "stderr": ""
+}
