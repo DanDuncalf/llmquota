@@ -1,0 +1,221 @@
+{
+  "exit_code": 0,
+  "state": {
+    "schema_version": 1,
+    "generated_at": "2026-12-20T18:00:00.000Z",
+    "source": "real",
+    "buckets": [
+      {
+        "model_id": "claude-usage",
+        "provider": "anthropic",
+        "display_name": "Claude",
+        "window_label": "plan windows",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no Claude org UUID — log into Claude Code once, or set CLAUDE_ORG_UUID",
+        "unavailable": true,
+        "unavailable_reason": "no Claude org UUID — log into Claude Code once, or set CLAUDE_ORG_UUID",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "chatgpt-usage",
+        "provider": "openai",
+        "display_name": "ChatGPT",
+        "window_label": "rate limits",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no Codex auth — run `codex login` (or set OPENAI_SESSION_TOKEN)",
+        "unavailable": true,
+        "unavailable_reason": "no Codex auth — run `codex login` (or set OPENAI_SESSION_TOKEN)",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "gemini-quota",
+        "provider": "gemini",
+        "display_name": "Antigravity",
+        "window_label": "quota",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no Gemini accounts — run `npm run gemini-login -- <email>` to link one",
+        "unavailable": true,
+        "unavailable_reason": "no Gemini accounts — run `npm run gemini-login -- <email>` to link one",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "kimi-usage",
+        "provider": "moonshot",
+        "display_name": "Kimi",
+        "window_label": "plan windows",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no KIMI_API_KEY set and no Kimi Code credential file found (run `kimi` to log in)",
+        "unavailable": true,
+        "unavailable_reason": "no KIMI_API_KEY set and no Kimi Code credential file found (run `kimi` to log in)",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "deepinfra-spend",
+        "provider": "deepinfra",
+        "display_name": "DeepInfra",
+        "window_label": "metered spend",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no DEEPINFRA_API_KEY set",
+        "unavailable": true,
+        "unavailable_reason": "no DEEPINFRA_API_KEY set",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "deepseek-balance",
+        "provider": "deepseek",
+        "display_name": "DeepSeek",
+        "window_label": "metered balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no DEEPSEEK_API_KEY set",
+        "unavailable": true,
+        "unavailable_reason": "no DEEPSEEK_API_KEY set",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      }
+    ],
+    "provider_models": [
+      {
+        "provider": "anthropic",
+        "catalog": [],
+        "catalog_source": "observed",
+        "usage": [],
+        "usage_source": "none",
+        "note": "catalog inferred from local usage (no public model list for this provider)"
+      },
+      {
+        "provider": "openai",
+        "catalog": [],
+        "catalog_source": "observed",
+        "usage": [],
+        "usage_source": "none",
+        "note": "catalog inferred from local usage (no public model list for this provider)"
+      },
+      {
+        "provider": "moonshot",
+        "catalog": [],
+        "catalog_source": "unavailable",
+        "usage": [],
+        "usage_source": "none",
+        "note": "catalog unavailable (no KIMI_API_KEY)"
+      },
+      {
+        "provider": "deepinfra",
+        "catalog": [],
+        "catalog_source": "unavailable",
+        "usage": [],
+        "usage_source": "deepinfra billing API (monthly)",
+        "note": "catalog unavailable (HTTP 404 from https://api.deepinfra.com/v1/openai/models) · no token data returned by billing API"
+      },
+      {
+        "provider": "deepseek",
+        "catalog": [],
+        "catalog_source": "unavailable",
+        "usage": [],
+        "usage_source": "none",
+        "note": "catalog unavailable (no DEEPSEEK_API_KEY)"
+      }
+    ],
+    "usage_pulse": {
+      "bucket_ms": 15000,
+      "buckets": 60,
+      "providers": [
+        {
+          "provider": "anthropic",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "deepinfra",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "deepseek",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "gemini",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "moonshot",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "openai",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        }
+      ]
+    }
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/v1/openai/models",
+      "headers": {
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    }
+  ],
+  "shim_calls": [],
+  "data_changes": {
+    "alerts.json": {
+      "before": null,
+      "after": "{\n  \"fired\": [\n    \"unavailable:anthropic\",\n    \"unavailable:openai\",\n    \"unavailable:gemini\",\n    \"unavailable:moonshot\",\n    \"unavailable:deepinfra\",\n    \"unavailable:deepseek\"\n  ]\n}"
+    }
+  },
+  "home_changes": {}
+}

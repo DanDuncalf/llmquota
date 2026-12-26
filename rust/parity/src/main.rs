@@ -10,6 +10,8 @@ mod corpus;
 mod http;
 mod normalize;
 mod record;
+mod replay;
+mod scrape;
 mod sandbox;
 mod server;
 
@@ -31,12 +33,15 @@ struct Args {
     a: String,
     b: String,
     repeat: usize,
+    /// Sub-command for `scrape` (record|check).
+    cmd2: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
-    let cmd = it.next().ok_or("usage: parity record|check|diff [options]")?;
-    let mut a = Args { cmd, tzs: vec![], only: None, matching: None, skip: vec![], target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1 };
+    let cmd = it.next().ok_or("usage: parity record|check|diff|scrape [options]")?;
+    let cmd2 = if cmd == "scrape" { it.next() } else { None };
+    let mut a = Args { cmd, tzs: vec![], only: None, matching: None, skip: vec![], target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1, cmd2 };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
@@ -211,6 +216,35 @@ fn diff(args: &Args, repo: &Path) -> Result<usize, String> {
     Ok(bad)
 }
 
+/// `parity scrape record|check [--only <scenario>]` (TypeScript side for now).
+fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
+    let mode = args.target.as_str();
+    let mut bad = 0;
+    for name in scrape::scenarios(repo) {
+        if args.only.as_ref().is_some_and(|o| o != &name) {
+            continue;
+        }
+        let got = scrape::run_ts(repo, &name)?;
+        let golden = scrape::scenario_dir(repo, &name).join("golden.json");
+        let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
+        if args.cmd2.as_deref() == Some("record") {
+            std::fs::write(&golden, text).map_err(|e| e.to_string())?;
+            println!("recorded scrape {name}");
+        } else {
+            let want: Value = serde_json::from_str(&std::fs::read_to_string(&golden).map_err(|e| format!("{}: {e}", golden.display()))?)
+                .map_err(|e| e.to_string())?;
+            for key in ["exit_code", "state", "requests", "shim_calls", "data_changes", "home_changes"] {
+                if want.get(key) != got.get(key) {
+                    bad += 1;
+                    println!("  MISMATCH scrape {name} :: {key}");
+                }
+            }
+            println!("{} scrape {name} ({mode})", if bad == 0 { "ok  " } else { "FAIL" });
+        }
+    }
+    Ok(bad)
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(a) => a,
@@ -224,6 +258,7 @@ fn main() -> ExitCode {
         "record" => record(&args, &repo).map(|_| 0),
         "check" => check(&args, &repo),
         "diff" => diff(&args, &repo),
+        "scrape" => scrape_cmd(&args, &repo),
         "count" => {
             println!("{} requests in {} scenarios", corpus::request_count(), corpus::all().len());
             Ok(0)
