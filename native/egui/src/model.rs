@@ -893,16 +893,27 @@ pub fn elapsed_pct_of(hours: Option<f64>, reset_in_seconds: i64) -> Option<f64> 
     Some((elapsed * 100.0).clamp(0.0, 100.0))
 }
 
-fn order_key(spec: Option<&CardSpec>, b: &Bucket) -> (usize, u8, i64) {
+/// Dynamic Antigravity rows: Gemini pool rows first, Claude/3p pool rows last.
+/// Mirrors `poolOrderRank` in `src/lib/windows.ts`.
+fn pool_order_rank(b: &Bucket) -> u8 {
+    if b.provider != "gemini" {
+        return 0;
+    }
+    let label = format!("{} {}", b.window_label.as_deref().unwrap_or(""), b.display_name).to_lowercase();
+    if label.contains("claude") || label.contains("gpt") { 1 } else { 0 }
+}
+
+fn order_key(spec: Option<&CardSpec>, b: &Bucket) -> (usize, u8, u8, i64) {
     let windows = spec.map(|s| s.windows.as_slice()).unwrap_or(&[]);
     let oa = windows
         .iter()
         .position(|w| w.id == b.model_id)
         .unwrap_or(windows.len());
     let am = if b.tier_type == "metered" { 1u8 } else { 0u8 };
+    let pr = pool_order_rank(b);
     let hours = window_hours(spec, b).unwrap_or(999.0);
     // 1000x preserves 1-decimal hour precision while fitting an integer sort tuple.
-    (oa, am, (hours * 1000.0).round() as i64)
+    (oa, am, pr, (hours * 1000.0).round() as i64)
 }
 
 fn card_meta(spec: Option<&CardSpec>, provider: &str) -> (String, String, Option<String>) {
@@ -1470,15 +1481,6 @@ pub fn row_value_text(b: &Bucket) -> String {
     format!("{}% used", trim_num(b.capacity.used_pct))
 }
 
-pub fn weekly_remaining_text(used_pct: f64) -> String {
-    let rem = if used_pct.is_finite() {
-        (100.0 - used_pct).clamp(0.0, 100.0)
-    } else {
-        100.0
-    };
-    format!("{}%", trim_num(rem))
-}
-
 pub fn row_note(b: &Bucket) -> Option<String> {
     let skip = (b.unavailable && b.unavailable_reason.is_none())
         || (b.info_only && b.capacity.balance_count.is_none());
@@ -1841,6 +1843,39 @@ mod tests {
     }
 
     #[test]
+    fn antigravity_claude_pools_sort_after_gemini_pools() {
+        let spec: CardSpec = serde_json::from_value(serde_json::json!({
+            "id": "gemini",
+            "label": "Antigravity",
+            "palette": "indigo",
+            "order": 30,
+            "url": "https://antigravity.google.com",
+            "shown": true,
+            "windows": []
+        }))
+        .unwrap();
+        let mk = |id: &str, label: &str, hours: f64| {
+            let mut b = mk_bucket(id, "gemini");
+            b.account = Some("p@example.com".into());
+            b.window_label = Some(label.into());
+            b.display_name = format!("Antigravity · {label}");
+            b.tier_type = "rolling_window".into();
+            b.capacity.limit_window_hours = Some(hours);
+            b
+        };
+        let buckets = vec![
+            mk("c5", "Claude · 5h session", 5.0),
+            mk("cw", "Claude · Weekly", 168.0),
+            mk("gw", "Gemini · Weekly", 168.0),
+            mk("g5", "Gemini · 5h session", 5.0),
+        ];
+        let groups = build_groups(&[spec], &buckets);
+        assert_eq!(groups.len(), 1);
+        let ids: Vec<&str> = groups[0].rows.iter().map(|r| r.bucket.model_id.as_str()).collect();
+        assert_eq!(ids, vec!["g5", "gw", "c5", "cw"]);
+    }
+
+    #[test]
     fn build_groups_adds_pending_cards_for_shown_specs_without_buckets() {
         let cards: Vec<CardSpec> = serde_json::from_str(
             r#"[
@@ -1938,12 +1973,6 @@ mod tests {
         assert_eq!(row_value_text(&m), "$3.50 spend");
         assert_eq!(trim_num(20.0), "20");
         assert_eq!(trim_num(20.25), "20.2");
-        assert_eq!(weekly_remaining_text(23.0), "77%");
-        assert_eq!(weekly_remaining_text(41.0), "59%");
-        assert_eq!(weekly_remaining_text(23.5), "76.5%");
-        assert_eq!(weekly_remaining_text(100.0), "0%");
-        assert_eq!(weekly_remaining_text(105.0), "0%");
-        assert_eq!(weekly_remaining_text(-5.0), "100%");
     }
 
     #[test]

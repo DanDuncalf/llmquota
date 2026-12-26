@@ -32,6 +32,7 @@ export interface ClassifiableBucket {
 }
 
 export interface OrderableBucket extends ClassifiableBucket {
+  provider?: string;
   capacity?: { used_pct?: number; limit_window_hours?: number } | null;
 }
 
@@ -162,7 +163,18 @@ function hoursOf(spec: BucketSpec | undefined, bucket: OrderableBucket): number 
   return windowHours(spec, bucket) ?? 999;
 }
 
-/** Declared windows first (JSON order), then metered, then by window length. */
+/** Dynamic Antigravity rows: Gemini pool rows first, Claude/3p pool rows last. */
+export function poolOrderRank(b: {
+  provider?: string;
+  window_label?: string;
+  display_name?: string;
+}): number {
+  if (b.provider !== 'gemini') return 0;
+  const label = `${b.window_label ?? ''} ${b.display_name ?? ''}`.toLowerCase();
+  return label.includes('claude') || label.includes('gpt') ? 1 : 0;
+}
+
+/** Declared windows first (JSON order), then metered, then pool group, then window length. */
 export function orderBuckets<T extends OrderableBucket>(
   spec: BucketSpec | undefined,
   buckets: T[],
@@ -174,6 +186,8 @@ export function orderBuckets<T extends OrderableBucket>(
     const am = isMetered(a) ? 1 : 0;
     const bm = isMetered(b) ? 1 : 0;
     if (am !== bm) return am - bm;
+    const pr = poolOrderRank(a) - poolOrderRank(b);
+    if (pr !== 0) return pr;
     const ah = hoursOf(spec, a);
     const bh = hoursOf(spec, b);
     if (ah !== bh) return ah - bh;

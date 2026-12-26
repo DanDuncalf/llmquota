@@ -3,8 +3,9 @@
 The dashboard ships its own agent-facing query layer in `src/agent/` — the
 `llmquota` CLI. It reads the live API first, falls back to `data/state.json`,
 and can run a one-shot scrape when the snapshot is stale. Nothing leaves this
-checkout; there is no second project to install. For the product overview and
-documentation index, see [`../README.md`](../README.md).
+checkout; there is no second project to install, and there is no MCP server
+(agents load the portable skill [`skills/llmquota/SKILL.md`](../skills/llmquota/SKILL.md)).
+For the product overview and documentation index, see [`../README.md`](../README.md).
 
 **Output modes:** the CLI prints **human-readable text by default** — that is
 what agents should read. Pass `--json` when a program (Python or any other
@@ -13,7 +14,7 @@ scripting language) needs structured fields; exit codes are 0 ok, 1 error,
 
 | Field in the JSON | Meaning |
 |---|---|
-| `dollars_left` | prepaid USD balance (DeepSeek, Kimi, Claude usage credits; DeepInfra is postpaid so it reports `dollars_spent`) |
+| `dollars_left` | USD balance from a metered row's `capacity.balance_usd` (DeepSeek, Kimi, Claude usage credits, netted DeepInfra balance); `null` when unknown (`dollars_spent` maps `capacity.spend_usd`) |
 | `credits_left` | non-USD backup balance in credits (ChatGPT usage credits); `null` when the provider reports none |
 | `renews_at` | next billing/charge date (ISO), from the provider API or the card's `billing` block; `null` when unknown |
 | `renewal_cycle` | billing cadence — `monthly` / `annual` / `weekly` — when known |
@@ -31,9 +32,9 @@ routing picks), or `unavailable`. On `info_only` window entries `used_pct` and
 `remaining_pct` are `null` and the object additionally carries `info_only: true`,
 `remaining_count` and `count_unit`; their `reset_in_seconds` is `null` and
 `reset_in` is `''`. Plan windows with `capacity.reset_unknown` likewise report
-`reset_in_seconds: null` with `reset_in` `'unknown'`. Rows the card hides — a
-0%-used 5h session behind a fully spent weekly cap — are omitted from
-`five_hour`/`windows` here too, so CLI output matches the web UI.
+`reset_in_seconds: null` with `reset_in` `'unknown'`. Rows hidden by
+`isSuppressedWindow()` (e.g. a 0%-used 5h session behind a fully spent weekly
+cap) are omitted here too, so CLI output matches the web UI.
 
 Queries work by **company** (`claude`, `openai`, `gemini`/`agy`, `kimi`,
 `deepseek`, …), by **model** (`gpt-6.1-sol`, `gemini-3.8-flash-high`,
@@ -88,85 +89,16 @@ entry has `provider: "gemini"`, `harness: "agy"`, and an `account` email; query
 Errors go to **stderr**; only the payload goes to stdout, so a script can parse
 `--json` output directly.
 
-## Maximizing token utilization
+## Card sort modes
 
-### Most available (plain plan capacity)
-
-Plan quotas are percentages, not token counts, so **most available** sorts by
-the remaining % of each card's highest-level plan window (longest duration:
-monthly > weekly > 5h; multi-pool cards use the most free usable pool). Usable
-plan cards come first, then metered balances (largest first), then unavailable.
-This is the right sort when you simply want the plan with the most headroom
-left; the provider does not expose plan token caps, so no token total is
-invented.
-
-### Most underutilized (pace-adjusted)
-
-Subscriptions expire unused when a window is nearly over but its bar is still
-low. The **most underutilized** sort ranks cards by burn relative to the window
-clock, not raw used%:
-
-```
-gap = elapsed% - used%          (highest-level plan window: monthly > weekly > 5h)
-elapsed% = 1 - reset_in_seconds / (window_hours * 3600)
-```
-
-- **Claude weekly 35% used, half the week gone** → `50 - 35 = +15`.
-- **ChatGPT weekly 20% used, 3% of the week gone** → `3 - 20 = -17`.
-  Claude ranks first even though its raw used% is higher.
-- Multiple pools at the highest level (Antigravity weeklies) use the most
-  underutilized usable pool.
-- **Metered-balance cards** (highest balance first) and cards whose
-  highest-level plan bar is fully used (≥99%) or whose account is gated rank
-  after usable plan cards; **unavailable** cards are last.
-- A window with no known duration falls back to raw free capacity
-  (`100 - used%`).
-
-How to use it:
-
-1. Dashboard: choose **📉 Most underutilized** in the **Card order** list box;
-the bars' elapsed markers show fill behind the clock.
-2. CLI: `llmquota.cmd --list --sort underutilized` (or `--sort available` for
-plain headroom, and add `--json` for scripts).
-
-### Use it or lose it (expiring capacity)
-
-Ranks cards by **window clock position**: how little of each window's own time
-is left, while real headroom still remains to use before the reset wipes it.
-
-```
-elapsed%  = (1 - reset_in_seconds / (hours × 3600)) × 100   # 0–100, clamped
-timeLeft% = 100 - elapsed%                                  # least first
-```
-
-`hours` is the declared window length (or the reported `limit_window_hours`).
-A window is a candidate only when it is a plan row with known reset and
-duration, **at least 10% free** (`MIN_FREE_PCT` — "unless almost nothing is
-left"), under 99% used and not gated (priority 999). Metered, `info_only`,
-unavailable and `reset_unknown` rows never qualify.
-
-- **All usable plan windows** on the card compete (not just the longest, unlike
-  Most underutilized). The card's score is its best window's `elapsed%`.
-- Tie-breaks: least time left (highest `elapsed%`), then most free %, then the
-  shorter absolute countdown. Cards tie on score, then on free %.
-- **Tiers:** usable plan -> metered by balance -> exhausted (low headroom
-  <10% free, unknown-reset/duration or gated plan rows; most remaining % first)
-  -> unavailable (including info-only cards) last.
-- Example: Claude weekly at 90% used with 11h19m left of 168h (~6.7% time left,
-  10% free) beats Antigravity's 5h bar at 3.1% used with 4h12m left (~84% time
-  left). Kimi's monthly bar (31.7% used, ~92.6% of the month
-  still ahead) scores only ~7 on its own — usage is ahead of its clock and
-  nothing is about to lapse — so it does not drive Kimi's card; Kimi's card
-  score comes from its weekly bar (~73% free, ~89% of the week elapsed ≈ 89),
-  placing Kimi between Claude and Antigravity. Most underutilized instead compares `elapsed% - used%` on
-  the longest window only.
-- Invoke: Dashboard **⏳ Use it or lose it**, or `llmquota.cmd --list --sort
-  expiring` / `--sort=expiring`. The `--json` shape is unchanged.
-
-The first usable plan window in that order is the capacity most likely to
-expire unused, so run your next work there before its reset. `recommended_next`
-still names the single window the dashboard's ★ NEXT picks; it is not changed
-by the sort order.
+`--sort default|available|underutilized|expiring` orders cards using the exact
+same shared ranking helpers and formulas as the dashboard's **Card order** menu:
+[`dashboard.md#card-order-drag--drop`](dashboard.md#card-order-drag--drop)
+(`rankAvailability`, `rankUtilization`, `rankExpiring` in `src/lib/utilization.ts`).
+In short: `available` = most remaining headroom on the longest plan window;
+`underutilized` = burn furthest behind elapsed window clock on the longest window;
+`expiring` ("use it or lose it") = least window time left among all usable plan
+windows with ≥10% free. The sort order never changes `recommended_next`.
 
 ## Data freshness and failure behavior
 
@@ -190,6 +122,24 @@ If a scrape fails, the CLI still returns the last snapshot and appends a
 `refresh failed: …` warning. A missing/unreadable state file returns `ok: false`
 with a hint.
 
+## Invariants for editing `src/agent/`
+
+- **Never re-derive quota numbers.** Reshape `data/state.json` (or the API copy)
+  only; anything computed in `src/agent/` must already exist in the snapshot.
+- **Never write `data/state.json`.** `refreshState()` spawns
+  `src/scraper/index.ts --once` with `SCRAPE_OUT=data/agent-state.json` and reads
+  its own snapshot back. `--out=PATH` / `SCRAPE_OUT` is the supported escape
+  hatch for every out-of-band scrape — including `--mock` (whose drift state is
+  persisted to that same path).
+- **Reuse the dashboard's shared rules.** Import shared status, suppression,
+  recommendation, availability and ranking helpers from `src/lib/` and
+  `src/scraper/calculator` (listed in
+  [`dashboard.md#window-semantics-and-shared-routing-rules`](dashboard.md#window-semantics-and-shared-routing-rules))
+  — never write local copies in `normalize.ts`.
+- **Keep the JSON shape stable.** `--json` is consumed by orchestration scripts
+  (e.g. Python dispatchers); rename fields only with a repo-wide reference
+  sweep, and update `skills/llmquota/SKILL.md` when flags or output fields change.
+
 ## Environment
 
 | Variable | Default | Purpose |
@@ -204,8 +154,9 @@ with a hint.
 `npm run test:agent` spawns the CLI against the live snapshot: one default text
 run, then `--json` queries for a company (`moonshot`), a model, a prepaid
 balance (`deepseek`), both Agy accounts, an account local-part, an Agy model,
-the full list, all three sort orders and an unknown query. It is a live-data smoke
-test: a failure usually means "check the dashboard state" before assuming a code
+the full list, all three sort orders and an unknown query. It is a live-data
+smoke test that asserts specific providers/accounts exist on this machine — a
+failure usually means "check the dashboard state" before assuming a code
 regression.
 
 The CLI runs through `tsx` (a production dependency), so the runtime-only

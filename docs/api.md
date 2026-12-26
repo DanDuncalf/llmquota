@@ -69,10 +69,16 @@ a loopback (or absent) `Origin` — see [Security model](#security-model).
 ## Alerts
 
 `alerts` in the quota-state response is the **active alert set**, derived on
-every read from the snapshot + alert settings (never stored in state). Two
+every read from the snapshot + alert settings (never stored in
+`data/state.json`). The single derivation is `computeActiveAlerts()` in
+`src/lib/alerts.ts` — dashboard, daemon and agent layer must all call it rather
+than re-implementing. Two
 kinds: `threshold` (a plan window's `used_pct` reached its threshold — per-card
-override ?? `alerts.used_pct_threshold`) and `unavailable` (a shown provider
-has no usable window). Notifications fire **only on state change**: the first
+override ?? `alerts.used_pct_threshold`; `info_only` rows never fire) and
+`unavailable` (a shown provider
+has no usable window). Notifications fire **only on state change** via
+`planAlertNotifications` (stateful `data/alerts.json`; never throws out of the
+daemon tick): the first
 observation (no `data/alerts.json`) arms the current set silently — a card
 that was already unavailable never toasts just because the daemon started —
 and after that each alert notifies once on arrival, re-arming only after it
@@ -81,7 +87,8 @@ by the CLI and any client of `/api/quota-state`). Channels for a notifying
 alert: the service log always, plus
 a system notification from the open dashboard tab (Web Notification API) when
 `alerts.toast` is on — the daemon itself only logs; the dashboard UI
-edge-detects arrivals from the `alerts[]` array client-side. Configuration
+edge-detects arrivals from `alerts[]` client-side with `diffAlertArrivals` and a
+localStorage fired set. Configuration
 lives in `data/settings.json` under `alerts` and is patchable via
 `PUT /api/settings` (see above) or the dashboard's ☰ menus.
 

@@ -45,11 +45,6 @@ export function shortModelId(id: string): string {
 }
 
 /** Remaining share of a weekly plan window, for display alongside % used. */
-export function weeklyRemainingText(usedPct: number): string {
-  const rem = Number.isFinite(usedPct) ? Math.min(100, Math.max(0, 100 - usedPct)) : 100;
-  return `${Number(rem.toFixed(1))}%`;
-}
-
 export type CatalogSource = 'provider_api' | 'local_config' | 'observed' | 'mixed' | 'unavailable';
 
 /** Human label for how a provider's model catalog was obtained. */

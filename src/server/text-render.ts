@@ -156,7 +156,7 @@ function providerNames(providers: Provider[]): string {
 
 function usageSection(pm: ProviderModels): string[] {
   const out: string[] = [];
-  const label = cardLabel(pm.provider);
+  const label = pm.account ? `${cardLabel(pm.provider)} · ${pm.account}` : cardLabel(pm.provider);
   const srcLabel = catalogSourceLabel(pm.catalog_source, true);
 
   out.push('');

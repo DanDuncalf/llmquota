@@ -21,15 +21,7 @@
   "windows": [],
   "usage": {},
   "agent": {
-    "harness": "agy",
-    "serves": [
-      "gemini-3.8-flash-high",
-      "gemini-3.8-flash-medium",
-      "gemini-3.8-flash-low",
-      "claude-sonnet-4-6",
-      "claude-opus-4-6-thinking",
-      "gpt-oss-120b-medium"
-    ]
+    "harness": "agy"
   },
   "notes": "One card per linked Google account; quota windows come from Google Code Assist."
 }

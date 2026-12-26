@@ -73,27 +73,31 @@ ImGui client.
 
 ## Build and test
 
-From the repo root (or run inside `native/egui/` without `--manifest-path`):
+All release executables are staged into `<repo>/bin/` (gitignored except
+`.gitkeep`); Cargo intermediates stay in `native/egui/target/`. The build script
+(`scripts/build-native.mjs`) finds Cargo on `PATH` or in `~/.cargo/bin` (Git Bash
+shells here often lack `~/.cargo/bin` in `PATH`; for raw `cargo` commands prefix
+`export PATH="$HOME/.cargo/bin:$PATH"`) and copies only the final executable to `bin/`:
 
 ```bash
-# PowerShell users with rustup at default location: $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
-cargo test --locked --manifest-path native/egui/Cargo.toml
-cargo build --release --locked --manifest-path native/egui/Cargo.toml
+npm run native:build   # cargo build --release --locked → bin/llmquota-egui[.exe]
+npm run native:test    # cargo test --locked
 ```
 
-Release binary: `native/egui/target/release/llmquota-egui` (`.exe` on Windows).
 Prebuilt per-OS binaries are also produced as GitHub Actions artifacts by the
-`native-egui` workflow.
+`native-egui` workflow (from `bin/`).
 
 ## Run
 
 ```bash
 # Auto-detect repo root by walking up from current dir / executable location:
-./native/egui/target/release/llmquota-egui
+./bin/llmquota-egui
 
 # Explicit repo root and/or custom loopback port:
-./native/egui/target/release/llmquota-egui --repo-root /path/to/llmquota --base-url http://127.0.0.1:8787
+./bin/llmquota-egui --repo-root /path/to/llmquota --base-url http://127.0.0.1:8787
 ```
+
+(On Windows run `bin\llmquota-egui.exe`.)
 
 Environment variables:
 
@@ -117,3 +121,21 @@ disabled in the client so the write token cannot be forwarded off loopback.
   `/api/quota-state?format=json` snapshot every 15 s rather than running
   independent per-card client timers; per-card refresh rates configure the
   daemon schedule on the server via `PUT /api/settings`.
+
+## Code conventions for contributors
+
+- The native client talks only to the loopback HTTP API (`client.rs`, `app.rs`);
+  it never reads or writes `data/state.json` directly and never re-scrapes
+  providers itself.
+- Two separate UI codebases coexist by design: the React web UI (`src/ui/`)
+  and this Rust/egui UI (`native/egui/`). Components and rendering helpers are
+  purposefully redundant across them (no shared cross-language UI layer);
+  parity comes from mirroring shared semantics, not unifying UI code.
+- Display/status/routing semantics must mirror the shared TypeScript rules
+  (`src/lib/status.ts`, `src/lib/windows.ts` — e.g. `pool_order_rank` in
+  `src/model.rs` mirrors `poolOrderRank`, Gemini pool rows before Claude pool
+  rows, `info_only`/`reset_unknown` handled like `docs/dashboard.md`). When a
+  shared rule changes, update both sides and their unit tests together.
+- Shared scraper/card/status contracts live in the role docs routed from
+  `AGENTS.md`; keep Windows GUI builds (`bin/llmquota-egui.exe`) closed before
+  rebuilding or linking fails on the locked exe.

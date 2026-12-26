@@ -83,18 +83,24 @@ of these transcripts is not covered.
 
 Each card publishes its pulse on its own refresh cadence from
 `data/settings.json` (global default **20s**, per-card overrides in the card's
-☰ menu, valid range 10s–5m). **Smart quiet** (on by default) slows a card with no
-token movement for 5 minutes to 5-minute checks until movement returns or a
-manual card Refresh resets it. The
-UI polls each card separately at the same effective cadence. The graph stays
-60 × 15s bars regardless of cadence — a slower card simply updates less often
-(and its `end_ms` reflects its last refresh).
+☰ menu, valid range 10s–5m; settings and validation live in
+`src/settings/pulseSettings.ts` and `src/lib/pulse.ts`). The daemon's pulse
+scheduler checks every second which cards are due and publishes only those;
+`PULSE_RANGES` in `src/lib/pulse.ts` defines the 15 min / 1 h / 8 h / 24 h grids.
+A full quota tick must preserve the published `usage_pulse` map rather than
+recomputing all cards, and each `UsagePulseProvider` carries its own `end_ms`
+so cards can sit at different grid positions. **Smart quiet** (on by default)
+slows a card with no token movement for 5 minutes to 5-minute checks until
+movement returns or a manual card Refresh resets it. The
+UI polls each card separately at the same effective cadence. The 15 min graph
+stays 60 × 15s bars regardless of cadence — a slower card simply updates less
+often.
 
 ## Model catalogs
 
 Each card can show the provider's full model list behind a "Show all N models"
 toggle, with used models highlighted. The toggle is hidden when the catalog adds
-nothing — i.e. every catalog model already has a row in the usage table (always
+nothing (`noTraffic.length === 0` in `ProviderCard.tsx`) — i.e. every catalog model already has a row in the usage table (always
 the case for `observed`, which is built from those rows). The card's
 `usage.catalog` selects the source:
 
@@ -105,9 +111,13 @@ the case for `observed`, which is built from those rows). The card's
 | `observed` | list only models seen in local logs |
 
 Claude's catalog is fetched from the Anthropic Models API
-(`GET api.anthropic.com/v1/models`) using the Claude Code OAuth token, so most
-plans list their models without an Anthropic API key. No OAuth login (or a
-failed call) falls back to `observed`, exactly like Gemini/Qwen.
+(`GET api.anthropic.com/v1/models` with `anthropic-beta: oauth-2025-04-20`)
+using the Claude Code OAuth token, so most plans list their models without an
+Anthropic API key. Any failure (no login, revoked token, endpoint error) falls
+back to `observed` — never remove that fallback. Antigravity's per-account
+catalog comes from `fetchAvailableModels` filtered by `disabled`, with account
+stamping and curated pool order specified in
+[`setup.md#antigravity-gemini--one-card-per-google-account`](setup.md#antigravity-gemini--one-card-per-google-account).
 
 `usage.monthly` adds the DeepInfra monthly spend line; `usage.platform` adds the
 DeepSeek platform usage source. Log sources are mapped to cards through the

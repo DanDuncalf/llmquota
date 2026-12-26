@@ -19,6 +19,8 @@ npm run dev                   # all three, REAL data
 npm run dev:mock              # all three, mock data
 npm run reset-state           # wipe state.json, regenerate mock snapshot
 npm run cards:check           # validate card JSON + cross-check state.json
+npm run native:build          # release Rust client → bin/llmquota-egui[.exe]
+npm run native:test           # Rust client unit tests (cargo test --locked)
 npm run query -- kimi         # agent CLI, text (same as llmquota.cmd kimi)
 npm run query -- --json       # every vendor, JSON (add --json to any query)
 npm run test:agent            # CLI query smoke test (live data)
@@ -45,7 +47,8 @@ Verification for any non-trivial change: `npm run typecheck` must pass.
 | Scraper | `npm run scrape:mock -- --once --out=data/mock-state.json` — on a running install never omit `--out` (it would overwrite the daemon's real snapshot) |
 | Card JSON | `npm run cards:check` |
 | Pure logic (`src/lib/`, `src/scraper/calculator.ts`, `src/cards/renewal.ts`, …) | `npm test` |
-| `src/agent/` | `npm run test:agent` (needs the dashboard or a fresh `data/state.json`) |
+| `src/agent/` | `npm run test:agent` (live-data smoke test — see [`agent.md`](agent.md#environment)) |
+| Native Rust client (`native/egui/**`) | `npm run native:test` and `npm run native:build` (stages `bin/`) |
 | Any card-related code | `npm run typecheck && npm run cards:check && npm run ui:build` |
 
 ## Releasing and pushing
@@ -61,27 +64,28 @@ Release + push checklist:
    `npm run ui:build` with rebuilt `dist-ui/` committed whenever `src/ui/**`
    changed). Never stage `data/` state or `.env`.
 2. **Pick a fresh version.** Check remote tags first — tags are never reused or
-   moved: `git ls-remote --tags origin v0.13.0` must print nothing for the new
+   moved: `git ls-remote --tags origin v<version>` must print nothing for the new
    version. Bump with `npm version <patch|minor|major> --no-git-tag-version`
    (syncs `package-lock.json`; `src/version.ts` reads `package.json`).
 3. **Update README Version history** in the same commit: new version row with
-   release date (`YYYY-MM-DD`) and concise highlights. For 0.13.0 prepared from
-   local history since 0.12.0, `package.json` and `package-lock.json` are
-   already `0.13.0` — only confirm the README row and create the tag.
+   release date (`YYYY-MM-DD`) and concise highlights.
 4. **Commit and tag (annotated):**
    ```bash
    git add package.json package-lock.json README.md
-   git commit -m "chore(release): v0.13.0"   # use the chosen version
-   git tag -a v0.13.0 -m "v0.13.0"          # annotated tag = version label
+   git commit -m "chore(release): v<version>"   # use the chosen version
+   git tag -a v<version> -m "v<version>"        # annotated tag = version label
    ```
 5. **Push branch and tag together:**
    ```bash
    git push --follow-tags origin master
-   git ls-remote origin refs/heads/master refs/tags/v0.13.0
+   git ls-remote origin refs/heads/master refs/tags/v<version>
    ```
    `--follow-tags` pushes annotated tags that point at commits in the push. For
    a non-default branch pass the tag explicitly (`git push origin <branch>
-   v0.13.0`). Never push local-only branches such as `local/runbook`.
+   v<version>`). Never push local-only branches such as `local/runbook`, never
+   push `DEPLOY.local.md`, and never force-push `master` unless the user
+   explicitly asks. Release executables under `bin/` are build outputs and stay
+   uncommitted; `dist-ui/` IS committed.
 
 ## Running the scraper as a service
 
@@ -154,6 +158,33 @@ agent sessions:
   on :5173, ~22 processes with `tsx watch` and npm/concurrently wrappers).
 - After editing `src/ui/**`, run `npm run ui:build` before restarting — the
   service serves the last build, not the sources.
+
+When a restart is needed:
+
+| Change | Restart? |
+|---|---|
+| `src/scraper/**`, `src/server/**`, dependencies | **Yes** (daemon and launcher hold code in memory) |
+| `src/ui/**` | **Yes**, after `npm run ui:build` |
+| `config/cards/**`, `data/cards/**` (card JSON) | No (re-scanned on mtime change) |
+
+Restart and verify from Git Bash (user overrides and runtime state stay plain
+files under `data/`, never in the Windows registry):
+
+```bash
+npm run typecheck
+npm run ui:build                        # only if src/ui/** changed — commit dist-ui/ too
+cmd //c "scripts\\stop-service.cmd"     # stops the task AND the node tree; never Stop-ScheduledTask alone
+powershell -NoProfile -Command "Start-ScheduledTask -TaskName 'LLM Quota Dashboard'"
+sleep 30                                # allow the first scrape tick
+
+curl -s http://127.0.0.1:8787/api/health   # ok:true + fresh state_generated_at
+tail -20 data/service.log                 # if anything is off
+```
+
+`run-service.cmd` refuses to start while `:8787` is LISTENING; if a start
+"seems to succeed" but nothing serves, hunt the stale process with
+`netstat -ano | findstr ":8787"`. Never run `npm run scrape` / `scrape:mock`
+on a live install without `--out=PATH` (it would overwrite `data/state.json`).
 
 ## Troubleshooting: blank UI / "does not provide an export named …"
 

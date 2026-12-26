@@ -123,11 +123,13 @@ assert.equal(byAccount.matched_by, 'account');
 assert.ok(byAccount.providers.some((p) => p.account === targetAccount));
 console.log('get(account) ok:', byAccount.providers.length, 'account(s) matched local-part');
 
-// 6. Agy model query — static catalog resolves to the Gemini entries
-const agyModel = call(['gemini-3.8-flash-high']);
+// 6. Agy model query — live plan catalog resolves to a matching account entry
+const agyCatalogModel =
+  (agy.providers[0].catalog ?? []).find((m) => m.startsWith('gemini-')) ?? 'gemini-4-neon-high';
+const agyModel = call([agyCatalogModel]);
 assert.equal(agyModel.matched_by, 'model');
 assert.ok(agyModel.providers.some((p) => p.provider === 'gemini'));
-console.log('get(agy model) ok: gemini-3.8-flash-high');
+console.log(`get(agy model) ok: ${agyCatalogModel}`);
 
 // 7. list everything
 const list = call(['--list']);

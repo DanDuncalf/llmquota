@@ -10991,22 +10991,6 @@ test('formatRefreshCacheNotice only speaks when cached data was served', () => {
 
 
 // -----------------------------------------------------------------------------
-// Weekly limit remaining label (shown alongside % used on weekly rows)
-// -----------------------------------------------------------------------------
-import { weeklyRemainingText } from '../src/lib/format.js';
-
-test('weeklyRemainingText formats remaining percent (100 - used_pct), clamped to 0..100', () => {
-  assert.equal(weeklyRemainingText(23), '77%');
-  assert.equal(weeklyRemainingText(41), '59%');
-  assert.equal(weeklyRemainingText(23.5), '76.5%');
-  assert.equal(weeklyRemainingText(0), '100%');
-  assert.equal(weeklyRemainingText(100), '0%');
-  assert.equal(weeklyRemainingText(105), '0%');
-  assert.equal(weeklyRemainingText(-5), '100%');
-});
-
-
-// -----------------------------------------------------------------------------
 // Antigravity summary merge: Claude 5h + weekly pools omitted by per-model API
 // -----------------------------------------------------------------------------
 test('gemini (Antigravity): summaryBuckets emits 5h/weekly Claude rows and reset_unknown when resetTime omitted', () => {
@@ -11113,4 +11097,224 @@ test('gemini (Antigravity): mergeAccountRows adds missing Claude pools to Starte
   assert.ok(proWeekly);
   assert.equal(proWeekly.capacity.used_pct, 23);
   assert.equal(proWeekly.capacity.reset_unknown, true);
+});
+
+
+test('gemini (Antigravity): antigravity accounts send versioned CLI User-Agent (bare antigravity UA gets partial summary)', () => {
+  const acct = { id: 'phil', email: 'phil@example.com', home: '', credsPath: '', client: 'antigravity' as const };
+  const ua = geminiMod.requestHeaders(acct, 'tok')['User-Agent'];
+  assert.match(ua, /^antigravity\/cli\/\d+\.\d+\.\d+/);
+  assert.notEqual(ua, 'antigravity');
+});
+
+test('gemini (Antigravity): full summary + per-model merge reports Gemini Weekly 77% remaining and Claude Weekly separately', () => {
+  const nowMs = Date.parse('2026-12-26T01:30:00.000Z');
+  const perModel = geminiMod.poolBuckets(
+    { id: 'philround65535', email: 'philround65535@gmail.com' },
+    {
+      buckets: [
+        { modelId: 'claude-sonnet-5-5-high', remainingFraction: 1, resetTime: '2026-12-26T06:30:00Z' },
+        { modelId: 'gemini-3-flash', remainingFraction: 1, resetTime: '2026-12-26T06:30:00Z' },
+        { modelId: 'tab_flash_lite_preview', remainingFraction: 1 },
+      ],
+    },
+    'Google AI Pro',
+    'g1-pro-tier',
+    nowMs,
+  );
+  const summaryRows = geminiMod.summaryBuckets(
+    { id: 'philround65535', email: 'philround65535@gmail.com' },
+    {
+      groups: [
+        {
+          displayName: 'Gemini Models',
+          buckets: [
+            { bucketId: 'gemini-weekly', displayName: 'Weekly Limit Remaining', window: 'weekly', remainingFraction: 0.77117854, resetTime: '2026-12-30T00:53:22Z' },
+            { bucketId: 'gemini-5h', displayName: 'Five Hour Limit Remaining', window: '5h', remainingFraction: 1, resetTime: '2026-12-26T06:30:00Z' },
+          ],
+        },
+        {
+          displayName: 'Claude and GPT models',
+          buckets: [
+            { bucketId: '3p-weekly', displayName: 'Weekly Limit Remaining', window: 'weekly', remainingFraction: 1 },
+            { bucketId: '3p-5h', displayName: 'Five Hour Limit Remaining', window: '5h', remainingFraction: 1 },
+          ],
+        },
+      ],
+    },
+    'Google AI Pro',
+    nowMs,
+  );
+
+  const merged = geminiMod.mergeAccountRows(perModel, summaryRows);
+  assert.equal(merged.length, 4);
+  const gemWeekly = merged.find((r) => r.model_id === 'gemini-philround65535-gemini-weekly');
+  assert.ok(gemWeekly);
+  assert.equal(gemWeekly.window_label, 'Gemini · Weekly');
+  assert.equal(gemWeekly.capacity.used_pct, 22.9);
+  assert.equal(gemWeekly.capacity.resets_at, '2026-12-30T00:53:22Z');
+  assert.equal(gemWeekly.capacity.reset_unknown, undefined);
+  assert.equal(gemWeekly.capacity.reset_in_seconds, 343402);
+  assert.equal(classifyWindow(undefined, gemWeekly), 'weekly');
+
+  const claudeWeekly = merged.find((r) => r.model_id === 'gemini-philround65535-claude-weekly');
+  assert.ok(claudeWeekly);
+  assert.equal(claudeWeekly.capacity.used_pct, 0);
+  assert.equal(claudeWeekly.capacity.reset_unknown, true);
+  assert.equal(classifyWindow(undefined, claudeWeekly), 'weekly');
+
+  assert.equal(merged.filter((r) => r.window_label === 'Gemini · 5h session').length, 1);
+  assert.equal(merged.filter((r) => r.window_label === 'Claude · 5h session').length, 1);
+  assert.equal(isSuppressedWindow(undefined, gemWeekly, merged), false);
+});
+
+
+// -----------------------------------------------------------------------------
+// Antigravity plan-aware model catalogs + Claude-last ordering
+// -----------------------------------------------------------------------------
+import { buildProviderModels } from '../src/scraper/usage/build.js';
+import type { CatalogResult } from '../src/scraper/usage/catalogs.js';
+
+function agyFamFixture(): Record<string, unknown> {
+  return {
+    agentModelSorts: [
+      {
+        displayName: 'Recommended',
+        groups: [
+          {
+            modelIds: [
+              'claude-opus-5-5-low',
+              'gemini-4-neon-high',
+              'gemini-4-neon-medium',
+              'claude-sonnet-5-5-high',
+              'claude-opus-5-5-disabled',
+            ],
+          },
+        ],
+      },
+    ],
+    models: {
+      'claude-opus-5-5-low': { displayName: 'Claude Opus 5.5 (Low)' },
+      'gemini-4-neon-high': { displayName: 'Gemini Neon (High)' },
+      'gemini-4-neon-medium': { displayName: 'Gemini Neon (Medium)' },
+      'claude-sonnet-5-5-high': { displayName: 'Claude Sonnet 5.5 (High)' },
+      'claude-opus-5-5-disabled': { displayName: 'Claude Opus 5.5', disabled: true },
+      'gemini-4-carbon-disabled': { displayName: 'Gemini Carbon', disabled: true },
+      tab_flash_lite_preview: { displayName: 'Tab' },
+    },
+  };
+}
+
+test('gemini (Antigravity): parseAntigravityAvailableModels drops disabled models and lists Claude last', () => {
+  const cat = geminiMod.parseAntigravityAvailableModels(agyFamFixture());
+  assert.deepEqual(cat.models, [
+    'gemini-4-neon-high',
+    'gemini-4-neon-medium',
+    'claude-opus-5-5-low',
+    'claude-sonnet-5-5-high',
+  ]);
+  assert.equal(cat.labels['gemini-4-neon-high'], 'Gemini Neon (High)');
+  assert.equal(cat.labels['claude-opus-5-5-low'], 'Claude Opus 5.5 (Low)');
+  assert.ok(!('claude-opus-5-5-disabled' in cat.labels));
+
+  const starter = geminiMod.parseAntigravityAvailableModels({
+    agentModelSorts: [{ displayName: 'Recommended', groups: [{ modelIds: ['gemini-helium-high', 'claude-opus-5-5-disabled'] }] }],
+    models: {
+      'gemini-helium-high': { displayName: 'Gemini Helium (High)' },
+      'claude-opus-5-5-disabled': { displayName: 'Claude Opus 5.5', disabled: true },
+    },
+  });
+  assert.deepEqual(starter.models, ['gemini-helium-high']);
+
+  assert.deepEqual(geminiMod.parseAntigravityAvailableModels({}), { models: [], labels: {} });
+  assert.deepEqual(geminiMod.parseAntigravityAvailableModels(null), { models: [], labels: {} });
+});
+
+test('buildProviderModels: per-account accountCatalogs preserve curated order and scope usage by account', () => {
+  const nowMs = Date.now();
+  const mkEvent = (account: string, model: string, tokens: number) => ({
+    ts: nowMs - 10_000, model, provider: 'gemini', input: tokens, output: 0, cacheRead: 0, cacheWrite: 0, account,
+  });
+  const local = {
+    events: [
+      mkEvent('pro@example.com', 'claude-opus-5-5-low', 100),
+      mkEvent('pro@example.com', 'gemini-4-neon-high', 200),
+      mkEvent('starter@example.com', 'gemini-helium-high', 50),
+    ],
+    sourcesScanned: [], sourcesMissing: [], sourceLatest: {}, sourceFiles: {},
+  };
+  const catalogs: Record<string, CatalogResult> = {};
+  const pms = buildProviderModels({
+    catalogs,
+    rollups: [],
+    monthly: null,
+    local,
+    accountCatalogs: [
+      { provider: 'gemini', account: 'pro@example.com', catalog: { models: ['gemini-4-neon-high', 'claude-opus-5-5-low'], labels: { 'claude-opus-5-5-low': 'Claude Opus 5.5 (Low)' }, source: 'provider_api' } },
+      { provider: 'gemini', account: 'starter@example.com', catalog: { models: ['gemini-helium-high'], source: 'provider_api' } },
+    ],
+  } as never);
+  const gemPms = pms.filter((p) => p.provider === 'gemini');
+  assert.equal(gemPms.length, 2);
+  const pro = gemPms.find((p) => p.account === 'pro@example.com')!;
+  const starter = gemPms.find((p) => p.account === 'starter@example.com')!;
+  assert.deepEqual(pro.catalog, ['gemini-4-neon-high', 'claude-opus-5-5-low']);
+  assert.equal(pro.catalog_source, 'provider_api');
+  assert.equal(pro.catalog_labels?.['claude-opus-5-5-low'], 'Claude Opus 5.5 (Low)');
+  assert.deepEqual(pro.usage.map((u) => u.model).sort(), ['claude-opus-5-5-low', 'gemini-4-neon-high']);
+  assert.deepEqual(starter.catalog, ['gemini-helium-high']);
+  assert.deepEqual(starter.usage.map((u) => u.model), ['gemini-helium-high']);
+});
+
+test('orderBuckets: Antigravity dynamic pool rows list Claude pools after Gemini pools', () => {
+  const mk = (model_id: string, window_label: string, hours: number) => ({
+    model_id, window_label, display_name: `Antigravity · ${window_label}`, provider: 'gemini', account: 'a@example.com',
+    tier_type: 'rolling_window', capacity: { used_pct: 0, limit_window_hours: hours },
+  });
+  const rows = [
+    mk('m1', 'Claude · 5h session', 5),
+    mk('m2', 'Claude · Weekly', 168),
+    mk('m3', 'Gemini · Weekly', 168),
+    mk('m4', 'Gemini · 5h session', 5),
+  ];
+  assert.deepEqual(orderBuckets({ windows: [] }, rows).map((r) => r.window_label), [
+    'Gemini · 5h session',
+    'Gemini · Weekly',
+    'Claude · 5h session',
+    'Claude · Weekly',
+  ]);
+});
+
+test('gemini (Antigravity): normalizeProviders uses per-account plan catalogs and lists Claude rows last', () => {
+  const mkB = (model_id: string, window_label: string, hours: number) => ({
+    model_id, window_label, display_name: `Antigravity · ${window_label}`, provider: 'gemini', account: 'pro@example.com',
+    tier_type: 'rolling_window', capacity: { used_pct: 0, limit_window_hours: hours, reset_in_seconds: hours * 3600 },
+    waste_risk: 'LOW', routing_priority: 20,
+  });
+  const state = {
+    buckets: [
+      mkB('gemini-pro-claude-5h', 'Claude · 5h session', 5),
+      mkB('gemini-pro-gemini-5h', 'Gemini · 5h session', 5),
+      mkB('gemini-pro-gemini-weekly', 'Gemini · Weekly', 168),
+      mkB('gemini-pro-claude-weekly', 'Claude · Weekly', 168),
+      { ...mkB('gemini-starter-gemini-weekly', 'Gemini · Weekly', 168), account: 'starter@example.com' },
+    ],
+    provider_models: [
+      { provider: 'gemini', account: 'pro@example.com', catalog: ['gemini-4-neon-high', 'claude-opus-5-5-high'], catalog_labels: {}, catalog_source: 'provider_api', usage: [], usage_source: 'local' },
+      { provider: 'gemini', account: 'starter@example.com', catalog: ['gemini-helium-high'], catalog_labels: {}, catalog_source: 'provider_api', usage: [], usage_source: 'local' },
+    ],
+  };
+  const list = finalReviewAgentMod.normalizeProviders(state as never);
+  const pro = list.find((p) => p.provider === 'gemini' && p.account === 'pro@example.com')!;
+  const starter = list.find((p) => p.provider === 'gemini' && p.account === 'starter@example.com')!;
+  assert.deepEqual(pro.catalog, ['gemini-4-neon-high', 'claude-opus-5-5-high']);
+  assert.deepEqual(starter.catalog, ['gemini-helium-high']);
+  assert.equal(starter.catalog_size, 1);
+  assert.equal(pro.five_hour?.label, 'Gemini · 5h session');
+  assert.deepEqual(pro.windows.map((w) => w.label), ['Claude · 5h session', 'Claude · Weekly']);
+
+  const q = finalReviewAgentMod.queryState(state as never, 'claude-opus-5-5-high');
+  assert.equal(q.matched_by, 'model');
+  assert.ok(q.providers.every((p) => p.account !== 'starter@example.com'));
+  assert.ok(q.providers.some((p) => p.account === 'pro@example.com'));
 });

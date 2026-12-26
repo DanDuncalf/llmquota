@@ -20,7 +20,9 @@
     "query": "tsx src/agent/cli.ts",
     "test": "tsx --test test/unit.test.ts",
     "test:agent": "node test/agent-smoke.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "native:build": "node scripts/build-native.mjs",
+    "native:test": "node scripts/build-native.mjs --test-only"
   },
   "dependencies": {
     "express": "^4.19.2",

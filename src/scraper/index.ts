@@ -33,6 +33,7 @@ import { PULSE_BUCKET_MS, PULSE_BUCKETS, pulseKeyOf } from '../lib/pulse.js';
 import { fetchCatalogs, fetchDeepInfraMonthly } from './usage/catalogs.js';
 import { fetchDeepSeekPlatformUsage } from './usage/deepseek-platform.js';
 import { buildProviderModels } from './usage/build.js';
+import { fetchAntigravityModelCatalogs } from './providers/gemini.js';
 import {
   computeCardSchedule,
   loadPulseSettingsFile,
@@ -181,12 +182,13 @@ async function collectReal(): Promise<QuotaStateFile> {
 
   // Card quotas, provider model catalogs, and local token usage are all
   // independent — run them together.
-  const [quotaResults, localUsage, catalogs, diMonthly, deepseekPlatform] = await Promise.all([
+  const [quotaResults, localUsage, catalogs, diMonthly, deepseekPlatform, agyCatalogs] = await Promise.all([
     collectCardBuckets(registry.cards),
     safeCall('local-usage', collectLocalUsageSnapshot, EMPTY_LOCAL_USAGE),
     safeCall('catalogs', fetchCatalogs, null),
     safeCall('deepinfra-monthly', fetchDeepInfraMonthly, null),
     safeCall('deepseek-platform', fetchDeepSeekPlatformUsage, null),
+    safeCall('antigravity-model-catalogs', fetchAntigravityModelCatalogs, []),
   ]);
 
   const buckets = finalizeBuckets(quotaResults, (provider) =>
@@ -200,6 +202,11 @@ async function collectReal(): Promise<QuotaStateFile> {
         monthly: diMonthly,
         local: localUsage,
         deepseekPlatform,
+        accountCatalogs: agyCatalogs.map((c) => ({
+          provider: 'gemini',
+          account: c.account,
+          catalog: { models: c.catalog.models, labels: c.catalog.labels, source: 'provider_api' },
+        })),
       })
     : undefined;
 

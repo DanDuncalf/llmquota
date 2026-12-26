@@ -1,9 +1,17 @@
 # Dashboard UI
 
-What the dashboard shows and how to read it. For the product overview and
-documentation index, see [`../README.md`](../README.md).
+What the dashboard shows and how to read it, plus the shared window/routing
+rules mirrored by the server, CLI and native client. A native Rust/egui desktop
+client implements the same semantics (see [`../native/egui/README.md`](../native/egui/README.md)).
+For the product overview and documentation index, see [`../README.md`](../README.md).
 
 ## 1. Status panels that name providers
+
+Both the JSON summary and the text renderer derive their groups from one place:
+`summarizeState()` in `src/server/summary.ts`. Hidden (`shown: false`) cards are
+excluded from the dashboard grid, scraper collection, mock generation, summary
+counts, text renderer and `cards_without_data` (they still appear in
+`GET /api/cards` and the Cards view).
 
 Each status lists **which providers** are behind it — not just a count:
 
@@ -84,7 +92,7 @@ min buckets, still 60 bars). Three disjoint stacks are drawn from the bottom up:
 **output** (orange, including reasoning where reported), **uncached input** (sky
 blue, fresh input + cache writes), and **cached input** on top (bluish green,
 `cache_read`). Colors are the Okabe–Ito colorblind-safe palette. Idle buckets
-stay black; bar **elevation** is linear total tokens/s relative to the peak
+draw no bar; bar **elevation** is linear total tokens/s relative to the peak
 bucket in the selected window, while each bar's three **segments** split that
 height by square-root weight (with a minimum visible segment) so the tiny
 output/uncached shares stay visible. Hover or focus opens a larger graph with a
@@ -93,7 +101,7 @@ ticks** across the range (every 5 minutes for 15 min, quarters for longer
 views, with faint vertical gridlines at the interior ticks), the peak/current
 tokens/s, window totals per stack, and a per-model breakdown. Apps/browser tabs
 that do not write local transcripts (e.g. Claude Desktop web chat) are not
-visible to this graph.
+visible to this graph. Log sources and tracker rules: [`usage.md`](usage.md).
 
 Quota windows are still the rows in the card body; the header count is gone so
 the two concepts are not conflated.
@@ -124,8 +132,10 @@ movement for 5 minutes it temporarily drops to a 5-minute refresh cadence
 (shown as *quiet* in the card menu and hover graph). Any new token movement —
 detected on the next check — returns it to its configured rate, and pressing
 **Refresh** on the card resets it immediately to the configured rate. Every
-shown card gets an idle pulse entry, so every card renders the header sparkline
-(black while idle) even before its local transcript source has reported tokens.
+shown card gets an idle `usage_pulse` entry on daemon start (and when a card is
+newly shown) so refresh scheduling and smart-quiet work before any tokens —
+but `PulseSparkline` renders **no graph at all** when the selected range has
+zero tokens, leaving the header width to the provider name.
 
 Each visible card is polled on its own schedule (`GET /api/quota-state?provider=<id>`),
 so a slow or quiet card does not hold back the others. Polling and the header
@@ -137,9 +147,9 @@ caches (such as Claude's 5-minute cache) while still honoring active 429/auth
 backoffs. If the refresh still serves cached data, an amber banner explains why
 and when the next retry is due.
 
-Weekly rows show a **Weekly limit remaining** percentage (`100 - used_pct`)
-below the `% used` / reset line on every UI (web, Rust egui, and the C++ ImGui
-spec); the headline number and bar remain `% used`. Non-unavailable rows also
+Weekly rows use the same `% used` and reset line as other plan windows (no
+separate "Weekly limit remaining" line; remaining is `100 - used_pct`).
+Non-unavailable rows also
 show their reading age (like `4m ago`, based on `last_updated`) next to the
 status chip; cached or ≥5-minute-old
 readings turn amber and carry a `cached ·` prefix so a lagging percentage is
@@ -196,15 +206,17 @@ each to change:
 Waste Score = (100 - used_pct) / max(1, hours_until_reset)
 ```
 
-| Condition | Risk | Priority |
+| Condition | Risk | Priority (`PRIORITY` in `src/lib/status.ts`) |
 |---|---|---|
-| `used_pct >= 99` | NONE | 999 |
-| unavailable (no credential / no plan) | NONE | 999 |
-| `tier_type == 'metered'` | NONE | 99 |
-| `hours_until_reset < 24` **and** `used_pct < 40` | CRITICAL | 1 |
-| `hours_until_reset < 48` **and** `used_pct < 60` | HIGH | 5 |
-| `used_pct >= 80` | LOW | 20 |
-| otherwise | MODERATE | 10 |
+| unavailable (no credential / no plan / error) | NONE | 999 (`EXHAUSTED`) |
+| `info_only` (handled in `enrichBucket()` before `classifyRisk`) | NONE | 1000 (`INFO_ONLY`) |
+| `used_pct >= 99` | NONE | 999 (`EXHAUSTED`) |
+| `tier_type == 'metered'` (non-`info_only`) | NONE | 99 (`METERED_FALLBACK`) |
+| `capacity.reset_unknown === true` | NONE | 50 (`UNKNOWN_RESET`, `waste_score` 0) |
+| `hours_until_reset < 24` **and** `used_pct < 40` | CRITICAL | 1 (`CRITICAL`) |
+| `hours_until_reset < 48` **and** `used_pct < 60` | HIGH | 5 (`HIGH`) |
+| `used_pct >= 80` | LOW | 20 (`LOW`) |
+| otherwise | MODERATE | 10 (`MODERATE`) |
 
 Sorted by `routing_priority` ascending, `waste_score` descending; ★ NEXT is the
 top of that list, skipping exhausted windows and requiring **≥10% free in every
@@ -217,7 +229,54 @@ If an account has no window with ≥10% free in some cap kind (e.g. Kimi's weekl
 cap is 100% used), **all** of its plan windows become `NONE` / priority `999` —
 cooled down — even if one bar still shows 0% used. That is why such a window is
 not listed as CRITICAL and never becomes the next pick. Metered backup rows are
-never gated.
+never gated. Priority `999` therefore does not imply `used_pct >= 99`.
+
+## Window semantics and shared routing rules
+
+These rules are canonical here and shared by the web UI, server summary/text,
+CLI agent layer and native client — import the named helpers, never re-implement
+them locally:
+
+- **`info_only` buckets are not quota capacity.** Scrapers emit remaining-only
+  counts, spend-only totals or local runtime status with `infoBucket()`
+  (top-level `info_only: true` on the bucket). They carry
+  `BucketStatus` `'info'` (`INFO` chip via `statusMeta` in `src/ui/lib/meta.ts`),
+  never a percent bar — `WindowRow` (and text `rowFor`) renders
+  `balance_count` + `balance_unit_label` (or `notes`) — and get `waste_risk:
+  'NONE'` and `routing_priority: 1000` from `enrichBucket()`. They are excluded
+  from `isPlanRow`, `nextPickEligible`, `usableBackup`, summary status groups,
+  threshold alerts and never win `gateBlockedPlanWindows()` cooldowns. Only
+  `providerAvailability` reports `'info'`, and only when a card has solely
+  non-unavailable info rows; `accountHasHeadroom(card, rows)` is `false` for a
+  pure info-only set. Rolling-window `infoBucket` rows omit `resets_at`.
+- **Unknown reset times use `capacity.reset_unknown: true`, never bare zero
+  seconds.** `reset_in_seconds: 0` on a plan row means "resets now" to
+  `classifyRisk`. When real `used_pct` is known but no trustworthy reset
+  timestamp exists (e.g. Trae CN aggregate credits), set `reset_unknown: true`
+  (UI/text/CLI render `unknown`).
+- **Hidden rows use `isSuppressedWindow()`.** A 0%-used `five_hour` row behind
+  a fully spent weekly cap is dropped from display — and `isSuppressedWindow()`
+  (`src/lib/windows.ts`) must also gate the API summary and text renderer so
+  "Cooldown N" always matches the rows on screen. Never duplicate its
+  condition inline.
+- **Shared predicates and rankings.** Agent layer, server and UI must all import
+  `providerAvailability`, `isSuppressedWindow`, `pickTopRecommendation` +
+  `nextPickEligible`, `accountHasHeadroom`, `rankAvailability` /
+  `compareAvailability`, `rankUtilization` / `compareUtilization` and
+  `rankExpiring` / `compareExpiring` from `src/lib/` (and `enrichBucket` /
+  `classifyRisk` from `calculator.ts`). Local copies in `src/agent/normalize.ts`
+  are how CLI and web drifted apart before.
+- **Metered eligibility in `next_pick`.** On accounts with plan windows, a
+  metered row is `next_pick`-eligible only via `usableBackup`
+  (`capacity.backup_enabled === true` and funded); pure meter-only accounts keep
+  non-unavailable metered rows eligible. Paid wallet `backup_enabled` flags are
+  set per provider (e.g. Kimi booster, ChatGPT credits, funded OpenRouter pool
+  and `claude-backup` only when extra usage is on — see each provider's
+  `docs/setup.md` section for currency units like Kimi micro-cents vs bonus
+  cents, ChatGPT credits and prepaid wallets).
+- **Pool order.** Antigravity Claude pool rows sort after Gemini pool rows
+  (`poolOrderRank` in `src/lib/windows.ts`, mirrored by `pool_order_rank` in
+  `native/egui/src/model.rs`).
 
 ## Card order (drag & drop)
 
@@ -268,7 +327,7 @@ elapsed% = 1 - reset_in_seconds / (window_hours * 3600)
 The elapsed marker on each bar shows the same comparison visually: fill behind
 the marker = underutilized. Use this sort (or the CLI `--sort
 underutilized`) before a reset to spend capacity that would otherwise expire
-unused; see [`agent.md#maximizing-token-utilization`](agent.md#maximizing-token-utilization).
+unused; see [`agent.md#card-sort-modes`](agent.md#card-sort-modes).
 
 ### Use it or lose it (expiring capacity)
 

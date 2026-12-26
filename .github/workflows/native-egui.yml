@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - 'native/egui/**'
+      - 'scripts/build-native.mjs'
+      - 'package.json'
       - '.github/workflows/native-egui.yml'
 
 jobs:
@@ -16,6 +18,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux window/OpenGL dev libraries
         if: runner.os == 'Linux'
@@ -25,20 +30,11 @@ jobs:
             libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev \
             libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config
       - name: Unit tests
-        run: cargo test --locked --manifest-path native/egui/Cargo.toml
-      - name: Release build
-        run: cargo build --release --locked --manifest-path native/egui/Cargo.toml
-      - name: Stage release binary
-        shell: bash
-        run: |
-          mkdir -p native/egui/out
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            cp native/egui/target/release/llmquota-egui.exe native/egui/out/
-          else
-            cp native/egui/target/release/llmquota-egui native/egui/out/
-          fi
+        run: npm run native:test
+      - name: Release build (stages into bin/)
+        run: npm run native:build
       - uses: actions/upload-artifact@v4
         with:
           name: llmquota-egui-${{ matrix.os }}
-          path: native/egui/out/
+          path: bin/llmquota-egui*
           if-no-files-found: error

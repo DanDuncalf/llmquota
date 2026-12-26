@@ -14,6 +14,7 @@
 import { modelKey } from '../../types/quota.js';
 import type { Provider, ProviderModels } from '../../types/quota.js';
 import { loadRegistry } from '../../cards/registry.js';
+import { rollup } from './local-usage.js';
 import type { ModelRollup, LocalUsageResult } from './local-usage.js';
 import { LOG_SOURCE_LABEL } from './local-usage.js';
 import type { CatalogResult, MonthlyUsage } from './catalogs.js';
@@ -25,6 +26,8 @@ interface BuildInput {
   monthly: MonthlyUsage | null;
   local: LocalUsageResult;
   deepseekPlatform?: DeepSeekPlatformUsage | null;
+  /** Per-account plan model catalogs (e.g. Antigravity accounts on different tiers). */
+  accountCatalogs?: Array<{ provider: Provider; account: string; catalog: CatalogResult }>;
 }
 
 const EMPTY_CATALOG: CatalogResult = { models: [], source: 'unavailable' };
@@ -51,9 +54,9 @@ export function buildProviderModels(input: BuildInput): ProviderModels[] {
   const platformCard = cards.find((c) => c.usage.platform)?.id;
   const monthlyCards = new Set(cards.filter((c) => c.usage.monthly).map((c) => c.id));
 
-  // Only cards that declare a usage source get a usage table. Account-scoped
-  // cards (Gemini) declare none, so their per-account quota rows are the whole
-  // story.
+  // Only cards that declare a usage source get a provider-wide usage table;
+  // account-scoped catalogs (Gemini/Antigravity) are appended per account below
+  // from `input.accountCatalogs`.
   const providers = cards
     .filter((c) => c.usage.catalog || c.usage.logs || c.usage.monthly || c.usage.platform)
     .map((c) => c.id);
@@ -68,7 +71,7 @@ export function buildProviderModels(input: BuildInput): ProviderModels[] {
     return best > 0 ? new Date(best).toISOString() : undefined;
   };
 
-  return providers.map((provider) => {
+  const base = providers.map((provider) => {
     const cat = catalogs[provider] ?? EMPTY_CATALOG;
     const localRolls = rollups.filter((r) => r.provider === provider);
     const hasMonthly = monthlyCards.has(provider);
@@ -143,6 +146,34 @@ export function buildProviderModels(input: BuildInput): ProviderModels[] {
     }
     return pm;
   });
+
+  const nowMs = Date.now();
+  const perAccount = (input.accountCatalogs ?? []).map(({ provider, account, catalog: acat }) => {
+    const acctEvents = local.events.filter((e) => e.provider === provider && e.account === account);
+    const acctRolls = rollup(acctEvents, nowMs);
+    // Catalog order is the provider's plan order (Claude pools last) — never alphabetize it.
+    const catalog = [...acat.models];
+    const catalogKeys = new Set(catalog.map(modelKey));
+    const usage = acctRolls.map((r) => ({
+      model: r.model,
+      windows: { h1: r.h1, h5: r.h5, h24: r.h24 },
+      last_seen: r.lastSeen ? new Date(r.lastSeen).toISOString() : undefined,
+      in_catalog: catalogKeys.has(modelKey(r.model)),
+    }));
+    const lastTs = acctEvents.reduce((m, e) => (e.ts > m ? e.ts : m), 0);
+    return {
+      provider,
+      account,
+      catalog,
+      ...(acat.labels ? { catalog_labels: acat.labels } : {}),
+      catalog_source: acat.source,
+      usage,
+      usage_source: usageSourceFor(provider, acctEvents.length > 0, false),
+      ...(lastTs > 0 ? { last_activity: new Date(lastTs).toISOString() } : {}),
+    } satisfies ProviderModels;
+  });
+
+  return [...base, ...perAccount];
 }
 
 /** Empty rollup helper re-exported for callers that need a zero tally. */

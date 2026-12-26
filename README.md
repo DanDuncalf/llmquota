@@ -200,12 +200,13 @@ highest becomes `recommended_next`
 | [`docs/agent.md`](docs/agent.md) | Agent CLI: text/JSON output, fields, freshness, environment |
 | [`docs/dashboard.md`](docs/dashboard.md) | Status panels, card windows, usage tables, Waste Risk Score, card order |
 | [`docs/cards.md`](docs/cards.md) | Card JSON spec, template library, editing cards in the UI |
-| [`docs/scraper-plan.md`](docs/scraper-plan.md) | Researched quota-scraping plan for consumer/IDE, Ollama Cloud and llama.cpp cards |
+| [`docs/scraper-plan.md`](docs/scraper-plan.md) | Historical endpoint research backlog (reference only — open specific sections on demand) |
 | [`docs/usage.md`](docs/usage.md) | Where token usage and model catalogs come from, and their caveats |
 | [`docs/api.md`](docs/api.md) | HTTP API and the `curl` text report |
-| [`docs/operations.md`](docs/operations.md) | npm scripts, running as a service (systemd, launchd, cron, Windows logon task), verification |
+| [`docs/operations.md`](docs/operations.md) | npm scripts, running as a service (systemd, launchd, cron, Windows logon task), verification, native `bin/` build |
 | [`docs/architecture.md`](docs/architecture.md) | Data flow, module layout, state contract, adding scrapers |
-| [`AGENTS.md`](AGENTS.md) | Rules for coding agents working on this repo |
+| [`native/egui/README.md`](native/egui/README.md) | Native Rust/egui desktop client: build to `bin/` (`npm run native:build`), run, scope |
+| [`AGENTS.md`](AGENTS.md) | Agent hub: universal invariants and role-based doc graph (coding agents start here and read only their role's docs) |
 
 ## Version history
 

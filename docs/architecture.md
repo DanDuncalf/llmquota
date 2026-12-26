@@ -29,7 +29,11 @@ llmquota/
 ├── data/agent-state.json       ← one-shot scrape written by the agent layer
 ├── config/cards/*.json         ← card specifications (shipped)
 ├── data/cards/*.json           ← card specifications (yours, gitignored)
+├── dist-ui/                    ← prebuilt React UI (committed; served by Express)
+├── bin/                        ← release executables staged by `npm run native:build` (gitignored)
+├── native/egui/                ← Rust/egui desktop client (see native/egui/README.md)
 ├── llmquota.cmd                ← PATH wrapper for the agent CLI
+├── scripts/build-native.mjs    ← cross-platform native release build → bin/
 ├── test/agent-smoke.mjs        ← CLI query smoke test (live data)
 ├── test/unit.test.ts           ← pure-logic unit tests (node --test)
 └── src/
@@ -70,10 +74,9 @@ llmquota/
     │   ├── cards.ts            ← declared windows ↔ measured buckets (synthesize UNAVAILABLE)
     │   ├── calculator.ts       ← pure waste-risk + routing-priority rules
     │   ├── mock-generator.ts   ← drifting mock state with the same shape as real
-    │   ├── providers/          ← one scraper per provider (base.ts has shared helpers;
-    │   │                         credentials.ts has the OAuth refresh loop + atomic writes)
-    │   │                         claude, chatgpt, gemini, kimi, minimax, deepinfra,
-    │   │                         deepseek, qwen, openrouter, zai, copilot
+    │   ├── providers/          ← one scraper per provider (base.ts has keyedAccounts/httpJsonMeta;
+    │   │                         credentials.ts has OAuth refresh; failure-reason.ts secret-safe reasons;
+    │   │                         ttl-cache.ts memoization) — registered in SCRAPERS in collect.ts
     │   └── usage/
     │       ├── local-usage.ts  ← incremental CLI-log tracker → usage tables + pulse events
     │       ├── pulse.ts        ← pure 15s/1h/8h/24h bucket-grid builder (header sparkline)
@@ -120,7 +123,7 @@ spec.
   fabricating numbers. Card identity, palette, labels and order stay in JSON.
 - **Add a log source for token usage** — add one entry to `SOURCES` in
   `src/scraper/usage/local-usage.ts` (label, `roots`, a `matchName` filter + a
-  `parse` function, optional `pruneDirs`/`listFiles`/`providerOverride`); that
+  `parse` function, optional `pruneDirs`/`listFiles`/`providerOverride`/`fallbackModel`); that
   single list feeds both the 1h/5h/24h tables and the header sparkline. Then set
   `usage.logs` on the card to that source name — the log→card mapping is
   derived from the registry (`build.ts`), not hardcoded. The tracker reads only
@@ -135,6 +138,53 @@ spec.
   never derive a cadence. See
   [`cards.md#renewal--billing-dates`](cards.md#renewal--billing-dates).
 - **Tune thresholds** — `classifyRisk()` in `src/scraper/calculator.ts`.
+
+## Scraper conventions
+
+Each provider's endpoint, credential and parsing contract lives in its own
+section of [`docs/setup.md`](setup.md) — read only that provider's section, and
+keep the dense module-header comments in `src/scraper/providers/<name>.ts`
+(updated whenever you change the contract). Cross-provider rules:
+
+- **Pure data producers.** Scrapers return `RawBucket[]` via `planWindowBucket`,
+  `infoBucket` or `unavailableBucket`; `enrichBucket()` (`calculator.ts`) fills
+  `waste_risk`/`routing_priority`/`waste_score`, and `gateBlockedPlanWindows()`
+  (`src/lib/availability.ts`) stamps account-gated plan windows to priority 999.
+  Risk thresholds live only in `calculator.ts`; priority constants and status
+  vocabulary live in `src/lib/status.ts`. `src/types/quota.ts` must stay free of
+  runtime imports (it must never import `src/cards/`, which pulls in zod).
+- **Never fabricate or throw out of the tick.** Missing credentials, no active
+  plan, unknown fields or upstream errors return `unavailableBucket({ reason })`
+  — never estimated numbers or a guessed denominator. `info_only` and
+  `reset_unknown` semantics are defined once in
+  [`dashboard.md#window-semantics-and-shared-routing-rules`](dashboard.md#window-semantics-and-shared-routing-rules).
+- **Secret-safe error reasons.** Key-based scrapers map thrown errors through
+  `describeHttpFailure(name, err)` (`providers/failure-reason.ts`: provider name
+  + HTTP status only — never `err.message` or upstream body, both can echo the
+  key). Never interpolate cookies, JWTs, tokens, redirect `location` URLs or
+  response bodies into `unavailable_reason`/`notes` or log them. Send cookies or
+  bearer tokens only to the provider's own host; honor `redirect: 'manual'` and
+  `HTTP_TIMEOUT_MS` where the provider doc requires it. Never read browser cookie
+  stores, IDE SQLite DBs or unverified local credential files unless that
+  provider's `setup.md` section explicitly specifies the file.
+- **Injected deps and memoization.** New key-based scrapers accept optional
+  `deps?: { fetchJson?: typeof httpJsonMeta; env?: NodeJS.ProcessEnv; nowMs?: () => number }`
+  (use raw `deps.fetch ?? globalThis.fetch` + `res.text()` only when the body is
+  not plain JSON, e.g. HTML-challenge detection or Prometheus metrics, per the
+  provider's `setup.md` section). Slow or rate-limited endpoints cache via
+  `providers/ttl-cache.ts` (or in-memory caching like Cursor/Ollama, honoring
+  `Retry-After`). Read keys with `keyedAccounts()` for multi-account providers
+  (see `setup.md#multiple-accounts-on-one-provider`) — single-account-only
+  providers never loop numbered keys or switch orgs/accounts on fallback.
+- **Placeholders vs declared windows.** Follow
+  [`cards.md#dynamic-behavior`](cards.md#dynamic-behavior): missing non-optional
+  declared windows are synthesized as UNAVAILABLE by `reconcileCardWindows()`.
+  A card that fails entirely can return ONE undeclared `unavailableBucket`
+  placeholder (an id not in `windows[]`) so `reconcileCardWindows` passes that
+  single explanation row through without synthesizing declared duplicates; a
+  malformed *specific* window instead emits `unavailableBucket` on its declared
+  `model_id` while healthy sibling windows still render. A set-but-failing
+  credential never falls back to a different account's cookie/credential.
 
 See [`operations.md#verification`](operations.md#verification) for the checks to
 run after card or scraper changes.

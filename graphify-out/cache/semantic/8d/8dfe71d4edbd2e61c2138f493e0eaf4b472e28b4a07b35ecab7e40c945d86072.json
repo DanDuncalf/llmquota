@@ -1,0 +1,1 @@
+{"nodes": [{"id": "github_copilot_card", "label": "GitHub Copilot Card (gh api copilot_internal/user, shown=false)", "file_type": "code", "source_file": "config/cards/github-copilot.json", "source_location": null, "source_url": null, "author": null, "contributor": null}], "edges": [], "hyperedges": []}

@@ -82,6 +82,8 @@ export interface UsageEvent {
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  /** Google account for Antigravity events when resolved from CLI logs. */
+  account?: string;
 }
 
 // -----------------------------------------------------------------------------
@@ -544,7 +546,7 @@ export class UsageTracker {
     const cutoff = now - 24 * 3600 * 1000;
     return this.events
       .filter((e) => e.ts >= cutoff)
-      .map(({ ts, provider, model, input, output, cacheRead, cacheWrite }) => ({
+      .map(({ ts, provider, model, input, output, cacheRead, cacheWrite, account }) => ({
         ts,
         provider,
         model,
@@ -552,6 +554,7 @@ export class UsageTracker {
         output,
         cacheRead,
         cacheWrite,
+        ...(account ? { account } : {}),
       }));
   }
 

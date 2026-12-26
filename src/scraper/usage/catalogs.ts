@@ -15,9 +15,11 @@
 // id → label map so the UI can show "K2.8 Preview" instead of
 // "kimi-for-coding".
 //
-// Gemini has no catalog endpoint we can reach here, so its "catalog" is the set
-// of models observed in local logs — flagged as `observed` so the UI can be
-// honest about it. Qwen reads its plan + model list from the Qwen CLI's own
+// Antigravity/Gemini (`gemini`) fetches a separate model catalog per Google
+// account from Code Assist `fetchAvailableModels` (filtered to models enabled
+// on that account's plan) in `fetchAntigravityModelCatalogs()` — see `build.ts`
+// `accountCatalogs`. Cards without a provider catalog fall back to `observed`
+// local-log models. Qwen reads its plan + model list from the Qwen CLI's own
 // config (~/.qwen/settings.json), flagged as `local_config`. Claude falls back
 // to `observed` when there is no usable OAuth login.
 //

@@ -28,7 +28,7 @@ import type { ResolvedRenewal } from '../../cards/renewal.js';
 import { fmtTokens, LABEL_CLS, plural, statusMeta } from '../lib/meta.js';
 import type { StatusMeta } from '../lib/meta.js';
 import { catalogLabelFor, modelKey } from '../../types/quota.js';
-import { catalogSourceLabel, formatCredits, formatUsd, shortModelId, weeklyRemainingText } from '../../lib/format.js';
+import { catalogSourceLabel, formatCredits, formatUsd, shortModelId } from '../../lib/format.js';
 import { resetCreditsOf } from '../../lib/credits.js';
 import { summarizeMetered } from '../../lib/metered.js';
 import { isNextPick } from '../../lib/recommend.js';
@@ -40,7 +40,7 @@ import {
   PULSE_REFRESH_OPTIONS,
   PULSE_VIEW_OPTIONS,
 } from '../../lib/pulse.js';
-import { isPlanRow, isWeeklyWindow, orderBuckets, visibleRows, windowFor, windowHours } from '../../lib/windows.js';
+import { isPlanRow, orderBuckets, visibleRows, windowFor, windowHours } from '../../lib/windows.js';
 import { ALERT_THRESHOLD_OPTIONS } from '../../lib/alerts.js';
 import { bucketStatus, unavailableReason } from '../../lib/status.js';
 import { cardKey } from '../lib/cardOrder.js';
@@ -411,7 +411,6 @@ function PercentBody({
   compact,
   windowHours,
   detail,
-  isWeekly,
 }: {
   bucket: NormalizedQuotaBucket;
   caption?: string;
@@ -420,7 +419,6 @@ function PercentBody({
   windowHours?: number;
   /** Hover explanation of the window (from describeWindow). */
   detail?: string;
-  isWeekly?: boolean;
 }) {
   // Position of "now" inside a rolling window: reset_in_seconds is the time
   // left, so the elapsed share is 1 - remaining/window_length.
@@ -455,14 +453,6 @@ function PercentBody({
           )}
         </span>
       </div>
-      {isWeekly && (
-        <div className="mt-1 flex items-center justify-between text-[11px]">
-          <span className="text-zinc-400">Weekly limit remaining</span>
-          <span className="stat-num font-medium text-emerald-300">
-            {weeklyRemainingText(bucket.capacity.used_pct)}
-          </span>
-        </div>
-      )}
       <Caption caption={caption} compact={compact} />
     </>
   );
@@ -540,7 +530,6 @@ function WindowRow({
             compact={compact}
             windowHours={windowHours(spec, bucket)}
             detail={detail}
-            isWeekly={isWeeklyWindow(spec, bucket)}
           />
         )}
       </div>

@@ -37,6 +37,7 @@ import {
   classifyWindow,
   isMetered,
   isPlanRow,
+  orderBuckets,
   visibleRows,
   windowHours,
   windowLabel,
@@ -97,6 +98,7 @@ export interface AgentModelUsage {
 
 export interface AgentProviderModels {
   provider: string;
+  account?: string;
   catalog?: string[];
   usage?: AgentModelUsage[];
 }
@@ -340,7 +342,8 @@ function normalizeOne(
   if (card?.shown === false) return null;
   // Hide the same rows the dashboard card hides (a 0%-used 5h session behind a
   // spent weekly cap) so CLI output matches what the web UI shows.
-  const visible = visibleRows(own, (provider) => findCard(provider), own);
+  const spec = findCard(meta.id);
+  const visible = orderBuckets(spec, visibleRows(own, () => spec, own));
   const windows = visible.map(normalizeWindow);
   const fiveHour = windows.find((w) => w.kind === 'five_hour') ?? null;
   const weekly = windows.find((w) => w.kind === 'weekly') ?? null;
@@ -407,10 +410,19 @@ function normalizeOne(
         ).risk
       : 'NONE',
     models: normalizeModels(models),
-    // A harness without local token logs has no usage rows yet; expose its
-    // advertised model list so the caller knows what it can route through it.
-    ...(meta.harness && meta.catalog ? { catalog: meta.catalog } : {}),
-    catalog_size: models?.catalog?.length ?? meta.catalog?.length ?? 0,
+    // Prefer the plan-scoped model catalog from state (per-account for Gemini);
+    // fall back to the harness's static `agent.serves` list when no catalog was reported.
+    ...(() => {
+      const catalog = models?.catalog?.length
+        ? models.catalog
+        : meta.harness && meta.catalog
+          ? meta.catalog
+          : undefined;
+      return {
+        ...(catalog ? { catalog } : {}),
+        catalog_size: catalog?.length ?? 0,
+      };
+    })(),
   };
 }
 
@@ -474,7 +486,10 @@ export function normalizeProviders(
 
     for (const account of accounts) {
       const own = ownAll.filter((b) => (b.account ?? null) === account);
-      const normalized = normalizeOne(meta, own, models, account);
+      const acctModels =
+        providerModels.find((p) => p.provider === meta.id && (p.account ?? null) === account) ??
+        providerModels.find((p) => p.provider === meta.id && !p.account);
+      const normalized = normalizeOne(meta, own, acctModels, account);
       if (normalized) entries.push({ provider: normalized, rank: rankFor(sort, meta.id, own) });
     }
   }
@@ -502,8 +517,11 @@ function modelNamesFor(provider: NormalizedProvider, state: AgentState): Set<str
     names.add(m.model);
     if (m.display_name) names.add(m.display_name);
   }
-  for (const m of providerMeta(provider.provider).catalog ?? []) names.add(m);
-  const pm = (state.provider_models ?? []).find((p) => p.provider === provider.provider);
+  for (const m of provider.catalog ?? []) names.add(m);
+  const pms = state.provider_models ?? [];
+  const pm =
+    pms.find((p) => p.provider === provider.provider && (p.account ?? undefined) === provider.account) ??
+    pms.find((p) => p.provider === provider.provider && !p.account);
   for (const m of pm?.catalog ?? []) names.add(m);
   return names;
 }
@@ -533,7 +551,12 @@ function matchingModelNames(
   return [...modelNamesFor(provider, state)].filter((m) => m.toLowerCase().includes(q));
 }
 
-/** Exact model id/display-name match (observed usage + catalogs). */
+/** Internal map key for one provider entry (accounts of one provider match separately). */
+function providerEntryKey(p: { provider: string; account?: string }): string {
+  return `${p.provider}\u0000${p.account ?? ''}`;
+}
+
+/** Exact model id/display-name match (observed usage + catalogs), keyed per provider account. */
 function exactModelMatches(
   providers: NormalizedProvider[],
   state: AgentState,
@@ -545,7 +568,7 @@ function exactModelMatches(
   for (const p of providers) {
     for (const name of modelNamesFor(p, state)) {
       if (name.toLowerCase() === q) {
-        out.set(p.provider, [name]);
+        out.set(providerEntryKey(p), [name]);
         break;
       }
     }
@@ -600,8 +623,8 @@ export function queryState(
     const exact = exactModelMatches(all, state, q);
     if (exact.size > 0) {
       matchedBy = 'model';
-      matches = all.filter((p) => exact.has(p.provider));
-      for (const [providerId, names] of exact) modelMatches.set(providerId, names);
+      matches = all.filter((p) => exact.has(providerEntryKey(p)));
+      for (const [entryKey, names] of exact) modelMatches.set(entryKey, names);
     }
   }
 
@@ -625,16 +648,16 @@ export function queryState(
   if (matches.length === 0 && q) {
     for (const p of all) {
       const names = matchingModelNames(p, q, state);
-      if (names.length > 0) modelMatches.set(p.provider, names);
+      if (names.length > 0) modelMatches.set(providerEntryKey(p), names);
     }
     if (modelMatches.size > 0) {
       matchedBy = 'model';
-      matches = all.filter((p) => modelMatches.has(p.provider));
+      matches = all.filter((p) => modelMatches.has(providerEntryKey(p)));
     }
   }
 
   const providers = matches.map((p) => {
-    const matchedNames = modelMatches.get(p.provider);
+    const matchedNames = modelMatches.get(providerEntryKey(p));
     return {
       ...p,
       models: includeModels ? p.models : [],

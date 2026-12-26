@@ -323,11 +323,18 @@ async function accessToken(acct: GeminiAccount, forceRefresh = false): Promise<s
 // -----------------------------------------------------------------------------
 // Code Assist calls
 // -----------------------------------------------------------------------------
-function requestHeaders(acct: GeminiAccount, token: string): Record<string, string> {
+// Code Assist gates the full Antigravity pool summary on a versioned CLI UA:
+// bare `antigravity` (or versionless `antigravity/cli`) gets a partial summary
+// with only the 3p Claude/GPT group at 100% and no Gemini weekly bucket, while
+// unrecognized UAs get HTTP 403 (#3501). Keep the `/cli/<semver>` prefix intact.
+const ANTIGRAVITY_USER_AGENT =
+  'antigravity/cli/1.6.4 (aidev_client; os_type=windows; arch=amd64; auth_method=consumer)';
+
+export function requestHeaders(acct: GeminiAccount, token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
-    'User-Agent': acct.client === 'antigravity' ? 'antigravity' : `llmquota/${APP_VERSION}`,
+    'User-Agent': acct.client === 'antigravity' ? ANTIGRAVITY_USER_AGENT : `llmquota/${APP_VERSION}`,
   };
 }
 
@@ -637,6 +644,109 @@ export function poolBuckets(
         notes: `${acct.email} · ${tier} · ${pool} pool`,
       });
     });
+}
+
+export interface AntigravityModelCatalog {
+  models: string[];
+  labels: Record<string, string>;
+}
+
+interface FetchAvailableModelsResponse {
+  models?: Record<string, { displayName?: string; disabled?: boolean }>;
+  agentModelSorts?: Array<{ groups?: Array<{ modelIds?: string[] }> }>;
+}
+
+/**
+ * Pure mapper for Code Assist `fetchAvailableModels`.
+ *
+ * Antigravity's model picker builds its list from `agentModelSorts[].groups[].modelIds`
+ * and greys out `models[id].disabled === true` entries (also named `*-disabled`,
+ * tagged "Available on paid plans. Not included with your current plan"). Those
+ * disabled entries are NOT usable under the account's plan, so drop them.
+ * `agentModelSorts` lists Gemini first and Claude last; keep that within-group
+ * order while guaranteeing Claude/GPT pool models come after Gemini models.
+ */
+export function parseAntigravityAvailableModels(payload: unknown): AntigravityModelCatalog {
+  try {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { models: [], labels: {} };
+    }
+    const res = payload as FetchAvailableModelsResponse;
+    const modelsMap = res.models && typeof res.models === 'object' ? res.models : {};
+    const enabled = (id: string): boolean => {
+      const entry = modelsMap[id];
+      return Boolean(entry) && entry.disabled !== true && !id.endsWith('-disabled') && !id.startsWith('tab_');
+    };
+
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    for (const sort of res.agentModelSorts ?? []) {
+      for (const group of sort?.groups ?? []) {
+        for (const id of group?.modelIds ?? []) {
+          if (typeof id === 'string' && enabled(id) && !seen.has(id)) {
+            seen.add(id);
+            ordered.push(id);
+          }
+        }
+      }
+    }
+
+    const candidates =
+      ordered.length > 0
+        ? ordered
+        : Object.keys(modelsMap).filter((id) => enabled(id) && typeof modelsMap[id]?.displayName === 'string');
+
+    const models = [
+      ...candidates.filter((id) => poolOf(id) !== 'Claude'),
+      ...candidates.filter((id) => poolOf(id) === 'Claude'),
+    ];
+    const labels: Record<string, string> = {};
+    for (const id of models) {
+      const label = modelsMap[id]?.displayName;
+      if (typeof label === 'string' && label) labels[id] = label;
+    }
+    return { models, labels };
+  } catch {
+    return { models: [], labels: {} };
+  }
+}
+
+const MODEL_CATALOG_TTL_MS = Number(process.env.CATALOG_TTL_MS ?? 15 * 60 * 1000);
+let antigravityCatalogCache: {
+  at: number;
+  data: Array<{ account: string; catalog: AntigravityModelCatalog }>;
+} | null = null;
+
+/** Per-account available model lists from Code Assist `fetchAvailableModels` (15-min cache). */
+export async function fetchAntigravityModelCatalogs(): Promise<
+  Array<{ account: string; catalog: AntigravityModelCatalog }>
+> {
+  if (antigravityCatalogCache && Date.now() - antigravityCatalogCache.at < MODEL_CATALOG_TTL_MS) {
+    return antigravityCatalogCache.data;
+  }
+  const out: Array<{ account: string; catalog: AntigravityModelCatalog }> = [];
+  await Promise.all(
+    discoverGeminiAccounts().map(async (acct) => {
+      if (acct.client !== 'antigravity' || !fs.existsSync(acct.credsPath)) return;
+      try {
+        const project = projectOverride(acct);
+        const res = await codeAssistFallback<FetchAvailableModelsResponse>(
+          acct,
+          'fetchAvailableModels',
+          [DAILY_CODE_ASSIST, DEFAULT_CODE_ASSIST],
+          project ? { project } : {},
+          (r) => Object.keys(r?.models ?? {}).length > 0,
+        );
+        const catalog = parseAntigravityAvailableModels(res);
+        if (catalog.models.length > 0) out.push({ account: acct.email, catalog });
+      } catch (err) {
+        console.warn(`[gemini] ${acct.email} model catalog fetch failed:`, (err as Error).message);
+      }
+    }),
+  );
+  out.sort((a, b) => a.account.localeCompare(b.account));
+  if (out.length > 0) antigravityCatalogCache = { at: Date.now(), data: out };
+  return out;
 }
 
 function accountFailure(acct: GeminiAccount, reason: string): RawBucket {

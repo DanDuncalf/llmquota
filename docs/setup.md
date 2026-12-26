@@ -115,7 +115,9 @@ number is invented. The claude.ai web fallback also polls
 - `sessionKey` dies when you sign out of claude.ai — re-grab and update `.env`.
 - The Claude **web** fetch already uses `curl` instead of Node `fetch`, because
   claude.ai's Cloudflare bot protection 403s Node's undici TLS fingerprint.
-  Don't "simplify" it back to `fetch`.
+  Don't "simplify" it back to `fetch`. Pass the `sessionKey` cookie via
+  `curl -K -` config on stdin, **never in argv** (process listings and Node
+  `execFile` errors expose the full command line).
 - The `claude` CLI and Claude Desktop app hold their own OAuth sessions; after
   resubscribing they may also need a re-login (`claude` → `/login`).
 
@@ -237,6 +239,22 @@ no `resets_at`, priority 50) rather than inventing a reset countdown. If the
 summary fetch fails when per-model rows already exist, the per-model rows are
 kept; summary-only remains the fallback for legacy Gemini CLI accounts.
 
+**Required User-Agent and model catalog.** Code Assist calls must send
+`ANTIGRAVITY_USER_AGENT` from `src/scraper/providers/gemini.ts` in the form
+`antigravity/cli/<x.y.z>`: bare `antigravity` or versionless `antigravity/cli`
+returns a partial summary (only the 3p Claude/GPT group at 100%, missing Gemini
+weekly), and non-versioned UAs like `llmquota/...` get HTTP 403 (#3501). Never
+drop the `x.y.z` segment. Per-account model catalogs come from
+`fetchAvailableModels` (`agentModelSorts[].groups[].modelIds` filtered to
+exclude `models[id].disabled === true` — the `*-disabled` "Available on paid
+plans" entries): never hardcode `agent.serves` on `config/cards/gemini.json`,
+since accounts have different tiers. Keep `parseAntigravityAvailableModels`'s
+curated Gemini-first / Claude-last order (never `.sort()` it alphabetically) and
+keep Claude pool rows after Gemini pool rows (`poolOrderRank`, see
+[`dashboard.md#window-semantics-and-shared-routing-rules`](dashboard.md#window-semantics-and-shared-routing-rules)).
+Per-account `provider_models` carry `account` so web and native UIs match them
+by `(provider, account)`.
+
 Existing CLI homes can also be picked up without moving files:
 
 ```bash
@@ -300,6 +318,14 @@ window's own row; if neither pool is present the card shows ONE UNAVAILABLE
 `windowRefreshesAt` (no verified Google One AI Pro/Ultra next-charge endpoint) —
 set `billing` in the Cards view manually if you want a renewal date. Because 5h
 and weekly are distinct cap kinds they stack in `accountHasHeadroom`.
+
+Transport reads raw text via `deps.fetch` + `res.text()` (**never**
+`httpJsonMeta`, which would `JSON.parse` fail on the anti-XSSI `)]}'` prefix)
+and strips that prefix before parsing the multi-chunk `@defer` array or single
+object across all `data.viewer` chunks. Send only `Cookie`, `Referer` and
+`Accept` headers (`Cookie` never in the URL query); dedupe first pool per
+`GXU_FIVE_HOURLY` / `GXU_WEEKLY`; reset from string `gxu.windowRefreshesAt` via
+`Date.parse` (`resets_at` ISO + `reset_in_seconds` from `nowMs`, never `renewal`).
 
 **Expiry, cookie rotation and failure reasons (stateless MVP):**
 `__Secure-1PSIDTS` rotates roughly every ~30 minutes and responses may carry
@@ -426,8 +452,9 @@ renders an informational `infoBucket` row (`info_only: true`, `INFO` chip,
 `next_pick`), not a 0% quota row.
 
 **Enterprise seat guard, failure placeholder and non-secret errors:**
-`isTraeEnterpriseJwt` decodes only the JWT payload locally (base64url JSON, no
-network call) and returns true when `data.tob_tenant_id` is truthy or
+`isTraeEnterpriseJwt` decodes only the JWT payload locally (3 non-empty `.`-separated
+segments, plain-object payload and plain-object `data` from base64url JSON, never
+throws, false on malformed, no network call) and returns true when `data.tob_tenant_id` is truthy or
 `data.tenant_id` starts with `'tob'`. On Intl an enterprise `TRAE_ACCESS_TOKEN`
 returns `UNAVAILABLE` with exact reason `Trae enterprise seat quota is not exposed by consumer endpoints`
 and **0 HTTP calls** (enterprise hosts 404 and personal endpoints would return
@@ -502,6 +529,12 @@ Both are sent ONLY to `https://www.perplexity.ai` with `Accept: application/json
 `Origin: https://www.perplexity.ai`, `Referer: https://www.perplexity.ai/`,
 `X-App-ApiVersion: 2.18`, `X-App-ApiClient: default`, and `User-Agent` from trimmed
 `PERPLEXITY_USER_AGENT` when non-blank else a built-in Chrome/131 Windows UA.
+Fetch via `deps.fetch ?? globalThis.fetch` and read `await res.text()` — **never**
+`httpJsonMeta`, because `JSON.parse` on a 2xx HTML challenge throws a generic
+non-`HttpError` Error and loses the `cf-mitigated`/HTML signal. Keep runtime
+exports of `perplexity.ts` to `parsePerplexityRateLimits` and `scrapePerplexity`
+(plus type-only `PerplexityScraperDeps`), and call `deps.nowMs ?? (() => Date.now())`
+once per scrape for `Retry-After` math.
 Set `PERPLEXITY_USER_AGENT` to the exact browser User-Agent when pasting a
 `cf_clearance` cookie — Cloudflare binds `cf_clearance` to its UA. Requests use
 `redirect: 'manual'` (3xx refused, never followed) and an `HTTP_TIMEOUT_MS`
@@ -656,8 +689,8 @@ One metered row from `GET https://api.novita.ai/openapi/v1/billing/balance/detai
 (`Authorization: Bearer`). Every amount is an integer string in **1/10000 USD**
 (`10000` = $1.00). `availableBalance` (cash top-ups plus the credit limit) is what
 a request can spend, so it becomes `balance_usd` with `backup_enabled: true`. A
-zero or negative balance shows UNAVAILABLE instead of a `$0` row so an empty wallet
-never wins next pick. The card ships `shown: false`; show it in the Cards view.
+zero, negative or non-numeric balance shows UNAVAILABLE on declared
+`novita-balance[-n]` instead of a `$0` row so an empty wallet never wins next pick. The card ships `shown: false`; show it in the Cards view.
 
 ```bash
 NOVITA_API_KEY=
@@ -669,9 +702,10 @@ One metered row from `GET https://api.hyperbolic.xyz/billing/get_current_balance
 (`{ "credits": <number> }`). The endpoint is what Hyperbolic's dashboard and the
 Eliza/AgentKit plugins call, but it is not in a published API reference and the
 unit of `credits` is only community-attested, so the number is shown verbatim as
-credits (`balance_credits`, like ChatGPT's) and never converted to USD. Zero shows
-UNAVAILABLE. After setting your key, compare the card with the Hyperbolic dashboard
-once to confirm the number matches.
+credits (`balance_credits`, like ChatGPT's) with `backup_enabled: true` and never
+converted to USD. Zero, negative or non-numeric values show UNAVAILABLE on the
+declared `hyperbolic-balance[-n]` id. After setting your key, compare the card
+with the Hyperbolic dashboard once to confirm the number matches.
 
 ```bash
 HYPERBOLIC_API_KEY=
@@ -681,8 +715,12 @@ HYPERBOLIC_API_KEY=
 
 `GET https://ai-gateway.vercel.sh/v1/credits` returns decimal USD strings:
 `balance` (prepaid AI Gateway Credits, excluding Token Pass credit) becomes the
-funded-backup metered row, and an active Token Pass `window` (fixed 5 hours,
-$5/month pass) becomes the `Token Pass 5h` plan row. The window's free headroom is
+funded-backup metered row (`vercel-ai-balance`, `backup_enabled: true`), and an
+active Token Pass `window` (fixed 5 hours,
+$5/month pass) becomes the optional `vercel-ai-5h` plan row (`Token Pass 5h`,
+`periodic_fixed`). Window reset is `window.resets_at` or `token_pass.resets_at`
+when the monthly remainder binds; bad limit/used emits UNAVAILABLE on
+`vercel-ai-5h`, and non-positive `balance` on `vercel-ai-balance`. The window's free headroom is
 `min(limit - used, pass.remaining)` — with $1 left for the month at most 25% of a
 $4 window is really available, and the monthly reset then applies. An idle window
 has no reset time yet, so it reports `reset unknown`. Once the pass is spent,
@@ -700,7 +738,11 @@ AI_GATEWAY_API_KEY=
 resetsAt }` — `percent` is already **used** percent and `resetsAt` is computed
 server-side (the monthly window anchors on the subscription anniversary). They
 become the 5 hour, Weekly and Monthly plan rows; a `rate-limited` status forces
-100%. A key without an OpenCode Go subscription gets 403 and the card shows one
+100%. Windows `opencode-zen-5h`, `opencode-zen-weekly` and `opencode-zen-monthly`
+are all `optional: true` (`monthly` declares no `hours`); a malformed single window
+renders UNAVAILABLE on its own declared id while a request-level failure returns
+ONE undeclared `opencode-go-usage[-n]` placeholder so `reconcileCardWindows` does
+not synthesize rows. A key without an OpenCode Go subscription gets 403 and the card shows one
 UNAVAILABLE row. The pay-as-you-go Zen balance has no key-authenticated endpoint
 (console session only) and is deliberately not read. The endpoint is source-verified
 against two independent clients; if OpenCode starts requiring extra headers the card
@@ -713,7 +755,8 @@ OPENCODE_API_KEY=
 
 `GET https://api.together.ai/v1/billing/usage?month=YYYY-MM&granularity=day&limit=1000`
 (project API key) returns USD line items through yesterday (UTC). The card sums
-every line-item `cost` into one **INFO** count — Together exposes no balance, so
+every line-item `cost` into one **INFO** count (`infoBucket` on declared `together-spend`, `balance_count`
+in USD rounded to 2 dp) — Together exposes no balance, so
 the row never becomes routable capacity, a plan bar or a next pick. A non-USD report
 or an unexpected `next_cursor` shows UNAVAILABLE instead of a partial total. The
 result is cached for 5 minutes (failures for 1 minute, longer after a 429
@@ -728,8 +771,10 @@ TOGETHER_API_KEY=
 The card lists the key's accounts (`GET https://api.fireworks.ai/v1/accounts`),
 then reads `GET /v1/accounts/{slug}/billing/summary?startTime=…&endTime=…` for the
 last 30 days. Costs are Google-Money shaped (`units` string + `nanos / 1e9`); only
-USD line items count. Fireworks has no balance API, so the result is one **INFO**
-count that never becomes routable capacity. A key that sees several accounts shows
+USD line items count (`units` string + `nanos / 1e9`). Fireworks has no balance API,
+so the result is one **INFO** count on declared `fireworks-spend` (`balance_count`
+USD) that never becomes routable capacity; no valid item among non-empty items is
+UNAVAILABLE on that declared id. A key that sees several accounts shows
 UNAVAILABLE until `FIREWORKS_ACCOUNT_SLUG` (or `_2`, … per key) names the one to
 meter — the card never guesses an org. With a slug set, discovery is skipped.
 Cached for 5 minutes.
@@ -743,7 +788,9 @@ FIREWORKS_ACCOUNT_SLUG=
 
 `GET https://huggingface.co/api/settings/billing/usage-v2?startDate=<unix>&endDate=<unix>`
 returns `usage.inferenceProviders.{usedNanoUsd, includedNanoUsd, limitNanoUsd}`.
-The card shows `max(0, used - included) / 1e9` USD as one **INFO** count — exactly
+The card shows `max(0, used - included) / 1e9` USD as one **INFO** count on declared
+`huggingface-spend` (both `usedNanoUsd` and `includedNanoUsd` must be finite and
+>= 0) — exactly
 what the billing page charges — with gross, included and any spending limit in the
 notes. The response is undocumented upstream (field names are source-verified against
 CodexBar), so anything that stops matching shows UNAVAILABLE. A 403 means the token
@@ -754,6 +801,16 @@ session and is not read. Cached for 5 minutes.
 HF_TOKEN=
 ```
 
+### DeepInfra — netted prepaid balance
+
+DeepInfra reports **monthly spend** from its billing API (not token usage; see
+[`usage.md`](usage.md)), and prepaid balance from `/payment/checklist`.
+`stripe_balance` is USD and negative means available credit (credit is only
+drawn down when the monthly invoice posts). `deepinfra.com/dash` shows **credit
+minus un-invoiced usage**, so the scraper computes `credit - max(0, recent)`
+(clamped at $0) to match the site — keep that netting in
+`src/scraper/providers/deepinfra.ts` if the endpoint changes.
+
 ### Cards without a quota API
 
 Twenty of the shipped cards intentionally have **no** `SCRAPERS` entry. For each, the
@@ -762,6 +819,9 @@ not exist, is retired, or needs cookies / cloud IAM signing this project refuses
 take on (browser-cookie stores, SigV4/TC3/V4 signing, SDKs). They keep `shown: false`
 and `"windows": []`, so `collectCardBuckets()` renders one UNAVAILABLE row ("no
 scraper registered for this card yet") if you show one — never a made-up number.
+Do not "complete" them with estimated numbers. Re-open one only with a verified
+read-only, env-key-authenticated endpoint and remove its id from the pinned
+`scraperless audit` test in `test/unit.test.ts` (which pins `SCRAPERS` at 27 keys).
 
 | Card id | Why there is no scraper |
 |---|---|
@@ -808,11 +868,17 @@ DEEPSEEK_API_KEY_2=sk-second     DEEPSEEK_API_LABEL_2=personal
 
 The label is optional (unlabeled extra accounts show as `key ····wxyz`, a
 non-secret fingerprint). The sequence stops at the first missing number, so
-keep them contiguous. Supported for OpenRouter, Z.ai, DeepSeek, DeepInfra and
-MiniMax. **OAuth/session providers** (Claude, ChatGPT/Codex, Kimi-login,
-Antigravity) sign in through their own CLIs and need a per-profile credential
-store (like `~/.gemini-profiles` does for Antigravity) rather than extra env
-vars — that convention only exists for Google today.
+keep them contiguous. It is implemented by `keyedAccounts()` in
+`src/scraper/providers/base.ts` (`keyAccountName()`/`accountModelSuffix()`),
+which stamps `account` on every bucket; a single unlabeled account renders
+exactly as before (no account column). Used by DeepSeek, DeepInfra, MiniMax,
+OpenRouter, Z.ai (`ZAI_API_KEY`), Novita, Hyperbolic, Fireworks, Together,
+Vercel AI Gateway (`AI_GATEWAY_API_KEY`), OpenCode Go (`OPENCODE_API_KEY`) and
+Hugging Face (`HF_TOKEN`). Single-account-only providers (Windsurf, Kiro,
+Ollama Cloud, llama.cpp, Trae, Perplexity, Gemini App) deliberately do **not**
+loop numbered keys. **OAuth/session providers** (Claude, ChatGPT/Codex, Kimi-login)
+need a per-profile credential store (like `~/.gemini-profiles` does for
+Antigravity) rather than extra env vars.
 
 ### OpenRouter — one prepaid pool for every model
 
@@ -887,10 +953,17 @@ already in 0–100 percent units); merged/unified plans (`isMerged`, weekly
 `includedUsagePeriod`, or `unified*` membership) emit `cursor-unified-weekly`
 (168h weekly reset, monthly billing date on renewal). When period percent fields
 are absent (Enterprise/token-based plans), it tries `cursor.com/api/usage-summary`
-with a same-account cookie derived from the exchanged JWT (or `CURSOR_COOKIE` on
-the cookie path) and maps `overall`/`pooled` cents to used %. Positive prepaid
+with a same-account cookie derived from the exchanged JWT (`sub` last `|` segment
++ `::` + JWT) or `CURSOR_COOKIE` on the cookie path (`individualUsage.overall`
+then `teamUsage.pooled`, `roundPct((used / limit) * 100)`, never 0% from
+`maxRequestUsage`). Exchange sends only `Authorization` + `Content-Type`; RPCs
+send the JWT bearer + `Connect-Protocol-Version: 1` (never the raw `crsr_` key).
+Never emit `totalPercentUsed` as a third legacy bar or convert `planUsage.limit`
+into Other Models dollars. Positive prepaid
 credit balances (`GetComplatCreditBalance` `usdRemainingCents`) add a funded
-`cursor-credits` metered row and are omitted at $0.
+`cursor-credits` metered row (`roundMoney(cents / 100)`) and are omitted at $0.
+All four declared windows are `optional: true`; total failure returns the lone
+undeclared `cursor-usage` placeholder.
 
 After saving `.env`, restart the dashboard service (or refresh the card in the UI)
 and enable the hidden Cursor card in the Cards view if you want it on the dashboard.
@@ -929,7 +1002,9 @@ sends the token in body `metadata.apiKey` (no `Authorization` header) best-effor
 for legacy monthly credits (`usedPromptCredits / monthlyPromptCredits * 100`) and
 `planEnd` monthly `renewal` — Route B remaining-percent fields never emit
 daily/weekly bars, and a Route A 401/403 never falls back to Route B: the card
-returns UNAVAILABLE advising `run devin auth login and update WINDSURF_API_KEY (check DEVIN_ORG_ID)`. CLI tokens persist until logout or revocation.
+returns UNAVAILABLE on ONE lone undeclared `windsurf-quota` placeholder advising
+`run devin auth login and update WINDSURF_API_KEY (check DEVIN_ORG_ID)` (never
+interpolating `err.message` or upstream body). CLI tokens persist until logout or revocation.
 
 Restart the dashboard service (or refresh the card in the UI) and enable the
 hidden Windsurf card in the Cards view if you want it on the dashboard.
@@ -962,7 +1037,12 @@ never moves the monthly reset.
 spend, not a prepaid wallet: `backup_enabled` stays unset and `usableBackup`
 never treats it as funded backup capacity. Missing key, invalid/missing CREDIT
 breakdown, HTTP 401/403/429 (never retried), or timeout returns UNAVAILABLE with
-a non-secret reason on undeclared `kiro-usage`.
+a non-secret reason on undeclared `kiro-usage`. `kiro-monthly` is non-optional
+(`optional: false`) and `nextDateReset` (validated `1e9..4.1e9` epoch **seconds**,
+scientific-notation strings accepted via `strictNumber`) never takes a bonus
+pack's `expiresAt`; `kiro-overage` `spend_usd` uses `roundMoney` (4 decimals).
+Over-limit without non-empty `bonuses` is `kiro-usage` UNAVAILABLE (no
+`kiro-overage` row).
 
 Restart the dashboard service (or refresh the card in the UI) and enable the
 hidden Kiro card in the Cards view if you want it on the dashboard.
@@ -1080,7 +1160,7 @@ billing succeeds — if it fails or is non-string, billing rows still render.
 Requests send `Authorization: Bearer`, `x-xai-token-auth: xai-grok-cli` and
 `Accept: application/json` with `redirect: 'manual'` and no auto-retry; HTTP 401
 returns reason `Grok OAuth token expired — run grok login or set GROK_OAUTH_TOKEN`
-without echoing token or response body. Consumer `/rest/rate-limits` and cookie
+without echoing token, `err.message` or `err.body`. Consumer `/rest/rate-limits` and cookie
 gRPC-web fallbacks are intentionally not called.
 
 **xAI Acceptable Use Policy:** xAI's AUP restricts automated/bot access and

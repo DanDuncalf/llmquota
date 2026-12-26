@@ -39,7 +39,7 @@ data/cards/*.json     ← yours (gitignored); same id overrides the shipped card
 | `windows[].optional` | `true` = hide the row when the provider omits it (a cap only some plans have, e.g. ChatGPT 5h). Unreported non-optional windows still render UNAVAILABLE |
 | `windows[].display` | `percent` \| `currency` \| `note` — picks the row body; no provider branching in the UI |
 | `windows[].limit_label` | small grey caption under the row, e.g. "Pro plan" |
-| `palette` | one of `orange emerald indigo sky fuchsia blue teal violet rose amber zinc` |
+| `palette` | one of `orange emerald indigo sky fuchsia blue teal violet rose amber zinc` — Tailwind classes live in `src/ui/lib/meta.ts` (Tailwind scans `.ts/.tsx`, not JSON), so add palettes there, never class strings in JSON |
 | `shown` | `false` = hidden template: listed in the Cards view, never counted as available capacity and never shown on the dashboard |
 | `billing` | optional `{ cycle, date, note }` — manual billing schedule. `date` is any known charge date (`YYYY-MM-DD`); the next one is computed from `cycle` (`monthly` / `annual` / `weekly`) |
 | `usage` | `catalog` (`api:*` / `local:*` / `observed`), `logs` (CLI log family), `monthly`, `platform` |
@@ -62,6 +62,10 @@ renders as UNAVAILABLE with the reason — one row per declared window — plus
 local token usage if any log source matches. Write a scraper only when you want
 real numbers (see [`architecture.md#extending`](architecture.md#extending)).
 
+`info_only` rows render an `INFO` chip with a count or note (never a percent bar)
+and `capacity.reset_unknown` rows render `unknown` reset — semantics live in
+[`dashboard.md#window-semantics-and-shared-routing-rules`](dashboard.md#window-semantics-and-shared-routing-rules).
+
 **A declared window is never silently dropped.** If the scraper reports only
 one of two declared windows, the missing one shows as UNAVAILABLE
 ("not reported by provider"). The exception is a window marked
@@ -78,11 +82,15 @@ suppress the other promised rows.
 A card shows `⟳ renews Dec 8 · monthly` when a billing date is known. There are
 two sources, and no third one — a cadence is never guessed:
 
-1. **Provider API.** ChatGPT is currently the only integration that exposes a
-   real billing date. Its scraper reads
-   `GET /backend-api/subscriptions?account_id=…` and attaches
-   `renewal: { at, cycle, auto_renew, source: "provider_api" }` to one bucket.
-   `auto_renew: false` renders as `ends Dec 8` instead of `renews`.
+1. **Provider API.** When a provider's API returns a real charge/cycle date the
+   scraper attaches `renewal: { at, cycle, auto_renew, source: "provider_api" }`
+   to one bucket (`src/scraper/providers/`): ChatGPT (`chatgpt.ts`,
+   `/backend-api/subscriptions`), Cursor unified plans (`cursor.ts`, monthly
+   `billingCycleEnd`), Kiro (`kiro.ts`, `nextDateReset`), Trae Intl (`trae.ts`,
+   pack `end_time`) and Windsurf legacy Route B (`windsurf.ts`, `planEnd`).
+   `auto_renew: false` renders as `ends Dec 8` instead of `renews`. Window
+   period ends (like Gemini App `windowRefreshesAt` or Grok period end) are
+   **not** billing dates and never become `renewal`.
 2. **Card JSON.** Every other provider needs the date declared — most billing
    APIs simply do not return one:
 
@@ -148,8 +156,9 @@ consumer Gemini web app 5-hour and weekly compute pools from
 `gemini.google.com/usage` via `GEMINI_WEB_COOKIE`. Each has its own card id;
 `gemini-app` registers only `SCRAPERS['gemini-app']` and never overwrites
 `SCRAPERS.gemini` or the scraperless `google` template. Show whichever you
-actually use. Endpoint research and deferred follow-up ideas behind the shipped
-scrapers and future surfaces live in [`scraper-plan.md`](scraper-plan.md).
+actually use. Endpoint research and deferred follow-up ideas live in
+[`scraper-plan.md`](scraper-plan.md) (large historical research backlog — open
+only a specific section when implementing that provider, never the whole file).
 
 ## Managing cards in the UI
 
