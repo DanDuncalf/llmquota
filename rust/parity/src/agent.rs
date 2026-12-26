@@ -16,10 +16,15 @@ pub struct Case {
     pub later_s: i64,
     /// Extra environment for this case.
     pub env: &'static [(&'static str, &'static str)],
+    /// The TypeScript script, and the Rust `llmquota` words before `args`.
+    pub tool: (&'static str, &'static [&'static str]),
 }
 
+const QUERY: (&str, &[&str]) = ("src/agent/cli.ts", &[]);
+const CARDS_CHECK: (&str, &[&str]) = ("src/scripts/cards-check.ts", &["cards", "check"]);
+
 const fn c(id: &'static str, fixture: &'static str, args: &'static [&'static str]) -> Case {
-    Case { id, fixture, args, later_s: 0, env: &[] }
+    Case { id, fixture, args, later_s: 0, env: &[], tool: QUERY }
 }
 
 pub const CASES: &[Case] = &[
@@ -47,15 +52,18 @@ pub const CASES: &[Case] = &[
     c("bad-flag", "full", &["--bogus"]),
     c("bad-sort", "full", &["--sort", "fastest"]),
     c("no-refresh", "full", &["openai", "--no-refresh", "--json"]),
-    Case { id: "stale-text", fixture: "full", args: &["claude"], later_s: 3 * 3600, env: &[] },
-    Case { id: "stale-list-json", fixture: "full", args: &["--json"], later_s: 20 * 60, env: &[] },
+    Case { id: "stale-text", fixture: "full", args: &["claude"], later_s: 3 * 3600, env: &[], tool: QUERY },
+    Case { id: "stale-list-json", fixture: "full", args: &["--json"], later_s: 20 * 60, env: &[], tool: QUERY },
     // A refresh that cannot finish in time keeps the snapshot and exits 1.
-    Case { id: "refresh-timeout", fixture: "full", args: &["claude", "--refresh"], later_s: 0, env: &[("LLMQUOTA_REFRESH_TIMEOUT_MS", "1")] },
+    Case { id: "refresh-timeout", fixture: "full", args: &["claude", "--refresh"], later_s: 0, env: &[("LLMQUOTA_REFRESH_TIMEOUT_MS", "1")], tool: QUERY },
     // Auto-refresh of a stale snapshot that times out still exits 0.
-    Case { id: "auto-refresh-timeout", fixture: "full", args: &["--json"], later_s: 3600, env: &[("LLMQUOTA_AUTO_REFRESH", "1"), ("LLMQUOTA_REFRESH_TIMEOUT_MS", "1")] },
+    Case { id: "auto-refresh-timeout", fixture: "full", args: &["--json"], later_s: 3600, env: &[("LLMQUOTA_AUTO_REFRESH", "1"), ("LLMQUOTA_REFRESH_TIMEOUT_MS", "1")], tool: QUERY },
     c("empty-dir", "empty", &["claude"]),
     c("mock-list", "mock", &["--json"]),
     c("extra-keys", "extra-keys", &[]),
+    Case { id: "cards-check-full", fixture: "full", args: &[], later_s: 0, env: &[], tool: CARDS_CHECK },
+    Case { id: "cards-check-broken", fixture: "cards", args: &[], later_s: 0, env: &[], tool: CARDS_CHECK },
+    Case { id: "cards-check-empty", fixture: "empty", args: &[], later_s: 0, env: &[], tool: CARDS_CHECK },
 ];
 
 /// Run one case; `rust_cli` is the Rust `llmquota`, else the TypeScript CLI.
@@ -68,10 +76,14 @@ pub fn run(repo: &Path, case: &Case, rust_cli: Option<&Path>) -> Result<Value, S
         if p.starts_with('/') { format!("file://{p}") } else { format!("file:///{p}") }
     };
     let mut cmd = match rust_cli {
-        Some(bin) => Command::new(bin),
+        Some(bin) => {
+            let mut c = Command::new(bin);
+            c.args(case.tool.1);
+            c
+        }
         None => {
             let mut c = Command::new("node");
-            c.args(["--import", &seam("fake-clock.mjs"), "--import", "tsx", "src/agent/cli.ts"]);
+            c.args(["--import", &seam("fake-clock.mjs"), "--import", "tsx", case.tool.0]);
             c
         }
     };
