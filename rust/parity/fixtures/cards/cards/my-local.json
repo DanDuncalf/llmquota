@@ -1,0 +1,13 @@
+{
+  "id": "my-local",
+  "label": "My local box",
+  "windows": [
+    {
+      "id": "my-local-runtime",
+      "label": "runtime",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "count"
+    }
+  ]
+}

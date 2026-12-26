@@ -4,3 +4,6 @@
 scripts/*.sh      text eol=lf
 scripts/*.service text eol=lf
 scripts/*.plist   text eol=lf
+# Parity fixtures and goldens are compared byte for byte.
+rust/parity/fixtures/** -text
+rust/parity/golden/**   -text

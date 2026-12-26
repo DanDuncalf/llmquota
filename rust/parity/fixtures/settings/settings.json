@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "refresh_seconds": 30,
+  "view_seconds": 3600,
+  "smart_quiet": true,
+  "cards": {
+    "anthropic": 10,
+    "openai": 120
+  },
+  "card_views": {
+    "gemini": 86400
+  },
+  "alerts": {
+    "enabled": true,
+    "used_pct_threshold": 80,
+    "notify_unavailable": true,
+    "toast": false,
+    "cards": {
+      "moonshot": 50
+    }
+  },
+  "resets": {
+    "anthropic": 1797789540000
+  }
+}
