@@ -704,6 +704,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "llmquota-core",
+ "llmquota-scrapers",
  "serde_json",
  "sha1",
  "tokio",

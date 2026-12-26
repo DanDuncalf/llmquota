@@ -5,6 +5,7 @@ mod api;
 pub mod express;
 mod routes;
 mod statics;
+mod refresh;
 mod writes;
 
 use bytes::Bytes;
@@ -49,6 +50,8 @@ pub struct App {
     allowed_hosts: Vec<String>,
     token: String,
     limiter: writes::Limiter,
+    /// Process environment with `.env` underneath, read once at start (src/env.ts).
+    env: std::collections::HashMap<String, String>,
 }
 
 impl App {
@@ -60,7 +63,8 @@ impl App {
             .collect();
         let token = api::load_or_create_token(&cfg.data);
         let limiter = std::sync::Mutex::new(writes::RateLimiter::new(llmquota_core::clock::now_ms()));
-        App { cfg, allowed_hosts, token, limiter }
+        let env = llmquota_core::env::load(&cfg.root);
+        App { cfg, allowed_hosts, token, limiter, env }
     }
 
     fn dist(&self) -> PathBuf {
@@ -68,7 +72,7 @@ impl App {
     }
 
     /// The whole Express middleware chain for one request.
-    pub fn handle(&self, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
+    pub async fn handle(&self, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
         // Node's HTTP parser rejects an HTTP/1.1 request without Host.
         let Some(host) = headers.get("host") else {
             return express::response(400, &[], Bytes::new());
@@ -96,7 +100,7 @@ impl App {
             }
         }
         if let Some((route, params)) = routes::find(method, path) {
-            if let Some(resp) = self.api(route, &params, url, headers, &body) {
+            if let Some(resp) = self.api(route, &params, url, headers, &body).await {
                 return strip_body(resp, head);
             }
         }
@@ -116,7 +120,7 @@ impl App {
     }
 
     /// API route handlers. `None` means not implemented yet (falls through).
-    fn api(&self, route: routes::Route, params: &[String], url: &str, headers: &HeaderMap, body: &serde_json::Value) -> Option<Resp> {
+    async fn api(&self, route: routes::Route, params: &[String], url: &str, headers: &HeaderMap, body: &serde_json::Value) -> Option<Resp> {
         use routes::Route;
         if matches!(route, Route::SettingsPut | Route::CardPut | Route::CardDelete | Route::CardRefresh) {
             if let Some(denied) = self.write_guards(headers) {
@@ -128,7 +132,7 @@ impl App {
             Route::SettingsPut => self.settings_put(headers, body),
             Route::CardPut => self.card_put(headers, &id, body),
             Route::CardDelete => self.card_delete(headers, &id),
-            Route::CardRefresh => self.card_refresh(headers, &id),
+            Route::CardRefresh => self.card_refresh(headers, &id).await,
             Route::Session => self.session(headers),
             Route::Health => self.health(headers),
             Route::Cards => self.cards(headers),
@@ -174,7 +178,7 @@ pub async fn serve(cfg: Config) -> std::io::Result<()> {
                     let (parts, body) = req.into_parts();
                     let body = body.collect().await.map(|b| b.to_bytes()).unwrap_or_default();
                     let url = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/").to_string();
-                    let resp = app.handle(parts.method.as_str(), &url, &parts.headers, &body);
+                    let resp = app.handle(parts.method.as_str(), &url, &parts.headers, &body).await;
                     Ok::<_, Infallible>(resp)
                 }
             });

@@ -34,7 +34,7 @@ jobs:
         run: |
           bin=target/debug/llmquotad
           [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquotad.exe
-          cargo run -q -p llmquota-parity -- check --target "rust:$bin" --skip refresh-no-key
+          cargo run -q -p llmquota-parity -- check --target "rust:$bin"
       - name: Scraper parity (replayed upstreams, recorded from the TS scraper)
         shell: bash
         run: |

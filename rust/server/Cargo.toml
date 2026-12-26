@@ -15,7 +15,8 @@ bytes = "1"
 sha1 = "0.10"
 httpdate = "1"
 llmquota-core = { path = "../core" }
+llmquota-scrapers = { path = "../scrapers" }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [features]
-parity = ["llmquota-core/parity"]
+parity = ["llmquota-core/parity", "llmquota-scrapers/parity"]

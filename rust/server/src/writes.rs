@@ -164,23 +164,23 @@ impl App {
         express::json(h, 200, json::stringify(&json!({ "ok": true, "file": cards::path_str(&card.path), "errors": [] })))
     }
 
-    pub(crate) fn card_refresh(&self, h: &HeaderMap, id: &str) -> Resp {
+    pub(crate) async fn card_refresh(&self, h: &HeaderMap, id: &str) -> Resp {
         if let Err((retry, msg)) = self.limiter.lock().unwrap().check(id, clock::now_ms()) {
             let mut r = express::json(h, 429, json::stringify(&json!({ "ok": false, "errors": [msg] })));
             r.headers_mut().insert("retry-after", retry.to_string().parse().unwrap());
             return r;
         }
-        if self.registry().find(id).is_none() {
+        let reg = self.registry();
+        let Some(card) = reg.find(id) else {
             return express::json(h, 404, json::stringify(&json!({ "ok": false, "errors": [format!("no card \"{id}\"")] })));
-        }
+        };
         let Some(st) = self.read_state() else {
             return express::json(h, 503, r#"{"ok":false,"errors":["state.json not found or invalid"]}"#.into());
         };
         if st["source"] != "real" {
             return express::json(h, 409, r#"{"ok":false,"errors":["state snapshot is mock — refresh is disabled in mock mode"]}"#.into());
         }
-        // shortcut: scrapers arrive in M3/M4; until then a real refresh fails loudly.
-        express::json(h, 500, r#"{"ok":false,"errors":["scrape failed: scrapers are not ported yet"]}"#.into())
+        self.card_refresh_real(h, card, st).await
     }
 }
 
