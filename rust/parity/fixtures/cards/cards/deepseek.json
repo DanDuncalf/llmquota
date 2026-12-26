@@ -23,5 +23,10 @@
     "catalog": "api:deepseek",
     "platform": "deepseek"
   },
-  "notes": "Prepaid balance; token usage is day-granular from the platform API."
+  "notes": "Prepaid balance; token usage is day-granular from the platform API.",
+  "billing": {
+    "cycle": "monthly",
+    "date": "2026-11-30",
+    "note": "card statement"
+  }
 }

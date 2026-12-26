@@ -1,5 +1,218 @@
+//! `parity` — record TypeScript goldens and check a server against them.
+//!
+//!   parity record [--tz <tz>]... [--only <scenario>]
+//!   parity check  [--target ts|rust:<bin>] [--tz <tz>]... [--only <scenario>]
+//!   parity diff   [--a ts] [--b ts|rust:<bin>] [--tz <tz>]... [--repeat N] [--only <scenario>]
+//!
+//! Default time zones: America/Los_Angeles and UTC. See README.md.
+
+mod corpus;
 mod http;
+mod normalize;
+mod record;
 mod sandbox;
 mod server;
 
-fn main() {}
+use record::Recorded;
+use serde_json::Value;
+use server::Target;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const DEFAULT_TZS: &[&str] = &["America/Los_Angeles", "UTC"];
+
+struct Args {
+    cmd: String,
+    tzs: Vec<String>,
+    only: Option<String>,
+    target: String,
+    a: String,
+    b: String,
+    repeat: usize,
+}
+
+fn parse_args() -> Result<Args, String> {
+    let mut it = std::env::args().skip(1);
+    let cmd = it.next().ok_or("usage: parity record|check|diff [options]")?;
+    let mut a = Args { cmd, tzs: vec![], only: None, target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1 };
+    while let Some(flag) = it.next() {
+        let mut val = || it.next().ok_or(format!("{flag} needs a value"));
+        match flag.as_str() {
+            "--tz" => a.tzs.push(val()?),
+            "--only" => a.only = Some(val()?),
+            "--target" => a.target = val()?,
+            "--a" => a.a = val()?,
+            "--b" => a.b = val()?,
+            "--repeat" => a.repeat = val()?.parse().map_err(|_| "--repeat needs a number")?,
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    if a.tzs.is_empty() {
+        a.tzs = DEFAULT_TZS.iter().map(|s| s.to_string()).collect();
+    }
+    Ok(a)
+}
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("repo root")
+}
+
+fn golden_dir(repo: &Path, tz: &str) -> PathBuf {
+    repo.join("rust/parity/golden").join(tz.replace('/', "_"))
+}
+
+fn blob_dir(repo: &Path) -> PathBuf {
+    repo.join("rust/parity/golden/blobs")
+}
+
+fn scenarios(only: &Option<String>) -> Vec<corpus::Scenario> {
+    corpus::all().into_iter().filter(|s| only.as_ref().is_none_or(|o| &s.name == o)).collect()
+}
+
+fn check_node_version(repo: &Path) -> Result<(), String> {
+    let want = std::fs::read_to_string(repo.join("rust/parity/NODE_VERSION")).map_err(|e| e.to_string())?;
+    let out = std::process::Command::new("node").arg("--version").output().map_err(|e| e.to_string())?;
+    let have = String::from_utf8_lossy(&out.stdout);
+    let major = have.trim().trim_start_matches('v').split('.').next().unwrap_or("").to_string();
+    if major != want.trim() {
+        return Err(format!("goldens are recorded with Node {} but node is {}", want.trim(), have.trim()));
+    }
+    Ok(())
+}
+
+fn record(args: &Args, repo: &Path) -> Result<(), String> {
+    check_node_version(repo)?;
+    let target = Target::Ts { repo: repo.to_path_buf() };
+    std::fs::create_dir_all(blob_dir(repo)).map_err(|e| e.to_string())?;
+    for tz in &args.tzs {
+        let dir = golden_dir(repo, tz);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        for sc in scenarios(&args.only) {
+            let recs = record::run(&target, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
+            for (sha, text) in recs.iter().filter_map(|r| r.blob.as_ref()) {
+                std::fs::write(blob_dir(repo).join(format!("{sha}.txt")), text).map_err(|e| e.to_string())?;
+            }
+            let values: Vec<&Value> = recs.iter().map(|r| &r.value).collect();
+            let text = serde_json::to_string_pretty(&values).unwrap() + "\n";
+            std::fs::write(dir.join(format!("{}.json", sc.name)), text).map_err(|e| e.to_string())?;
+            println!("recorded {tz} {} ({} records)", sc.name, recs.len());
+        }
+    }
+    Ok(())
+}
+
+/// Describe how two records differ, field by field, with a text excerpt for bodies.
+fn describe(expected: &Value, actual: &Value, repo: &Path, live_blob: Option<&str>) -> String {
+    let mut out = String::new();
+    for key in ["status", "content_type", "headers", "body", "data_changes"] {
+        if expected.get(key) != actual.get(key) {
+            out.push_str(&format!(
+                "    {key}: expected {}\n    {key}:   actual {}\n",
+                serde_json::to_string(&expected.get(key)).unwrap(),
+                serde_json::to_string(&actual.get(key)).unwrap()
+            ));
+            if key == "body" {
+                let exp_text = expected["body"]["text"].as_str().map(str::to_string).or_else(|| {
+                    expected["body"]["blob"]
+                        .as_str()
+                        .and_then(|sha| std::fs::read_to_string(blob_dir(repo).join(format!("{sha}.txt"))).ok())
+                });
+                let act_text = actual["body"]["text"].as_str().or(live_blob);
+                if let (Some(e), Some(a)) = (exp_text, act_text) {
+                    let at = e.bytes().zip(a.bytes()).position(|(x, y)| x != y).unwrap_or(e.len().min(a.len()));
+                    let from = at.saturating_sub(80);
+                    let clip = |s: &str| s.get(from..(at + 80).min(s.len())).unwrap_or("").to_string();
+                    out.push_str(&format!("    first body difference at byte {at}:\n      expected …{}…\n        actual …{}…\n", clip(&e), clip(a)));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Compare two record lists; returns the number of mismatches.
+fn compare(name: &str, expected: &[Value], actual: &[Recorded], repo: &Path) -> usize {
+    let mut bad = 0;
+    if expected.len() != actual.len() {
+        println!("  {name}: expected {} records, got {}", expected.len(), actual.len());
+        bad += 1;
+    }
+    for (e, a) in expected.iter().zip(actual) {
+        if e != &a.value {
+            bad += 1;
+            println!("  MISMATCH {name} :: {}", e["id"].as_str().unwrap_or("?"));
+            print!("{}", describe(e, &a.value, repo, a.blob.as_ref().map(|(_, t)| t.as_str())));
+        }
+    }
+    bad
+}
+
+fn check(args: &Args, repo: &Path) -> Result<usize, String> {
+    let target = Target::parse(&args.target, repo)?;
+    let mut bad = 0;
+    for tz in &args.tzs {
+        for sc in scenarios(&args.only) {
+            let path = golden_dir(repo, tz).join(format!("{}.json", sc.name));
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let expected: Vec<Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            let actual = record::run(&target, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
+            let n = compare(&format!("{tz}/{}", sc.name), &expected, &actual, repo);
+            println!("{} {tz} {} ({} records)", if n == 0 { "ok  " } else { "FAIL" }, sc.name, actual.len());
+            bad += n;
+        }
+    }
+    Ok(bad)
+}
+
+fn diff(args: &Args, repo: &Path) -> Result<usize, String> {
+    let (a, b) = (Target::parse(&args.a, repo)?, Target::parse(&args.b, repo)?);
+    let mut bad = 0;
+    for round in 1..=args.repeat {
+        for tz in &args.tzs {
+            for sc in scenarios(&args.only) {
+                let ra = record::run(&a, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
+                let rb = record::run(&b, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
+                let expected: Vec<Value> = ra.into_iter().map(|r| r.value).collect();
+                let n = compare(&format!("round {round} {tz}/{}", sc.name), &expected, &rb, repo);
+                if n > 0 {
+                    println!("FAIL round {round} {tz} {}", sc.name);
+                }
+                bad += n;
+            }
+        }
+        println!("round {round}: {} mismatches so far", bad);
+    }
+    Ok(bad)
+}
+
+fn main() -> ExitCode {
+    let args = match parse_args() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+    let repo = repo_root();
+    let result = match args.cmd.as_str() {
+        "record" => record(&args, &repo).map(|_| 0),
+        "check" => check(&args, &repo),
+        "diff" => diff(&args, &repo),
+        "count" => {
+            println!("{} requests in {} scenarios", corpus::request_count(), corpus::all().len());
+            Ok(0)
+        }
+        other => Err(format!("unknown command {other}")),
+    };
+    match result {
+        Ok(0) => ExitCode::SUCCESS,
+        Ok(n) => {
+            eprintln!("{n} mismatches");
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(2)
+        }
+    }
+}

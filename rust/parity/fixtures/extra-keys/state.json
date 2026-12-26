@@ -86,6 +86,30 @@
       "waste_score": 5.112891478514203
     },
     {
+      "model_id": "chatgpt-monthly",
+      "provider": "openai",
+      "display_name": "ChatGPT Plus · Monthly",
+      "window_label": "Monthly",
+      "tier_type": "periodic_fixed",
+      "capacity": {
+        "used_pct": 18.5,
+        "reset_in_seconds": 982800,
+        "limit_window_hours": 720,
+        "limit_label": "Plus plan"
+      },
+      "last_updated": "2026-12-20T18:00:00.000Z",
+      "renewal": {
+        "at": "2027-01-01T03:00:00.000Z",
+        "cycle": "monthly",
+        "auto_renew": true,
+        "plan": "Plus",
+        "source": "provider_api"
+      },
+      "waste_risk": "MODERATE",
+      "routing_priority": 10,
+      "waste_score": 0.29853479853479853
+    },
+    {
       "model_id": "cursor-monthly",
       "provider": "cursor",
       "display_name": "Cursor · Included usage",
@@ -119,9 +143,9 @@
       "waste_score": 0.16589861751152074
     },
     {
-      "model_id": "trae-credits",
-      "provider": "trae",
-      "display_name": "Trae · Monthly credits",
+      "model_id": "kimi-credits",
+      "provider": "moonshot",
+      "display_name": "Moonshot · Monthly credits",
       "window_label": "Monthly",
       "tier_type": "periodic_fixed",
       "capacity": {
@@ -242,9 +266,10 @@
       "waste_score": 360000
     },
     {
-      "model_id": "openrouter-credits",
-      "provider": "openrouter",
-      "display_name": "OpenRouter · Credits",
+      "model_id": "deepinfra-credits-b",
+      "provider": "deepinfra",
+      "account": "team",
+      "display_name": "DeepInfra · Credits",
       "window_label": "credits",
       "tier_type": "metered",
       "capacity": {
@@ -419,27 +444,28 @@
       "waste_score": 0
     },
     {
-      "model_id": "zai-5h",
-      "provider": "zai",
-      "display_name": "Z.ai · 5-hour session",
-      "window_label": "5h session",
-      "tier_type": "rolling_window",
+      "model_id": "deepseek-balance-2",
+      "provider": "deepseek",
+      "account": "second key",
+      "display_name": "DeepSeek · Metered balance",
+      "window_label": "metered balance",
+      "tier_type": "metered",
       "capacity": {
         "used_pct": 0,
         "reset_in_seconds": 0
       },
       "last_updated": "2026-12-20T18:00:00.000Z",
-      "notes": "ZAI_API_KEY not set",
+      "notes": "HTTP 401 from DeepSeek: key rejected",
       "unavailable": true,
-      "unavailable_reason": "ZAI_API_KEY not set",
+      "unavailable_reason": "HTTP 401 from DeepSeek: key rejected",
       "waste_risk": "NONE",
       "routing_priority": 999,
       "waste_score": 0
     },
     {
-      "model_id": "ollama-local",
-      "provider": "ollama",
-      "display_name": "Ollama · local daemon",
+      "model_id": "gemini-cli-runtime",
+      "provider": "gemini",
+      "display_name": "Gemini · CLI runtime",
       "window_label": "runtime",
       "tier_type": "metered",
       "info_only": true,
