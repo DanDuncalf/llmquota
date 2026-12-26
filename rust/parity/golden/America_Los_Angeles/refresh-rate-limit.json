@@ -1,0 +1,787 @@
+[
+  {
+    "id": "same card #1",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-a\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #2",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #3",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #4",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #5",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #6",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #7",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #8",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #9",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #10",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card #11",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card at 9.999 s",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "1"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope-a\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "same card at 10 s",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-a/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-a\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #1",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-1/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-1\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #2",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-2/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-2\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #3",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-3/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-3\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #4",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-4/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-4\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #5",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-5/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-5\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #6",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-6/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-6\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #7",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-7/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-7\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #8",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-8/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-8\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #9",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-9/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-9\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #10",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-10/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-10\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #11",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-11/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-11\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #12",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-12/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-12\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #13",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-13/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-13\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #14",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-14/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-14\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #15",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-15/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-15\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #16",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-16/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-16\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #17",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-17/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-17\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #18",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-18/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "50"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh limit reached (30/60s)\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #19",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-19/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "50"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh limit reached (30/60s)\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "distinct card #20",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-20/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "50"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh limit reached (30/60s)\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "global cap at 40 s",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-x/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "20"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh limit reached (30/60s)\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "window reset at 60 s",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope-y/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope-y\\\"\"]}"
+    },
+    "data_changes": {}
+  }
+]

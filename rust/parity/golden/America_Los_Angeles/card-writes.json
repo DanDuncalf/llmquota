@@ -1,0 +1,622 @@
+[
+  {
+    "id": "PUT /api/cards/my-new create",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"My new card\",\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\"}]}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"my-new\",\"label\":\"My new card\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\",\"display\":\"percent\"}],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/my-new.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/my-new.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"my-new\",\n  \"label\": \"My new card\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": [\n    {\n      \"id\": \"my-new-plan\",\n      \"label\": \"plan\",\n      \"kind\": \"five_hour\",\n      \"tier\": \"rolling_window\",\n      \"display\": \"percent\"\n    }\n  ]\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/other-id create path id wins",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/other-id",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"My new card\",\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\"}]}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"other-id\",\"label\":\"My new card\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\",\"display\":\"percent\"}],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/other-id.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/other-id.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"other-id\",\n  \"label\": \"My new card\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": [\n    {\n      \"id\": \"my-new-plan\",\n      \"label\": \"plan\",\n      \"kind\": \"five_hour\",\n      \"tier\": \"rolling_window\",\n      \"display\": \"percent\"\n    }\n  ]\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/tiny create minimal",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/tiny",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"label\":\"Tiny\"}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"tiny\",\"label\":\"Tiny\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/tiny.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/tiny.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"tiny\",\n  \"label\": \"Tiny\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/my-local update user card",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-local\",\"label\":\"Renamed\",\"windows\":[]}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"my-local\",\"label\":\"Renamed\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/my-local.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/my-local.json": {
+        "before": "{\n  \"id\": \"my-local\",\n  \"label\": \"My local box\",\n  \"windows\": [\n    {\n      \"id\": \"my-local-runtime\",\n      \"label\": \"runtime\",\n      \"kind\": \"metered\",\n      \"tier\": \"metered\",\n      \"display\": \"count\"\n    }\n  ]\n}\n",
+        "after": "{\n  \"id\": \"my-local\",\n  \"label\": \"Renamed\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/zai override shipped",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/zai",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"zai\",\"label\":\"Z.ai custom\",\"shown\":false}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"zai\",\"label\":\"Z.ai custom\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":false,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/zai.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/zai.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"zai\",\n  \"label\": \"Z.ai custom\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"shown\": false,\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/deepseek update override",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/deepseek",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"deepseek\",\"label\":\"DeepSeek again\"}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"deepseek\",\"label\":\"DeepSeek again\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/deepseek.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/deepseek.json": {
+        "before": "{\n  \"id\": \"deepseek\",\n  \"label\": \"DeepSeek (override)\",\n  \"company\": \"DeepSeek\",\n  \"url\": \"https://platform.deepseek.com/usage\",\n  \"website\": \"https://www.deepseek.com\",\n  \"palette\": \"blue\",\n  \"order\": 1,\n  \"aliases\": [\n    \"deepseek\",\n    \"deep seek\"\n  ],\n  \"windows\": [\n    {\n      \"id\": \"deepseek-balance\",\n      \"label\": \"metered balance\",\n      \"kind\": \"metered\",\n      \"tier\": \"metered\",\n      \"display\": \"currency\"\n    }\n  ],\n  \"usage\": {\n    \"catalog\": \"api:deepseek\",\n    \"platform\": \"deepseek\"\n  },\n  \"notes\": \"Prepaid balance; token usage is day-granular from the platform API.\",\n  \"billing\": {\n    \"cycle\": \"monthly\",\n    \"date\": \"2026-11-30\",\n    \"note\": \"card statement\"\n  }\n}\n",
+        "after": "{\n  \"id\": \"deepseek\",\n  \"label\": \"DeepSeek again\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/my-new invalid label type",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":5}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"label: Expected string, received number\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new invalid windows",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"x\",\"windows\":\"nope\"}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"windows: Expected array, received string\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new unknown field",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"x\",\"bogus\":true}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"my-new\",\"label\":\"x\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/my-new.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/my-new.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"my-new\",\n  \"label\": \"x\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/my-new array body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "[]"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"label: Required\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new empty body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"label: Required\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/Bad%20Id bad id chars",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/Bad%20Id",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"My new card\",\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\"}]}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"id: id must be lowercase letters, digits, \\\"-\\\" or \\\"_\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/..%2Fevil traversal encoded slash",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/..%2Fevil",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"My new card\",\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\"}]}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"id: id must be lowercase letters, digits, \\\"-\\\" or \\\"_\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/%2E%2E traversal dots",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/%2E%2E",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"My new card\",\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\"}]}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"id: id must be lowercase letters, digits, \\\"-\\\" or \\\"_\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/.hidden dot id",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/.hidden",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"My new card\",\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\"}]}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"id: id must be lowercase letters, digits, \\\"-\\\" or \\\"_\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa long id",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"My new card\",\"windows\":[{\"id\":\"my-new-plan\",\"label\":\"plan\",\"kind\":\"five_hour\",\"tier\":\"rolling_window\"}]}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"id: id must be lowercase letters, digits, \\\"-\\\" or \\\"_\\\"\",\"id: String must contain at most 64 character(s)\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local delete user card",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"my-local\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/deepseek delete override",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/deepseek",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"file\":\"<ROOT>/data/cards/deepseek.json\",\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/deepseek.json": {
+        "before": "{\n  \"id\": \"deepseek\",\n  \"label\": \"DeepSeek (override)\",\n  \"company\": \"DeepSeek\",\n  \"url\": \"https://platform.deepseek.com/usage\",\n  \"website\": \"https://www.deepseek.com\",\n  \"palette\": \"blue\",\n  \"order\": 1,\n  \"aliases\": [\n    \"deepseek\",\n    \"deep seek\"\n  ],\n  \"windows\": [\n    {\n      \"id\": \"deepseek-balance\",\n      \"label\": \"metered balance\",\n      \"kind\": \"metered\",\n      \"tier\": \"metered\",\n      \"display\": \"currency\"\n    }\n  ],\n  \"usage\": {\n    \"catalog\": \"api:deepseek\",\n    \"platform\": \"deepseek\"\n  },\n  \"notes\": \"Prepaid balance; token usage is day-granular from the platform API.\",\n  \"billing\": {\n    \"cycle\": \"monthly\",\n    \"date\": \"2026-11-30\",\n    \"note\": \"card statement\"\n  }\n}\n",
+        "after": null
+      }
+    }
+  },
+  {
+    "id": "DELETE /api/cards/openai delete hidden override",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/openai",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"file\":\"<ROOT>/data/cards/openai.json\",\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/openai.json": {
+        "before": "{\n  \"id\": \"openai\",\n  \"label\": \"ChatGPT\",\n  \"company\": \"OpenAI\",\n  \"url\": \"https://chatgpt.com/\",\n  \"website\": \"https://openai.com\",\n  \"palette\": \"emerald\",\n  \"order\": 20,\n  \"aliases\": [\n    \"openai\",\n    \"open ai\",\n    \"chatgpt\",\n    \"chat gpt\",\n    \"codex\",\n    \"gpt\",\n    \"o1\",\n    \"o3\",\n    \"o4\",\n    \"o5\"\n  ],\n  \"windows\": [\n    {\n      \"id\": \"chatgpt-5h\",\n      \"label\": \"5h session\",\n      \"kind\": \"five_hour\",\n      \"tier\": \"rolling_window\",\n      \"hours\": 5,\n      \"display\": \"percent\",\n      \"optional\": true\n    },\n    {\n      \"id\": \"chatgpt-weekly\",\n      \"label\": \"Weekly\",\n      \"kind\": \"weekly\",\n      \"tier\": \"periodic_fixed\",\n      \"hours\": 168,\n      \"display\": \"percent\"\n    },\n    {\n      \"id\": \"chatgpt-backup\",\n      \"label\": \"backup balance\",\n      \"kind\": \"metered\",\n      \"tier\": \"metered\",\n      \"display\": \"currency\"\n    }\n  ],\n  \"usage\": {\n    \"catalog\": \"local:codex\",\n    \"logs\": \"codex\"\n  },\n  \"shown\": false\n}\n",
+        "after": null
+      }
+    }
+  },
+  {
+    "id": "DELETE /api/cards/zai delete shipped",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/zai",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 409,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"\\\"zai\\\" is a shipped default (<ROOT>/config/cards/zai.json) and cannot be deleted. Hide it instead (shown: false); edits are saved as a user override in <ROOT>/data/cards.\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/nope delete unknown",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/nope",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/broken-json delete broken file",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/broken-json",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"broken-json\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/..%2Fstate delete traversal",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/..%2Fstate",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"../state\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new malformed unclosed object",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Expected property name or &#39;}&#39; in JSON at position 1 (line 1 column 2)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new malformed missing value",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Unexpected token &#39;}&#39;, &quot;{&quot;a&quot;:}&quot; is not valid JSON<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new malformed trailing comma",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":1,}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Expected double-quoted property name in JSON at position 7 (line 1 column 8)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  }
+]

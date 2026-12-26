@@ -1,0 +1,1204 @@
+[
+  {
+    "id": "PUT /api/settings empty patch",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "3b7904b3a571bd5860018df69a7a8090dabf1f5f33af795b17197b258ac97bcc",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings refresh 60",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "1056d5d5e705f2e299c5b3cd59fdab836ecff24a4b92d56ffea6493c4f53d557",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 60,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings refresh 10",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":10}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "a8d53d85c784ecc98d7375364b2c187638c08873228c6a940098d640fed85576",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 10,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings refresh 300",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":300}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "66bb56054c065d567e6a078beb6d21ab153d5dde10a71bb6395c340adc653d4c",
+      "len": 3833
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 300,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings view 900",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"view_seconds\":900}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "cd342be516d03a04beab641ad4c569eaa5c92ea49ba15a2722d24d65a8ba3b3c",
+      "len": 3744
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings view 86400",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"view_seconds\":86400}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "845699bed2752f9a8884ba10a9d53cd31f28bd0a3c1383608ff1bb568d356800",
+      "len": 3746
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 86400,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings smart_quiet false",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"smart_quiet\":false}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "ad2a1f9a521eea8ade989cd1e3d9ea0c0c3af8f8879592aab21b019487725fe3",
+      "len": 3746
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": false,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings card override",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"cards\":{\"deepseek\":45}}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "e67d2eee825d1efdd8c9e1481310153fdf322e82269eee51b9a7dd53ea97731b",
+      "len": 3759
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120,\n    \"deepseek\": 45\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings card clear",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"cards\":{\"anthropic\":null}}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "b0bd81496cf83e3392ad39c6d3daca888f8e3b3c9ea71ef71bcc91a8d1323575",
+      "len": 3730
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings card view",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"card_views\":{\"openai\":28800}}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "21dbe8724d769031d676ca26cd805172f74f2fb037abdcedd8f8a79b2753613a",
+      "len": 3760
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400,\n    \"openai\": 28800\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings card view clear",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"card_views\":{\"gemini\":null}}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "d2e04280a4c71d5d9a6339a15e2641b516047735f40e58f83200b25970438e2d",
+      "len": 3731
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings alerts all",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"alerts\":{\"enabled\":false,\"used_pct_threshold\":70,\"notify_unavailable\":false,\"toast\":true,\"cards\":{\"openai\":95,\"moonshot\":null}}}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "4e811078147475aa6fa3c67812601b38bbbfa404413252d07d69c0ad3b29c65d",
+      "len": 3744
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": false,\n    \"used_pct_threshold\": 70,\n    \"notify_unavailable\": false,\n    \"toast\": true,\n    \"cards\": {\n      \"openai\": 95\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings unknown key",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"nope\":1,\"refresh_seconds\":20}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "e724ea4707a895558ffab3889fcce668037670370105c0ed1db6834470b3f905",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 20,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings refresh too low",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":5}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh_seconds: Number must be greater than or equal to 10\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings refresh too high",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":301}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh_seconds: Number must be less than or equal to 300\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings refresh float",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":10.5}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh_seconds: Expected integer, received float\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings refresh string",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":\"30\"}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh_seconds: Expected number, received string\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings refresh null",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":null}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh_seconds: Expected number, received null\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings view unsupported",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"view_seconds\":1000}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"view_seconds: unsupported graph view\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings view float",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"view_seconds\":900.5}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"view_seconds: Expected integer, received float\",\"view_seconds: unsupported graph view\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings smart_quiet string",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"smart_quiet\":\"yes\"}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"smart_quiet: Expected boolean, received string\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings cards not object",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"cards\":[1]}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cards: Expected object, received array\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings card too low",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"cards\":{\"x\":5}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cards.x: Number must be greater than or equal to 10\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings card string",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"cards\":{\"x\":\"a\"}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cards.x: Expected number, received string\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings card view bad",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"card_views\":{\"x\":7}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"card_views.x: unsupported graph view\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings alerts threshold 0",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"alerts\":{\"used_pct_threshold\":0}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"alerts.used_pct_threshold: Number must be greater than or equal to 1\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings alerts threshold 101",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"alerts\":{\"used_pct_threshold\":101}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"alerts.used_pct_threshold: Number must be less than or equal to 100\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings alerts enabled number",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"alerts\":{\"enabled\":1}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"alerts.enabled: Expected boolean, received number\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings alerts card 0",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"alerts\":{\"cards\":{\"x\":0}}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"alerts.cards.x: Number must be greater than or equal to 1\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings alerts not object",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"alerts\":true}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"alerts: Expected object, received boolean\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings many errors",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":1,\"view_seconds\":2,\"smart_quiet\":3,\"alerts\":{\"toast\":\"no\"}}"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh_seconds: Number must be greater than or equal to 10\",\"view_seconds: unsupported graph view\",\"smart_quiet: Expected boolean, received number\",\"alerts.toast: Expected boolean, received string\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings array body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "[]"
+    },
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"settings: Expected object, received array\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings string body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "\"hello\""
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Unexpected token &#39;&quot;&#39;, &quot;&quot;hello&quot;&quot; is not valid JSON<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at createStrictSyntaxError (<NM>/body-parser/lib/types/json.js:169:10)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:90:15)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings null body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "null"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Unexpected token &#39;n&#39;, &quot;null&quot; is not valid JSON<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at createStrictSyntaxError (<NM>/body-parser/lib/types/json.js:169:10)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:90:15)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings number body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "42"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Unexpected token &#39;4&#39;, &quot;42&quot; is not valid JSON<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at createStrictSyntaxError (<NM>/body-parser/lib/types/json.js:169:10)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:90:15)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed unclosed object",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Expected property name or &#39;}&#39; in JSON at position 1 (line 1 column 2)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed missing value",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Unexpected token &#39;}&#39;, &quot;{&quot;a&quot;:}&quot; is not valid JSON<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed trailing comma",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":1,}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Expected double-quoted property name in JSON at position 7 (line 1 column 8)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed single quotes",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{'a':1}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Expected property name or &#39;}&#39; in JSON at position 1 (line 1 column 2)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed bare word",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "nope"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Unexpected token &#39;n&#39;, &quot;nope&quot; is not valid JSON<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at createStrictSyntaxError (<NM>/body-parser/lib/types/json.js:169:10)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:90:15)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed unterminated string",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":\"b"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Unterminated string in JSON at position 7 (line 1 column 8)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed bad unicode escape",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":\"\\u12\"}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>SyntaxError: Bad Unicode escape in JSON at position 10 (line 1 column 11)<br> &nbsp; &nbsp;at JSON.parse (&lt;anonymous&gt;)<br> &nbsp; &nbsp;at parse (<NM>/body-parser/lib/types/json.js:96:19)<br> &nbsp; &nbsp;at <NM>/body-parser/lib/read.js:146:18<br> &nbsp; &nbsp;at AsyncResource.runInAsyncScope (node:async_hooks:214:14)<br> &nbsp; &nbsp;at invokeCallback (<NM>/raw-body/index.js:238:16)<br> &nbsp; &nbsp;at done (<NM>/raw-body/index.js:227:7)<br> &nbsp; &nbsp;at IncomingMessage.onEnd (<NM>/raw-body/index.js:287:7)<br> &nbsp; &nbsp;at IncomingMessage.emit (node:events:519:28)<br> &nbsp; &nbsp;at endReadableNT (node:internal/streams/readable:1698:12)<br> &nbsp; &nbsp;at process.processTicksAndRejections (node:internal/process/task_queues:89:21)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings 101 KB body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "<103434 bytes, sha256 3eaf2146219356343a2facb566d8fad40bb660fc879c4e3cf87d14178464607a>"
+    },
+    "status": 413,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>PayloadTooLargeError: request entity too large<br> &nbsp; &nbsp;at readStream (<NM>/raw-body/index.js:163:17)<br> &nbsp; &nbsp;at getRawBody (<NM>/raw-body/index.js:116:12)<br> &nbsp; &nbsp;at read (<NM>/body-parser/lib/read.js:80:3)<br> &nbsp; &nbsp;at jsonParser (<NM>/body-parser/lib/types/json.js:142:5)<br> &nbsp; &nbsp;at Layer.handle [as handle_request] (<NM>/express/lib/router/layer.js:95:5)<br> &nbsp; &nbsp;at trim_prefix (<NM>/express/lib/router/index.js:328:13)<br> &nbsp; &nbsp;at <NM>/express/lib/router/index.js:286:9<br> &nbsp; &nbsp;at Function.process_params (<NM>/express/lib/router/index.js:346:12)<br> &nbsp; &nbsp;at next (<NM>/express/lib/router/index.js:280:10)<br> &nbsp; &nbsp;at &lt;anonymous&gt; (<ROOT>/src/server/auth.ts:75:5)</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings 99 KB body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "<101386 bytes, sha256 c658b3437d265f48175ea08860e2d1bfa81932cb0cec1698ccdac9144a52791a>"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "3b7904b3a571bd5860018df69a7a8090dabf1f5f33af795b17197b258ac97bcc",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings text/plain body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "text/plain"
+      },
+      "body": "{\"refresh_seconds\":5}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "3b7904b3a571bd5860018df69a7a8090dabf1f5f33af795b17197b258ac97bcc",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings no content type",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef"
+      },
+      "body": "{\"refresh_seconds\":5}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "3b7904b3a571bd5860018df69a7a8090dabf1f5f33af795b17197b258ac97bcc",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings json charset",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json; charset=utf-8"
+      },
+      "body": "{\"refresh_seconds\":40}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "0af81d4edc98ada894b6ade148117ada924de901837995341596b36b151f4999",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 40,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings vnd+json",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/vnd.api+json"
+      },
+      "body": "{\"refresh_seconds\":40}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "3b7904b3a571bd5860018df69a7a8090dabf1f5f33af795b17197b258ac97bcc",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings empty json body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "3b7904b3a571bd5860018df69a7a8090dabf1f5f33af795b17197b258ac97bcc",
+      "len": 3745
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+      }
+    }
+  }
+]

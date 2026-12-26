@@ -1,0 +1,24 @@
+[
+  {
+    "id": "POST refresh anthropic on mock",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/anthropic/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 409,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"state snapshot is mock — refresh is disabled in mock mode\"]}"
+    },
+    "data_changes": {}
+  }
+]

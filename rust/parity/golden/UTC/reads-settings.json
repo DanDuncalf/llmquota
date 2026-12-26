@@ -1,0 +1,444 @@
+[
+  {
+    "id": "GET /api/session",
+    "request": {
+      "method": "GET",
+      "path": "/api/session",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"token\":\"parity-token-0123456789abcdef\"}"
+    }
+  },
+  {
+    "id": "GET /api/health",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"state_present\":true,\"state_generated_at\":\"2026-12-20T18:00:00.000Z\",\"bucket_count\":22,\"provider_count\":7,\"model_count\":6,\"card_count\":47,\"card_errors\":[],\"orphan_providers\":[],\"cards_without_data\":[],\"cards_hidden\":41,\"card_dirs\":[\"<ROOT>/config/cards\",\"<ROOT>/data/cards\"]}"
+    }
+  },
+  {
+    "id": "GET /api/settings",
+    "request": {
+      "method": "GET",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "6238065beb45921f38d04aee1b0a513c3b26966383d5e5f05449c4674a340e7e",
+      "len": 3735
+    }
+  },
+  {
+    "id": "GET /api/cards",
+    "request": {
+      "method": "GET",
+      "path": "/api/cards",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "e0f47b6e0742ab2faedecba17cec3f7e40fb899b004ba83f9d129e525cb93a91",
+      "len": 26494
+    }
+  },
+  {
+    "id": "GET /api/summary",
+    "request": {
+      "method": "GET",
+      "path": "/api/summary",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "c26b3ea62205c2167ba0398d2e39f9038d32221d9e7bed891e143125c597c120",
+      "len": 5238
+    }
+  },
+  {
+    "id": "GET /api/summary?color=1",
+    "request": {
+      "method": "GET",
+      "path": "/api/summary?color=1",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "74e2cf9cfa002e7a3a9bdd1b6858ee659800f3f9c1ebfc6a776587e362ac55ed",
+      "len": 5456
+    }
+  },
+  {
+    "id": "GET /api/quota-state",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "fb3eef7be12fa4d2d11aa629fb39f557b75cb5a57be2de12e35125193b12b7a0",
+      "len": 72095
+    }
+  },
+  {
+    "id": "GET /api/quota-state?provider=anthropic",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?provider=anthropic",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "9b1bfce3ea4f2034a8bc476bc6ff3de5d7a2995de81afd3f4803f75df13ad8ea",
+      "len": 41372
+    }
+  },
+  {
+    "id": "GET /api/quota-state?provider=",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?provider=",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "fb3eef7be12fa4d2d11aa629fb39f557b75cb5a57be2de12e35125193b12b7a0",
+      "len": 72095
+    }
+  },
+  {
+    "id": "GET /api/quota-state?provider=nope",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?provider=nope",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "1b19b44cb879f8b7bdece63b434f55b3451e87e26a453fb8c919000aed909704",
+      "len": 33015
+    }
+  },
+  {
+    "id": "GET /api/quota-state?provider=openai&provider=gemini",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?provider=openai&provider=gemini",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "fb3eef7be12fa4d2d11aa629fb39f557b75cb5a57be2de12e35125193b12b7a0",
+      "len": 72095
+    }
+  },
+  {
+    "id": "GET /api/quota-state?format=text",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?format=text",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "c26b3ea62205c2167ba0398d2e39f9038d32221d9e7bed891e143125c597c120",
+      "len": 5238
+    }
+  },
+  {
+    "id": "GET /api/quota-state?format=TXT",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?format=TXT",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "c26b3ea62205c2167ba0398d2e39f9038d32221d9e7bed891e143125c597c120",
+      "len": 5238
+    }
+  },
+  {
+    "id": "GET /api/quota-state?format=plain&color=true",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?format=plain&color=true",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "74e2cf9cfa002e7a3a9bdd1b6858ee659800f3f9c1ebfc6a776587e362ac55ed",
+      "len": 5456
+    }
+  },
+  {
+    "id": "GET /api/quota-state?format=text&color=yes",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?format=text&color=yes",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "74e2cf9cfa002e7a3a9bdd1b6858ee659800f3f9c1ebfc6a776587e362ac55ed",
+      "len": 5456
+    }
+  },
+  {
+    "id": "GET /api/quota-state?format=text&color=0",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?format=text&color=0",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "c26b3ea62205c2167ba0398d2e39f9038d32221d9e7bed891e143125c597c120",
+      "len": 5238
+    }
+  },
+  {
+    "id": "GET /api/quota-state?format=json",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?format=json",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "fb3eef7be12fa4d2d11aa629fb39f557b75cb5a57be2de12e35125193b12b7a0",
+      "len": 72095
+    }
+  },
+  {
+    "id": "GET /api/quota-state?provider=gemini&format=text",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state?provider=gemini&format=text",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "c26b3ea62205c2167ba0398d2e39f9038d32221d9e7bed891e143125c597c120",
+      "len": 5238
+    }
+  },
+  {
+    "id": "GET /api/quota-state Accept: text/plain",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Accept": "text/plain"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "c26b3ea62205c2167ba0398d2e39f9038d32221d9e7bed891e143125c597c120",
+      "len": 5238
+    }
+  },
+  {
+    "id": "GET /api/quota-state Accept: text/plain, application/json",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Accept": "text/plain, application/json"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "fb3eef7be12fa4d2d11aa629fb39f557b75cb5a57be2de12e35125193b12b7a0",
+      "len": 72095
+    }
+  },
+  {
+    "id": "GET /api/quota-state Accept: */*",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Accept": "*/*"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "fb3eef7be12fa4d2d11aa629fb39f557b75cb5a57be2de12e35125193b12b7a0",
+      "len": 72095
+    }
+  },
+  {
+    "id": "GET /api/quota-state Accept: text/html",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Accept": "text/html"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "fb3eef7be12fa4d2d11aa629fb39f557b75cb5a57be2de12e35125193b12b7a0",
+      "len": 72095
+    }
+  }
+]

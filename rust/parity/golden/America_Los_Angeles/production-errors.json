@@ -1,0 +1,206 @@
+[
+  {
+    "id": "PUT /api/settings malformed unclosed object",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Bad Request</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed missing value",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Bad Request</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed trailing comma",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":1,}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Bad Request</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed single quotes",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{'a':1}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Bad Request</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed bare word",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "nope"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Bad Request</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed unterminated string",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":\"b"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Bad Request</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed bad unicode escape",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"a\":\"\\u12\"}"
+    },
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Bad Request</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "GET /api/nope",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/nope</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "PUT /api/settings 101 KB body",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": "<103434 bytes, sha256 3eaf2146219356343a2facb566d8fad40bb660fc879c4e3cf87d14178464607a>"
+    },
+    "status": 413,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Payload Too Large</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  }
+]

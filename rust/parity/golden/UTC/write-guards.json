@@ -1,0 +1,1125 @@
+[
+  {
+    "id": "PUT /api/settings no token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings wrong token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer wrong"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings lowercase bearer",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "bearer parity-token-0123456789abcdef"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings token with spaces",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer   parity-token-0123456789abcdef  "
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "6222b720c8928782244a079b7fb527f6a1d09d7ee638efad1d176b3ae25c8e5b",
+      "len": 3687
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": null,
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 60,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {},\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 90,\n    \"notify_unavailable\": true,\n    \"toast\": true,\n    \"cards\": {}\n  },\n  \"resets\": {}\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings raw token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "parity-token-0123456789abcdef"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings loopback origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://127.0.0.1:{port}"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "6222b720c8928782244a079b7fb527f6a1d09d7ee638efad1d176b3ae25c8e5b",
+      "len": 3687
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": null,
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 60,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {},\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 90,\n    \"notify_unavailable\": true,\n    \"toast\": true,\n    \"cards\": {}\n  },\n  \"resets\": {}\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings localhost dev origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://localhost:5173"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "6222b720c8928782244a079b7fb527f6a1d09d7ee638efad1d176b3ae25c8e5b",
+      "len": 3687
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": null,
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 60,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {},\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 90,\n    \"notify_unavailable\": true,\n    \"toast\": true,\n    \"cards\": {}\n  },\n  \"resets\": {}\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings ipv6 origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://[::1]:8080"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "6222b720c8928782244a079b7fb527f6a1d09d7ee638efad1d176b3ae25c8e5b",
+      "len": 3687
+    },
+    "data_changes": {
+      "settings.json": {
+        "before": null,
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 60,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {},\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 90,\n    \"notify_unavailable\": true,\n    \"toast\": true,\n    \"cards\": {}\n  },\n  \"resets\": {}\n}"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/settings foreign origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "https://evil.example"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings null origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "null"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings malformed origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "not a url"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/settings foreign origin no token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Origin": "https://evil.example"
+      },
+      "body": "{\"refresh_seconds\":60}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new no token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new wrong token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer wrong"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new lowercase bearer",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "bearer parity-token-0123456789abcdef"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new token with spaces",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer   parity-token-0123456789abcdef  "
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"my-new\",\"label\":\"New\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/my-new.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/my-new.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"my-new\",\n  \"label\": \"New\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/my-new raw token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "parity-token-0123456789abcdef"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new loopback origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://127.0.0.1:{port}"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"my-new\",\"label\":\"New\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/my-new.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/my-new.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"my-new\",\n  \"label\": \"New\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/my-new localhost dev origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://localhost:5173"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"my-new\",\"label\":\"New\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/my-new.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/my-new.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"my-new\",\n  \"label\": \"New\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/my-new ipv6 origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://[::1]:8080"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 201,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"card\":{\"id\":\"my-new\",\"label\":\"New\",\"palette\":\"zinc\",\"order\":1000,\"aliases\":[],\"shown\":true,\"windows\":[],\"usage\":{},\"source\":\"user\",\"source_path\":\"<ROOT>/data/cards/my-new.json\"},\"errors\":[]}"
+    },
+    "data_changes": {
+      "cards/my-new.json": {
+        "before": null,
+        "after": "{\n  \"id\": \"my-new\",\n  \"label\": \"New\",\n  \"palette\": \"zinc\",\n  \"order\": 1000,\n  \"aliases\": [],\n  \"windows\": []\n}\n"
+      }
+    }
+  },
+  {
+    "id": "PUT /api/cards/my-new foreign origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "https://evil.example"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new null origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "null"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new malformed origin",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "not a url"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/cards/my-new foreign origin no token",
+    "request": {
+      "method": "PUT",
+      "path": "/api/cards/my-new",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Origin": "https://evil.example"
+      },
+      "body": "{\"id\":\"my-new\",\"label\":\"New\",\"windows\":[]}"
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local no token",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local wrong token",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer wrong"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local lowercase bearer",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "bearer parity-token-0123456789abcdef"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local token with spaces",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer   parity-token-0123456789abcdef  "
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"my-local\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local raw token",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "parity-token-0123456789abcdef"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local loopback origin",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"my-local\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local localhost dev origin",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://localhost:5173"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"my-local\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local ipv6 origin",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://[::1]:8080"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"my-local\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local foreign origin",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "https://evil.example"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local null origin",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "null"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local malformed origin",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "not a url"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/cards/my-local foreign origin no token",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/cards/my-local",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Origin": "https://evil.example"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh no token",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh wrong token",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer wrong"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh lowercase bearer",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "bearer parity-token-0123456789abcdef"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh token with spaces",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer   parity-token-0123456789abcdef  "
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope\\\"\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh raw token",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "parity-token-0123456789abcdef"
+      },
+      "body": ""
+    },
+    "status": 401,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"missing or invalid API token\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh loopback origin",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh localhost dev origin",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://localhost:5173"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh ipv6 origin",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "http://[::1]:8080"
+      },
+      "body": ""
+    },
+    "status": 429,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>",
+      "Retry-After": "10"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"refresh for \\\"nope\\\" was just requested; try again shortly\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh foreign origin",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "https://evil.example"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh null origin",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "null"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh malformed origin",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Origin": "not a url"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /api/cards/nope/refresh foreign origin no token",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Content-Type": "application/json",
+        "Origin": "https://evil.example"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"cross-origin writes are not allowed\"]}"
+    },
+    "data_changes": {}
+  }
+]

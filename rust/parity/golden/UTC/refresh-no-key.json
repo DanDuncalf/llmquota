@@ -1,0 +1,39 @@
+[
+  {
+    "id": "POST refresh zai on full",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/zai/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"buckets\":1,\"cached\":false,\"errors\":[]}"
+    },
+    "data_changes": {
+      "state.json": {
+        "before": {
+          "sha256": "d0658d1947f860e5b22c1d5c480af8c3d17fbbd8703e24e83183abf30c61d0ab",
+          "len": 170675
+        },
+        "after": {
+          "sha256": "435e570e85f68eae868dba41d009116ad2bd5cc35576cd7427d09bcf3f18b232",
+          "len": 171173
+        }
+      },
+      "settings.json": {
+        "before": null,
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 20,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {},\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 90,\n    \"notify_unavailable\": true,\n    \"toast\": true,\n    \"cards\": {}\n  },\n  \"resets\": {\n    \"zai\": 1797789600000\n  }\n}"
+      }
+    }
+  }
+]

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "POST refresh nope on full",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards/nope/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Authorization": "Bearer parity-token-0123456789abcdef",
+        "Content-Type": "application/json"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"no card \\\"nope\\\"\"]}"
+    },
+    "data_changes": {}
+  }
+]

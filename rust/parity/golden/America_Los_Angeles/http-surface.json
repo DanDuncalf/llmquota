@@ -1,0 +1,2113 @@
+[
+  {
+    "id": "HEAD /api/session",
+    "request": {
+      "method": "HEAD",
+      "path": "/api/session",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "OPTIONS /api/session",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/session",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "GET,HEAD",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "GET,HEAD"
+    }
+  },
+  {
+    "id": "revalidate /api/session",
+    "request": {
+      "method": "GET",
+      "path": "/api/session",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"token\":\"parity-token-0123456789abcdef\"}"
+    }
+  },
+  {
+    "id": "revalidate /api/session (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/api/session",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /api/health",
+    "request": {
+      "method": "HEAD",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "OPTIONS /api/health",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "GET,HEAD",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "GET,HEAD"
+    }
+  },
+  {
+    "id": "revalidate /api/health",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"state_present\":true,\"state_generated_at\":\"2026-12-20T18:00:00.000Z\",\"bucket_count\":22,\"provider_count\":7,\"model_count\":6,\"card_count\":47,\"card_errors\":[],\"orphan_providers\":[],\"cards_without_data\":[],\"cards_hidden\":41,\"card_dirs\":[\"<ROOT>/config/cards\",\"<ROOT>/data/cards\"]}"
+    }
+  },
+  {
+    "id": "revalidate /api/health (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /api/settings",
+    "request": {
+      "method": "HEAD",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "OPTIONS /api/settings",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "GET,HEAD,PUT",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "GET,HEAD,PUT"
+    }
+  },
+  {
+    "id": "revalidate /api/settings",
+    "request": {
+      "method": "GET",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "bc6cb98ed2d931c848994b2764dc8a689d3108c51ee19631fda478e1b61fe62a",
+      "len": 3677
+    }
+  },
+  {
+    "id": "revalidate /api/settings (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /api/cards",
+    "request": {
+      "method": "HEAD",
+      "path": "/api/cards",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "OPTIONS /api/cards",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/cards",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "GET,HEAD",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "GET,HEAD"
+    }
+  },
+  {
+    "id": "revalidate /api/cards",
+    "request": {
+      "method": "GET",
+      "path": "/api/cards",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "e0f47b6e0742ab2faedecba17cec3f7e40fb899b004ba83f9d129e525cb93a91",
+      "len": 26494
+    }
+  },
+  {
+    "id": "revalidate /api/cards (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/api/cards",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /api/summary",
+    "request": {
+      "method": "HEAD",
+      "path": "/api/summary",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "OPTIONS /api/summary",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/summary",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "GET,HEAD",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "GET,HEAD"
+    }
+  },
+  {
+    "id": "revalidate /api/summary",
+    "request": {
+      "method": "GET",
+      "path": "/api/summary",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/plain; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "ba493e47606575647bc1cd4204b4db01a2931aeff7a2845e046f0298c3cb43da",
+      "len": 5238
+    }
+  },
+  {
+    "id": "revalidate /api/summary (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/api/summary",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /api/quota-state",
+    "request": {
+      "method": "HEAD",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "OPTIONS /api/quota-state",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "GET,HEAD",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "GET,HEAD"
+    }
+  },
+  {
+    "id": "revalidate /api/quota-state",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "blob": "da60a05c56e64c89fd01aed7853fd3baf65f931844118564eb3cabdd4a233a6f",
+      "len": 71810
+    }
+  },
+  {
+    "id": "revalidate /api/quota-state (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "OPTIONS /api/cards/deepseek",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/cards/deepseek",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "PUT,DELETE",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "PUT,DELETE"
+    }
+  },
+  {
+    "id": "OPTIONS /api/cards/deepseek/refresh",
+    "request": {
+      "method": "OPTIONS",
+      "path": "/api/cards/deepseek/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Allow": "POST",
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "POST"
+    }
+  },
+  {
+    "id": "POST /api/health",
+    "request": {
+      "method": "POST",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/health</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PATCH /api/settings",
+    "request": {
+      "method": "PATCH",
+      "path": "/api/settings",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot PATCH /api/settings</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /api/session",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/session",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot DELETE /api/session</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "PUT /api/quota-state",
+    "request": {
+      "method": "PUT",
+      "path": "/api/quota-state",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot PUT /api/quota-state</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "GET /api/cards/deepseek",
+    "request": {
+      "method": "GET",
+      "path": "/api/cards/deepseek",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/cards/deepseek</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/cards/deepseek/refresh",
+    "request": {
+      "method": "GET",
+      "path": "/api/cards/deepseek/refresh",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/cards/deepseek/refresh</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "POST /api/cards",
+    "request": {
+      "method": "POST",
+      "path": "/api/cards",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /api/cards</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "POST /",
+    "request": {
+      "method": "POST",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot POST /</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "DELETE /index.html",
+    "request": {
+      "method": "DELETE",
+      "path": "/index.html",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot DELETE /index.html</pre>\n</body>\n</html>\n"
+    },
+    "data_changes": {}
+  },
+  {
+    "id": "GET /",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /index.html",
+    "request": {
+      "method": "GET",
+      "path": "/index.html",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /favicon.svg",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><path d=\"M4 9.33c6.67 0 8 13.34 14.67 13.34 4 0 5.33-4 9.33-4\" stroke=\"#67E8F9\" stroke-width=\"3.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M4 16h24\" stroke=\"#67E8F9\" stroke-width=\"3.4\" stroke-linecap=\"round\" opacity=\".55\"/></svg>\n"
+    }
+  },
+  {
+    "id": "GET /favicon.ico",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.ico",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "image/x-icon",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"17ec-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "sha256": "fab424591ec2c4c08e3c8c5dfddc7ed1d72fb20f25be5e97d7d2e3de31f430d0",
+      "len": 6124
+    }
+  },
+  {
+    "id": "GET /favicon-16x16.png",
+    "request": {
+      "method": "GET",
+      "path": "/favicon-16x16.png",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "image/png",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"1eb-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "sha256": "bdf5a96d10efc53f0d65066ac3fe9ffcf53748abd3edb8e0acc22598b17b1905",
+      "len": 491
+    }
+  },
+  {
+    "id": "GET /assets/index-CEjFWxTg.css",
+    "request": {
+      "method": "GET",
+      "path": "/assets/index-CEjFWxTg.css",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/css; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "ETag": "W/\"7487-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "sha256": "53dac2c7ab05cf70602eaa6e6ac108f1cf9325149d0359c6208c5c39f51671ff",
+      "len": 29831
+    }
+  },
+  {
+    "id": "GET /assets/index-BR422-Z7.js",
+    "request": {
+      "method": "GET",
+      "path": "/assets/index-BR422-Z7.js",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/javascript; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "ETag": "W/\"3bf35-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "sha256": "96bc43d39ee6883bfbfec27233f893589a41f8d3dbfb17b1f2ba4bf34afd13a0",
+      "len": 245557
+    }
+  },
+  {
+    "id": "GET /assets",
+    "request": {
+      "method": "GET",
+      "path": "/assets",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 301,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "Location": "/assets/",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Redirecting</title>\n</head>\n<body>\n<pre>Redirecting to /assets/</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /assets/",
+    "request": {
+      "method": "GET",
+      "path": "/assets/",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /assets/missing.js",
+    "request": {
+      "method": "GET",
+      "path": "/assets/missing.js",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /cards",
+    "request": {
+      "method": "GET",
+      "path": "/cards",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /settings/deep/link",
+    "request": {
+      "method": "GET",
+      "path": "/settings/deep/link",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /apifoo",
+    "request": {
+      "method": "GET",
+      "path": "/apifoo",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /api",
+    "request": {
+      "method": "GET",
+      "path": "/api",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/",
+    "request": {
+      "method": "GET",
+      "path": "/api/",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/nope",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/nope</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/quota-state/extra",
+    "request": {
+      "method": "GET",
+      "path": "/api/quota-state/extra",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/quota-state/extra</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/health/",
+    "request": {
+      "method": "GET",
+      "path": "/api/health/",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"state_present\":true,\"state_generated_at\":\"2026-12-20T18:00:00.000Z\",\"bucket_count\":22,\"provider_count\":7,\"model_count\":6,\"card_count\":47,\"card_errors\":[],\"orphan_providers\":[],\"cards_without_data\":[],\"cards_hidden\":41,\"card_dirs\":[\"<ROOT>/config/cards\",\"<ROOT>/data/cards\"]}"
+    }
+  },
+  {
+    "id": "GET /API/health",
+    "request": {
+      "method": "GET",
+      "path": "/API/health",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"state_present\":true,\"state_generated_at\":\"2026-12-20T18:00:00.000Z\",\"bucket_count\":22,\"provider_count\":7,\"model_count\":6,\"card_count\":47,\"card_errors\":[],\"orphan_providers\":[],\"cards_without_data\":[],\"cards_hidden\":41,\"card_dirs\":[\"<ROOT>/config/cards\",\"<ROOT>/data/cards\"]}"
+    }
+  },
+  {
+    "id": "GET /%2e%2e/package.json",
+    "request": {
+      "method": "GET",
+      "path": "/%2e%2e/package.json",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /../package.json",
+    "request": {
+      "method": "GET",
+      "path": "/../package.json",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /index.html?x=1",
+    "request": {
+      "method": "GET",
+      "path": "/index.html?x=1",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "revalidate /",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "revalidate / (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /",
+    "request": {
+      "method": "HEAD",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "revalidate /favicon.svg",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><path d=\"M4 9.33c6.67 0 8 13.34 14.67 13.34 4 0 5.33-4 9.33-4\" stroke=\"#67E8F9\" stroke-width=\"3.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M4 16h24\" stroke=\"#67E8F9\" stroke-width=\"3.4\" stroke-linecap=\"round\" opacity=\".55\"/></svg>\n"
+    }
+  },
+  {
+    "id": "revalidate /favicon.svg (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /favicon.svg",
+    "request": {
+      "method": "HEAD",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "revalidate /assets/index-CEjFWxTg.css",
+    "request": {
+      "method": "GET",
+      "path": "/assets/index-CEjFWxTg.css",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/css; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "ETag": "W/\"7487-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "sha256": "53dac2c7ab05cf70602eaa6e6ac108f1cf9325149d0359c6208c5c39f51671ff",
+      "len": 29831
+    }
+  },
+  {
+    "id": "revalidate /assets/index-CEjFWxTg.css (If-None-Match)",
+    "request": {
+      "method": "GET",
+      "path": "/assets/index-CEjFWxTg.css",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-None-Match": "<ETag of the first reply>"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "ETag": "W/\"7487-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "HEAD /assets/index-CEjFWxTg.css",
+    "request": {
+      "method": "HEAD",
+      "path": "/assets/index-CEjFWxTg.css",
+      "headers": {
+        "Host": "127.0.0.1:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/css; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "ETag": "W/\"7487-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "GET /favicon.svg Range: bytes=0-9",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Range": "bytes=0-9"
+      },
+      "body": ""
+    },
+    "status": 206,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "Content-Range": "bytes 0-9/295",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<svg xmlns"
+    }
+  },
+  {
+    "id": "GET /favicon.svg Range: bytes=-5",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Range": "bytes=-5"
+      },
+      "body": ""
+    },
+    "status": 206,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "Content-Range": "bytes 290-294/295",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "svg>\n"
+    }
+  },
+  {
+    "id": "GET /favicon.svg Range: bytes=100-",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Range": "bytes=100-"
+      },
+      "body": ""
+    },
+    "status": 206,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "Content-Range": "bytes 100-294/295",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ".34 4 0 5.33-4 9.33-4\" stroke=\"#67E8F9\" stroke-width=\"3.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M4 16h24\" stroke=\"#67E8F9\" stroke-width=\"3.4\" stroke-linecap=\"round\" opacity=\".55\"/></svg>\n"
+    }
+  },
+  {
+    "id": "GET /favicon.svg Range: bytes=5000-6000",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Range": "bytes=5000-6000"
+      },
+      "body": ""
+    },
+    "status": 416,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "Content-Range": "bytes */295",
+      "Content-Security-Policy": "default-src 'none'",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>RangeNotSatisfiableError: Range Not Satisfiable<br> &nbsp; &nbsp;at createHttpError (<NM>/send/index.js:983:7)<br> &nbsp; &nbsp;at SendStream.error (<NM>/send/index.js:270:31)<br> &nbsp; &nbsp;at SendStream.send (<NM>/send/index.js:665:19)<br> &nbsp; &nbsp;at onstat (<NM>/send/index.js:724:10)<br> &nbsp; &nbsp;at FSReqCallback.oncomplete (node:fs:197:5)</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /favicon.svg Range: bytes=0-1,4-5",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Range": "bytes=0-1,4-5"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><path d=\"M4 9.33c6.67 0 8 13.34 14.67 13.34 4 0 5.33-4 9.33-4\" stroke=\"#67E8F9\" stroke-width=\"3.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M4 16h24\" stroke=\"#67E8F9\" stroke-width=\"3.4\" stroke-linecap=\"round\" opacity=\".55\"/></svg>\n"
+    }
+  },
+  {
+    "id": "GET /favicon.svg Range: items=0-1",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "Range": "items=0-1"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "image/svg+xml",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><path d=\"M4 9.33c6.67 0 8 13.34 14.67 13.34 4 0 5.33-4 9.33-4\" stroke=\"#67E8F9\" stroke-width=\"3.4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M4 16h24\" stroke=\"#67E8F9\" stroke-width=\"3.4\" stroke-linecap=\"round\" opacity=\".55\"/></svg>\n"
+    }
+  },
+  {
+    "id": "GET /favicon.svg If-Modified-Since",
+    "request": {
+      "method": "GET",
+      "path": "/favicon.svg",
+      "headers": {
+        "Host": "127.0.0.1:{port}",
+        "If-Modified-Since": "Sun, 20 Dec 2026 18:00:00 GMT"
+      },
+      "body": ""
+    },
+    "status": 304,
+    "content_type": null,
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-cache",
+      "ETag": "W/\"127-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"localhost:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "localhost:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"state_present\":true,\"state_generated_at\":\"2026-12-20T18:00:00.000Z\",\"bucket_count\":22,\"provider_count\":7,\"model_count\":6,\"card_count\":47,\"card_errors\":[],\"orphan_providers\":[],\"cards_without_data\":[],\"cards_hidden\":41,\"card_dirs\":[\"<ROOT>/config/cards\",\"<ROOT>/data/cards\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"localhost:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "localhost:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"localhost:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "localhost:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/nope</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"LOCALHOST:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "LOCALHOST:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"state_present\":true,\"state_generated_at\":\"2026-12-20T18:00:00.000Z\",\"bucket_count\":22,\"provider_count\":7,\"model_count\":6,\"card_count\":47,\"card_errors\":[],\"orphan_providers\":[],\"cards_without_data\":[],\"cards_hidden\":41,\"card_dirs\":[\"<ROOT>/config/cards\",\"<ROOT>/data/cards\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"LOCALHOST:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "LOCALHOST:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"LOCALHOST:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "LOCALHOST:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/nope</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"[::1]:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "[::1]:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":true,\"state_present\":true,\"state_generated_at\":\"2026-12-20T18:00:00.000Z\",\"bucket_count\":22,\"provider_count\":7,\"model_count\":6,\"card_count\":47,\"card_errors\":[],\"orphan_providers\":[],\"cards_without_data\":[],\"cards_hidden\":41,\"card_dirs\":[\"<ROOT>/config/cards\",\"<ROOT>/data/cards\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"[::1]:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "[::1]:{port}"
+      },
+      "body": ""
+    },
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "headers": {
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=0",
+      "ETag": "W/\"2df-1a2949c4900\"",
+      "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
+    },
+    "body": {
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-BR422-Z7.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CEjFWxTg.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"[::1]:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "[::1]:{port}"
+      },
+      "body": ""
+    },
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "headers": {
+      "Content-Security-Policy": "default-src 'none'",
+      "X-Content-Type-Options": "nosniff"
+    },
+    "body": {
+      "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>Cannot GET /api/nope</pre>\n</body>\n</html>\n"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"::1:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "::1:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"::1:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "::1:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"::1:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "::1:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"127.0.0.1\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"127.0.0.1\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"127.0.0.1\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "127.0.0.1"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"127.0.0.1:1\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1:1"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"127.0.0.1:1\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1:1"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"127.0.0.1:1\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "127.0.0.1:1"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"evil.example:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "evil.example:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"evil.example:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "evil.example:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"evil.example:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "evil.example:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"127.0.0.1.nip.io:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": "127.0.0.1.nip.io:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"127.0.0.1.nip.io:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": "127.0.0.1.nip.io:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"127.0.0.1.nip.io:{port}\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": "127.0.0.1.nip.io:{port}"
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/health Host: Some(\"\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {
+        "Host": ""
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET / Host: Some(\"\")",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {
+        "Host": ""
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/nope Host: Some(\"\")",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {
+        "Host": ""
+      },
+      "body": ""
+    },
+    "status": 403,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "ETag": "<express-etag-of-body>"
+    },
+    "body": {
+      "text": "{\"ok\":false,\"errors\":[\"forbidden host\"]}"
+    }
+  },
+  {
+    "id": "GET /api/health Host: None",
+    "request": {
+      "method": "GET",
+      "path": "/api/health",
+      "headers": {},
+      "body": ""
+    },
+    "status": 400,
+    "content_type": null,
+    "headers": {},
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "GET / Host: None",
+    "request": {
+      "method": "GET",
+      "path": "/",
+      "headers": {},
+      "body": ""
+    },
+    "status": 400,
+    "content_type": null,
+    "headers": {},
+    "body": {
+      "text": ""
+    }
+  },
+  {
+    "id": "GET /api/nope Host: None",
+    "request": {
+      "method": "GET",
+      "path": "/api/nope",
+      "headers": {},
+      "body": ""
+    },
+    "status": 400,
+    "content_type": null,
+    "headers": {},
+    "body": {
+      "text": ""
+    }
+  }
+]

@@ -1,0 +1,100 @@
+LLMQUOTA  ·  Multi-LLM Fleet  ·  v0.14.0
+==============================================================================================
+source: mock    generated: 2026-12-20T18:00:00.000Z (now ago)    providers: 6    windows: 16
+
+PROVIDERS    Claude, ChatGPT, Antigravity, Kimi, DeepInfra, DeepSeek
+CRITICAL     Antigravity
+HIGH         —
+COOLDOWN     Claude, ChatGPT, Kimi
+PAID BACKUP  ChatGPT
+METERED      Claude, ChatGPT, Kimi, DeepInfra, DeepSeek
+UNAVAILABLE  —
+
+-- quota windows ----------------------------------------------------------------------------
+
+CLAUDE  (anthropic)
+  https://claude.ai/settings/usage
+  renewal date not set
+  5h session        [1;91mCOOLDOWN   [0m    95.8% [##########]       52m  Pro plan
+  Weekly            [1;91mCOOLDOWN   [0m    98.8% [##########]     6d 6h  Pro plan
+  backup balance    [1;34mMETERED    [0m  $12.50 balance · $25.00 monthly cap
+
+CHATGPT  (openai)
+  https://chatgpt.com/
+  renewal date not set
+  5h session        [1;91mCOOLDOWN   [0m    91.5% [#########-]    1h 15m  Plus plan
+  Weekly            [1;91mCOOLDOWN   [0m    99.0% [##########]     6d 6h  Plus plan
+  backup balance    [1;34mMETERED    [0m  250 credits · extra usage credits
+  usage-limit resets: 3 available
+    Full reset (Weekly + 5 hr)     expires 2026-12-23 (in 3d 0h)
+    Full reset (Weekly + 5 hr)     expires 2026-12-30 (in 10d 0h)
+    Full reset (Weekly + 5 hr)     expires 2027-01-07 (in 18d 0h)
+
+ANTIGRAVITY · you@example.com  (gemini)   * has next pick
+  https://antigravity.google.com/remote
+  renewal date not set
+  Gemini 2.5 Pro    [1;91mCRITICAL   [0m    36.4% [####------]     9h 0m  Gemini Code Assist · mock  <== NEXT
+  Gemini 2.5 Flash  [1;91mCRITICAL   [0m    36.4% [####------]   12h 39m  Gemini Code Assist · mock
+
+ANTIGRAVITY · second@example.com  (gemini)
+  https://antigravity.google.com/remote
+  renewal date not set
+  Gemini 2.5 Pro    [1;32mMODERATE   [0m    68.8% [#######---]     6h 6m  Gemini Code Assist · mock
+  Gemini 2.5 Flash  [1;91mCRITICAL   [0m    19.7% [##--------]   19h 15m  Gemini Code Assist · mock
+
+KIMI  (moonshot)
+  https://www.kimi.ai/settings/subscription?tab=quota
+  renewal date not set
+  5h session        [1;91mCOOLDOWN   [0m    84.3% [########--]       38m  Code Plan
+  Weekly            [1;91mCOOLDOWN   [0m    99.1% [##########]     6d 6h  Code Plan
+  Monthly           [1;91mCOOLDOWN   [0m    99.1% [##########]    11d 6h  Code Plan
+  backup balance    [1;34mMETERED    [0m  $4.87 balance · $10.00 reserved · $5.13 used 2026-10
+
+DEEPINFRA  (deepinfra)
+  https://deepinfra.com/dash/usage
+  balance & spend   [1;34mMETERED    [0m  $15.50 available · $0.05 spent · Pay-as-you-go · month to date
+
+DEEPSEEK  (deepseek)
+  https://platform.deepseek.com/usage
+  metered balance   [1;34mMETERED    [0m  $20.80 balance · Pay-as-you-go · prepaid
+
+-- token usage per model (rolling 1h / 5h / 24h) ----------------------------------------------
+
+CLAUDE  (4 models · observed in local logs)
+  model                              1h         5h         24h  reqs(24h)
+  claude-opus-5                    390k      1.14M       4.34M  35
+  claude-sonnet-5                  189k       834k       2.51M  14
+  (+2 catalog models with no traffic: claude-haiku-4-6, claude-fable-5)
+  note: Mock generator
+
+CHATGPT  (3 models · observed in local logs)
+  model                              1h         5h         24h  reqs(24h)
+  gpt-6-astra                      180k       700k       1.08M  22
+  (+2 catalog models with no traffic: gpt-5.3-codex, gpt-5.6-luna)
+  note: Mock generator
+
+ANTIGRAVITY  (0 models · catalog unavailable)
+  no usage in the last 24h · no catalog and no local usage in the last 24h
+
+KIMI  (4 models · from provider API)
+  model                              1h         5h         24h  reqs(24h)
+  k3                               278k       774k       2.76M  20
+  kimi-for-coding                   95k       297k        906k  7
+  (+2 catalog models with no traffic: k3-256k, kimi-for-coding-highspeed)
+  note: Mock generator
+
+DEEPINFRA  (3 models · from provider API)
+  no usage in the last 24h · Mock generator
+  monthly (MOCK): 24.00M tokens · Kimi-K3 18.00M, DeepSeek-V4 6.00M
+
+DEEPSEEK  (2 models · from provider API)
+  model                              1h         5h         24h  reqs(24h)
+  deepseek-v4-pro                   36k        78k        254k  9
+  (+1 catalog model with no traffic: deepseek-flash)
+  note: Mock generator
+
+==============================================================================================
+summary: 16 windows · 3 critical · 0 high · 7 cooldown · 0 unavailable · 5 metered
+next   : -> Gemini · Gemini 2.5 Pro (gemini) — CRITICAL, 63.6% free, resets in 9h 0m
+
+(JSON: /api/quota-state   ·   text: /api/quota-state?format=text or /api/summary   ·   color: add &color=1)
