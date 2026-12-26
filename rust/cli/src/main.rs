@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 mod cards_check;
+mod gemini_login;
 mod query;
 
 
@@ -16,6 +17,7 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("scrape") => scrape(&args[1..]),
         Some("query") => query::run(&args[1..]),
+        Some("gemini-login") => gemini_login::run(&args[1..]),
         Some("cards") if args.get(1).map(String::as_str) == Some("check") => cards_check::run(),
         _ => query::run(&args),
     }
