@@ -27,8 +27,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Unit tests
         run: cargo test --workspace
-      - name: Build the daemon with the parity clock seam
-        run: cargo build -p llmquotad --features llmquotad/parity
+      - name: Build the daemon with the parity clock seam, and the harness with its shim
+        run: |
+          cargo build -p llmquotad --features llmquotad/parity
+          cargo build -p llmquota-parity
       - name: Golden parity (every server scenario)
         shell: bash
         run: |
