@@ -1,0 +1,11 @@
+[package]
+name = "llmquotad"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "llmquota per-user daemon (M1: headless server)"
+
+[dependencies]
+llmquota-server = { path = "../server" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

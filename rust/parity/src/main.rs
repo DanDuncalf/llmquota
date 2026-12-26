@@ -132,18 +132,28 @@ fn describe(expected: &Value, actual: &Value, repo: &Path, live_blob: Option<&st
     out
 }
 
-/// Compare two record lists; returns the number of mismatches.
+/// Compare two record lists by id; returns the number of mismatches.
 fn compare(name: &str, expected: &[Value], actual: &[Recorded], repo: &Path) -> usize {
     let mut bad = 0;
-    if expected.len() != actual.len() {
-        println!("  {name}: expected {} records, got {}", expected.len(), actual.len());
-        bad += 1;
+    for e in expected {
+        let id = e["id"].as_str().unwrap_or("?");
+        match actual.iter().find(|a| a.value["id"] == e["id"]) {
+            None => {
+                bad += 1;
+                println!("  MISSING {name} :: {id}");
+            }
+            Some(a) if e != &a.value => {
+                bad += 1;
+                println!("  MISMATCH {name} :: {id}");
+                print!("{}", describe(e, &a.value, repo, a.blob.as_ref().map(|(_, t)| t.as_str())));
+            }
+            Some(_) => {}
+        }
     }
-    for (e, a) in expected.iter().zip(actual) {
-        if e != &a.value {
+    for a in actual {
+        if !expected.iter().any(|e| e["id"] == a.value["id"]) {
             bad += 1;
-            println!("  MISMATCH {name} :: {}", e["id"].as_str().unwrap_or("?"));
-            print!("{}", describe(e, &a.value, repo, a.blob.as_ref().map(|(_, t)| t.as_str())));
+            println!("  EXTRA {name} :: {}", a.value["id"].as_str().unwrap_or("?"));
         }
     }
     bad

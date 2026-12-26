@@ -22,7 +22,10 @@ impl Target {
     pub fn parse(s: &str, repo: &std::path::Path) -> Result<Target, String> {
         match s.split_once(':') {
             None if s == "ts" => Ok(Target::Ts { repo: repo.to_path_buf() }),
-            Some(("rust", bin)) => Ok(Target::Rust { bin: PathBuf::from(bin) }),
+            Some(("rust", bin)) => {
+                let bin = PathBuf::from(bin).canonicalize().map_err(|e| format!("{bin}: {e}"))?;
+                Ok(Target::Rust { bin })
+            }
             _ => Err(format!("unknown target {s:?} (use ts or rust:<path>)")),
         }
     }
@@ -98,7 +101,8 @@ impl Running {
             if let Some(status) = self.child.try_wait()? {
                 return Err(io::Error::other(format!("server exited early: {status}")));
             }
-            if matches!(http::send(self.port, &probe), Ok(r) if r.status == 200) {
+            // Any HTTP answer means the server is up; health itself is under test.
+            if http::send(self.port, &probe).is_ok() {
                 return Ok(());
             }
             sleep(Duration::from_millis(100));
