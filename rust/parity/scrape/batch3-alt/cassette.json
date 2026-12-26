@@ -1,0 +1,123 @@
+[
+  {
+    "method": "GET",
+    "url": "http://localhost:8080/health",
+    "status": 503,
+    "body": "loading"
+  },
+  {
+    "method": "GET",
+    "url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+    "body": {
+      "config": {
+        "isUnifiedBillingUser": false,
+        "monthlyLimit": {
+          "val": 5000
+        },
+        "used": {
+          "val": 1250
+        },
+        "billingPeriodStart": "2026-12-01T00:00:00Z",
+        "billingPeriodEnd": "2027-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://cli-chat-proxy.grok.com/v1/settings",
+    "status": 500,
+    "body": "oops"
+  },
+  {
+    "method": "GET",
+    "url": "https://gemini.google.com/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery?query_signature=2%2F5lDNmBrHIZkSoin7wYb4bP%2FSTTnKMgWgTsrorauoKeg%3D&variables=%7B%22g1Request%22%3A%7B%22entrypoints%22%3A%5B%22GEMINI_USAGE_SETTINGS_UPGRADE_BANNER%22%5D%7D%2C%22workspaceRequest%22%3A%7B%22recommendationsForSurfaceRequests%22%3A%5B%5D%7D%2C%22includeUsageLimits%22%3Atrue%7D",
+    "status": 302,
+    "headers": {
+      "location": "https://accounts.google.com/ServiceLogin?continue=x"
+    },
+    "body": ""
+  },
+  {
+    "method": "GET",
+    "url": "http://127.0.0.1:11434/api/balance",
+    "status": 404,
+    "body": "404 page not found"
+  },
+  {
+    "method": "POST",
+    "url": "https://api.trae.cn/cloudide/api/v3/common/GetUserToken",
+    "body": {
+      "Result": {
+        "Token": "aaa.bbb.ccc"
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.trae.cn/trae/api/v2/pay/user_current_entitlement_list",
+    "body": {
+      "is_credits_billing": false,
+      "is_dollar_usage_billing": true,
+      "user_entitlement_pack_list": [
+        {
+          "status": 1,
+          "entitlement_base_info": {
+            "end_time": 1798761600,
+            "quota": {
+              "credits_limit": 10
+            }
+          },
+          "usage": {
+            "credits_amount": 2.5
+          }
+        },
+        {
+          "status": 1,
+          "product_extra": {
+            "subscription_extra": {
+              "quota": {
+                "credits_limit": "5"
+              }
+            }
+          },
+          "expire_time": "2027-02-01T00:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://cursor.com/api/usage-summary",
+    "body": {
+      "billingCycleStart": "2026-12-01T00:00:00.000Z",
+      "billingCycleEnd": "2027-01-01T00:00:00.000Z",
+      "individualUsage": {
+        "overall": {
+          "enabled": false
+        }
+      },
+      "teamUsage": {
+        "pooled": {
+          "enabled": true,
+          "used": 12345,
+          "limit": 50000
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://q.us-east-1.amazonaws.com/",
+    "status": 429,
+    "headers": {
+      "retry-after": "30"
+    },
+    "body": "slow down"
+  },
+  {
+    "method": "GET",
+    "url": "https://app.devin.ai/api/org/team42/billing/quota/usage",
+    "status": 401,
+    "body": "no"
+  }
+]

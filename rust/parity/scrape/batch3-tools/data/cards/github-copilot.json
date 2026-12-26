@@ -1,0 +1,18 @@
+{
+  "id": "github-copilot",
+  "label": "GitHub Copilot",
+  "company": "GitHub",
+  "url": "https://github.com/settings/copilot",
+  "website": "https://github.com",
+  "palette": "teal",
+  "order": 140,
+  "aliases": [
+    "copilot",
+    "github copilot",
+    "gh copilot"
+  ],
+  "shown": true,
+  "windows": [],
+  "usage": {},
+  "notes": "Monthly premium-request allowance via `gh api /copilot_internal/user` (needs the gh CLI logged in)."
+}

@@ -1,0 +1,228 @@
+[
+  {
+    "method": "GET",
+    "url": "http://127.0.0.1:9931/health",
+    "body": {
+      "status": "ok"
+    }
+  },
+  {
+    "method": "GET",
+    "url": "http://127.0.0.1:9931/props",
+    "body": {
+      "model_alias": "qwen3-30b",
+      "total_slots": 4,
+      "default_generation_settings": {
+        "n_ctx": 32768
+      },
+      "endpoint_slots": true,
+      "endpoint_metrics": true
+    }
+  },
+  {
+    "method": "GET",
+    "url": "http://127.0.0.1:9931/slots",
+    "body": [
+      {
+        "id": 0,
+        "is_processing": true
+      },
+      {
+        "id": 1,
+        "is_processing": false
+      }
+    ]
+  },
+  {
+    "method": "GET",
+    "url": "http://127.0.0.1:9931/metrics",
+    "body": "# HELP llamacpp:requests_deferred x\nllamacpp:requests_deferred 3\r\nllamacpp:prompt_tokens_total 1.5e3\nllamacpp:bad{x=1} 2\n"
+  },
+  {
+    "method": "GET",
+    "url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+    "body": {
+      "config": {
+        "isUnifiedBillingUser": true,
+        "creditUsagePercent": 37.25,
+        "currentPeriod": {
+          "type": "USAGE_PERIOD_TYPE_WEEKLY",
+          "start": "2026-12-17T00:00:00Z",
+          "end": "2026-12-24T00:00:00Z"
+        },
+        "productUsage": [
+          {
+            "product": "Grok Chat",
+            "usagePercent": 30
+          },
+          {
+            "product": "Grok Code!",
+            "usagePercent": 7.25
+          }
+        ],
+        "prepaidBalance": {
+          "val": "1234"
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://cli-chat-proxy.grok.com/v1/settings",
+    "body": {
+      "subscription_tier_display": " SuperGrok "
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gemini.google.com/u/1/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery?query_signature=2%2F5lDNmBrHIZkSoin7wYb4bP%2FSTTnKMgWgTsrorauoKeg%3D&variables=%7B%22g1Request%22%3A%7B%22entrypoints%22%3A%5B%22GEMINI_USAGE_SETTINGS_UPGRADE_BANNER%22%5D%7D%2C%22workspaceRequest%22%3A%7B%22recommendationsForSurfaceRequests%22%3A%5B%5D%7D%2C%22includeUsageLimits%22%3Atrue%7D",
+    "body": ")]}'\n[{\"data\": {\"viewer\": {\"if_can_see_usage_limits\": {\"rpcs\": {\"getUsageInfo\": {\"subscriptionTier\": \"TIER1\", \"pools\": [{\"poolType\": \"GXU_FIVE_HOURLY\", \"percentageUsed\": 0.1234, \"gxu\": {\"windowRefreshesAt\": \"2026-12-20T21:30:00Z\"}}, {\"poolType\": \"GXU_WEEKLY\", \"percentageUsed\": 1.5, \"gxu\": {}}]}}}}}}]"
+  },
+  {
+    "method": "GET",
+    "url": "https://ollama.com/api/balance",
+    "body": {
+      "included": {
+        "allowance_usd": 20,
+        "balance_usd": 12.5,
+        "period": {
+          "until": "2027-01-01T00:00:00Z"
+        },
+        "session": {
+          "remaining_percent": 80,
+          "resets_at": "2026-12-20T20:00:00Z"
+        },
+        "weekly": {
+          "remaining_percent": "bad"
+        }
+      },
+      "purchased": {
+        "balance_usd": 4.56789
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api-sg-central.trae.ai/trae/api/v1/pay/user_current_entitlement_list",
+    "body": {
+      "code": 0,
+      "data": {
+        "user_entitlement_pack_list": [
+          {
+            "display_desc": "Pro",
+            "entitlement_base_info": {
+              "start_time": 1796083200,
+              "end_time": 1798761600,
+              "quota": {
+                "basic_usage_limit": 20,
+                "bonus_usage_limit": 5
+              }
+            },
+            "usage": {
+              "basic_usage_amount": 3.1,
+              "bonus_usage_amount": 0.2
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api2.cursor.sh/auth/exchange_user_api_key",
+    "body": {
+      "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhdXRoMHx1c2VyXzQyIiwiZXhwIjoxOTAwMDAwMDAwfQ.s"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+    "body": {
+      "billingCycleStart": "1796083200000",
+      "billingCycleEnd": "1798761600000",
+      "planUsage": {
+        "autoPercentUsed": 42.5,
+        "apiPercentUsed": 10.123
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo",
+    "body": {
+      "planInfo": {
+        "planName": "Pro",
+        "membershipType": "pro"
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance",
+    "body": {
+      "usdRemainingCents": 1234
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://q.us-east-1.amazonaws.com/",
+    "body": {
+      "usageBreakdownList": [
+        {
+          "resourceType": "CREDIT",
+          "currentUsageWithPrecision": 150.7,
+          "currentOveragesWithPrecision": 20.2,
+          "usageLimitWithPrecision": 1000,
+          "nextDateReset": 1798761600,
+          "overageCharges": 0.808,
+          "overageCapWithPrecision": 500,
+          "overageRate": 0.04,
+          "bonuses": [
+            {
+              "displayName": "Welcome",
+              "currentUsage": 5,
+              "usageLimit": 50,
+              "expiresAt": 1800000000
+            }
+          ]
+        }
+      ],
+      "subscriptionInfo": {
+        "subscriptionTitle": "KIRO PRO"
+      },
+      "overageConfiguration": {
+        "overageStatus": "ENABLED"
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://app.devin.ai/api/organizations/org_abc/billing/quota/usage",
+    "status": 404,
+    "body": "not found"
+  },
+  {
+    "method": "GET",
+    "url": "https://app.devin.ai/api/org/org_abc/billing/quota/usage",
+    "body": {
+      "is_quota_plan": true,
+      "daily_percentage": "33.3",
+      "daily_reset_at": "2026-12-21T00:00:00Z",
+      "weekly_percentage": 100.00005,
+      "weekly_reset_at": "2026-12-27T00:00:00"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://server.codeium.com/exa.seat_management_pb.SeatManagementService/GetUserStatus",
+    "body": {
+      "planStatus": {
+        "planEnd": "2027-01-05T00:00:00Z",
+        "overageBalanceMicros": "2500000",
+        "planInfo": {
+          "planName": "Pro"
+        }
+      }
+    }
+  }
+]

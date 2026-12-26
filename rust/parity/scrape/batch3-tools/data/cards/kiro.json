@@ -1,0 +1,34 @@
+{
+  "id": "kiro",
+  "label": "Kiro",
+  "company": "AWS",
+  "url": "https://app.kiro.dev",
+  "website": "https://aws.amazon.com",
+  "palette": "indigo",
+  "order": 170,
+  "aliases": [
+    "kiro",
+    "aws kiro"
+  ],
+  "shown": true,
+  "windows": [
+    {
+      "id": "kiro-monthly",
+      "label": "Monthly credits",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "optional": false,
+      "display": "percent"
+    },
+    {
+      "id": "kiro-overage",
+      "label": "Overage",
+      "kind": "metered",
+      "tier": "metered",
+      "optional": true,
+      "display": "currency"
+    }
+  ],
+  "usage": {},
+  "notes": "Paid-plan monthly credits and postpaid overage spend from Kiro GetUsageLimits via KIRO_API_KEY (ksk_…); overage spend is not prepaid backup capacity."
+}

@@ -1,0 +1,640 @@
+{
+  "exit_code": 0,
+  "state": {
+    "schema_version": 1,
+    "generated_at": "2026-12-20T18:00:00.000Z",
+    "source": "real",
+    "buckets": [
+      {
+        "model_id": "ollama-session",
+        "provider": "ollama-cloud",
+        "display_name": "Ollama Cloud",
+        "window_label": "Session",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 20,
+          "reset_in_seconds": 7200,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T20:00:00.000Z"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 40
+      },
+      {
+        "model_id": "gemini-app-5h",
+        "provider": "gemini-app",
+        "display_name": "Gemini App",
+        "window_label": "5h session",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 12.3,
+          "reset_in_seconds": 12600,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T21:30:00.000Z",
+          "limit_label": "Pro"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "account": "personal",
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 25.057142857142857
+      },
+      {
+        "model_id": "windsurf-daily",
+        "provider": "windsurf",
+        "display_name": "Windsurf · Daily",
+        "window_label": "Daily",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 33.3,
+          "reset_in_seconds": 21600,
+          "limit_window_hours": 24,
+          "resets_at": "2026-12-21T00:00:00.000Z"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "renewal": {
+          "at": "2027-01-05T00:00:00.000Z",
+          "cycle": "monthly",
+          "plan": "Pro",
+          "source": "provider_api"
+        },
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 11.116666666666667
+      },
+      {
+        "model_id": "xai-weekly",
+        "provider": "xai",
+        "display_name": "Grok",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 37.3,
+          "reset_in_seconds": 280800,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-24T00:00:00.000Z",
+          "limit_label": "SuperGrok"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Grok Chat 30% · Grok Code 7.3% of pool",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.8038461538461539
+      },
+      {
+        "model_id": "cursor-api-monthly",
+        "provider": "cursor",
+        "display_name": "Cursor · Other Models",
+        "window_label": "Other Models",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 10.1,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 744,
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Plan: Pro",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.33296296296296296
+      },
+      {
+        "model_id": "kiro-monthly",
+        "provider": "kiro",
+        "display_name": "Kiro · Monthly credits",
+        "window_label": "Monthly credits",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 13.1,
+          "reset_in_seconds": 972000,
+          "resets_at": "2027-01-01T00:00:00.000Z",
+          "limit_label": "130.5 / 1000 credits · KIRO PRO"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "KIRO PRO monthly credits (plan-only excludes overage); Bonus packs (independent expiry, not monthly reset): Welcome: 5 / 50 credits, expires 2027-01-15T08:00:00.000Z",
+        "renewal": {
+          "at": "2027-01-01T00:00:00.000Z",
+          "cycle": "monthly",
+          "plan": "KIRO PRO",
+          "source": "provider_api"
+        },
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.3218518518518519
+      },
+      {
+        "model_id": "trae-usage",
+        "provider": "trae",
+        "display_name": "Trae",
+        "window_label": "Plan allowance",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 13.2,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 744,
+          "resets_at": "2027-01-01T00:00:00.000Z",
+          "limit_label": "$3.30 of $25.00 used (basic $3.1/$20, bonus $0.2/$5)"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "renewal": {
+          "at": "2027-01-01T00:00:00.000Z",
+          "cycle": "monthly",
+          "plan": "Pro",
+          "source": "provider_api"
+        },
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.3214814814814815
+      },
+      {
+        "model_id": "copilot-monthly",
+        "provider": "github-copilot",
+        "display_name": "GitHub Copilot · Premium requests",
+        "window_label": "monthly premium requests",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 36.6,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 720,
+          "resets_at": "2027-01-01T00:00:00.000Z",
+          "limit_label": "1,500 premium requests / month"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "plan: individual · 63.4% of the monthly allowance left · 549 premium requests used · 2 overage requests",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.2348148148148148
+      },
+      {
+        "model_id": "ollama-monthly",
+        "provider": "ollama-cloud",
+        "display_name": "Ollama Cloud",
+        "window_label": "Monthly credits",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 37.5,
+          "reset_in_seconds": 972000,
+          "resets_at": "2027-01-01T00:00:00.000Z",
+          "limit_label": "$12.50 of $20.00 left"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.23148148148148148
+      },
+      {
+        "model_id": "cursor-models-monthly",
+        "provider": "cursor",
+        "display_name": "Cursor · Cursor Models",
+        "window_label": "Cursor Models",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 42.5,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 744,
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Plan: Pro",
+        "renewal": {
+          "at": "2027-01-01T00:00:00.000Z",
+          "cycle": "monthly",
+          "plan": "Pro",
+          "source": "provider_api"
+        },
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.21296296296296297
+      },
+      {
+        "model_id": "xai-prepaid",
+        "provider": "xai",
+        "display_name": "Grok",
+        "window_label": "Prepaid wallet",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 12.34
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Prepaid wallet balance; spendability as paid overflow unverified",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "cursor-credits",
+        "provider": "cursor",
+        "display_name": "Cursor · Prepaid credits",
+        "window_label": "Prepaid credits",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 12.34,
+          "backup_enabled": true,
+          "limit_label": "$12.34 remaining"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Cursor prepaid credit balance",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "windsurf-overage",
+        "provider": "windsurf",
+        "display_name": "Windsurf · On-demand credits",
+        "window_label": "On-demand credits",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 2.5,
+          "backup_enabled": true
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Rolls over; spent after included quota",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "kiro-overage",
+        "provider": "kiro",
+        "display_name": "Kiro · Overage",
+        "window_label": "Overage",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "spend_usd": 0.808,
+          "limit_label": "Cap 500 credits · $0.04/credit"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Overage billing status: ENABLED (postpaid spend, not prepaid backup)",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "ollama-purchased",
+        "provider": "ollama-cloud",
+        "display_name": "Ollama Cloud · Purchased",
+        "window_label": "Purchased credits",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 4.5679,
+          "backup_enabled": true
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Drawn after included credits; unexpired credits only",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "gemini-app-weekly",
+        "provider": "gemini-app",
+        "display_name": "Gemini App",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Gemini App pool percentage missing or invalid in response",
+        "unavailable": true,
+        "unavailable_reason": "Gemini App pool percentage missing or invalid in response",
+        "account": "personal",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "windsurf-weekly",
+        "provider": "windsurf",
+        "display_name": "Windsurf · Weekly",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Windsurf weekly reset timestamp missing, invalid, or in the past",
+        "unavailable": true,
+        "unavailable_reason": "Windsurf weekly reset timestamp missing, invalid, or in the past",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "ollama-weekly",
+        "provider": "ollama-cloud",
+        "display_name": "Ollama Cloud",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Ollama weekly pool missing valid remaining_percent or resets_at",
+        "unavailable": true,
+        "unavailable_reason": "Ollama weekly pool missing valid remaining_percent or resets_at",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "llama-cpp-runtime",
+        "provider": "llama-cpp",
+        "display_name": "llama.cpp",
+        "window_label": "Runtime status",
+        "tier_type": "metered",
+        "info_only": true,
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "ready · model qwen3-30b · 1/2 slots busy · n_ctx 32768/slot · requests_deferred 3",
+        "waste_risk": "NONE",
+        "routing_priority": 1000,
+        "waste_score": 0
+      }
+    ],
+    "provider_models": [],
+    "usage_pulse": {
+      "bucket_ms": 15000,
+      "buckets": 60,
+      "providers": [
+        {
+          "provider": "cursor",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "gemini-app",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "github-copilot",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "kiro",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "llama-cpp",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "ollama-cloud",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "trae",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "windsurf",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "xai",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        }
+      ]
+    }
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:9931/health",
+      "headers": {
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:9931/metrics",
+      "headers": {
+        "accept": "text/plain",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:9931/props",
+      "headers": {
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:9931/slots",
+      "headers": {
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/v1/openai/models",
+      "headers": {
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://app.devin.ai/api/org/org_abc/billing/quota/usage",
+      "headers": {
+        "authorization": "<15 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://app.devin.ai/api/organizations/org_abc/billing/quota/usage",
+      "headers": {
+        "authorization": "<15 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+      "headers": {
+        "authorization": "<15 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://cli-chat-proxy.grok.com/v1/settings",
+      "headers": {
+        "authorization": "<15 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://gemini.google.com/u/1/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery?query_signature=2%2F5lDNmBrHIZkSoin7wYb4bP%2FSTTnKMgWgTsrorauoKeg%3D&variables=%7B%22g1Request%22%3A%7B%22entrypoints%22%3A%5B%22GEMINI_USAGE_SETTINGS_UPGRADE_BANNER%22%5D%7D%2C%22workspaceRequest%22%3A%7B%22recommendationsForSurfaceRequests%22%3A%5B%5D%7D%2C%22includeUsageLimits%22%3Atrue%7D",
+      "headers": {
+        "cookie": "<17 chars>",
+        "referer": "https://gemini.google.com/u/1/usage",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://ollama.com/api/balance",
+      "headers": {
+        "authorization": "<12 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "POST",
+      "url": "https://api-sg-central.trae.ai/trae/api/v1/pay/user_current_entitlement_list",
+      "headers": {
+        "content-type": "application/json",
+        "accept": "application/json",
+        "authorization": "<130 chars>",
+        "user-agent": "node"
+      },
+      "body": "{}"
+    },
+    {
+      "method": "POST",
+      "url": "https://api2.cursor.sh/aiserver.v1.DashboardService/GetComplatCreditBalance",
+      "headers": {
+        "authorization": "<84 chars>",
+        "content-type": "application/json",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{}"
+    },
+    {
+      "method": "POST",
+      "url": "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+      "headers": {
+        "authorization": "<84 chars>",
+        "content-type": "application/json",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{}"
+    },
+    {
+      "method": "POST",
+      "url": "https://api2.cursor.sh/aiserver.v1.DashboardService/GetPlanInfo",
+      "headers": {
+        "authorization": "<84 chars>",
+        "content-type": "application/json",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{}"
+    },
+    {
+      "method": "POST",
+      "url": "https://api2.cursor.sh/auth/exchange_user_api_key",
+      "headers": {
+        "authorization": "<18 chars>",
+        "content-type": "application/json",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{}"
+    },
+    {
+      "method": "POST",
+      "url": "https://q.us-east-1.amazonaws.com/",
+      "headers": {
+        "content-type": "application/x-amz-json-1.0",
+        "authorization": "<17 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{\"origin\":\"AI_EDITOR\",\"resourceType\":\"AGENTIC_REQUEST\"}"
+    },
+    {
+      "method": "POST",
+      "url": "https://server.codeium.com/exa.seat_management_pb.SeatManagementService/GetUserStatus",
+      "headers": {
+        "content-type": "application/json",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": "{\"metadata\":{\"apiKey\":\"ws-key-1\",\"ideName\":\"devin\",\"ideVersion\":\"1.108.2\",\"extensionName\":\"devin\",\"extensionVersion\":\"1.108.2\",\"locale\":\"en\"}}"
+    }
+  ],
+  "shim_calls": [
+    {
+      "program": "gh",
+      "args": [
+        "api",
+        "--hostname",
+        "github.com",
+        "/copilot_internal/user"
+      ],
+      "stdin_len": 0
+    }
+  ],
+  "data_changes": {
+    "alerts.json": {
+      "before": null,
+      "after": "{\n  \"fired\": []\n}"
+    }
+  },
+  "home_changes": {}
+}

@@ -1,0 +1,28 @@
+{
+  "id": "gemini",
+  "label": "Antigravity",
+  "company": "Google",
+  "url": "https://antigravity.google.com/remote",
+  "website": "https://www.google.com",
+  "palette": "indigo",
+  "order": 30,
+  "aliases": [
+    "gemini",
+    "gemini cli",
+    "gemini-cli",
+    "agy",
+    "antigravity",
+    "antigravity cli",
+    "agy harness",
+    "google",
+    "google ai",
+    "google gemini"
+  ],
+  "windows": [],
+  "usage": {},
+  "agent": {
+    "harness": "agy"
+  },
+  "notes": "One card per linked Google account; quota windows come from Google Code Assist.",
+  "shown": false
+}

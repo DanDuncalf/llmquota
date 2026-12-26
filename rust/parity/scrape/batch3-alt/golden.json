@@ -1,0 +1,374 @@
+{
+  "exit_code": 0,
+  "state": {
+    "schema_version": 1,
+    "generated_at": "2026-12-20T18:00:00.000Z",
+    "source": "real",
+    "buckets": [
+      {
+        "model_id": "cursor-models-monthly",
+        "provider": "cursor",
+        "display_name": "Cursor · Cursor Models",
+        "window_label": "Cursor Models",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 24.7,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 744,
+          "resets_at": "2027-01-01T00:00:00.000Z",
+          "limit_label": "$123.45 of $500.00"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Enterprise pooled allowance",
+        "renewal": {
+          "at": "2027-01-01T00:00:00.000Z",
+          "cycle": "monthly",
+          "source": "provider_api"
+        },
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.27888888888888885
+      },
+      {
+        "model_id": "xai-monthly",
+        "provider": "xai",
+        "display_name": "Grok",
+        "window_label": "Monthly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 25,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 744,
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.2777777777777778
+      },
+      {
+        "model_id": "trae-usage",
+        "provider": "trae",
+        "display_name": "Trae",
+        "window_label": "Plan allowance",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 16.7,
+          "reset_in_seconds": 0,
+          "reset_unknown": true,
+          "limit_label": "2.5 / 15 USD"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "waste_risk": "NONE",
+        "routing_priority": 50,
+        "waste_score": 0
+      },
+      {
+        "model_id": "gemini-app-usage",
+        "provider": "gemini-app",
+        "display_name": "Gemini App",
+        "window_label": "Usage",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Gemini App session expired (redirect to Google login) — refresh GEMINI_WEB_COOKIE",
+        "unavailable": true,
+        "unavailable_reason": "Gemini App session expired (redirect to Google login) — refresh GEMINI_WEB_COOKIE",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "copilot-monthly",
+        "provider": "github-copilot",
+        "display_name": "GitHub Copilot",
+        "window_label": "monthly premium requests",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "gh api failed — To get started with GitHub CLI, please run:  gh auth login",
+        "unavailable": true,
+        "unavailable_reason": "gh api failed — To get started with GitHub CLI, please run:  gh auth login",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "windsurf-quota",
+        "provider": "windsurf",
+        "display_name": "Windsurf",
+        "window_label": "Windsurf quota",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "run devin auth login and update WINDSURF_API_KEY (check DEVIN_ORG_ID)",
+        "unavailable": true,
+        "unavailable_reason": "run devin auth login and update WINDSURF_API_KEY (check DEVIN_ORG_ID)",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "kiro-usage",
+        "provider": "kiro",
+        "display_name": "Kiro",
+        "window_label": "Usage",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Kiro quota rate limited (HTTP 429) — retry after 30s",
+        "unavailable": true,
+        "unavailable_reason": "Kiro quota rate limited (HTTP 429) — retry after 30s",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "ollama-balance",
+        "provider": "ollama-cloud",
+        "display_name": "Ollama Cloud",
+        "window_label": "Balance",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Local Ollama proxy has no /api/balance route — set OLLAMA_API_KEY or upgrade/sign in to local Ollama",
+        "unavailable": true,
+        "unavailable_reason": "Local Ollama proxy has no /api/balance route — set OLLAMA_API_KEY or upgrade/sign in to local Ollama",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "llama-cpp-runtime",
+        "provider": "llama-cpp",
+        "display_name": "llama.cpp",
+        "window_label": "Runtime status",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "llama-server loading model",
+        "unavailable": true,
+        "unavailable_reason": "llama-server loading model",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      }
+    ],
+    "provider_models": [],
+    "usage_pulse": {
+      "bucket_ms": 15000,
+      "buckets": 60,
+      "providers": [
+        {
+          "provider": "cursor",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "gemini-app",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "github-copilot",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "kiro",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "llama-cpp",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "ollama-cloud",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "trae",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "windsurf",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "xai",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        }
+      ]
+    }
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:11434/api/balance",
+      "headers": {
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "http://localhost:8080/health",
+      "headers": {
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/v1/openai/models",
+      "headers": {
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://app.devin.ai/api/org/team42/billing/quota/usage",
+      "headers": {
+        "authorization": "<15 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
+      "headers": {
+        "authorization": "<20 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://cli-chat-proxy.grok.com/v1/settings",
+      "headers": {
+        "authorization": "<20 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://cursor.com/api/usage-summary",
+      "headers": {
+        "cookie": "<40 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://gemini.google.com/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery?query_signature=2%2F5lDNmBrHIZkSoin7wYb4bP%2FSTTnKMgWgTsrorauoKeg%3D&variables=%7B%22g1Request%22%3A%7B%22entrypoints%22%3A%5B%22GEMINI_USAGE_SETTINGS_UPGRADE_BANNER%22%5D%7D%2C%22workspaceRequest%22%3A%7B%22recommendationsForSurfaceRequests%22%3A%5B%5D%7D%2C%22includeUsageLimits%22%3Atrue%7D",
+      "headers": {
+        "cookie": "<7 chars>",
+        "referer": "https://gemini.google.com/usage",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "POST",
+      "url": "https://api.trae.cn/cloudide/api/v3/common/GetUserToken",
+      "headers": {
+        "cookie": "<7 chars>",
+        "content-type": "application/json",
+        "origin": "https://www.trae.cn",
+        "referer": "https://www.trae.cn/",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{}"
+    },
+    {
+      "method": "POST",
+      "url": "https://api.trae.cn/trae/api/v2/pay/user_current_entitlement_list",
+      "headers": {
+        "authorization": "<25 chars>",
+        "cookie": "<7 chars>",
+        "content-type": "application/json",
+        "origin": "https://www.trae.cn",
+        "referer": "https://www.trae.cn/",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{\"require_usage\":true,\"full_data\":true}"
+    },
+    {
+      "method": "POST",
+      "url": "https://q.us-east-1.amazonaws.com/",
+      "headers": {
+        "content-type": "application/x-amz-json-1.0",
+        "authorization": "<13 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": "{\"origin\":\"AI_EDITOR\",\"resourceType\":\"AGENTIC_REQUEST\"}"
+    }
+  ],
+  "shim_calls": [
+    {
+      "program": "gh",
+      "args": [
+        "api",
+        "--hostname",
+        "github.com",
+        "/copilot_internal/user"
+      ],
+      "stdin_len": 0
+    }
+  ],
+  "data_changes": {
+    "alerts.json": {
+      "before": null,
+      "after": "{\n  \"fired\": [\n    \"unavailable:gemini-app\",\n    \"unavailable:github-copilot\",\n    \"unavailable:windsurf\",\n    \"unavailable:kiro\",\n    \"unavailable:ollama-cloud\",\n    \"unavailable:llama-cpp\"\n  ]\n}"
+    }
+  },
+  "home_changes": {}
+}

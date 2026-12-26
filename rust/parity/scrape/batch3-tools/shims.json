@@ -1,0 +1,11 @@
+[
+  {
+    "program": "gh",
+    "contains": [
+      "/copilot_internal/user"
+    ],
+    "stdout": "{\"copilot_plan\": \"individual\", \"quota_reset_date_utc\": \"2027-01-01T00:00:00.000Z\", \"quota_snapshots\": {\"premium_interactions\": {\"entitlement\": 1500, \"percent_remaining\": 63.4, \"credits_used\": 548.6, \"overage_count\": 2, \"has_quota\": true}}}",
+    "stderr": "",
+    "status": 0
+  }
+]
