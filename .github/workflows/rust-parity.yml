@@ -12,6 +12,11 @@ on:
       - 'package.json'
       - '.github/workflows/rust-parity.yml'
 
+# A newer push to the same branch supersedes a queued or running check.
+concurrency:
+  group: rust-parity-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   parity:
     strategy:
