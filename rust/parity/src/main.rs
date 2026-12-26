@@ -1,7 +1,7 @@
 //! `parity` — record TypeScript goldens and check a server against them.
 //!
 //!   parity record [--tz <tz>]... [--only <scenario>]
-//!   parity check  [--target ts|rust:<bin>] [--tz <tz>]... [--only <scenario>]
+//!   parity check  [--target ts|rust:<bin>] [--tz <tz>]... [--only <scenario>] [--match <id substring>]
 //!   parity diff   [--a ts] [--b ts|rust:<bin>] [--tz <tz>]... [--repeat N] [--only <scenario>]
 //!
 //! Default time zones: America/Los_Angeles and UTC. See README.md.
@@ -25,6 +25,7 @@ struct Args {
     cmd: String,
     tzs: Vec<String>,
     only: Option<String>,
+    matching: Option<String>,
     target: String,
     a: String,
     b: String,
@@ -34,12 +35,13 @@ struct Args {
 fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     let cmd = it.next().ok_or("usage: parity record|check|diff [options]")?;
-    let mut a = Args { cmd, tzs: vec![], only: None, target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1 };
+    let mut a = Args { cmd, tzs: vec![], only: None, matching: None, target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1 };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
             "--tz" => a.tzs.push(val()?),
             "--only" => a.only = Some(val()?),
+            "--match" => a.matching = Some(val()?),
             "--target" => a.target = val()?,
             "--a" => a.a = val()?,
             "--b" => a.b = val()?,
@@ -154,8 +156,13 @@ fn check(args: &Args, repo: &Path) -> Result<usize, String> {
         for sc in scenarios(&args.only) {
             let path = golden_dir(repo, tz).join(format!("{}.json", sc.name));
             let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let expected: Vec<Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-            let actual = record::run(&target, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
+            let mut expected: Vec<Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            let mut actual = record::run(&target, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
+            if let Some(m) = &args.matching {
+                // Every request is still sent; only the comparison narrows.
+                expected.retain(|v| v["id"].as_str().is_some_and(|id| id.contains(m.as_str())));
+                actual.retain(|r| r.value["id"].as_str().is_some_and(|id| id.contains(m.as_str())));
+            }
             let n = compare(&format!("{tz}/{}", sc.name), &expected, &actual, repo);
             println!("{} {tz} {} ({} records)", if n == 0 { "ok  " } else { "FAIL" }, sc.name, actual.len());
             bad += n;
