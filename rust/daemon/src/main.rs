@@ -246,7 +246,8 @@ fn main() -> ExitCode {
         llmquota_platform::stop::listen(&layout.data, move || quit.notify_one());
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
-    let daemon = rt.spawn(run_daemon(host.clone(), port, layout.clone(), args.mock, quit.clone(), stop.clone()));
+    let lan = llmquota_server::lan::Lan::load(&layout.data, port);
+    let daemon = rt.spawn(run_daemon(host.clone(), port, layout.clone(), args.mock, lan.clone(), quit.clone(), stop.clone()));
 
     let want_tray = !args.no_tray && std::env::var("LLMQUOTA_NO_TRAY").map_or(true, |v| v != "1");
     if want_tray {
@@ -255,6 +256,20 @@ fn main() -> ExitCode {
             url: format!("http://{shown}:{port}/"),
             daemon_exe: exe.clone(),
             viewer_exe: llmquota_platform::sibling_exe("llmquota-app"),
+            lan: llmquota_platform::tray::LanControl {
+                is_on: Box::new({
+                    let lan = lan.clone();
+                    move || lan.is_enabled()
+                }),
+                set: Box::new({
+                    let lan = lan.clone();
+                    move |on| lan.set_enabled(on).map_err(|e| e.to_string())
+                }),
+                network_url: Box::new({
+                    let lan = lan.clone();
+                    move || lan.network_url()
+                }),
+            },
         };
         let q = quit.clone();
         if let Err(e) = llmquota_platform::tray::run(cfg, stop.clone(), move || q.notify_one()) {
@@ -274,13 +289,13 @@ fn main() -> ExitCode {
 
 /// The server and the scraper loop until a signal, the tray's Quit or
 /// `llmquota stop`; sets `stop` on the way out so the tray closes too.
-async fn run_daemon(host: String, port: u16, layout: paths::Layout, mock_flag: bool, quit: Arc<tokio::sync::Notify>, stop: Arc<AtomicBool>) -> u8 {
-    let code = serve_and_scrape(host, port, layout, mock_flag, quit).await;
+async fn run_daemon(host: String, port: u16, layout: paths::Layout, mock_flag: bool, lan: Arc<llmquota_server::lan::Lan>, quit: Arc<tokio::sync::Notify>, stop: Arc<AtomicBool>) -> u8 {
+    let code = serve_and_scrape(host, port, layout, mock_flag, lan, quit).await;
     stop.store(true, Ordering::SeqCst);
     code
 }
 
-async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_flag: bool, quit: Arc<tokio::sync::Notify>) -> u8 {
+async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_flag: bool, lan: Arc<llmquota_server::lan::Lan>, quit: Arc<tokio::sync::Notify>) -> u8 {
     let listener = match tokio::net::TcpListener::bind((host.as_str(), port)).await {
         Ok(l) => l,
         Err(e) => {
@@ -309,7 +324,7 @@ async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_f
             _ = quit.notified() => {}
         }
     };
-    let served = llmquota_server::serve_on(listener, cfg, shutdown).await;
+    let served = llmquota_server::serve_with_lan(listener, cfg, lan, shutdown).await;
     scraper.abort();
     let _ = scraper.await;
     match served {

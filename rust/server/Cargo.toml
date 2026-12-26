@@ -17,6 +17,10 @@ httpdate = "1"
 llmquota-core = { path = "../core" }
 llmquota-scrapers = { path = "../scrapers" }
 serde_json = { version = "1", features = ["preserve_order"] }
+if-addrs = "0.16"
 
 [features]
 parity = ["llmquota-core/parity", "llmquota-scrapers/parity"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

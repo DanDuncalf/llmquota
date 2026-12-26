@@ -3,8 +3,7 @@
 //!
 //! `run` blocks the calling thread (the main thread on Windows and macOS)
 //! until Quit is chosen or `stop` is set by the daemon.
-//! shortcut: Allow LAN Connections and Copy Network URL join this menu with
-//! LAN mode (M8).
+//! shortcut: the spec's one-time Windows Firewall note is a log line for now.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +16,34 @@ pub struct TrayConfig {
     pub daemon_exe: PathBuf,
     /// `llmquota-app`, when it sits next to the daemon.
     pub viewer_exe: Option<PathBuf>,
+    /// Allow LAN Connections and Copy Network URL.
+    pub lan: LanControl,
+}
+
+/// How the tray reads and flips LAN mode, owned by the server.
+pub struct LanControl {
+    pub is_on: Box<dyn Fn() -> bool + Send + Sync>,
+    pub set: Box<dyn Fn(bool) -> Result<(), String> + Send + Sync>,
+    pub network_url: Box<dyn Fn() -> Option<String> + Send + Sync>,
+}
+
+/// Flip LAN mode and return what it now is.
+fn toggle_lan(cfg: &TrayConfig) -> bool {
+    let want = !(cfg.lan.is_on)();
+    if let Err(e) = (cfg.lan.set)(want) {
+        eprintln!("tray: Allow LAN Connections: {e}");
+    } else if want && cfg!(windows) {
+        println!("tray: LAN on. Windows Firewall may ask to allow llmquotad on private networks; that needs an administrator.");
+    }
+    (cfg.lan.is_on)()
+}
+
+fn copy_network_url(cfg: &TrayConfig) {
+    if let Some(url) = (cfg.lan.network_url)() {
+        if let Err(e) = crate::copy_text(&url) {
+            eprintln!("tray: cannot copy {url}: {e}");
+        }
+    }
 }
 
 pub const TITLE: &str = "LLM Quota Dashboard";
@@ -71,10 +98,13 @@ mod imp {
         }
         let open = MenuItem::new("Open in Browser", true, None);
         let app = MenuItem::new("Open Desktop App", true, None);
+        let lan_on = (cfg.lan.is_on)();
+        let lan = CheckMenuItem::new("Allow LAN Connections", true, lan_on, None);
+        let copy = MenuItem::new("Copy Network URL", lan_on, None);
         let login = CheckMenuItem::new("Launch at Login", true, crate::autostart::is_enabled(), None);
         let quit = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
-        menu.append_items(&[&open, &app, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
+        menu.append_items(&[&open, &app, &PredefinedMenuItem::separator(), &lan, &copy, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
         let (rgba, w, h) = crate::icon_rgba();
         let icon = Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())?;
         let mut menu = Some(menu);
@@ -99,6 +129,12 @@ mod imp {
                     open_browser(&cfg);
                 } else if ev.id == *app.id() {
                     open_viewer(&cfg);
+                } else if ev.id == *lan.id() {
+                    let on = toggle_lan(&cfg);
+                    lan.set_checked(on);
+                    copy.set_enabled(on);
+                } else if ev.id == *copy.id() {
+                    copy_network_url(&cfg);
                 } else if ev.id == *login.id() {
                     login.set_checked(toggle_autostart(&cfg));
                 } else if ev.id == *quit.id() {
@@ -149,6 +185,23 @@ mod imp {
             vec![
                 StandardItem { label: "Open in Browser".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_browser(&t.cfg)), ..Default::default() }.into(),
                 StandardItem { label: "Open Desktop App".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_viewer(&t.cfg)), ..Default::default() }.into(),
+                MenuItem::Separator,
+                CheckmarkItem {
+                    label: "Allow LAN Connections".into(),
+                    checked: (self.cfg.lan.is_on)(),
+                    activate: Box::new(|t: &mut Self, _: Option<String>| {
+                        toggle_lan(&t.cfg);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+                StandardItem {
+                    label: "Copy Network URL".into(),
+                    enabled: (self.cfg.lan.is_on)(),
+                    activate: Box::new(|t: &mut Self, _: Option<String>| copy_network_url(&t.cfg)),
+                    ..Default::default()
+                }
+                .into(),
                 MenuItem::Separator,
                 CheckmarkItem {
                     label: "Launch at Login".into(),

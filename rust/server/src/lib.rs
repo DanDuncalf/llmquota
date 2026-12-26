@@ -3,6 +3,7 @@
 
 mod api;
 pub mod express;
+pub mod lan;
 mod routes;
 mod statics;
 mod refresh;
@@ -52,10 +53,16 @@ pub struct App {
     limiter: writes::Limiter,
     /// Process environment with `.env` underneath, read once at start (src/env.ts).
     env: std::collections::HashMap<String, String>,
+    lan: Arc<lan::Lan>,
 }
 
 impl App {
     pub fn new(cfg: Config) -> App {
+        let lan = lan::Lan::disabled(cfg.port);
+        App::with_lan(cfg, lan)
+    }
+
+    pub fn with_lan(cfg: Config, lan: Arc<lan::Lan>) -> App {
         let p = cfg.port;
         let allowed_hosts = [format!("{}:{p}", cfg.host), format!("127.0.0.1:{p}"), format!("localhost:{p}"), format!("[::1]:{p}")]
             .into_iter()
@@ -64,23 +71,35 @@ impl App {
         let token = api::load_or_create_token(&cfg.data);
         let limiter = std::sync::Mutex::new(writes::RateLimiter::new(llmquota_core::clock::now_ms()));
         let env = llmquota_core::env::load(&cfg.root);
-        App { cfg, allowed_hosts, token, limiter, env }
+        App { cfg, allowed_hosts, token, limiter, env, lan }
     }
 
     fn dist(&self) -> PathBuf {
         self.cfg.root.join("dist-ui")
     }
 
-    /// The whole Express middleware chain for one request.
-    pub async fn handle(&self, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
+    /// The whole Express middleware chain for one request. `local` is true
+    /// when the peer is this machine (a loopback address).
+    pub async fn handle(&self, local: bool, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
         // Node's HTTP parser rejects an HTTP/1.1 request without Host.
         let Some(host) = headers.get("host") else {
             return express::response(400, &[], Bytes::new());
         };
         // hostGuard (src/server/auth.ts)
         let host = host.to_str().unwrap_or("").to_lowercase();
-        if host.is_empty() || !self.allowed_hosts.contains(&host) {
+        if host.is_empty() || !(self.allowed_hosts.contains(&host) || self.lan.allows_host(&host)) {
             return express::json(headers, 403, r#"{"ok":false,"errors":["forbidden host"]}"#.into());
+        }
+        // LAN peers are read-only for good: no write token, no writes.
+        if !local {
+            let path = url.split('?').next().unwrap_or("");
+            let read = matches!(method, "GET" | "HEAD" | "OPTIONS");
+            // Ask the router, so /API/SESSION and /api/session/ (Express
+            // matches both) are refused too.
+            let session = ["GET", method].iter().any(|m| matches!(routes::find(m, path), Some((routes::Route::Session, _))));
+            if !read || session {
+                return express::json(headers, 403, r#"{"ok":false,"errors":["LAN access is read-only: change settings on the machine that runs llmquota"]}"#.into());
+            }
         }
         // express.json() runs for every request before routing.
         let body = match self.parse_body(headers, body) {
@@ -172,26 +191,178 @@ pub async fn serve(cfg: Config) -> std::io::Result<()> {
 
 /// Serve on a bound listener until `shutdown` resolves; then stop accepting.
 pub async fn serve_on(listener: TcpListener, cfg: Config, shutdown: impl std::future::Future<Output = ()>) -> std::io::Result<()> {
-    let app = Arc::new(App::new(cfg));
+    let lan = lan::Lan::disabled(cfg.port);
+    serve_with_lan(listener, cfg, lan, shutdown).await
+}
+
+/// As `serve_on`, plus the LAN listeners while `lan` is on.
+pub async fn serve_with_lan(listener: TcpListener, cfg: Config, lan: Arc<lan::Lan>, shutdown: impl std::future::Future<Output = ()>) -> std::io::Result<()> {
+    let app = Arc::new(App::with_lan(cfg, lan.clone()));
+    let lan_task = tokio::spawn(lan_listeners(app.clone(), lan));
     tokio::pin!(shutdown);
-    loop {
-        let (stream, _) = tokio::select! {
-            r = listener.accept() => r?,
-            _ = &mut shutdown => return Ok(()),
+    let res = loop {
+        let (stream, peer) = tokio::select! {
+            r = listener.accept() => match r {
+                Ok(v) => v,
+                Err(e) => break Err(e),
+            },
+            _ = &mut shutdown => break Ok(()),
         };
+        tokio::spawn(serve_connection(app.clone(), stream, peer, None));
+    };
+    lan_task.abort();
+    res
+}
+
+/// One HTTP/1.1 connection. A LAN connection also ends when LAN is turned off.
+async fn serve_connection(app: Arc<App>, stream: tokio::net::TcpStream, peer: std::net::SocketAddr, lan_on: Option<tokio::sync::watch::Receiver<bool>>) {
+    let local = lan::is_loopback_peer(&peer);
+    let svc = service_fn(move |req: Request<Incoming>| {
         let app = app.clone();
-        tokio::spawn(async move {
-            let svc = service_fn(move |req: Request<Incoming>| {
-                let app = app.clone();
-                async move {
-                    let (parts, body) = req.into_parts();
-                    let body = body.collect().await.map(|b| b.to_bytes()).unwrap_or_default();
-                    let url = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/").to_string();
-                    let resp = app.handle(parts.method.as_str(), &url, &parts.headers, &body).await;
-                    Ok::<_, Infallible>(resp)
+        async move {
+            let (parts, body) = req.into_parts();
+            let body = body.collect().await.map(|b| b.to_bytes()).unwrap_or_default();
+            let url = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/").to_string();
+            let resp = app.handle(local, parts.method.as_str(), &url, &parts.headers, &body).await;
+            Ok::<_, Infallible>(resp)
+        }
+    });
+    let conn = http1::Builder::new().serve_connection(TokioIo::new(stream), svc);
+    match lan_on {
+        None => {
+            let _ = conn.await;
+        }
+        Some(mut on) => {
+            tokio::select! {
+                _ = conn => {}
+                _ = on.wait_for(|v| !*v) => {}
+            }
+        }
+    }
+}
+
+/// Keep one listener per LAN address while LAN is on (rescanned every 30 s,
+/// so a new Wi-Fi address is picked up); close them all when it goes off.
+async fn lan_listeners(app: Arc<App>, lan: Arc<lan::Lan>) {
+    use std::collections::HashMap;
+    let mut on = lan.subscribe();
+    let mut bound: HashMap<std::net::IpAddr, tokio::task::JoinHandle<()>> = HashMap::new();
+    loop {
+        let enabled = *on.borrow_and_update();
+        if enabled {
+            lan.refresh_hosts(true);
+            let want = lan::lan_addresses();
+            bound.retain(|ip, task| {
+                let keep = want.contains(ip) && !task.is_finished();
+                if !keep {
+                    task.abort();
                 }
+                keep
             });
-            let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), svc).await;
-        });
+            for ip in want {
+                if bound.contains_key(&ip) {
+                    continue;
+                }
+                match TcpListener::bind((ip, lan.port())).await {
+                    Ok(l) => {
+                        println!("[server] LAN: listening on {}", std::net::SocketAddr::new(ip, lan.port()));
+                        let (app, on) = (app.clone(), lan.subscribe());
+                        bound.insert(ip, tokio::spawn(async move {
+                            while let Ok((stream, peer)) = l.accept().await {
+                                tokio::spawn(serve_connection(app.clone(), stream, peer, Some(on.clone())));
+                            }
+                        }));
+                    }
+                    Err(e) => eprintln!("[server] LAN: cannot listen on {ip}:{}: {e}", lan.port()),
+                }
+            }
+        } else if !bound.is_empty() {
+            for (_, task) in bound.drain() {
+                task.abort();
+            }
+            println!("[server] LAN: off, network listeners closed");
+        }
+        tokio::select! {
+            r = on.changed() => if r.is_err() { break },
+            _ = tokio::time::sleep(std::time::Duration::from_secs(30)), if enabled => {}
+        }
+    }
+    for (_, task) in bound.drain() {
+        task.abort();
+    }
+}
+
+#[cfg(test)]
+mod lan_tests {
+    use super::*;
+
+    fn app(dir: &std::path::Path) -> App {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::create_dir_all(dir).unwrap();
+        App::new(Config { host: "127.0.0.1".into(), port: 8787, root, data: dir.to_path_buf() })
+    }
+
+    fn headers(token: Option<&str>) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert("host", "127.0.0.1:8787".parse().unwrap());
+        h.insert("content-type", "application/json".parse().unwrap());
+        if let Some(t) = token {
+            h.insert("authorization", format!("Bearer {t}").parse().unwrap());
+        }
+        h
+    }
+
+    async fn body(resp: Resp) -> (u16, String, String) {
+        let status = resp.status().as_u16();
+        let hdrs = format!("{:?}", resp.headers());
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        (status, hdrs, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// No request a non-loopback peer can make returns the write token, and
+    /// every write is refused before the token check, even with the token.
+    #[tokio::test]
+    async fn lan_peers_never_get_the_token_or_write() {
+        let dir = std::env::temp_dir().join(format!("llmq-lan-app-{}", std::process::id()));
+        let app = app(&dir);
+        let token = app.token.clone();
+        let paths = ["/api/session", "/api/session?x=1", "/api/quota-state", "/api/settings", "/api/summary", "/api/health", "/api/cards", "/api/cards/claude-5h", "/api/cards/claude-5h/refresh", "/", "/index.html", "/cards", "/API/SESSION", "/api/session/", "//api/session"];
+        for method in ["GET", "HEAD", "OPTIONS", "PUT", "POST", "DELETE", "PATCH"] {
+            for path in paths {
+                for auth in [None, Some(token.as_str())] {
+                    let (status, hdrs, text) = body(app.handle(false, method, path, &headers(auth), b"{}").await).await;
+                    assert!(!text.contains(&token) && !hdrs.contains(&token), "{method} {path} leaked the token");
+                    if !matches!(method, "GET" | "HEAD" | "OPTIONS") {
+                        assert_eq!(status, 403, "{method} {path} from LAN must be 403");
+                    }
+                }
+            }
+        }
+        let (status, _, _) = body(app.handle(false, "GET", "/api/session", &headers(None), b"").await).await;
+        assert_eq!(status, 403);
+        // The same machine still gets it.
+        let (status, _, text) = body(app.handle(true, "GET", "/api/session", &headers(None), b"").await).await;
+        assert_eq!(status, 200);
+        assert!(text.contains(&token));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn lan_peers_read_and_lan_hosts_pass_only_while_on() {
+        let dir = std::env::temp_dir().join(format!("llmq-lan-host-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let lan = lan::Lan::load(&dir, 8787);
+        let app = App::with_lan(Config { host: "127.0.0.1".into(), port: 8787, root, data: dir.clone() }, lan.clone());
+        let Some(ip) = lan::primary_ipv4() else { return };
+        let mut h = HeaderMap::new();
+        h.insert("host", format!("{ip}:8787").parse().unwrap());
+        assert_eq!(body(app.handle(false, "GET", "/api/health", &h, b"").await).await.0, 403, "LAN host refused while off");
+        lan.set_enabled(true).unwrap();
+        assert_eq!(body(app.handle(false, "GET", "/api/health", &h, b"").await).await.0, 200);
+        assert_eq!(lan.network_url(), Some(format!("http://{ip}:8787/")));
+        lan.set_enabled(false).unwrap();
+        assert_eq!(body(app.handle(false, "GET", "/api/health", &h, b"").await).await.0, 403);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -25,6 +25,33 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
     }
 }
 
+/// Put `text` on the clipboard.
+pub fn copy_text(text: &str) -> Result<(), String> {
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        arboard::Clipboard::new().and_then(|mut c| c.set_text(text.to_string())).map_err(|e| e.to_string())
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        // The X11 and Wayland clipboards belong to a running owner; hand the
+        // text to the usual tools, which keep serving it.
+        use std::io::Write;
+        let tools: [(&str, &[&str]); 3] = [("wl-copy", &[]), ("xclip", &["-selection", "clipboard"]), ("xsel", &["--clipboard", "--input"])];
+        for (tool, args) in tools {
+            let child = Command::new(tool).args(args).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+            if let Ok(mut child) = child {
+                if let Some(mut stdin) = child.stdin.take() {
+                    let _ = stdin.write_all(text.as_bytes());
+                }
+                if child.wait().is_ok_and(|s| s.success()) {
+                    return Ok(());
+                }
+            }
+        }
+        Err("no clipboard tool found (install wl-clipboard or xclip)".into())
+    }
+}
+
 /// Start another program detached from this one (no console, own group).
 pub fn spawn_detached(exe: &Path, args: &[&str]) -> std::io::Result<()> {
     let mut cmd = Command::new(exe);
