@@ -147,6 +147,18 @@ impl SettingsFile {
     }
 }
 
+/// `computeCardSchedule`: effective seconds between pulse publishes for one card.
+pub fn card_effective_seconds(s: &SettingsFile, card_id: &str, eligible: bool, last_activity: Option<f64>, now: i64) -> f64 {
+    let configured = s.configured(card_id).as_f64().unwrap_or(PULSE_REFRESH_DEFAULT as f64);
+    let last_activity = last_activity.unwrap_or(now as f64);
+    let last_reset = s.0["resets"].get(card_id).and_then(Value::as_f64).unwrap_or(0.0);
+    let quiet = s.0["smart_quiet"].as_bool().unwrap_or(true)
+        && eligible
+        && now as f64 - last_activity >= PULSE_QUIET_AFTER_MS as f64
+        && now as f64 - last_reset >= PULSE_QUIET_AFTER_MS as f64;
+    if quiet { PULSE_QUIET_REFRESH_SECONDS as f64 } else { configured }
+}
+
 /// `buildPulseSchedule`.
 pub fn schedule(s: &SettingsFile, state: Option<&Value>, card_ids: &[String], now: i64) -> Value {
     // Latest-activity pulse entry per provider (later entries win ties).

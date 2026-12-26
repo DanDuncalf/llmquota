@@ -417,6 +417,26 @@ impl Tracker {
         }
     }
 
+    /// `snapshot`: the pulse built from every retained event.
+    pub fn snapshot(&self, now: i64) -> Value {
+        let events: Vec<super::pulse::PulseEvent> = self
+            .events
+            .iter()
+            .map(|e| super::pulse::PulseEvent {
+                ts: e.ev.ts,
+                provider: e.ev.provider.clone(),
+                account: e.ev.account.clone(),
+                model: e.ev.model.clone(),
+                cached: e.ev.cache_read,
+                output: e.ev.output,
+                uncached: e.ev.input + e.ev.cache_write,
+            })
+            .collect();
+        let mut last: Vec<(String, i64)> = self.last_seen.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        last.sort();
+        super::pulse::build(&events, now, &last)
+    }
+
     /// `localUsage`.
     pub fn local_usage(&self, now: i64) -> LocalUsage {
         let cutoff = now - 24 * 3_600_000;

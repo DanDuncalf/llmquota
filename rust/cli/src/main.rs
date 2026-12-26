@@ -38,17 +38,18 @@ fn scrape(args: &[String]) -> ExitCode {
         .or_else(|| env.get("SCRAPE_OUT").cloned())
         .map(|p| std::path::absolute(&p).unwrap_or_else(|_| PathBuf::from(p)))
         .unwrap_or_else(|| data.join("state.json"));
-    if !once {
-        // shortcut: the long-running loop (interval ticks + pulse scheduler) is M6.
-        eprintln!("[scraper] only --once is ported to Rust yet");
-        return ExitCode::from(2);
-    }
     let ctx = Ctx::new(env, root, data);
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    if !once {
+        let engine = if mock { Engine { mock: Some(llmquota_scrapers::mock::Rng::from_env(&ctx)), ..Default::default() } } else { Engine::default() };
+        rt.block_on(llmquota_scrapers::daemon::run(std::sync::Arc::new(ctx), out, engine));
+        return ExitCode::SUCCESS;
+    }
+    // One-shot scrapes still need the usage tables: a throwaway tracker.
     let mut engine = if mock {
         Engine { mock: Some(llmquota_scrapers::mock::Rng::from_env(&ctx)), ..Default::default() }
     } else {
-        Engine { tracker: Some(Tracker::new()), ..Default::default() }
+        Engine::with_tracker(Tracker::new())
     };
     match rt.block_on(engine.tick(&ctx, &out)) {
         Ok(_) => {

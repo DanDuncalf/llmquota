@@ -10,5 +10,6 @@ pub mod cards;
 pub mod credentials;
 pub mod providers;
 pub mod usage;
+pub mod daemon;
 pub mod mock;
 pub mod tick;

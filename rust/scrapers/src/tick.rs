@@ -20,15 +20,34 @@ use std::path::{Path, PathBuf};
 pub const PULSE_BUCKET_MS: i64 = 15_000;
 pub const PULSE_BUCKETS: i64 = 60;
 
+/// What the quota tick and the pulse scheduler share (both touch the
+/// transcript tracker and the published pulse).
+#[derive(Default)]
+pub struct Shared {
+    pub tracker: Option<Tracker>,
+    /// Last published pulse entry per card/provider key.
+    pub published_pulse: Vec<(String, Value)>,
+    pub last_published: std::collections::HashMap<String, i64>,
+    pub pulse_initialized: bool,
+    /// Shown card ids from the latest registry load.
+    pub shown_card_ids: Vec<String>,
+}
+
 /// Daemon-lifetime state carried between ticks.
 #[derive(Default)]
 pub struct Engine {
     pub catalogs: Cache,
-    pub tracker: Option<Tracker>,
-    /// Last published pulse entry per card/provider key.
-    pub published_pulse: Vec<(String, Value)>,
+    pub shared: std::sync::Arc<std::sync::Mutex<Shared>>,
     /// `--mock`: the drifting mock generator instead of the scrapers.
     pub mock: Option<crate::mock::Rng>,
+}
+
+/// `pulseStateForWrite`.
+pub fn pulse_state(sh: &Shared) -> Option<Value> {
+    sh.tracker.as_ref()?;
+    let mut ps: Vec<&Value> = sh.published_pulse.iter().map(|(_, v)| v).collect();
+    ps.sort_by(|a, b| locale_compare(a["provider"].as_str().unwrap_or(""), b["provider"].as_str().unwrap_or("")));
+    Some(json!({ "bucket_ms": PULSE_BUCKET_MS, "buckets": PULSE_BUCKETS, "providers": ps }))
 }
 
 /// `scrapeOneCard`: never fails; a failing scraper becomes UNAVAILABLE rows.
@@ -78,11 +97,15 @@ pub async fn futures_join_all<F: std::future::Future>(futs: impl IntoIterator<It
 }
 
 impl Engine {
+    /// An engine that reads local transcripts (`new UsageTracker()`).
+    pub fn with_tracker(tracker: Tracker) -> Engine {
+        let e = Engine::default();
+        e.shared.lock().unwrap().tracker = Some(tracker);
+        e
+    }
+
     fn pulse_state(&self) -> Option<Value> {
-        self.tracker.as_ref()?;
-        let mut ps: Vec<&Value> = self.published_pulse.iter().map(|(_, v)| v).collect();
-        ps.sort_by(|a, b| locale_compare(a["provider"].as_str().unwrap_or(""), b["provider"].as_str().unwrap_or("")));
-        Some(json!({ "bucket_ms": PULSE_BUCKET_MS, "buckets": PULSE_BUCKETS, "providers": ps }))
+        pulse_state(&self.shared.lock().unwrap())
     }
 
     /// `collectReal`.
@@ -94,17 +117,21 @@ impl Engine {
         }
         let now = ctx.now_ms();
         let end = (now.div_euclid(PULSE_BUCKET_MS) + 1) * PULSE_BUCKET_MS;
-        for c in reg.cards.iter().filter(|c| c.shown) {
-            if !self.published_pulse.iter().any(|(k, _)| *k == c.id) {
-                self.published_pulse.push((c.id.clone(), json!({ "provider": c.id, "end_ms": end, "last_activity_ms": now, "models": [] })));
+        let local = {
+            let mut sh = self.shared.lock().unwrap();
+            sh.shown_card_ids = reg.cards.iter().filter(|c| c.shown).map(|c| c.id.clone()).collect();
+            for c in reg.cards.iter().filter(|c| c.shown) {
+                if !sh.published_pulse.iter().any(|(k, _)| *k == c.id) {
+                    sh.published_pulse.push((c.id.clone(), json!({ "provider": c.id, "end_ms": end, "last_activity_ms": now, "models": [] })));
+                }
             }
-        }
-        let local = match self.tracker.as_mut() {
-            Some(t) => {
-                t.poll(ctx);
-                t.local_usage(ctx.now_ms())
+            match sh.tracker.as_mut() {
+                Some(t) => {
+                    t.poll(ctx);
+                    t.local_usage(ctx.now_ms())
+                }
+                None => Default::default(),
             }
-            None => Default::default(),
         };
         let (raw, catalogs, monthly, platform, agy) = {
             let cache = &mut self.catalogs;

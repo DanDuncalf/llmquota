@@ -136,3 +136,35 @@ pub fn read_state(path: &Path) -> Option<Value> {
     let raw = crate::jsparse::parse(&text).ok()?;
     zod::safe_parse(&schema(), &raw).ok()
 }
+
+/// `withStateFileLock`: a mkdir mutex next to state.json, broken when stale
+/// (1.5 s), given up after 3 s.
+pub fn with_state_lock<T>(state: &Path, f: impl FnOnce() -> T) -> Result<T, String> {
+    use std::time::{Duration, Instant};
+    let lock = std::path::PathBuf::from(format!("{}.lock", state.display()));
+    let deadline = Instant::now() + Duration::from_millis(3_000);
+    loop {
+        match std::fs::create_dir(&lock) {
+            Ok(()) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                if Instant::now() >= deadline {
+                    return Err(format!("timed out waiting for {}", lock.file_name().and_then(|n| n.to_str()).unwrap_or("")));
+                }
+                let stale = std::fs::metadata(&lock)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age > Duration::from_millis(1_500));
+                if stale {
+                    let _ = std::fs::remove_dir(&lock);
+                    continue;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    let out = f();
+    let _ = std::fs::remove_dir(&lock);
+    Ok(out)
+}

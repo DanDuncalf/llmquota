@@ -14,8 +14,6 @@ use llmquota_scrapers::ctx::Ctx;
 use llmquota_scrapers::providers::claude;
 use llmquota_scrapers::tick::{scrape_one_card, write_state};
 use serde_json::{json, Value};
-use std::path::Path;
-use std::time::Duration;
 
 /// What `scrapeCardNow` returns besides the buckets.
 struct Meta {
@@ -68,43 +66,13 @@ async fn scrape_card_now(ctx: &Ctx, card: &cards::LoadedCard) -> (Vec<Value>, Me
     (buckets, meta)
 }
 
-/// `withStateFileLock`: a mkdir mutex next to state.json, broken when stale.
-fn with_state_lock<T>(state: &Path, f: impl FnOnce() -> T) -> Result<T, String> {
-    let lock = std::path::PathBuf::from(format!("{}.lock", state.display()));
-    let deadline = std::time::Instant::now() + Duration::from_millis(3_000);
-    loop {
-        match std::fs::create_dir(&lock) {
-            Ok(()) => break,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                if std::time::Instant::now() >= deadline {
-                    return Err(format!("timed out waiting for {}", lock.file_name().and_then(|n| n.to_str()).unwrap_or("")));
-                }
-                let stale = std::fs::metadata(&lock)
-                    .and_then(|m| m.modified())
-                    .ok()
-                    .and_then(|t| t.elapsed().ok())
-                    .is_some_and(|age| age > Duration::from_millis(1_500));
-                if stale {
-                    let _ = std::fs::remove_dir(&lock);
-                    continue;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            Err(e) => return Err(e.to_string()),
-        }
-    }
-    let out = f();
-    let _ = std::fs::remove_dir(&lock);
-    Ok(out)
-}
-
 impl App {
     /// The scrape half of the route, after the limiter, card, state and mode checks.
     pub(crate) async fn card_refresh_real(&self, h: &HeaderMap, card: &cards::LoadedCard, state: Value) -> Resp {
         let ctx = Ctx::new(self.env.clone(), self.cfg.root.clone(), self.cfg.data.clone());
         let (buckets, meta) = scrape_card_now(&ctx, card).await;
         let path = self.cfg.data.join("state.json");
-        let merged = with_state_lock(&path, || {
+        let merged = llmquota_core::state::with_state_lock(&path, || {
             let mut current = self.read_state().unwrap_or(state);
             let kept: Vec<Value> = current["buckets"].as_array().into_iter().flatten().filter(|b| b["provider"] != card.id.as_str()).cloned().chain(buckets.iter().cloned()).collect();
             current["buckets"] = Value::Array(sort_by_routing_priority(&kept));
