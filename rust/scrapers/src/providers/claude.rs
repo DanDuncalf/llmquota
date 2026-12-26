@@ -29,10 +29,10 @@ fn user_agent() -> String {
 
 /// An auth error (`ClaudeAuthError`): message is shown as-is on the card.
 fn auth_error(m: String) -> Error {
-    Error { message: m, status: Some(0), ..Default::default() }
+    Error { message: m, auth: true, ..Default::default() }
 }
 fn is_auth_error(e: &Error) -> bool {
-    e.status == Some(0)
+    e.auth
 }
 
 struct Refresh<'a>(&'a Ctx);
@@ -566,7 +566,7 @@ pub async fn scrape_with_meta(ctx: &Ctx, force: bool) -> ScrapeResult {
             let safe = redact(&err.message, session_key.as_deref());
             eprintln!("[claude] usage fetch failed: {safe}");
             let auth = is_auth_error(&err) || matches!(err.status, Some(401) | Some(403));
-            let st = if is_auth_error(&err) { None } else { err.status };
+            let st = err.status;
             // ClaudeAuthError has no status: JS treats `undefined` as transient too.
             let transient = st == Some(429) || st.is_none() || st.is_some_and(|s| s >= 500);
             let friendly = if auth { Some(if is_auth_error(&err) { err.message.clone() } else { auth_problem.clone().unwrap_or_else(|| LOGIN_HINT.into()) }) } else { None };

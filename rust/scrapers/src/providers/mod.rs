@@ -1,6 +1,11 @@
 //! Provider scrapers, keyed by card id (`SCRAPERS` in collect.ts).
 
+pub mod chatgpt;
 pub mod claude;
+pub mod deepinfra;
+pub mod deepseek;
+pub mod kimi;
+pub mod util;
 
 use crate::base::Bucket;
 use crate::ctx::Ctx;
@@ -20,6 +25,10 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
     }
     Some(match id {
         "anthropic" => claude::scrape(ctx).await,
+        "openai" => chatgpt::scrape(ctx).await,
+        "deepinfra" => deepinfra::scrape(ctx).await,
+        "deepseek" => deepseek::scrape(ctx).await,
+        "moonshot" => kimi::scrape(ctx).await,
         // shortcut: ported provider by provider in M4; until then the card
         // shows a clear failure rather than a silently different result.
         _ => Err(Error::msg("not ported to Rust yet")),

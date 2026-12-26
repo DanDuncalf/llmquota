@@ -87,6 +87,10 @@ pub struct Error {
     pub url: String,
     pub body: String,
     pub retry_after: Option<i64>,
+    /// `err instanceof HttpError` (status set by a non-2xx fetch).
+    pub http: bool,
+    /// A provider's "login can no longer be refreshed" error (ClaudeAuthError).
+    pub auth: bool,
 }
 
 impl Error {
@@ -100,6 +104,8 @@ impl Error {
             url: url.to_string(),
             body: js_slice(body, 400),
             retry_after,
+            http: true,
+            auth: false,
         }
     }
 }
@@ -233,7 +239,7 @@ impl Http {
             match r {
                 Ok(v) => return Ok(v),
                 Err(e) => {
-                    let fatal = e.status.is_some_and(|s| s < 500);
+                    let fatal = e.http && e.status.is_some_and(|s| s < 500);
                     last = e;
                     if fatal {
                         return Err(last);

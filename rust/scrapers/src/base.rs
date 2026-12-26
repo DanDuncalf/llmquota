@@ -454,3 +454,58 @@ mod tests {
         assert!(decode_jwt("nodots").is_none());
     }
 }
+
+/// `n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })`:
+/// half-expand rounding on the shortest decimal form, with thousands commas.
+pub fn locale_fixed(n: f64, digits: usize) -> String {
+    if !n.is_finite() {
+        return if n.is_nan() { "NaN".into() } else if n > 0.0 { "∞".into() } else { "-∞".into() };
+    }
+    let neg = n < 0.0;
+    let s = format!("{}", n.abs());
+    let (int, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let mut digs: Vec<u8> = int.bytes().chain(frac.bytes().chain(std::iter::repeat(b'0')).take(digits)).map(|b| b - b'0').collect();
+    let round_up = frac.as_bytes().get(digits).is_some_and(|b| *b >= b'5');
+    if round_up {
+        let mut i = digs.len();
+        loop {
+            if i == 0 {
+                digs.insert(0, 1);
+                break;
+            }
+            i -= 1;
+            if digs[i] == 9 {
+                digs[i] = 0;
+            } else {
+                digs[i] += 1;
+                break;
+            }
+        }
+    }
+    let split = digs.len() - digits;
+    let int_s: String = digs[..split].iter().map(|d| (b'0' + d) as char).collect();
+    let mut grouped = String::new();
+    for (i, c) in int_s.chars().enumerate() {
+        if i > 0 && (int_s.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    let frac_s: String = digs[split..].iter().map(|d| (b'0' + d) as char).collect();
+    let body = if digits > 0 { format!("{grouped}.{frac_s}") } else { grouped };
+    let is_zero = digs.iter().all(|d| *d == 0);
+    if neg && !is_zero { format!("-{body}") } else { body }
+}
+
+#[cfg(test)]
+mod locale_tests {
+    #[test]
+    fn locale_fixed_matches_icu() {
+        use super::locale_fixed;
+        assert_eq!(locale_fixed(1234567.5, 2), "1,234,567.50");
+        assert_eq!(locale_fixed(0.005, 2), "0.01");
+        assert_eq!(locale_fixed(1.005, 2), "1.01");
+        assert_eq!(locale_fixed(999.999, 2), "1,000.00");
+        assert_eq!(locale_fixed(0.0, 2), "0.00");
+    }
+}
