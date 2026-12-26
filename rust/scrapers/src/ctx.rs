@@ -49,3 +49,27 @@ fn home_from(env: &HashMap<String, String>) -> PathBuf {
     let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     env.get(key).filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
+
+impl Ctx {
+    /// `Number(process.env[k] ?? default)` (garbage falls back to default).
+    pub fn num_env(&self, k: &str, default: f64) -> f64 {
+        match self.var(k) {
+            Some(v) => crate::base::js_number(v).unwrap_or(default),
+            None => default,
+        }
+    }
+
+    /// `process.env[k] ?? default` as a path.
+    pub fn path_env(&self, k: &str, default: std::path::PathBuf) -> std::path::PathBuf {
+        self.var(k).map(std::path::PathBuf::from).unwrap_or(default)
+    }
+}
+
+/// `d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour:
+/// '2-digit', minute: '2-digit' })` in en-US: "Dec 20, 06:00 PM".
+pub fn short_time(iso_str: &str) -> String {
+    match llmquota_core::text::parse_ms(iso_str).and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()) {
+        Some(t) => t.to_zoned(jiff::tz::TimeZone::system()).strftime("%b %-d, %I:%M %p").to_string(),
+        None => iso_str.to_string(),
+    }
+}

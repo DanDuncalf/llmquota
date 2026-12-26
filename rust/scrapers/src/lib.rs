@@ -5,3 +5,7 @@ pub mod base;
 pub mod calculator;
 pub mod ctx;
 pub mod http;
+pub mod alerts;
+pub mod cards;
+pub mod credentials;
+pub mod providers;
