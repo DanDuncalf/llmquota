@@ -12,6 +12,7 @@ pub mod gemini_app;
 pub mod keyed;
 pub mod kimi;
 pub mod kiro;
+pub mod llama_cpp;
 pub mod ollama;
 pub mod perplexity;
 pub mod minimax;
@@ -65,6 +66,7 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
         "xai" => xai::scrape(ctx).await,
         "gemini-app" => gemini_app::scrape(ctx).await,
         "ollama-cloud" => ollama::scrape(ctx).await,
+        "llama-cpp" => llama_cpp::scrape(ctx).await,
         // shortcut: ported provider by provider in M4; until then the card
         // shows a clear failure rather than a silently different result.
         _ => Err(Error::msg("not ported to Rust yet")),
