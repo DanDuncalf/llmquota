@@ -1,0 +1,47 @@
+name: rust-parity
+
+# Golden-mode parity: the Rust server against the committed TypeScript
+# goldens, on all three OSes, with no Node installed. See rust/parity/README.md.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'rust/**'
+      - 'dist-ui/**'
+      - 'config/cards/**'
+      - 'package.json'
+      - '.github/workflows/rust-parity.yml'
+
+jobs:
+  parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Unit tests
+        run: cargo test --workspace
+      - name: Build the daemon with the parity clock seam
+        run: cargo build -p llmquotad --features llmquotad/parity
+      - name: Read surface (M1)
+        shell: bash
+        run: |
+          bin=target/debug/llmquotad
+          [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquotad.exe
+          cargo run -q -p llmquota-parity -- check --target "rust:$bin" --only 'reads-*'
+          cargo run -q -p llmquota-parity -- check --target "rust:$bin" --only http-surface
+      - name: Size budget (llmquotad must stay under 15 MB)
+        shell: bash
+        run: |
+          cargo build --release -p llmquotad
+          f=target/release/llmquotad
+          [ "$RUNNER_OS" = "Windows" ] && f=target/release/llmquotad.exe
+          size=$(wc -c < "$f")
+          echo "llmquotad: $size bytes"
+          [ "$size" -le 15728640 ]

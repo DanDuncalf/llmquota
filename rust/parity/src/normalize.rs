@@ -20,7 +20,24 @@ pub fn text(s: &str, roots: &[String]) -> String {
     for sp in spellings.iter().filter(|s| !s.is_empty()) {
         out = out.replace(sp.as_str(), "<ROOT>");
     }
-    mask_node_modules(&out)
+    mask_node_modules(&slash_after_root(&out))
+}
+
+/// Windows paths after `<ROOT>` (raw or JSON-escaped backslashes) use `/`,
+/// so goldens recorded on Linux hold on every OS.
+fn slash_after_root(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find("<ROOT>") {
+        out.push_str(&rest[..i + 6]);
+        rest = &rest[i + 6..];
+        let end = rest.find(|c: char| c == '"' || c == ' ' || c == ')' || c == '\n' || c == ',').unwrap_or(rest.len());
+        let (path, tail) = rest.split_at(end);
+        out.push_str(&path.replace("\\\\", "/").replace('\\', "/"));
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// `at fn (/abs/path/node_modules/x.js:1:2)` → `at fn (<NM>/x.js:1:2)`. The
@@ -74,7 +91,7 @@ mod tests {
     fn root_spellings_become_placeholder() {
         let roots = vec!["/tmp/sb-1".to_string(), "C:\\Temp\\sb-1".to_string()];
         assert_eq!(text("/tmp/sb-1/data/cards", &roots), "<ROOT>/data/cards");
-        assert_eq!(text(r#"{"p":"C:\\Temp\\sb-1\\data"}"#, &roots), r#"{"p":"<ROOT>\\data"}"#);
+        assert_eq!(text(r#"{"p":"C:\\Temp\\sb-1\\data\\cards"}"#, &roots), r#"{"p":"<ROOT>/data/cards"}"#);
     }
 
     #[test]

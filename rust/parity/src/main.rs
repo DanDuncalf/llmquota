@@ -68,7 +68,13 @@ fn blob_dir(repo: &Path) -> PathBuf {
 }
 
 fn scenarios(only: &Option<String>) -> Vec<corpus::Scenario> {
-    corpus::all().into_iter().filter(|s| only.as_ref().is_none_or(|o| &s.name == o)).collect()
+    corpus::all()
+        .into_iter()
+        .filter(|s| only.as_ref().is_none_or(|o| match o.strip_suffix('*') {
+            Some(prefix) => s.name.starts_with(prefix),
+            None => &s.name == o,
+        }))
+        .collect()
 }
 
 fn check_node_version(repo: &Path) -> Result<(), String> {

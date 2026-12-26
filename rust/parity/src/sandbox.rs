@@ -44,7 +44,11 @@ impl Sandbox {
         // Pinned mtimes make express.static's Last-Modified and mtime-based ETag
         // the same on every machine and every run.
         pin_mtimes(&root.join("dist-ui"), PARITY_NOW_MS)?;
-        link_dir(&repo.join("node_modules"), &root.join("node_modules"))?;
+        // Only the TypeScript oracle needs node_modules (golden CI runs without Node).
+        let nm = repo.join("node_modules");
+        if nm.exists() {
+            link_dir(&nm, &root.join("node_modules"))?;
+        }
         let sb = Sandbox { root, fixture: fixture.to_path_buf() };
         sb.restore_data()?;
         Ok(sb)
@@ -82,7 +86,10 @@ impl Sandbox {
 impl Drop for Sandbox {
     fn drop(&mut self) {
         // The node_modules link is removed as a link, never followed.
-        let _ = remove_link(&self.root.join("node_modules"));
+        let nm = self.root.join("node_modules");
+        if nm.symlink_metadata().is_ok() {
+            let _ = remove_link(&nm);
+        }
         let _ = fs::remove_dir_all(&self.root);
     }
 }
