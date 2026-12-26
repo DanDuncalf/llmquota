@@ -116,6 +116,7 @@ impl App {
             Route::Cards => self.cards(headers),
             Route::SettingsGet => self.settings_get(headers),
             Route::QuotaState => return self.quota_state(url, headers),
+            Route::Summary => self.summary(url, headers),
             _ => return None,
         })
     }

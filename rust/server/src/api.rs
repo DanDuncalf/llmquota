@@ -231,10 +231,30 @@ impl App {
             ));
         };
         if crate::wants_text(url, h) {
-            return None; // text report: M1 task 5
+            return Some(self.quota_state_text(&st, url, h));
         }
         let provider = query_values(url, "provider");
         let filter = (provider.len() == 1 && !provider[0].is_empty()).then(|| provider[0].as_str());
         Some(express::json(h, 200, json::stringify(&self.quota_state_json(&st, filter))))
+    }
+}
+
+impl App {
+    fn text_report(&self, st: &Value, url: &str, h: &HeaderMap) -> Resp {
+        let color = matches!(query_values(url, "color").join(",").to_lowercase().as_str(), "1" | "true" | "yes");
+        let body = llmquota_core::text::render(st, &self.registry(), color, clock::now_ms());
+        express::send(h, 200, "text/plain; charset=utf-8", body.into_bytes())
+    }
+
+    /// `textHandler` for `/api/summary`.
+    pub(crate) fn summary(&self, url: &str, h: &HeaderMap) -> Resp {
+        match self.read_state() {
+            None => express::send(h, 503, "text/plain; charset=utf-8", "state.json not found or invalid — is the scraper running?\n".as_bytes().to_vec()),
+            Some(st) => self.text_report(&st, url, h),
+        }
+    }
+
+    pub(crate) fn quota_state_text(&self, st: &Value, url: &str, h: &HeaderMap) -> Resp {
+        self.text_report(st, url, h)
     }
 }
