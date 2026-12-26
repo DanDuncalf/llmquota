@@ -1,0 +1,213 @@
+{
+  "node": "v22.24.0",
+  "cases": [
+    {
+      "input": "{",
+      "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+    },
+    {
+      "input": "{\"a\":}",
+      "error": "Unexpected token '}', \"{\"a\":}\" is not valid JSON"
+    },
+    {
+      "input": "{\"a\":1,}",
+      "error": "Expected double-quoted property name in JSON at position 7 (line 1 column 8)"
+    },
+    {
+      "input": "{'a':1}",
+      "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+    },
+    {
+      "input": "nope",
+      "error": "Unexpected token 'o', \"nope\" is not valid JSON"
+    },
+    {
+      "input": "{\"a\":\"b",
+      "error": "Unterminated string in JSON at position 7 (line 1 column 8)"
+    },
+    {
+      "input": "{\"a\":\"\\u12\"}",
+      "error": "Bad Unicode escape in JSON at position 10 (line 1 column 11)"
+    },
+    {
+      "input": "",
+      "error": "Unexpected end of JSON input"
+    },
+    {
+      "input": "   ",
+      "error": "Unexpected end of JSON input"
+    },
+    {
+      "input": "[1,2",
+      "error": "Expected ',' or ']' after array element in JSON at position 4 (line 1 column 5)"
+    },
+    {
+      "input": "[1,]",
+      "error": "Unexpected token ']', \"[1,]\" is not valid JSON"
+    },
+    {
+      "input": "{\"a\" 1}",
+      "error": "Expected ':' after property name in JSON at position 5 (line 1 column 6)"
+    },
+    {
+      "input": "{\"a\":1 \"b\":2}",
+      "error": "Expected ',' or '}' after property value in JSON at position 7 (line 1 column 8)"
+    },
+    {
+      "input": "{\"a\":1}x",
+      "error": "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"
+    },
+    {
+      "input": "{\"a\":tru}",
+      "error": "Unexpected token '}', \"{\"a\":tru}\" is not valid JSON"
+    },
+    {
+      "input": "-",
+      "error": "No number after minus sign in JSON at position 1 (line 1 column 2)"
+    },
+    {
+      "input": "1.",
+      "error": "Unterminated fractional number in JSON at position 2 (line 1 column 3)"
+    },
+    {
+      "input": "1e",
+      "error": "Exponent part is missing a number in JSON at position 2 (line 1 column 3)"
+    },
+    {
+      "input": "\"a\nb\"",
+      "error": "Bad control character in string literal in JSON at position 2 (line 1 column 3)"
+    },
+    {
+      "input": "{\"a\":\"\\q\"}",
+      "error": "Bad escaped character in JSON at position 7 (line 1 column 8)"
+    },
+    {
+      "input": "{ \"id\": \"broken-json\", ",
+      "error": "Expected double-quoted property name in JSON at position 23 (line 1 column 24)"
+    },
+    {
+      "input": "[1 2]",
+      "error": "Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)"
+    },
+    {
+      "input": "{\"a\":[}",
+      "error": "Unexpected token '}', \"{\"a\":[}\" is not valid JSON"
+    },
+    {
+      "input": "{\"a\":{\"b\":1}",
+      "error": "Expected ',' or '}' after property value in JSON at position 12 (line 1 column 13)"
+    },
+    {
+      "input": "truex",
+      "error": "Unexpected non-whitespace character after JSON at position 4 (line 1 column 5)"
+    },
+    {
+      "input": "{1:2}",
+      "error": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+    },
+    {
+      "input": "[\"\\uZZZZ\"]",
+      "error": "Bad Unicode escape in JSON at position 4 (line 1 column 5)"
+    },
+    {
+      "input": "{\"a\":-}",
+      "error": "No number after minus sign in JSON at position 6 (line 1 column 7)"
+    },
+    {
+      "input": "{\"a\":01}",
+      "error": "Unexpected number in JSON at position 6 (line 1 column 7)"
+    },
+    {
+      "input": "\"abc",
+      "error": "Unterminated string in JSON at position 4 (line 1 column 5)"
+    },
+    {
+      "input": "{\"a\":nul}",
+      "error": "Unexpected token '}', \"{\"a\":nul}\" is not valid JSON"
+    },
+    {
+      "input": "[nan]",
+      "error": "Unexpected token 'a', \"[nan]\" is not valid JSON"
+    },
+    {
+      "input": "{\"a\":1}}",
+      "error": "Unexpected non-whitespace character after JSON at position 7 (line 1 column 8)"
+    },
+    {
+      "input": "123abc",
+      "error": "Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)"
+    },
+    {
+      "input": "\"x\"y",
+      "error": "Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)"
+    },
+    {
+      "input": "\n{\n\"a\":\n}",
+      "error": "Unexpected token '}', \"\n{\n\"a\":\n}\" is not valid JSON"
+    },
+    {
+      "input": "{\"é\":}",
+      "error": "Unexpected token '}', \"{\"é\":}\" is not valid JSON"
+    },
+    {
+      "input": "{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":}",
+      "error": "Unexpected token '}', ...\"aaaaaaaa\":}\" is not valid JSON"
+    },
+    {
+      "input": "{\"a\":}                                        ",
+      "error": "Unexpected token '}', \"{\"a\":}         \"... is not valid JSON"
+    },
+    {
+      "input": "                                        {\"a\":}",
+      "error": "Unexpected token '}', ...\"     {\"a\":}\" is not valid JSON"
+    },
+    {
+      "input": "{\"k\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"b\":}",
+      "error": "Unexpected token '}', ...\"xxxx\",\"b\":}\" is not valid JSON"
+    },
+    {
+      "input": "nopexxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "error": "Unexpected token 'o', \"nopexxxxxxx\"... is not valid JSON"
+    },
+    {
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "error": "Unexpected token 'x', \"xxxxxxxxxx\"... is not valid JSON"
+    },
+    {
+      "input": "[1,]         ",
+      "error": "Unexpected token ']', \"[1,]         \" is not valid JSON"
+    },
+    {
+      "input": "[1,]          ",
+      "error": "Unexpected token ']', \"[1,]          \" is not valid JSON"
+    },
+    {
+      "input": "[1,]           ",
+      "error": "Unexpected token ']', \"[1,]           \" is not valid JSON"
+    },
+    {
+      "input": "[1,]                    ",
+      "error": "Unexpected token ']', \"[1,]         \"... is not valid JSON"
+    },
+    {
+      "input": "[1,]                              ",
+      "error": "Unexpected token ']', \"[1,]         \"... is not valid JSON"
+    },
+    {
+      "input": "{\"pad\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"z\": nul}",
+      "error": "Unexpected token '}', ...\", \"z\": nul}\" is not valid JSON"
+    },
+    {
+      "input": "undefined",
+      "error": "\"undefined\" is not valid JSON"
+    },
+    {
+      "input": "é",
+      "error": "Unexpected token 'é', \"é\" is not valid JSON"
+    },
+    {
+      "input": "{\"a\":\"éé\",\"b\":}",
+      "error": "Unexpected token '}', \"{\"a\":\"éé\",\"b\":}\" is not valid JSON"
+    }
+  ]
+}
