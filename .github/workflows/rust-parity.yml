@@ -35,6 +35,13 @@ jobs:
           bin=target/debug/llmquotad
           [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquotad.exe
           cargo run -q -p llmquota-parity -- check --target "rust:$bin" --skip refresh-no-key
+      - name: Scraper parity (replayed upstreams, recorded from the TS scraper)
+        shell: bash
+        run: |
+          cargo build -p llmquota-cli --features llmquota-cli/parity
+          bin=target/debug/llmquota
+          [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquota.exe
+          cargo run -q -p llmquota-parity -- scrape check --target "rust:$bin"
       - name: Size budget (llmquotad must stay under 15 MB)
         shell: bash
         run: |

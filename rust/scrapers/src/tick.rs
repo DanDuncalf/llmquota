@@ -7,7 +7,8 @@ use crate::base::Bucket;
 use crate::cards::{finalize, reconcile, synthesize_unavailable};
 use crate::ctx::Ctx;
 use crate::providers;
-use crate::usage::build::{build, Input};
+use crate::usage::build::{build, AccountCatalog, Input};
+use crate::usage::catalogs::Catalog;
 use crate::usage::catalogs::Cache;
 use crate::usage::local::{rollup, Tracker};
 use crate::usage::deepseek_platform;
@@ -103,17 +104,28 @@ impl Engine {
             }
             None => Default::default(),
         };
-        let (raw, catalogs, monthly, platform) = {
+        let (raw, catalogs, monthly, platform, agy) = {
             let cache = &mut self.catalogs;
-            let (raw, (catalogs, monthly), platform) = tokio::join!(collect_card_buckets(ctx, &reg), async {
-                let c = cache.catalogs(ctx, &reg).await;
-                let m = cache.monthly(ctx).await;
-                (c, m)
-            }, deepseek_platform::fetch(ctx));
-            (raw, catalogs, monthly, platform)
+            let (raw, (catalogs, monthly), platform, agy) = tokio::join!(
+                collect_card_buckets(ctx, &reg),
+                async {
+                    let c = cache.catalogs(ctx, &reg).await;
+                    let m = cache.monthly(ctx).await;
+                    (c, m)
+                },
+                deepseek_platform::fetch(ctx),
+                crate::providers::gemini::fetch_model_catalogs(ctx)
+            );
+            (raw, catalogs, monthly, platform, agy)
         };
-        // shortcut: Antigravity per-account catalogs arrive with the gemini port (M4).
-        let account_catalogs = Vec::new();
+        let account_catalogs: Vec<AccountCatalog> = agy
+            .into_iter()
+            .map(|(account, (models, labels))| AccountCatalog {
+                provider: "gemini".into(),
+                account,
+                catalog: Catalog { models, source: "provider_api", labels: Some(labels), error: None },
+            })
+            .collect();
         let buckets = finalize(raw, |p| reg.find(p).map(|c| &c.value));
         let rolls = rollup(&local.events, now);
         let provider_models = build(

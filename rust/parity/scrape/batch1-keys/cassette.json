@@ -1,0 +1,473 @@
+[
+  {
+    "method": "GET",
+    "url": "https://api.deepseek.com/user/balance",
+    "status": 200,
+    "body": {
+      "is_available": true,
+      "balance_infos": [
+        {
+          "currency": "USD",
+          "available_balance": "12.345"
+        },
+        {
+          "currency": "CNY",
+          "total_balance": "88.1"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.deepseek.com/user/balance",
+    "status": 401,
+    "body": {
+      "error": "bad key"
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.deepseek.com/models",
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "deepseek-chat"
+        },
+        {
+          "id": "deepseek-reasoner"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://platform.deepseek.com/api/v0/usage/amount?month=12&year=2026",
+    "status": 200,
+    "body": {
+      "code": 0,
+      "data": {
+        "biz_code": 0,
+        "biz_data": {
+          "days": [
+            {
+              "date": "2026-12-20",
+              "data": [
+                {
+                  "model": "deepseek-chat",
+                  "usage": [
+                    {
+                      "type": "PROMPT_CACHE_HIT_TOKEN",
+                      "amount": "1000"
+                    },
+                    {
+                      "type": "PROMPT_CACHE_MISS_TOKEN",
+                      "amount": "250"
+                    },
+                    {
+                      "type": "RESPONSE_TOKEN",
+                      "amount": "75"
+                    },
+                    {
+                      "type": "REQUEST",
+                      "amount": "3"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.deepinfra.com/payment/usage?from=2026.11&to=2026.12",
+    "status": 200,
+    "body": {
+      "months": [
+        {
+          "period": "2026.12",
+          "items": [
+            {
+              "model": {
+                "model_name": "meta-llama/Llama-3.3-70B"
+              },
+              "cost": 123,
+              "units": 5000
+            },
+            {
+              "model": {
+                "model_name": "Qwen/Qwen3-Coder"
+              },
+              "cost": 456,
+              "units": 9000
+            }
+          ]
+        },
+        {
+          "period": "2026.11",
+          "items": [
+            {
+              "model": null,
+              "cost": 10
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.deepinfra.com/payment/checklist?compute_owed=true",
+    "status": 200,
+    "body": {
+      "stripe_balance": -4.93,
+      "recent": 0.5,
+      "suspended": false
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.deepinfra.com/v1/me/rate_limit",
+    "status": 200,
+    "body": {
+      "rate_limit": 200,
+      "tpm_rate_limit": 1500000
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.deepinfra.com/v1/openai/models",
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "meta-llama/Llama-3.3-70B"
+        },
+        {
+          "id": "Qwen/Qwen3-Coder"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.deepinfra.com/payment/usage/tokens?from=2026.11&to=2026.12",
+    "status": 200,
+    "body": {
+      "months": [
+        {
+          "period": "2026.12",
+          "items": [
+            {
+              "model": {
+                "model_name": "Qwen/Qwen3-Coder"
+              },
+              "units": 9000,
+              "cost": 456
+            },
+            {
+              "model": {
+                "model_name": "meta-llama/Llama-3.3-70B"
+              },
+              "units": 5000,
+              "cost": 123
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.kimi.com/coding/v1/usages",
+    "status": 200,
+    "body": {
+      "usages": {
+        "limit_5h": {
+          "used_ratio": 0.3333,
+          "reset_time": "2026-12-20T20:30:00Z"
+        },
+        "limit_7d": {
+          "used_ratio": 0.95,
+          "reset_time": "2026-12-24T00:00:00Z"
+        }
+      },
+      "booster_wallet": {
+        "balance": {
+          "unit": "UNIT_CURRENCY",
+          "amount": "500000000",
+          "amountLeft": "312345678"
+        },
+        "monthlyUsed": {
+          "priceInCents": "187"
+        },
+        "grantMoneyLeft": {
+          "priceInCents": "100"
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.kimi.com/coding/v1/models",
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "kimi-for-coding",
+          "display_name": "K2.8 Preview"
+        },
+        {
+          "id": "kimi-k2",
+          "display_name": "kimi-k2"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://www.kimi.ai/apiv2/kimi.gateway.membership.v2.MembershipService/GetSubscriptionStats",
+    "status": 200,
+    "body": {
+      "subscriptionBalance": {
+        "amountUsedRatio": "0.42",
+        "kimiCodeUsedRatio": 0.1234,
+        "expireTime": "2027-01-01T00:00:00Z"
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/usage",
+    "status": 200,
+    "body": {
+      "five_hour": {
+        "utilization": 37.55,
+        "resets_at": "2026-12-20T21:00:00Z"
+      },
+      "seven_day": {
+        "utilization": 81,
+        "resets_at": "2026-12-25T09:00:00Z"
+      },
+      "extra_usage": {
+        "is_enabled": true,
+        "monthly_limit": 5000,
+        "used_credits": 1234,
+        "decimal_places": 2
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.anthropic.com/api/oauth/organizations/org-uuid-1/prepaid/credits",
+    "status": 200,
+    "body": {
+      "balance": {
+        "credits": {
+          "amount_minor": 1867,
+          "exponent": 2
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.anthropic.com/v1/models?limit=100",
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "claude-opus-4-1",
+          "display_name": "Claude Opus 4.1"
+        },
+        {
+          "id": "claude-sonnet-4",
+          "display_name": "Claude Sonnet 4"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/usage",
+    "status": 200,
+    "body": {
+      "plan_type": "prolite",
+      "rate_limit": {
+        "primary_window": {
+          "used_percent": 12.34,
+          "limit_window_seconds": 18000,
+          "reset_after_seconds": 3600
+        },
+        "secondary_window": {
+          "used_percent": 55,
+          "limit_window_seconds": 604800,
+          "reset_at": 1798000000
+        }
+      },
+      "credits": {
+        "has_credits": true,
+        "balance": "42.5"
+      },
+      "spend_control": {
+        "individual_limit": {
+          "used": "10",
+          "limit": "100"
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+    "status": 200,
+    "body": {
+      "credits": [
+        {
+          "id": "rc2",
+          "status": "available",
+          "expires_at": "2027-02-01T00:00:00Z",
+          "title": "Reset B"
+        },
+        {
+          "id": "rc1",
+          "status": "available",
+          "expires_at": "2027-01-01T00:00:00Z",
+          "title": "Reset A",
+          "reset_type": "weekly"
+        },
+        {
+          "id": "rc0",
+          "status": "used"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://chatgpt.com/backend-api/subscriptions?account_id=acct-1",
+    "status": 200,
+    "body": {
+      "entitlement": {
+        "subscription_plan": "chatgptprolite",
+        "renews_at": "2027-01-05T03:00:00Z",
+        "billing_period": "monthly",
+        "scheduled_plan_change": {
+          "plan_type": "plus",
+          "changes_at": "2027-01-05T03:00:00Z"
+        }
+      },
+      "last_active_subscription": {
+        "will_renew": true
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
+    "status": 200,
+    "body": {
+      "paidTier": {
+        "id": "g1-pro-tier",
+        "name": "Google AI Pro"
+      },
+      "cloudaicompanionProject": "proj-123"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota",
+    "status": 200,
+    "body": {
+      "buckets": [
+        {
+          "modelId": "gemini-3-pro",
+          "remainingFraction": 0.6,
+          "resetTime": "2026-12-20T21:00:00Z",
+          "remainingAmount": "120"
+        },
+        {
+          "modelId": "gemini-3-flash",
+          "remainingFraction": 0.9,
+          "resetTime": "2026-12-20T21:00:00Z"
+        },
+        {
+          "modelId": "claude-sonnet-4-5",
+          "remainingFraction": 0.25,
+          "resetTime": "2026-12-26T00:00:00Z"
+        },
+        {
+          "modelId": "gpt-oss",
+          "remainingFraction": 1
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+    "status": 200,
+    "body": {
+      "groups": [
+        {
+          "displayName": "Gemini models",
+          "buckets": [
+            {
+              "remainingFraction": 0.5,
+              "window": "weekly",
+              "resetTime": "2026-12-27T00:00:00Z"
+            }
+          ]
+        },
+        {
+          "displayName": "Other Models",
+          "description": "misc",
+          "buckets": [
+            {
+              "remainingFraction": 0.8,
+              "displayName": "Daily cap"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
+    "status": 200,
+    "body": {
+      "models": {
+        "gemini-3-pro": {
+          "displayName": "Gemini 3 Pro"
+        },
+        "claude-sonnet-4-5": {
+          "displayName": "Claude Sonnet 4.5"
+        },
+        "tab_x": {
+          "displayName": "Tab"
+        },
+        "gemini-old": {
+          "displayName": "Old",
+          "disabled": true
+        }
+      },
+      "agentModelSorts": [
+        {
+          "groups": [
+            {
+              "modelIds": [
+                "claude-sonnet-4-5",
+                "gemini-3-pro",
+                "gemini-old"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

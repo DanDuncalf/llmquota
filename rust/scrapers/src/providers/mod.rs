@@ -4,6 +4,7 @@ pub mod chatgpt;
 pub mod claude;
 pub mod deepinfra;
 pub mod deepseek;
+pub mod gemini;
 pub mod kimi;
 pub mod util;
 
@@ -29,6 +30,7 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
         "deepinfra" => deepinfra::scrape(ctx).await,
         "deepseek" => deepseek::scrape(ctx).await,
         "moonshot" => kimi::scrape(ctx).await,
+        "gemini" => gemini::scrape(ctx).await,
         // shortcut: ported provider by provider in M4; until then the card
         // shows a clear failure rather than a silently different result.
         _ => Err(Error::msg("not ported to Rust yet")),

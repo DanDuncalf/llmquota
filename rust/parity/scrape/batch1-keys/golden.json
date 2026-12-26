@@ -1,0 +1,766 @@
+{
+  "exit_code": 0,
+  "state": {
+    "schema_version": 1,
+    "generated_at": "2026-12-20T18:00:00.000Z",
+    "source": "real",
+    "buckets": [
+      {
+        "model_id": "chatgpt-5h",
+        "provider": "openai",
+        "display_name": "ChatGPT Pro Lite · 5-hour session",
+        "window_label": "5h session",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 12.3,
+          "reset_in_seconds": 3600,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T19:00:00.000Z",
+          "limit_label": "Pro Lite plan"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Pro Lite plan · 2 banked resets",
+        "reset_credits": [
+          {
+            "id": "rc1",
+            "title": "Reset A",
+            "status": "available",
+            "reset_type": "weekly",
+            "expires_at": "2027-01-01T00:00:00Z"
+          },
+          {
+            "id": "rc2",
+            "title": "Reset B",
+            "status": "available",
+            "expires_at": "2027-02-01T00:00:00Z"
+          }
+        ],
+        "renewal": {
+          "at": "2027-01-05T03:00:00Z",
+          "cycle": "monthly",
+          "auto_renew": true,
+          "plan": "chatgptprolite",
+          "note": "plan changes to plus on 2027-01-05",
+          "source": "provider_api"
+        },
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 87.7
+      },
+      {
+        "model_id": "claude-5h",
+        "provider": "anthropic",
+        "display_name": "Claude · 5-hour session",
+        "window_label": "5h session",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 37.6,
+          "reset_in_seconds": 10800,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T21:00:00Z",
+          "limit_label": "OAuth (Claude Code token)"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "OAuth (Claude Code token)",
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 20.8
+      },
+      {
+        "model_id": "gemini-agy-gemini-5h",
+        "provider": "gemini",
+        "account": "agy@example.com",
+        "display_name": "Antigravity · Gemini · 5h session",
+        "window_label": "Gemini · 5h session",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 40,
+          "reset_in_seconds": 10800,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T21:00:00Z",
+          "limit_label": "Google AI Pro · 120 left"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "agy@example.com · Google AI Pro · Gemini pool",
+        "waste_risk": "HIGH",
+        "routing_priority": 5,
+        "waste_score": 20
+      },
+      {
+        "model_id": "chatgpt-weekly",
+        "provider": "openai",
+        "display_name": "ChatGPT Pro Lite · Weekly",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 55,
+          "reset_in_seconds": 210400,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-23T04:26:40.000Z",
+          "limit_label": "Pro Lite plan"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Pro Lite plan · 2 banked resets",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.7699619771863118
+      },
+      {
+        "model_id": "gemini-agy-gemini-weekly",
+        "provider": "gemini",
+        "account": "agy@example.com",
+        "display_name": "Antigravity · Gemini · Weekly",
+        "window_label": "Gemini · Weekly",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 50,
+          "reset_in_seconds": 540000,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-27T00:00:00Z",
+          "limit_label": "Google AI Pro"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "agy@example.com · Google AI Pro",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.3333333333333333
+      },
+      {
+        "model_id": "gemini-agy-claude-weekly",
+        "provider": "gemini",
+        "account": "agy@example.com",
+        "display_name": "Antigravity · Claude · Weekly",
+        "window_label": "Claude · Weekly",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 75,
+          "reset_in_seconds": 453600,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-26T00:00:00Z",
+          "limit_label": "Google AI Pro"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "agy@example.com · Google AI Pro · Claude pool",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.1984126984126984
+      },
+      {
+        "model_id": "claude-weekly",
+        "provider": "anthropic",
+        "display_name": "Claude · Weekly (all models)",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 81,
+          "reset_in_seconds": 399600,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-25T09:00:00Z",
+          "limit_label": "OAuth (Claude Code token)"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "OAuth (Claude Code token)",
+        "waste_risk": "LOW",
+        "routing_priority": 20,
+        "waste_score": 0.17117117117117117
+      },
+      {
+        "model_id": "gemini-agy-other-daily",
+        "provider": "gemini",
+        "account": "agy@example.com",
+        "display_name": "Antigravity · Other · Daily",
+        "window_label": "Other · Daily",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 20,
+          "reset_in_seconds": 0,
+          "limit_window_hours": 24,
+          "reset_unknown": true,
+          "limit_label": "Google AI Pro"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "agy@example.com · Google AI Pro",
+        "waste_risk": "NONE",
+        "routing_priority": 50,
+        "waste_score": 0
+      },
+      {
+        "model_id": "claude-backup",
+        "provider": "anthropic",
+        "display_name": "Claude · Usage credits (backup)",
+        "window_label": "backup balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 18.67,
+          "spend_usd": 12.34,
+          "backup_enabled": true,
+          "limit_label": "$50.00 monthly cap"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Claude usage credits (used after the plan quota)",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "chatgpt-backup",
+        "provider": "openai",
+        "display_name": "ChatGPT · Credits (backup)",
+        "window_label": "backup balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_credits": 42.5,
+          "backup_enabled": true,
+          "limit_label": "extra usage credits · 10/100 monthly cap"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "ChatGPT backup credits (used after the plan quota)",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "kimi-backup",
+        "provider": "moonshot",
+        "display_name": "Kimi · Booster wallet (backup)",
+        "window_label": "backup balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 4.12,
+          "backup_enabled": true,
+          "limit_label": "$5.00 reserved · incl. $1.00 bonus · $1.87 used 2026-12"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Kimi backup balance (used after the plan quota)",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "deepinfra-spend",
+        "provider": "deepinfra",
+        "display_name": "DeepInfra · Metered",
+        "window_label": "balance & spend",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 4.43,
+          "spend_usd": 5.79,
+          "spend_period_label": "2026.12",
+          "limit_label": "month to date"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "2026.12: $5.79 spent (MTD) · $4.43 prepaid credits · top: Qwen3-Coder ($4.56) · 200 rpm / 1500k tpm",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "deepseek-balance",
+        "provider": "deepseek",
+        "account": "key ····-one",
+        "display_name": "DeepSeek · Metered balance — key ····-one",
+        "window_label": "metered balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 12.345,
+          "limit_label": "Pay-as-you-go · prepaid"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "$12.35 USD available · ¥88.10",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "kimi-5h",
+        "provider": "moonshot",
+        "display_name": "Moonshot · 5-hour session",
+        "window_label": "5h session",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 33.3,
+          "reset_in_seconds": 9000,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T20:30:00Z",
+          "limit_label": "Code Plan"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Code Plan",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "kimi-weekly",
+        "provider": "moonshot",
+        "display_name": "Moonshot · Weekly",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 95,
+          "reset_in_seconds": 280800,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-24T00:00:00Z",
+          "limit_label": "Code Plan"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Code Plan",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "kimi-monthly",
+        "provider": "moonshot",
+        "display_name": "Moonshot · Monthly",
+        "window_label": "Monthly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 42,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 720,
+          "resets_at": "2027-01-01T00:00:00Z",
+          "limit_label": "Code Plan · Code 12.3%"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Code Plan · Code 12.3%",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "deepseek-balance",
+        "provider": "deepseek",
+        "account": "work",
+        "display_name": "DeepSeek",
+        "window_label": "metered balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "DeepSeek key rejected",
+        "unavailable": true,
+        "unavailable_reason": "DeepSeek key rejected",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      }
+    ],
+    "provider_models": [
+      {
+        "provider": "anthropic",
+        "catalog": [
+          "claude-opus-4-1",
+          "claude-sonnet-4"
+        ],
+        "catalog_labels": {
+          "claude-opus-4-1": "Claude Opus 4.1",
+          "claude-sonnet-4": "Claude Sonnet 4"
+        },
+        "catalog_source": "provider_api",
+        "usage": [],
+        "usage_source": "none"
+      },
+      {
+        "provider": "openai",
+        "catalog": [],
+        "catalog_source": "observed",
+        "usage": [],
+        "usage_source": "none",
+        "note": "catalog inferred from local usage (no public model list for this provider)"
+      },
+      {
+        "provider": "moonshot",
+        "catalog": [
+          "kimi-for-coding",
+          "kimi-k2"
+        ],
+        "catalog_labels": {
+          "kimi-for-coding": "K2.8 Preview"
+        },
+        "catalog_source": "provider_api",
+        "usage": [],
+        "usage_source": "none"
+      },
+      {
+        "provider": "deepinfra",
+        "catalog": [
+          "Qwen/Qwen3-Coder",
+          "meta-llama/Llama-3.3-70B"
+        ],
+        "catalog_source": "provider_api",
+        "usage": [],
+        "usage_source": "deepinfra billing API (monthly)",
+        "monthly": {
+          "period": "2026.12",
+          "total_tokens": 14000,
+          "models": [
+            {
+              "model": "Qwen/Qwen3-Coder",
+              "tokens": 9000,
+              "cost_usd": 4.56
+            },
+            {
+              "model": "meta-llama/Llama-3.3-70B",
+              "tokens": 5000,
+              "cost_usd": 1.23
+            }
+          ]
+        }
+      },
+      {
+        "provider": "deepseek",
+        "catalog": [
+          "deepseek-chat",
+          "deepseek-reasoner"
+        ],
+        "catalog_source": "provider_api",
+        "usage": [
+          {
+            "model": "deepseek-chat",
+            "windows": {
+              "h1": {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "total": 0,
+                "requests": 0
+              },
+              "h5": {
+                "input": 0,
+                "output": 0,
+                "cache_read": 0,
+                "cache_write": 0,
+                "total": 0,
+                "requests": 0
+              },
+              "h24": {
+                "input": 250,
+                "output": 75,
+                "cache_read": 1000,
+                "cache_write": 0,
+                "total": 1325,
+                "requests": 3
+              }
+            },
+            "last_seen": "2026-12-20T18:00:00.000Z",
+            "in_catalog": true
+          }
+        ],
+        "usage_source": "platform usage API (today)",
+        "last_activity": "2026-12-20T18:00:00.000Z",
+        "note": "platform usage is a calendar-day bucket (today), not a rolling 24h; 1h/5h unavailable"
+      },
+      {
+        "provider": "gemini",
+        "account": "agy@example.com",
+        "catalog": [
+          "gemini-3-pro",
+          "claude-sonnet-4-5"
+        ],
+        "catalog_labels": {
+          "gemini-3-pro": "Gemini 3 Pro",
+          "claude-sonnet-4-5": "Claude Sonnet 4.5"
+        },
+        "catalog_source": "provider_api",
+        "usage": [],
+        "usage_source": "none"
+      }
+    ],
+    "usage_pulse": {
+      "bucket_ms": 15000,
+      "buckets": 60,
+      "providers": [
+        {
+          "provider": "anthropic",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "deepinfra",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "deepseek",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "gemini",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "moonshot",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "openai",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        }
+      ]
+    }
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://api.anthropic.com/api/oauth/organizations/org-uuid-1/prepaid/credits",
+      "headers": {
+        "authorization": "<19 chars>",
+        "content-type": "application/json",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.anthropic.com/api/oauth/usage",
+      "headers": {
+        "authorization": "<19 chars>",
+        "content-type": "application/json",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.anthropic.com/v1/models?limit=100",
+      "headers": {
+        "authorization": "<19 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/payment/checklist?compute_owed=true",
+      "headers": {
+        "authorization": "<13 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/payment/usage/tokens?from=2026.11&to=2026.12",
+      "headers": {
+        "authorization": "<13 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/payment/usage?from=2026.11&to=2026.12",
+      "headers": {
+        "authorization": "<13 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/v1/me/rate_limit",
+      "headers": {
+        "authorization": "<13 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/v1/openai/models",
+      "headers": {
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepseek.com/models",
+      "headers": {
+        "authorization": "<16 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepseek.com/user/balance",
+      "headers": {
+        "authorization": "<16 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepseek.com/user/balance",
+      "headers": {
+        "authorization": "<16 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.kimi.com/coding/v1/models",
+      "headers": {
+        "authorization": "<18 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.kimi.com/coding/v1/usages",
+      "headers": {
+        "authorization": "<18 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://chatgpt.com/backend-api/subscriptions?account_id=acct-1",
+      "headers": {
+        "authorization": "<37 chars>",
+        "user-agent": "llmquota/0.14.1 (personal local usage tracker)",
+        "accept": "*/*"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
+      "headers": {
+        "authorization": "<37 chars>",
+        "user-agent": "llmquota/0.14.1 (personal local usage tracker)",
+        "accept": "*/*"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://chatgpt.com/backend-api/wham/usage",
+      "headers": {
+        "authorization": "<37 chars>",
+        "user-agent": "llmquota/0.14.1 (personal local usage tracker)",
+        "accept": "*/*"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://platform.deepseek.com/api/v0/usage/amount?month=12&year=2026",
+      "headers": {
+        "authorization": "<14 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "POST",
+      "url": "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
+      "headers": {
+        "authorization": "<15 chars>",
+        "content-type": "application/json",
+        "user-agent": "antigravity/cli/1.6.4 (aidev_client; os_type=windows; arch=amd64; auth_method=consumer)",
+        "accept": "*/*"
+      },
+      "body": "{\"metadata\":{\"ideType\":\"ANTIGRAVITY\",\"ideName\":\"antigravity\",\"platform\":\"WINDOWS_AMD64\",\"pluginType\":\"GEMINI\"}}"
+    },
+    {
+      "method": "POST",
+      "url": "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+      "headers": {
+        "authorization": "<15 chars>",
+        "content-type": "application/json",
+        "user-agent": "antigravity/cli/1.6.4 (aidev_client; os_type=windows; arch=amd64; auth_method=consumer)",
+        "accept": "*/*"
+      },
+      "body": "{\"project\":\"proj-123\"}"
+    },
+    {
+      "method": "POST",
+      "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
+      "headers": {
+        "authorization": "<15 chars>",
+        "content-type": "application/json",
+        "user-agent": "antigravity/cli/1.6.4 (aidev_client; os_type=windows; arch=amd64; auth_method=consumer)",
+        "accept": "*/*"
+      },
+      "body": "{}"
+    },
+    {
+      "method": "POST",
+      "url": "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota",
+      "headers": {
+        "authorization": "<15 chars>",
+        "content-type": "application/json",
+        "user-agent": "antigravity/cli/1.6.4 (aidev_client; os_type=windows; arch=amd64; auth_method=consumer)",
+        "accept": "*/*"
+      },
+      "body": "{\"project\":\"proj-123\"}"
+    },
+    {
+      "method": "POST",
+      "url": "https://www.kimi.ai/apiv2/kimi.gateway.membership.v2.MembershipService/GetSubscriptionStats",
+      "headers": {
+        "authorization": "<22 chars>",
+        "content-type": "application/json",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": "{}"
+    }
+  ],
+  "shim_calls": [],
+  "data_changes": {
+    "alerts.json": {
+      "before": null,
+      "after": "{\n  \"fired\": [\n    \"threshold:kimi-weekly\"\n  ]\n}"
+    },
+    "claude-usage-cache.json": {
+      "before": null,
+      "after": "{\n  \"fetched_at\": \"2026-12-20T18:00:00.000Z\",\n  \"source\": \"OAuth (Claude Code token)\",\n  \"usage\": {\n    \"five_hour\": {\n      \"utilization\": 37.55,\n      \"resets_at\": \"2026-12-20T21:00:00Z\"\n    },\n    \"seven_day\": {\n      \"utilization\": 81,\n      \"resets_at\": \"2026-12-25T09:00:00Z\"\n    },\n    \"extra_usage\": {\n      \"is_enabled\": true,\n      \"monthly_limit\": 5000,\n      \"used_credits\": 1234,\n      \"decimal_places\": 2\n    },\n    \"prepaid\": {\n      \"balance\": {\n        \"credits\": {\n          \"amount_minor\": 1867,\n          \"exponent\": 2\n        }\n      }\n    }\n  }\n}"
+    }
+  },
+  "home_changes": {}
+}
