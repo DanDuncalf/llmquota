@@ -1,6 +1,6 @@
-LLMQUOTA  ·  Multi-LLM Fleet  ·  v0.14.0
+LLMQUOTA  ·  Multi-LLM Fleet  ·  v<VERSION>
 ==============================================================================================
-source: mock    generated: 2026-12-20T18:00:00.000Z (now ago)    providers: 6    windows: 16
+source: real    generated: 2026-12-20T18:00:00.000Z (now ago)    providers: 6    windows: 21
 
 PROVIDERS    Claude, ChatGPT, Antigravity, Kimi, DeepInfra, DeepSeek
 CRITICAL     Antigravity
@@ -21,10 +21,11 @@ CLAUDE  (anthropic)
 
 CHATGPT  (openai)
   https://chatgpt.com/
-  renewal date not set
+  renews 2027-01-01 (in 11d 9h) · monthly
   5h session        [1;91mCOOLDOWN   [0m    91.5% [#########-]    1h 15m  Plus plan
   Weekly            [1;91mCOOLDOWN   [0m    99.0% [##########]     6d 6h  Plus plan
   backup balance    [1;34mMETERED    [0m  250 credits · extra usage credits
+  Monthly           [1;32mMODERATE   [0m    18.5% [##--------]    11d 9h  Plus plan
   usage-limit resets: 3 available
     Full reset (Weekly + 5 hr)     expires 2026-12-23 (in 3d 0h)
     Full reset (Weekly + 5 hr)     expires 2026-12-30 (in 10d 0h)
@@ -42,6 +43,10 @@ ANTIGRAVITY · second@example.com  (gemini)
   Gemini 2.5 Pro    [1;32mMODERATE   [0m    68.8% [#######---]     6h 6m  Gemini Code Assist · mock
   Gemini 2.5 Flash  [1;91mCRITICAL   [0m    19.7% [##--------]   19h 15m  Gemini Code Assist · mock
 
+ANTIGRAVITY  (gemini)
+  https://antigravity.google.com/remote
+  runtime           [36mINFO       [0m  3 models loaded
+
 KIMI  (moonshot)
   https://www.kimi.ai/settings/subscription?tab=quota
   renewal date not set
@@ -49,14 +54,23 @@ KIMI  (moonshot)
   Weekly            [1;91mCOOLDOWN   [0m    99.1% [##########]     6d 6h  Code Plan
   Monthly           [1;91mCOOLDOWN   [0m    99.1% [##########]    11d 6h  Code Plan
   backup balance    [1;34mMETERED    [0m  $4.87 balance · $10.00 reserved · $5.13 used 2026-10
+  Monthly           [1;90mNONE       [0m    37.5% [####------]   unknown  Pro plan
 
 DEEPINFRA  (deepinfra)
   https://deepinfra.com/dash/usage
   balance & spend   [1;34mMETERED    [0m  $15.50 available · $0.05 spent · Pay-as-you-go · month to date
 
+DEEPINFRA · team  (deepinfra)
+  https://deepinfra.com/dash/usage
+  credits           [1;34mMETERED    [0m  $87.75 available · $12.25 spent
+
 DEEPSEEK  (deepseek)
   https://platform.deepseek.com/usage
   metered balance   [1;34mMETERED    [0m  $20.80 balance · Pay-as-you-go · prepaid
+
+DEEPSEEK · second key  (deepseek)
+  https://platform.deepseek.com/usage
+  metered balance   UNAVAILABLE  HTTP 401 from DeepSeek: key rejected
 
 -- token usage per model (rolling 1h / 5h / 24h) ----------------------------------------------
 
@@ -94,7 +108,7 @@ DEEPSEEK  (2 models · from provider API)
   note: Mock generator
 
 ==============================================================================================
-summary: 16 windows · 3 critical · 0 high · 7 cooldown · 0 unavailable · 5 metered
+summary: 21 windows · 3 critical · 0 high · 7 cooldown · 1 unavailable · 6 metered
 next   : -> Gemini · Gemini 2.5 Pro (gemini) — CRITICAL, 63.6% free, resets in 9h 0m
 
 (JSON: /api/quota-state   ·   text: /api/quota-state?format=text or /api/summary   ·   color: add &color=1)

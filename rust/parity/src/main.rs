@@ -254,6 +254,7 @@ fn main() -> ExitCode {
         }
     };
     let repo = repo_root();
+    normalize::init_version(&repo);
     let result = match args.cmd.as_str() {
         "record" => record(&args, &repo).map(|_| 0),
         "check" => check(&args, &repo),

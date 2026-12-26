@@ -1,4 +1,4 @@
-LLMQUOTA  ·  Multi-LLM Fleet  ·  v0.14.0
+LLMQUOTA  ·  Multi-LLM Fleet  ·  v<VERSION>
 ==============================================================================================
 source: mock    generated: 2026-12-20T18:00:00.000Z (now ago)    providers: 6    windows: 16
 
@@ -15,16 +15,16 @@ UNAVAILABLE  —
 CLAUDE  (anthropic)
   https://claude.ai/settings/usage
   renewal date not set
-  5h session        COOLDOWN       95.8% [##########]       52m  Pro plan
-  Weekly            COOLDOWN       98.8% [##########]     6d 6h  Pro plan
-  backup balance    METERED      $12.50 balance · $25.00 monthly cap
+  5h session        [1;91mCOOLDOWN   [0m    95.8% [##########]       52m  Pro plan
+  Weekly            [1;91mCOOLDOWN   [0m    98.8% [##########]     6d 6h  Pro plan
+  backup balance    [1;34mMETERED    [0m  $12.50 balance · $25.00 monthly cap
 
 CHATGPT  (openai)
   https://chatgpt.com/
   renewal date not set
-  5h session        COOLDOWN       91.5% [#########-]    1h 15m  Plus plan
-  Weekly            COOLDOWN       99.0% [##########]     6d 6h  Plus plan
-  backup balance    METERED      250 credits · extra usage credits
+  5h session        [1;91mCOOLDOWN   [0m    91.5% [#########-]    1h 15m  Plus plan
+  Weekly            [1;91mCOOLDOWN   [0m    99.0% [##########]     6d 6h  Plus plan
+  backup balance    [1;34mMETERED    [0m  250 credits · extra usage credits
   usage-limit resets: 3 available
     Full reset (Weekly + 5 hr)     expires 2026-12-23 (in 3d 0h)
     Full reset (Weekly + 5 hr)     expires 2026-12-30 (in 10d 0h)
@@ -33,30 +33,30 @@ CHATGPT  (openai)
 ANTIGRAVITY · you@example.com  (gemini)   * has next pick
   https://antigravity.google.com/remote
   renewal date not set
-  Gemini 2.5 Pro    CRITICAL       36.4% [####------]     9h 0m  Gemini Code Assist · mock  <== NEXT
-  Gemini 2.5 Flash  CRITICAL       36.4% [####------]   12h 39m  Gemini Code Assist · mock
+  Gemini 2.5 Pro    [1;91mCRITICAL   [0m    36.4% [####------]     9h 0m  Gemini Code Assist · mock  <== NEXT
+  Gemini 2.5 Flash  [1;91mCRITICAL   [0m    36.4% [####------]   12h 39m  Gemini Code Assist · mock
 
 ANTIGRAVITY · second@example.com  (gemini)
   https://antigravity.google.com/remote
   renewal date not set
-  Gemini 2.5 Pro    MODERATE       68.8% [#######---]     6h 6m  Gemini Code Assist · mock
-  Gemini 2.5 Flash  CRITICAL       19.7% [##--------]   19h 15m  Gemini Code Assist · mock
+  Gemini 2.5 Pro    [1;32mMODERATE   [0m    68.8% [#######---]     6h 6m  Gemini Code Assist · mock
+  Gemini 2.5 Flash  [1;91mCRITICAL   [0m    19.7% [##--------]   19h 15m  Gemini Code Assist · mock
 
 KIMI  (moonshot)
   https://www.kimi.ai/settings/subscription?tab=quota
   renewal date not set
-  5h session        COOLDOWN       84.3% [########--]       38m  Code Plan
-  Weekly            COOLDOWN       99.1% [##########]     6d 6h  Code Plan
-  Monthly           COOLDOWN       99.1% [##########]    11d 6h  Code Plan
-  backup balance    METERED      $4.87 balance · $10.00 reserved · $5.13 used 2026-10
+  5h session        [1;91mCOOLDOWN   [0m    84.3% [########--]       38m  Code Plan
+  Weekly            [1;91mCOOLDOWN   [0m    99.1% [##########]     6d 6h  Code Plan
+  Monthly           [1;91mCOOLDOWN   [0m    99.1% [##########]    11d 6h  Code Plan
+  backup balance    [1;34mMETERED    [0m  $4.87 balance · $10.00 reserved · $5.13 used 2026-10
 
 DEEPINFRA  (deepinfra)
   https://deepinfra.com/dash/usage
-  balance & spend   METERED      $15.50 available · $0.05 spent · Pay-as-you-go · month to date
+  balance & spend   [1;34mMETERED    [0m  $15.50 available · $0.05 spent · Pay-as-you-go · month to date
 
 DEEPSEEK  (deepseek)
   https://platform.deepseek.com/usage
-  metered balance   METERED      $20.80 balance · Pay-as-you-go · prepaid
+  metered balance   [1;34mMETERED    [0m  $20.80 balance · Pay-as-you-go · prepaid
 
 -- token usage per model (rolling 1h / 5h / 24h) ----------------------------------------------
 

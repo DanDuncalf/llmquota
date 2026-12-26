@@ -1,4 +1,4 @@
-LLMQUOTA  ·  Multi-LLM Fleet  ·  v0.14.0
+LLMQUOTA  ·  Multi-LLM Fleet  ·  v<VERSION>
 ==============================================================================================
 source: real    generated: 2026-12-20T18:00:00.000Z (now ago)    providers: 6    windows: 21
 

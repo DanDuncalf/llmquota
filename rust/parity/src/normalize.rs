@@ -1,13 +1,33 @@
-//! The declared normalizations (and nothing else): the sandbox root path, and
+//! The declared normalizations (and nothing else): the sandbox root path, the
+//! app version in `v<version>` labels, and
 //! the path prefix of Node stack frames on Express's malformed-JSON page.
 
 use sha1::{Digest, Sha1};
+use std::sync::OnceLock;
+
+/// The app version (`package.json`), shown as `v<version>` in text reports.
+/// Every push bumps it, so goldens hold `v<VERSION>` instead.
+pub static VERSION: OnceLock<String> = OnceLock::new();
+
+/// Read `package.json` `version` once for `text`.
+pub fn init_version(repo: &std::path::Path) {
+    let v = std::fs::read_to_string(repo.join("package.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|j| j["version"].as_str().map(str::to_string));
+    if let Some(v) = v {
+        let _ = VERSION.set(v);
+    }
+}
 
 /// Replace every spelling of the sandbox root (raw, canonical, and their
 /// JSON-escaped forms for Windows backslashes) with `<ROOT>`, then mask stack
 /// frame prefixes up to `node_modules`.
 pub fn text(s: &str, roots: &[String]) -> String {
-    let mut out = s.to_string();
+    let mut out = match VERSION.get() {
+        Some(v) => s.replace(&format!("v{v}"), "v<VERSION>"),
+        None => s.to_string(),
+    };
     let mut spellings: Vec<String> = Vec::new();
     for r in roots {
         spellings.push(r.clone());

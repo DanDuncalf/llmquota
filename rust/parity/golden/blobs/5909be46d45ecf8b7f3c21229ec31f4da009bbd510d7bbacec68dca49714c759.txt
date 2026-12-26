@@ -1,16 +1,26 @@
-LLMQUOTA  ·  Multi-LLM Fleet  ·  v0.14.0
+LLMQUOTA  ·  Multi-LLM Fleet  ·  v<VERSION>
 ==============================================================================================
-source: real    generated: 2026-12-20T18:00:00.000Z (now ago)    providers: 6    windows: 21
+source: real    generated: 2026-12-20T18:00:00.000Z (now ago)    providers: 5    windows: 17
 
-PROVIDERS    Claude, ChatGPT, Antigravity, Kimi, DeepInfra, DeepSeek
+PROVIDERS    DeepSeek (override), Claude, Antigravity, Kimi, DeepInfra
 CRITICAL     Antigravity
 HIGH         —
-COOLDOWN     Claude, ChatGPT, Kimi
-PAID BACKUP  ChatGPT
-METERED      Claude, ChatGPT, Kimi, DeepInfra, DeepSeek
+COOLDOWN     Claude, Kimi
+PAID BACKUP  —
+METERED      DeepSeek (override), Claude, Kimi, DeepInfra
 UNAVAILABLE  —
 
 -- quota windows ----------------------------------------------------------------------------
+
+DEEPSEEK (OVERRIDE)  (deepseek)
+  https://platform.deepseek.com/usage
+  renews 2026-12-30 (in 9d 14h) · monthly
+  metered balance   [1;34mMETERED    [0m  $20.80 balance · Pay-as-you-go · prepaid
+
+DEEPSEEK (OVERRIDE) · second key  (deepseek)
+  https://platform.deepseek.com/usage
+  renews 2026-12-30 (in 9d 14h) · monthly
+  metered balance   UNAVAILABLE  HTTP 401 from DeepSeek: key rejected
 
 CLAUDE  (anthropic)
   https://claude.ai/settings/usage
@@ -18,18 +28,6 @@ CLAUDE  (anthropic)
   5h session        [1;91mCOOLDOWN   [0m    95.8% [##########]       52m  Pro plan
   Weekly            [1;91mCOOLDOWN   [0m    98.8% [##########]     6d 6h  Pro plan
   backup balance    [1;34mMETERED    [0m  $12.50 balance · $25.00 monthly cap
-
-CHATGPT  (openai)
-  https://chatgpt.com/
-  renews 2027-01-01 (in 11d 9h) · monthly
-  5h session        [1;91mCOOLDOWN   [0m    91.5% [#########-]    1h 15m  Plus plan
-  Weekly            [1;91mCOOLDOWN   [0m    99.0% [##########]     6d 6h  Plus plan
-  backup balance    [1;34mMETERED    [0m  250 credits · extra usage credits
-  Monthly           [1;32mMODERATE   [0m    18.5% [##--------]    11d 9h  Plus plan
-  usage-limit resets: 3 available
-    Full reset (Weekly + 5 hr)     expires 2026-12-23 (in 3d 0h)
-    Full reset (Weekly + 5 hr)     expires 2026-12-30 (in 10d 0h)
-    Full reset (Weekly + 5 hr)     expires 2027-01-07 (in 18d 0h)
 
 ANTIGRAVITY · you@example.com  (gemini)   * has next pick
   https://antigravity.google.com/remote
@@ -64,14 +62,6 @@ DEEPINFRA · team  (deepinfra)
   https://deepinfra.com/dash/usage
   credits           [1;34mMETERED    [0m  $87.75 available · $12.25 spent
 
-DEEPSEEK  (deepseek)
-  https://platform.deepseek.com/usage
-  metered balance   [1;34mMETERED    [0m  $20.80 balance · Pay-as-you-go · prepaid
-
-DEEPSEEK · second key  (deepseek)
-  https://platform.deepseek.com/usage
-  metered balance   UNAVAILABLE  HTTP 401 from DeepSeek: key rejected
-
 -- token usage per model (rolling 1h / 5h / 24h) ----------------------------------------------
 
 CLAUDE  (4 models · observed in local logs)
@@ -79,12 +69,6 @@ CLAUDE  (4 models · observed in local logs)
   claude-opus-5                    390k      1.14M       4.34M  35
   claude-sonnet-5                  189k       834k       2.51M  14
   (+2 catalog models with no traffic: claude-haiku-4-6, claude-fable-5)
-  note: Mock generator
-
-CHATGPT  (3 models · observed in local logs)
-  model                              1h         5h         24h  reqs(24h)
-  gpt-6-astra                      180k       700k       1.08M  22
-  (+2 catalog models with no traffic: gpt-5.3-codex, gpt-5.6-luna)
   note: Mock generator
 
 ANTIGRAVITY  (0 models · catalog unavailable)
@@ -101,14 +85,14 @@ DEEPINFRA  (3 models · from provider API)
   no usage in the last 24h · Mock generator
   monthly (MOCK): 24.00M tokens · Kimi-K3 18.00M, DeepSeek-V4 6.00M
 
-DEEPSEEK  (2 models · from provider API)
+DEEPSEEK (OVERRIDE)  (2 models · from provider API)
   model                              1h         5h         24h  reqs(24h)
   deepseek-v4-pro                   36k        78k        254k  9
   (+1 catalog model with no traffic: deepseek-flash)
   note: Mock generator
 
 ==============================================================================================
-summary: 21 windows · 3 critical · 0 high · 7 cooldown · 1 unavailable · 6 metered
+summary: 17 windows · 3 critical · 0 high · 5 cooldown · 1 unavailable · 5 metered
 next   : -> Gemini · Gemini 2.5 Pro (gemini) — CRITICAL, 63.6% free, resets in 9h 0m
 
 (JSON: /api/quota-state   ·   text: /api/quota-state?format=text or /api/summary   ·   color: add &color=1)
