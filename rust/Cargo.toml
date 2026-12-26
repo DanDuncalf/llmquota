@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["parity", "core", "scrapers", "server", "daemon", "cli"]
+members = ["parity", "core", "scrapers", "server", "daemon", "cli", "platform"]
 
 [workspace.package]
 edition = "2021"

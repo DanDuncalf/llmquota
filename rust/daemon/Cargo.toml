@@ -10,6 +10,7 @@ description = "llmquota per-user daemon: HTTP server and scraper loop"
 llmquota-server = { path = "../server" }
 llmquota-core = { path = "../core" }
 llmquota-scrapers = { path = "../scrapers" }
+llmquota-platform = { path = "../platform" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 jiff = "0.2"
 

@@ -1,47 +1,48 @@
 //! `llmquota stop`: ask the running daemon to quit cleanly (replaces
-//! scripts/stop-service.cmd). Reads the pid from `<data>/llmquotad.lock`.
-//! shortcut: on Windows this ends the process with taskkill until the daemon's
-//! named stop event lands with the tray (M6), so the logon task may restart it.
+//! scripts/stop-service.cmd). On macOS and Linux it sends SIGTERM to the pid
+//! in `<data>/llmquotad.lock`; on Windows it sets the daemon's named stop
+//! event, because a forced kill counts as a failure and the logon task would
+//! restart it (and the locked file cannot be read there anyway).
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+/// Ask the daemon for `data` to stop. None: no daemon is running.
 #[cfg(unix)]
-fn terminate(pid: u32) -> bool {
+fn ask_to_stop(lock: &Path, _data: &Path) -> Option<String> {
     unsafe extern "C" {
         fn kill(pid: i32, sig: i32) -> i32;
     }
-    unsafe { kill(pid as i32, 15) == 0 }
+    let pid = std::fs::read_to_string(lock).ok()?.trim().parse::<i32>().ok()?;
+    (unsafe { kill(pid, 15) } == 0).then(|| format!("pid {pid}"))
 }
 
 #[cfg(windows)]
-fn terminate(pid: u32) -> bool {
-    use std::os::windows::process::CommandExt;
-    std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success())
+fn ask_to_stop(_lock: &Path, data: &Path) -> Option<String> {
+    llmquota_platform::stop::signal(data).then(|| "the daemon".to_string())
 }
 
 pub fn run() -> ExitCode {
     let layout = llmquota_core::paths::Layout::current();
     let lock = layout.data.join("llmquotad.lock");
-    let pid = std::fs::read_to_string(&lock).ok().and_then(|t| t.trim().parse::<u32>().ok());
-    let Some(pid) = pid else {
-        println!("llmquota: no daemon is running for {}", layout.data.display());
+    let Some(who) = ask_to_stop(&lock, &layout.data) else {
+        // A lock left by a crash is not held by anyone; tidy it.
+        if std::fs::remove_file(&lock).is_ok() {
+            println!("llmquota: no daemon is running for {} (removed a stale lock)", layout.data.display());
+        } else {
+            println!("llmquota: no daemon is running for {}", layout.data.display());
+        }
         return ExitCode::SUCCESS;
     };
-    if !terminate(pid) {
-        println!("llmquota: no daemon is running for {} (stale lock)", layout.data.display());
-        let _ = std::fs::remove_file(&lock);
-        return ExitCode::SUCCESS;
-    }
     let deadline = Instant::now() + Duration::from_secs(10);
     while lock.exists() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(100));
     }
-    if lock.exists() && cfg!(unix) {
-        eprintln!("llmquota: the daemon (pid {pid}) did not stop within 10 s");
+    if lock.exists() {
+        eprintln!("llmquota: {who} did not stop within 10 s");
         return ExitCode::from(1);
     }
-    let _ = std::fs::remove_file(&lock);
     println!("Stopped LLM Quota Dashboard.");
     ExitCode::SUCCESS
 }

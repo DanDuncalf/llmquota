@@ -1,0 +1,199 @@
+//! The tray: a notification-area icon on Windows, a menu bar extra on macOS
+//! (no Dock icon) and a StatusNotifierItem on Linux, all with one menu.
+//!
+//! `run` blocks the calling thread (the main thread on Windows and macOS)
+//! until Quit is chosen or `stop` is set by the daemon.
+//! shortcut: Allow LAN Connections and Copy Network URL join this menu with
+//! LAN mode (M8).
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+pub struct TrayConfig {
+    /// `http://127.0.0.1:<port>/`
+    pub url: String,
+    /// The daemon executable that Launch at Login starts.
+    pub daemon_exe: PathBuf,
+    /// `llmquota-app`, when it sits next to the daemon.
+    pub viewer_exe: Option<PathBuf>,
+}
+
+pub const TITLE: &str = "LLM Quota Dashboard";
+
+fn open_browser(cfg: &TrayConfig) {
+    if let Err(e) = crate::open_url(&cfg.url) {
+        eprintln!("tray: cannot open {}: {e}", cfg.url);
+    }
+}
+
+fn open_viewer(cfg: &TrayConfig) {
+    match &cfg.viewer_exe {
+        Some(exe) => {
+            if let Err(e) = crate::spawn_detached(exe, &[]) {
+                eprintln!("tray: cannot start {}: {e}", exe.display());
+            }
+        }
+        None => open_browser(cfg),
+    }
+}
+
+/// Flip Launch at Login and return what the OS now says.
+fn toggle_autostart(cfg: &TrayConfig) -> bool {
+    let res = if crate::autostart::is_enabled() { crate::autostart::disable() } else { crate::autostart::enable(&cfg.daemon_exe) };
+    if let Err(e) = res {
+        eprintln!("tray: Launch at Login: {e}");
+    }
+    crate::autostart::is_enabled()
+}
+
+/// Run the tray until Quit (then `on_quit` is called) or until `stop` is set.
+pub fn run(cfg: TrayConfig, stop: Arc<AtomicBool>, on_quit: impl Fn() + Send + 'static) -> Result<(), String> {
+    imp::run(cfg, stop, Box::new(on_quit))
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+mod imp {
+    use super::*;
+    use std::time::{Duration, Instant};
+    use tao::event::{Event, StartCause};
+    use tao::event_loop::{ControlFlow, EventLoopBuilder};
+    use tao::platform::run_return::EventLoopExtRunReturn;
+    use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+    use tray_icon::{Icon, TrayIconBuilder};
+
+    pub fn run(cfg: TrayConfig, stop: Arc<AtomicBool>, on_quit: Box<dyn Fn() + Send>) -> Result<(), String> {
+        let mut el = EventLoopBuilder::new().build();
+        #[cfg(target_os = "macos")]
+        {
+            use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+            el.set_activation_policy(ActivationPolicy::Accessory);
+        }
+        let open = MenuItem::new("Open in Browser", true, None);
+        let app = MenuItem::new("Open Desktop App", true, None);
+        let login = CheckMenuItem::new("Launch at Login", true, crate::autostart::is_enabled(), None);
+        let quit = MenuItem::new("Quit", true, None);
+        let menu = Menu::new();
+        menu.append_items(&[&open, &app, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
+        let (rgba, w, h) = crate::icon_rgba();
+        let icon = Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())?;
+        let mut menu = Some(menu);
+        let mut icon = Some(icon);
+        let mut tray = None;
+        let mut error = None;
+        el.run_return(|event, _, cf| {
+            *cf = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(250));
+            if let Event::NewEvents(StartCause::Init) = event {
+                // macOS wants the status item created once the loop runs.
+                match TrayIconBuilder::new().with_menu(Box::new(menu.take().unwrap())).with_icon(icon.take().unwrap()).with_tooltip(TITLE).build() {
+                    Ok(t) => tray = Some(t),
+                    Err(e) => {
+                        error = Some(e.to_string());
+                        *cf = ControlFlow::Exit;
+                        return;
+                    }
+                }
+            }
+            while let Ok(ev) = MenuEvent::receiver().try_recv() {
+                if ev.id == *open.id() {
+                    open_browser(&cfg);
+                } else if ev.id == *app.id() {
+                    open_viewer(&cfg);
+                } else if ev.id == *login.id() {
+                    login.set_checked(toggle_autostart(&cfg));
+                } else if ev.id == *quit.id() {
+                    on_quit();
+                    stop.store(true, Ordering::SeqCst);
+                }
+            }
+            if stop.load(Ordering::SeqCst) {
+                tray.take();
+                *cf = ControlFlow::Exit;
+            }
+        });
+        error.map_or(Ok(()), Err)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+mod imp {
+    use super::*;
+    use ksni::blocking::TrayMethods;
+    use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
+    use std::time::Duration;
+
+    struct Tray {
+        cfg: TrayConfig,
+        stop: Arc<AtomicBool>,
+        on_quit: Box<dyn Fn() + Send>,
+        icon: ksni::Icon,
+    }
+
+    impl ksni::Tray for Tray {
+        fn id(&self) -> String {
+            "llmquota".into()
+        }
+        fn title(&self) -> String {
+            TITLE.into()
+        }
+        fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+            vec![self.icon.clone()]
+        }
+        fn tool_tip(&self) -> ksni::ToolTip {
+            ksni::ToolTip { title: TITLE.into(), ..Default::default() }
+        }
+        fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
+            open_browser(&self.cfg);
+        }
+        fn menu(&self) -> Vec<MenuItem<Self>> {
+            vec![
+                StandardItem { label: "Open in Browser".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_browser(&t.cfg)), ..Default::default() }.into(),
+                StandardItem { label: "Open Desktop App".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_viewer(&t.cfg)), ..Default::default() }.into(),
+                MenuItem::Separator,
+                CheckmarkItem {
+                    label: "Launch at Login".into(),
+                    checked: crate::autostart::is_enabled(),
+                    activate: Box::new(|t: &mut Self, _: Option<String>| {
+                        toggle_autostart(&t.cfg);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+                MenuItem::Separator,
+                StandardItem {
+                    label: "Quit".into(),
+                    activate: Box::new(|t: &mut Self, _: Option<String>| {
+                        (t.on_quit)();
+                        t.stop.store(true, Ordering::SeqCst);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            ]
+        }
+    }
+
+    /// RGBA to the ARGB32 network byte order StatusNotifierItem wants.
+    fn argb(rgba: &[u8]) -> Vec<u8> {
+        rgba.chunks(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect()
+    }
+
+    pub fn run(cfg: TrayConfig, stop: Arc<AtomicBool>, on_quit: Box<dyn Fn() + Send>) -> Result<(), String> {
+        let (rgba, w, h) = crate::icon_rgba();
+        let icon = ksni::Icon { width: w as i32, height: h as i32, data: argb(&rgba) };
+        // At login the panel may start after us: keep the item registered and let
+        // the host pick it up when it appears, instead of failing now.
+        let handle = Tray { cfg, stop: stop.clone(), on_quit, icon }.assume_sni_available(true).spawn().map_err(|e| e.to_string())?;
+        while !stop.load(Ordering::SeqCst) && !handle.is_stopped() {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        handle.shutdown().wait();
+        Ok(())
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn argb_moves_alpha_first() {
+        assert_eq!(argb(&[1, 2, 3, 4]), vec![4, 1, 2, 3]);
+    }
+}
