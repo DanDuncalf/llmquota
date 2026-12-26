@@ -8,9 +8,11 @@ pub mod deepinfra;
 pub mod deepseek;
 pub mod gateway;
 pub mod gemini;
+pub mod gemini_app;
 pub mod keyed;
 pub mod kimi;
 pub mod kiro;
+pub mod ollama;
 pub mod perplexity;
 pub mod minimax;
 pub mod prepaid;
@@ -18,6 +20,7 @@ pub mod spend;
 pub mod trae;
 pub mod util;
 pub mod windsurf;
+pub mod xai;
 
 use crate::base::Bucket;
 use crate::ctx::Ctx;
@@ -59,6 +62,9 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
         "windsurf" => windsurf::scrape(ctx).await,
         "kiro" => kiro::scrape(ctx).await,
         "trae" => trae::scrape(ctx).await,
+        "xai" => xai::scrape(ctx).await,
+        "gemini-app" => gemini_app::scrape(ctx).await,
+        "ollama-cloud" => ollama::scrape(ctx).await,
         // shortcut: ported provider by provider in M4; until then the card
         // shows a clear failure rather than a silently different result.
         _ => Err(Error::msg("not ported to Rust yet")),
