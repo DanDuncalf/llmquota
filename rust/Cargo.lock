@@ -660,6 +660,8 @@ version = "0.1.0"
 dependencies = [
  "llmquota-core",
  "llmquota-scrapers",
+ "reqwest",
+ "serde_json",
  "tokio",
 ]
 

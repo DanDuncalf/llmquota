@@ -2,10 +2,13 @@
 //!
 //!   parity record [--tz <tz>]... [--only <scenario>]
 //!   parity check  [--target ts|rust:<bin>] [--tz <tz>]... [--only <scenario>] [--match <id substring>]
+//!   parity scrape record|check [--target ts|rust:<bin>] [--only <scenario>]
+//!   parity agent  record|check [--target ts|rust:<bin>] [--only <case>]
 //!   parity diff   [--a ts] [--b ts|rust:<bin>] [--tz <tz>]... [--repeat N] [--only <scenario>]
 //!
 //! Default time zones: America/Los_Angeles and UTC. See README.md.
 
+mod agent;
 mod corpus;
 mod http;
 mod normalize;
@@ -40,7 +43,7 @@ struct Args {
 fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     let cmd = it.next().ok_or("usage: parity record|check|diff|scrape [options]")?;
-    let cmd2 = if cmd == "scrape" { it.next() } else { None };
+    let cmd2 = if cmd == "scrape" || cmd == "agent" { it.next() } else { None };
     let mut a = Args { cmd, tzs: vec![], only: None, matching: None, skip: vec![], target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1, cmd2 };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or(format!("{flag} needs a value"));
@@ -256,6 +259,47 @@ fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
     Ok(bad)
 }
 
+/// `parity agent record|check [--only <case>]`: the agent query CLI.
+fn agent_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
+    let mode = args.target.as_str();
+    let rust_cli = match server::Target::parse(mode, repo)? {
+        server::Target::Rust { bin } => Some(bin),
+        server::Target::Ts { .. } => None,
+    };
+    let record = args.cmd2.as_deref() == Some("record");
+    if rust_cli.is_some() && record {
+        return Err("goldens are recorded from the TypeScript CLI only (--target ts)".into());
+    }
+    let dir = repo.join("rust/parity/agent");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut bad = 0;
+    for case in agent::CASES {
+        if args.only.as_ref().is_some_and(|o| o != case.id) {
+            continue;
+        }
+        let got = agent::run(repo, case, rust_cli.as_deref())?;
+        let golden = dir.join(format!("{}.json", case.id));
+        if record {
+            std::fs::write(&golden, serde_json::to_string_pretty(&got).unwrap() + "\n").map_err(|e| e.to_string())?;
+            println!("recorded agent {}", case.id);
+            continue;
+        }
+        let want: Value = serde_json::from_str(&std::fs::read_to_string(&golden).map_err(|e| format!("{}: {e}", golden.display()))?).map_err(|e| e.to_string())?;
+        let before = bad;
+        for key in ["exit_code", "stdout", "stderr"] {
+            if want.get(key) != got.get(key) {
+                bad += 1;
+                println!("  MISMATCH agent {} :: {key}", case.id);
+                if std::env::var_os("PARITY_VERBOSE").is_some() {
+                    println!("--- want\n{}\n--- got\n{}", want[key].as_str().unwrap_or(&want[key].to_string()), got[key].as_str().unwrap_or(&got[key].to_string()));
+                }
+            }
+        }
+        println!("{} agent {} ({mode})", if bad == before { "ok  " } else { "FAIL" }, case.id);
+    }
+    Ok(bad)
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(a) => a,
@@ -271,6 +315,7 @@ fn main() -> ExitCode {
         "check" => check(&args, &repo),
         "diff" => diff(&args, &repo),
         "scrape" => scrape_cmd(&args, &repo),
+        "agent" => agent_cmd(&args, &repo),
         "count" => {
             println!("{} requests in {} scenarios", corpus::request_count(), corpus::all().len());
             Ok(0)

@@ -1,0 +1,10 @@
+{
+  "args": [
+    "claude",
+    "--refresh"
+  ],
+  "fixture": "full",
+  "exit_code": 1,
+  "stdout": "LLM utilization — snapshot now old\nquery: claude (matched by provider)\n\nClaude (Anthropic)  [cooldown]\n  5h session      used  95.8%  left   4.2%  resets in 52m\n  weekly          used  98.8%  left   1.2%  resets in 6d 6h\n  backup balance  $12.50 left\n  models (24h tokens):\n    claude-opus-5                           4340767  35 reqs\n    claude-sonnet-5                         2510465  14 reqs\n\nnext: Antigravity — you@example.com Gemini 2.5 Pro — 63.6% left, resets in 9h 0m\nwarning: refresh failed: scrape timed out after 1ms\n",
+  "stderr": ""
+}

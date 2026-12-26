@@ -1,0 +1,9 @@
+{
+  "args": [
+    "--bogus"
+  ],
+  "fixture": "full",
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "unknown flag: --bogus\n"
+}

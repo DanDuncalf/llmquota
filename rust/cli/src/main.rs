@@ -1,5 +1,5 @@
-//! `llmquota`: the command line. M3 ships `llmquota scrape`; the report
-//! commands land in M5.
+//! `llmquota`: the command line. `llmquota [query] [flags]` is the agent
+//! query (src/agent/cli.ts); `llmquota scrape` runs the scrapers.
 
 use llmquota_scrapers::ctx::Ctx;
 use llmquota_scrapers::tick::Engine;
@@ -7,16 +7,15 @@ use llmquota_scrapers::usage::local::Tracker;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: llmquota scrape [--once] [--out=PATH] [--real]";
+mod query;
+
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("scrape") => scrape(&args[1..]),
-        _ => {
-            eprintln!("{USAGE}");
-            ExitCode::from(2)
-        }
+        Some("query") => query::run(&args[1..]),
+        _ => query::run(&args),
     }
 }
 

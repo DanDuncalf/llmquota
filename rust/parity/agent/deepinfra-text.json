@@ -1,0 +1,10 @@
+{
+  "args": [
+    "deepinfra",
+    "--plain"
+  ],
+  "fixture": "full",
+  "exit_code": 0,
+  "stdout": "LLM utilization — snapshot now old\nquery: deepinfra (matched by provider)\n\nDeepInfra (DeepInfra)  [metered]\n  balance & spend  $15.50 left\n\nDeepInfra — team (DeepInfra)  [metered]\n  credits         $87.75 left\n\nnext: Antigravity — you@example.com Gemini 2.5 Pro — 63.6% left, resets in 9h 0m\n",
+  "stderr": ""
+}

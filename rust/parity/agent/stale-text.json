@@ -1,0 +1,9 @@
+{
+  "args": [
+    "claude"
+  ],
+  "fixture": "full",
+  "exit_code": 0,
+  "stdout": "LLM utilization — snapshot 3h 0m old (STALE)\nquery: claude (matched by provider)\n\nClaude (Anthropic)  [cooldown]\n  5h session      used  95.8%  left   4.2%  resets in now\n  weekly          used  98.8%  left   1.2%  resets in 6d 3h\n  backup balance  $12.50 left\n  models (24h tokens):\n    claude-opus-5                           4340767  35 reqs\n    claude-sonnet-5                         2510465  14 reqs\n\nnext: Antigravity — you@example.com Gemini 2.5 Pro — 63.6% left, resets in 6h 0m\nwarning: snapshot is 3h 0m old — dashboard scraper may not be running; pass refresh:true for a fresh scrape\n",
+  "stderr": ""
+}

@@ -48,7 +48,7 @@ pub fn to_fixed(n: f64, digits: usize) -> String {
 }
 
 /// en-US `toLocaleString()` for an integer.
-fn grouped(n: f64) -> String {
+pub fn grouped(n: f64) -> String {
     let s = format!("{}", n.abs() as u64);
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
@@ -137,7 +137,7 @@ pub fn parse_ms(iso: &str) -> Option<i64> {
     })
 }
 
-fn reset_seconds(cap: &Value, now: i64) -> f64 {
+pub fn reset_seconds(cap: &Value, now: i64) -> f64 {
     let from_iso = cap
         .get("resets_at")
         .and_then(Value::as_str)
@@ -229,7 +229,7 @@ fn next_renewal(cycle: &str, date: &str, now: i64) -> Option<i64> {
 }
 
 /// `resolveRenewal`: (at, cycle, auto_renew).
-fn resolve_renewal(rows: &[Value], billing: Option<&Value>, now: i64) -> Option<(String, Option<String>, Option<bool>)> {
+pub fn resolve_renewal(rows: &[Value], billing: Option<&Value>, now: i64) -> Option<(String, Option<String>, Option<bool>)> {
     let reported: Vec<&Value> =
         rows.iter().filter_map(|b| b.get("renewal")).filter(|r| r.get("at").and_then(Value::as_str).and_then(parse_ms).is_some()).collect();
     let pick = |r: &Value| {

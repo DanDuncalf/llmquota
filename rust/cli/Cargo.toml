@@ -14,6 +14,8 @@ path = "src/main.rs"
 llmquota-core = { path = "../core" }
 llmquota-scrapers = { path = "../scrapers" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 
 [features]
 parity = ["llmquota-core/parity", "llmquota-scrapers/parity"]

@@ -1,0 +1,10 @@
+{
+  "args": [
+    "kimi",
+    "--text"
+  ],
+  "fixture": "full",
+  "exit_code": 0,
+  "stdout": "LLM utilization — snapshot now old\nquery: kimi (matched by provider)\n\nKimi (Moonshot AI)  [cooldown]\n  5h session      used  84.3%  left  15.7%  resets in 38m\n  weekly          used  99.1%  left   0.9%  resets in 6d 6h\n  Monthly         used  99.1%  left   0.9%  resets in 11d 6h\n  backup balance  $4.87 left\n  Monthly         used  37.5%  left  62.5%  resets in unknown\n  models (24h tokens):\n    k3                                      2758661  20 reqs\n    kimi-for-coding                          905792  7 reqs\n\nnext: Antigravity — you@example.com Gemini 2.5 Pro — 63.6% left, resets in 9h 0m\n",
+  "stderr": ""
+}

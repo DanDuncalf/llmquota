@@ -1,0 +1,10 @@
+{
+  "args": [
+    "--sort",
+    "fastest"
+  ],
+  "fixture": "full",
+  "exit_code": 2,
+  "stdout": "",
+  "stderr": "unknown sort: fastest (use default, available, underutilized or expiring)\n"
+}

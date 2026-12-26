@@ -1,0 +1,9 @@
+{
+  "args": [
+    "cursor"
+  ],
+  "fixture": "full",
+  "exit_code": 0,
+  "stdout": "LLM utilization — snapshot now old\nquery: cursor (matched by provider)\n\nno matches\n  no provider or model matched \"cursor\"\n  try one of: Claude, ChatGPT, Antigravity — you@example.com, Antigravity — second@example.com, Antigravity, Kimi, DeepInfra, DeepInfra — team, DeepSeek, DeepSeek — second key, claude-opus-5, claude-sonnet-5, gpt-6-astra, k3, kimi-for-coding, deepseek-v4-pro, deepseek-v4-pro\n\nnext: Antigravity — you@example.com Gemini 2.5 Pro — 63.6% left, resets in 9h 0m\nwarning: no provider or model matched \"cursor\"\nwarning: try one of: Claude, ChatGPT, Antigravity — you@example.com, Antigravity — second@example.com, Antigravity, Kimi, DeepInfra, DeepInfra — team, DeepSeek, DeepSeek — second key, claude-opus-5, claude-sonnet-5, gpt-6-astra, k3, kimi-for-coding, deepseek-v4-pro, deepseek-v4-pro\n",
+  "stderr": ""
+}

@@ -1,0 +1,9 @@
+{
+  "args": [
+    "--help"
+  ],
+  "fixture": "full",
+  "exit_code": 0,
+  "stdout": "usage: llmquota [company|model] [--json] [--refresh|--no-refresh] [--no-models]\n                [--sort default|available|underutilized|expiring]\n       llmquota --list [--sort default|available|underutilized|expiring]\n\nWith no query, llmquota lists every vendor that has an active card.\nOutput is human-readable text by default; --json prints the full payload.\n\nexamples:\n  llmquota\n  llmquota claude\n  llmquota gpt-6.1-sol\n  llmquota kimi --json\n  llmquota --list --refresh --json\n  llmquota --list --sort available       # most remaining plan capacity first\n  llmquota --list --sort underutilized   # lowest burn vs. elapsed window first\n  llmquota --list --sort expiring        # window clock nearly out, ≥10% free left first\n\nenv:\n  LLMQUOTA_STATE              explicit state.json path\n  LLMQUOTA_API                dashboard API base (default http://127.0.0.1:8787)\n  LLMQUOTA_AUTO_REFRESH       set 0 to disable implicit scrapes\n  LLMQUOTA_MAX_AGE_SEC        staleness threshold for auto-refresh (default 300)\n  LLMQUOTA_REFRESH_TIMEOUT_MS hard limit for a one-shot scrape (default 90000)\n",
+  "stderr": ""
+}

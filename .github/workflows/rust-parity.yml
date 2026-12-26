@@ -29,7 +29,7 @@ jobs:
         run: cargo test --workspace
       - name: Build the daemon with the parity clock seam
         run: cargo build -p llmquotad --features llmquotad/parity
-      - name: Golden parity (all scenarios except a real-scraper refresh, which needs M4)
+      - name: Golden parity (every server scenario)
         shell: bash
         run: |
           bin=target/debug/llmquotad
@@ -42,6 +42,12 @@ jobs:
           bin=target/debug/llmquota
           [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquota.exe
           cargo run -q -p llmquota-parity -- scrape check --target "rust:$bin"
+      - name: Agent CLI parity (llmquota [query] against fixture snapshots)
+        shell: bash
+        run: |
+          bin=target/debug/llmquota
+          [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/llmquota.exe
+          cargo run -q -p llmquota-parity -- agent check --target "rust:$bin"
       - name: Size budget (llmquotad must stay under 15 MB)
         shell: bash
         run: |

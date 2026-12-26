@@ -1,0 +1,9 @@
+{
+  "args": [
+    "claude"
+  ],
+  "fixture": "empty",
+  "exit_code": 1,
+  "stdout": "",
+  "stderr": "llmquota: cannot read quota state at <ROOT>/data/state.json: ENOENT: no such file or directory, open '<ROOT>/data/state.json'\n"
+}
