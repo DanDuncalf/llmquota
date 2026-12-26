@@ -1,0 +1,16 @@
+[package]
+name = "llmquota-parity"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Black-box HTTP parity harness: TypeScript server goldens vs the Rust server"
+
+[[bin]]
+name = "parity"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
