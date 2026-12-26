@@ -7,3 +7,9 @@ scripts/*.plist   text eol=lf
 # Parity fixtures and goldens are compared byte for byte.
 rust/parity/fixtures/** -text
 rust/parity/golden/**   -text
+# The built UI is served byte for byte (sizes and ETags are in the goldens),
+# and the scraper/agent goldens and vectors are compared exactly too.
+dist-ui/**              -text
+rust/parity/scrape/**   -text
+rust/parity/agent/**    -text
+rust/parity/vectors/**  -text
