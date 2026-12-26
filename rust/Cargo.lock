@@ -718,6 +718,9 @@ dependencies = [
 name = "llmquotad"
 version = "0.1.0"
 dependencies = [
+ "jiff",
+ "llmquota-core",
+ "llmquota-scrapers",
  "llmquota-server",
  "tokio",
 ]

@@ -11,3 +11,4 @@ pub mod rules;
 pub mod text;
 pub mod env;
 pub mod agent;
+pub mod paths;

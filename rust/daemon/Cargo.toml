@@ -4,11 +4,14 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "llmquota per-user daemon (M1: headless server)"
+description = "llmquota per-user daemon: HTTP server and scraper loop"
 
 [dependencies]
 llmquota-server = { path = "../server" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+llmquota-core = { path = "../core" }
+llmquota-scrapers = { path = "../scrapers" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+jiff = "0.2"
 
 [features]
-parity = ["llmquota-server/parity"]
+parity = ["llmquota-server/parity", "llmquota-scrapers/parity"]

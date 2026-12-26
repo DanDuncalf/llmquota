@@ -167,9 +167,18 @@ fn strip_body(resp: Resp, head: bool) -> Resp {
 /// Bind and serve until the process ends.
 pub async fn serve(cfg: Config) -> std::io::Result<()> {
     let listener = TcpListener::bind((cfg.host.as_str(), cfg.port)).await?;
+    serve_on(listener, cfg, std::future::pending()).await
+}
+
+/// Serve on a bound listener until `shutdown` resolves; then stop accepting.
+pub async fn serve_on(listener: TcpListener, cfg: Config, shutdown: impl std::future::Future<Output = ()>) -> std::io::Result<()> {
     let app = Arc::new(App::new(cfg));
+    tokio::pin!(shutdown);
     loop {
-        let (stream, _) = listener.accept().await?;
+        let (stream, _) = tokio::select! {
+            r = listener.accept() => r?,
+            _ = &mut shutdown => return Ok(()),
+        };
         let app = app.clone();
         tokio::spawn(async move {
             let svc = service_fn(move |req: Request<Incoming>| {

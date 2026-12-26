@@ -59,7 +59,9 @@ impl Running {
                 c
             }
             Target::Rust { bin } => {
-                Command::new(bin)
+                let mut c = Command::new(bin);
+                c.arg("--server-only");
+                c
             }
         };
         cmd.current_dir(sb.root()).env_clear();

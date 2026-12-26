@@ -188,9 +188,9 @@ async fn exchange(flow: &Flow, code: &str) -> Result<(String, PathBuf), String> 
 }
 
 pub fn run(argv: &[String]) -> ExitCode {
-    let root = std::env::var_os("LLMQUOTA_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let data = std::env::var_os("LLMQUOTA_DATA").map(PathBuf::from).unwrap_or_else(|| root.join("data"));
-    let env = llmquota_core::env::load(&root);
+    let layout = llmquota_core::paths::Layout::current();
+    let (root, data) = (layout.root.clone(), layout.data.clone());
+    let env = layout.env();
     let flag = |n: &str| argv.iter().any(|a| a == &format!("--{n}"));
     let no_open = flag("no-open") || env.get("NO_BROWSER").map(String::as_str) == Some("true");
     let gemini = flag("gemini");

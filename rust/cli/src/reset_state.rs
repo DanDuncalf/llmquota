@@ -5,18 +5,17 @@ use llmquota_core::json::number;
 use llmquota_core::text::to_fixed;
 use llmquota_scrapers::ctx::Ctx;
 use llmquota_scrapers::mock::{generate, Rng};
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 pub fn run(argv: &[String]) -> ExitCode {
-    let root = std::env::var_os("LLMQUOTA_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let data = std::env::var_os("LLMQUOTA_DATA").map(PathBuf::from).unwrap_or_else(|| root.join("data"));
+    let layout = llmquota_core::paths::Layout::current();
+    let (root, data) = (layout.root.clone(), layout.data.clone());
     if argv.iter().any(|a| a == "--keep") {
         println!("[reset-state] --keep flag is a no-op in the current implementation");
     }
     let path = data.join("state.json");
     let _ = std::fs::remove_file(&path);
-    let ctx = Ctx::new(llmquota_core::env::load(&root), root, data);
+    let ctx = Ctx::new(layout.env(), root, data);
     let state = generate(&ctx, &path, &mut Rng::from_env(&ctx));
     if let Err(e) = llmquota_scrapers::tick::write_state(&path, &state) {
         eprintln!("[reset-state] {e}");

@@ -11,6 +11,7 @@ mod cards_check;
 mod gemini_login;
 mod query;
 mod reset_state;
+mod stop;
 
 
 fn main() -> ExitCode {
@@ -18,6 +19,7 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("scrape") => scrape(&args[1..]),
         Some("query") => query::run(&args[1..]),
+        Some("stop") => stop::run(),
         Some("reset-state") => reset_state::run(&args[1..]),
         Some("gemini-login") => gemini_login::run(&args[1..]),
         Some("cards") if args.get(1).map(String::as_str) == Some("check") => cards_check::run(),
@@ -26,9 +28,9 @@ fn main() -> ExitCode {
 }
 
 fn scrape(args: &[String]) -> ExitCode {
-    let root = std::env::var_os("LLMQUOTA_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let data = std::env::var_os("LLMQUOTA_DATA").map(PathBuf::from).unwrap_or_else(|| root.join("data"));
-    let env = llmquota_core::env::load(&root);
+    let layout = llmquota_core::paths::Layout::current();
+    let (root, data) = (layout.root.clone(), layout.data.clone());
+    let env = layout.env();
     let once = args.iter().any(|a| a == "--once");
     let mock = args.iter().any(|a| a == "--mock") || (!args.iter().any(|a| a == "--real") && env.get("USE_REAL_SCRAPERS").is_some_and(|v| v == "0"));
     let out = args

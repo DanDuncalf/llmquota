@@ -99,9 +99,9 @@ fn num(v: Option<&String>, fallback: f64) -> f64 {
 
 impl Config {
     fn load() -> Config {
-        let root = std::env::var_os("LLMQUOTA_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        let data = std::env::var_os("LLMQUOTA_DATA").map(PathBuf::from).unwrap_or_else(|| root.join("data"));
-        let env = llmquota_core::env::load(&root);
+        let layout = llmquota_core::paths::Layout::current();
+        let (root, data) = (layout.root.clone(), layout.data.clone());
+        let env = layout.env();
         Config {
             state_path: env.get("LLMQUOTA_STATE").map(PathBuf::from).unwrap_or_else(|| data.join("state.json")),
             agent_state_path: env.get("LLMQUOTA_AGENT_STATE").map(PathBuf::from).unwrap_or_else(|| data.join("agent-state.json")),

@@ -3,7 +3,6 @@
 
 use llmquota_core::cards::{self, path_str};
 use serde_json::Value;
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn pad_end(s: &str, w: usize) -> String {
@@ -11,8 +10,8 @@ fn pad_end(s: &str, w: usize) -> String {
 }
 
 pub fn run() -> ExitCode {
-    let root = std::env::var_os("LLMQUOTA_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let data = std::env::var_os("LLMQUOTA_DATA").map(PathBuf::from).unwrap_or_else(|| root.join("data"));
+    let layout = llmquota_core::paths::Layout::current();
+    let (root, data) = (layout.root.clone(), layout.data.clone());
     let reg = cards::load_registry(&root, &data);
     let mut failed = false;
     let mut fail = |m: String| {
