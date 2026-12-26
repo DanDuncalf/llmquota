@@ -40,6 +40,23 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const STATE_PATH = path.resolve(__dirname, '../../data/state.json');
 
+// Parity seam (test-only): with PARITY_SEED set, the drift uses a seeded
+// mulberry32 stream so the Rust port can reproduce mock output byte for byte.
+// Unset, it is Math.random exactly as before.
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const random: () => number = process.env.PARITY_SEED
+  ? mulberry32(Number(process.env.PARITY_SEED))
+  : Math.random;
+
 interface BucketTemplate {
   model_id: string;
   provider: Provider;
@@ -152,7 +169,7 @@ function cardLevel(t: BucketTemplate): number {
   let level = freshCardLevel.get(key);
   if (level === undefined) {
     const s = scenarioFor(t.provider);
-    level = s === 'cooldown' || s === 'backup' ? 97 + Math.random() * 3 : 20 + Math.random() * 60;
+    level = s === 'cooldown' || s === 'backup' ? 97 + random() * 3 : 20 + random() * 60;
     freshCardLevel.set(key, level);
   }
   return level;
@@ -171,12 +188,12 @@ function freshWindow(t: BucketTemplate): { used_pct: number; reset_in_seconds: n
     const level = cardLevel(t);
     const s = scenarioFor(t.provider);
     const windowSec = t.limit_window_hours * SECONDS_PER_HOUR;
-    const elapsed = s === 'cooldown' || s === 'backup' ? 0.7 + Math.random() * 0.28 : Math.random();
+    const elapsed = s === 'cooldown' || s === 'backup' ? 0.7 + random() * 0.28 : random();
     const remaining = Math.round(windowSec * (1 - elapsed));
     const used_pct =
       s === 'cooldown' || s === 'backup'
-        ? clampPct(level * (0.85 + Math.random() * 0.14))
-        : clampPct(Math.min(level, elapsed * 100 + (Math.random() * 30 - 15)));
+        ? clampPct(level * (0.85 + random() * 0.14))
+        : clampPct(Math.min(level, elapsed * 100 + (random() * 30 - 15)));
     return { used_pct, reset_in_seconds: remaining };
   }
   return { used_pct: 0, reset_in_seconds: 0 };
@@ -207,7 +224,7 @@ function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketSta
 
   if (t.tier_type === 'metered') {
     if (t.metered_mode === 'both') {
-      const cost = 0.0008 + Math.random() * 0.0015;
+      const cost = 0.0008 + random() * 0.0015;
       return {
         used_pct: 0,
         reset_in_seconds: 0,
@@ -216,7 +233,7 @@ function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketSta
       };
     }
     if (t.metered_mode === 'credits') {
-      const cost = 0.05 + Math.random() * 0.2;
+      const cost = 0.05 + random() * 0.2;
       return {
         used_pct: 0,
         reset_in_seconds: 0,
@@ -227,17 +244,17 @@ function tickBucket(t: BucketTemplate, prev: BucketState | undefined): BucketSta
       return {
         used_pct: 0,
         reset_in_seconds: 0,
-        spend_usd: Math.round(((prev.spend_usd ?? 0) + 0.004 + Math.random() * 0.01) * 1000) / 1000,
+        spend_usd: Math.round(((prev.spend_usd ?? 0) + 0.004 + random() * 0.01) * 1000) / 1000,
       };
     }
-    const cost = 0.0008 + Math.random() * 0.0015;
+    const cost = 0.0008 + random() * 0.0015;
     return { used_pct: 0, reset_in_seconds: 0, balance_usd: Math.max(0, (prev.balance_usd ?? 0) - cost) };
   }
 
-  let used = clampPct(prev.used_pct + t.drift_per_tick * (0.7 + Math.random() * 0.6));
+  let used = clampPct(prev.used_pct + t.drift_per_tick * (0.7 + random() * 0.6));
   let reset = prev.reset_in_seconds - 60;
   if (reset <= 0) {
-    used = t.reset_floor + Math.random() * (t.reset_ceiling - t.reset_floor);
+    used = t.reset_floor + random() * (t.reset_ceiling - t.reset_floor);
     reset = nextWindowSeconds(t);
   }
   if (used >= 99.5) used = 99.9;
@@ -508,7 +525,7 @@ function generateMockPulse(nowMs: number): UsagePulse {
 // Mock provider catalogs + usage (so the UI is exercised without real logs)
 // -----------------------------------------------------------------------------
 function tally(base: number): TokenTally {
-  const jitter = (r: number) => Math.round(base * r * (0.6 + Math.random() * 0.8));
+  const jitter = (r: number) => Math.round(base * r * (0.6 + random() * 0.8));
   const input = jitter(0.35);
   const output = jitter(0.05);
   const cacheRead = jitter(0.55);
@@ -519,7 +536,7 @@ function tally(base: number): TokenTally {
     cache_read: cacheRead,
     cache_write: cacheWrite,
     total: input + output + cacheRead + cacheWrite,
-    requests: 3 + Math.floor(Math.random() * 40),
+    requests: 3 + Math.floor(random() * 40),
   };
 }
 
