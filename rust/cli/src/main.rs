@@ -13,6 +13,8 @@ mod query;
 mod reset_state;
 mod stop;
 mod autostart;
+mod shadow;
+mod migrate;
 
 
 fn main() -> ExitCode {
@@ -22,6 +24,8 @@ fn main() -> ExitCode {
         Some("query") => query::run(&args[1..]),
         Some("stop") => stop::run(),
         Some("autostart") => autostart::run(args.get(1).map(String::as_str)),
+        Some("shadow") => shadow::run(&args[1..]),
+        Some("migrate") => migrate::run(&args[1..]),
         Some("reset-state") => reset_state::run(&args[1..]),
         Some("gemini-login") => gemini_login::run(&args[1..]),
         Some("cards") if args.get(1).map(String::as_str) == Some("check") => cards_check::run(),

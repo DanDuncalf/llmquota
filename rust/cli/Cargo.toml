@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 llmquota-core = { path = "../core" }
 llmquota-platform = { path = "../platform" }
+jiff = "0.2"
 llmquota-scrapers = { path = "../scrapers" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "process"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
