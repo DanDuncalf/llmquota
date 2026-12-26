@@ -64,8 +64,9 @@ fn diff(before: &BTreeMap<String, Vec<u8>>, after: &BTreeMap<String, Vec<u8>>, r
     Value::Object(out)
 }
 
-/// Run the TypeScript scraper once for `name`; returns the comparable result.
-pub fn run_ts(repo: &Path, name: &str) -> Result<Value, String> {
+/// Run one scrape for `name` (the TypeScript scraper, or `rust_cli`'s
+/// `scrape --once`); returns the comparable result.
+pub fn run(repo: &Path, name: &str, rust_cli: Option<&Path>) -> Result<Value, String> {
     let dir = scenario_dir(repo, name);
     let fixture = if dir.join("data").is_dir() { dir.join("data") } else { repo.join("rust/parity/fixtures/empty") };
     let sb = Sandbox::new(repo, &fixture).map_err(|e| e.to_string())?;
@@ -89,11 +90,22 @@ pub fn run_ts(repo: &Path, name: &str) -> Result<Value, String> {
         let p = repo.join("rust/parity/seams").join(f).to_string_lossy().replace('\\', "/");
         if p.starts_with('/') { format!("file://{p}") } else { format!("file:///{p}") }
     };
-    let mut cmd = Command::new("node");
-    cmd.args(["--import", &seam("fake-clock.mjs"), "--import", &seam("fetch-replay.mjs"), "--import", "tsx", "src/scraper/index.ts", "--once"])
-        .arg(format!("--out={}", out.display()))
-        .current_dir(sb.root())
-        .env_clear();
+    let mut cmd = match rust_cli {
+        Some(bin) => {
+            let mut c = Command::new(bin);
+            c.args(["scrape", "--once"]);
+            c
+        }
+        None => {
+            let mut c = Command::new("node");
+            c.args(["--import", &seam("fake-clock.mjs"), "--import", &seam("fetch-replay.mjs"), "--import", "tsx", "src/scraper/index.ts", "--once"]);
+            c
+        }
+    };
+    cmd.arg(format!("--out={}", out.display())).current_dir(sb.root()).env_clear();
+    if rust_cli.is_some() {
+        cmd.env("LLMQUOTA_ROOT", sb.root()).env("LLMQUOTA_DATA", sb.data());
+    }
     for key in ["SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"] {
         if let Ok(v) = std::env::var(key) {
             cmd.env(key, v);

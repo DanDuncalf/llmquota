@@ -1,0 +1,19 @@
+[package]
+name = "llmquota-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "llmquota command line: quota reports and one-shot scrapes"
+
+[[bin]]
+name = "llmquota"
+path = "src/main.rs"
+
+[dependencies]
+llmquota-core = { path = "../core" }
+llmquota-scrapers = { path = "../scrapers" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[features]
+parity = ["llmquota-core/parity", "llmquota-scrapers/parity"]

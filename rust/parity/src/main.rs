@@ -219,12 +219,20 @@ fn diff(args: &Args, repo: &Path) -> Result<usize, String> {
 /// `parity scrape record|check [--only <scenario>]` (TypeScript side for now).
 fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
     let mode = args.target.as_str();
+    let rust_cli = match server::Target::parse(mode, repo)? {
+        server::Target::Rust { bin } => Some(bin),
+        server::Target::Ts { .. } => None,
+    };
+    if rust_cli.is_some() && args.cmd2.as_deref() == Some("record") {
+        return Err("goldens are recorded from the TypeScript scraper only (--target ts)".into());
+    }
     let mut bad = 0;
     for name in scrape::scenarios(repo) {
         if args.only.as_ref().is_some_and(|o| o != &name) {
             continue;
         }
-        let got = scrape::run_ts(repo, &name)?;
+        let before = bad;
+        let got = scrape::run(repo, &name, rust_cli.as_deref())?;
         let golden = scrape::scenario_dir(repo, &name).join("golden.json");
         let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
         if args.cmd2.as_deref() == Some("record") {
@@ -239,7 +247,10 @@ fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
                     println!("  MISMATCH scrape {name} :: {key}");
                 }
             }
-            println!("{} scrape {name} ({mode})", if bad == 0 { "ok  " } else { "FAIL" });
+            println!("{} scrape {name} ({mode})", if bad == before { "ok  " } else { "FAIL" });
+            if bad != before && std::env::var_os("PARITY_VERBOSE").is_some() {
+                println!("{}", serde_json::to_string_pretty(&got).unwrap());
+            }
         }
     }
     Ok(bad)
