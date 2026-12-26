@@ -25,7 +25,7 @@ pub fn init_version(repo: &std::path::Path) {
 /// frame prefixes up to `node_modules`.
 pub fn text(s: &str, roots: &[String]) -> String {
     let mut out = match VERSION.get() {
-        Some(v) => s.replace(&format!("v{v}"), "v<VERSION>"),
+        Some(v) => s.replace(&format!("v{v}"), "v<VERSION>").replace(&format!("llmquota/{v}"), "llmquota/<VERSION>"),
         None => s.to_string(),
     };
     let mut spellings: Vec<String> = Vec::new();

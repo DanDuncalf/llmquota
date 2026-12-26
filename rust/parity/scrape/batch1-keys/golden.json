@@ -660,7 +660,7 @@
       "url": "https://chatgpt.com/backend-api/subscriptions?account_id=acct-1",
       "headers": {
         "authorization": "<37 chars>",
-        "user-agent": "llmquota/0.14.1 (personal local usage tracker)",
+        "user-agent": "llmquota/<VERSION> (personal local usage tracker)",
         "accept": "*/*"
       },
       "body": ""
@@ -670,7 +670,7 @@
       "url": "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits",
       "headers": {
         "authorization": "<37 chars>",
-        "user-agent": "llmquota/0.14.1 (personal local usage tracker)",
+        "user-agent": "llmquota/<VERSION> (personal local usage tracker)",
         "accept": "*/*"
       },
       "body": ""
@@ -680,7 +680,7 @@
       "url": "https://chatgpt.com/backend-api/wham/usage",
       "headers": {
         "authorization": "<37 chars>",
-        "user-agent": "llmquota/0.14.1 (personal local usage tracker)",
+        "user-agent": "llmquota/<VERSION> (personal local usage tracker)",
         "accept": "*/*"
       },
       "body": ""
