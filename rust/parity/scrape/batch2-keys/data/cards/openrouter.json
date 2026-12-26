@@ -1,0 +1,17 @@
+{
+  "id": "openrouter",
+  "label": "OpenRouter",
+  "company": "OpenRouter",
+  "url": "https://openrouter.ai/credits",
+  "website": "https://openrouter.ai",
+  "palette": "amber",
+  "order": 220,
+  "aliases": [
+    "openrouter",
+    "open router"
+  ],
+  "shown": true,
+  "windows": [],
+  "usage": {},
+  "notes": "One prepaid credit pool across every upstream model (/api/v1/credits + /api/v1/auth/key with OPENROUTER_API_KEY)."
+}

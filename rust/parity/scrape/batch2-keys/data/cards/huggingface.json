@@ -1,0 +1,27 @@
+{
+  "id": "huggingface",
+  "label": "Hugging Face",
+  "company": "Hugging Face",
+  "url": "https://huggingface.co/settings/billing",
+  "website": "https://huggingface.co",
+  "palette": "emerald",
+  "order": 370,
+  "aliases": [
+    "huggingface",
+    "hf",
+    "hugging face inference"
+  ],
+  "shown": true,
+  "windows": [
+    {
+      "id": "huggingface-spend",
+      "label": "Inference spend",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
+  "usage": {},
+  "notes": "Month-to-date billable Inference Providers spend (INFO row, no balance) via HF_TOKEN; fine-grained tokens need Billing read (GET /api/settings/billing/usage-v2, cached 5 min)."
+}

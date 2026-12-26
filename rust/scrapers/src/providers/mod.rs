@@ -4,8 +4,14 @@ pub mod chatgpt;
 pub mod claude;
 pub mod deepinfra;
 pub mod deepseek;
+pub mod gateway;
 pub mod gemini;
+pub mod keyed;
 pub mod kimi;
+pub mod perplexity;
+pub mod minimax;
+pub mod prepaid;
+pub mod spend;
 pub mod util;
 
 use crate::base::Bucket;
@@ -31,6 +37,18 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
         "deepseek" => deepseek::scrape(ctx).await,
         "moonshot" => kimi::scrape(ctx).await,
         "gemini" => gemini::scrape(ctx).await,
+        "minimax" => minimax::scrape(ctx).await,
+        "qwen" => minimax::scrape_qwen(ctx).await,
+        "openrouter" => keyed::openrouter(ctx).await,
+        "zai" => keyed::zai(ctx).await,
+        "novita" => prepaid::novita(ctx).await,
+        "hyperbolic" => prepaid::hyperbolic(ctx).await,
+        "together" => spend::together(ctx).await,
+        "fireworks" => spend::fireworks(ctx).await,
+        "huggingface" => spend::huggingface(ctx).await,
+        "opencode-zen" => gateway::opencode(ctx).await,
+        "vercel-ai" => gateway::vercel(ctx).await,
+        "perplexity" => perplexity::scrape(ctx).await,
         // shortcut: ported provider by provider in M4; until then the card
         // shows a clear failure rather than a silently different result.
         _ => Err(Error::msg("not ported to Rust yet")),

@@ -398,7 +398,10 @@ pub fn js_string(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => "null".into(),
-        other => llmquota_core::json::stringify(other),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => llmquota_core::json::number(n.as_f64().unwrap_or(f64::NAN)),
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { js_string(x) }).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".into(),
     }
 }
 

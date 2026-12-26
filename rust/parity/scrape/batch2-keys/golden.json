@@ -1,0 +1,634 @@
+{
+  "exit_code": 0,
+  "state": {
+    "schema_version": 1,
+    "generated_at": "2026-12-20T18:00:00.000Z",
+    "source": "real",
+    "buckets": [
+      {
+        "model_id": "zai-weekly",
+        "provider": "zai",
+        "account": "key ····-one",
+        "display_name": "Z.ai · weekly credits — key ····-one",
+        "window_label": "weekly credits",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 25,
+          "reset_in_seconds": 0,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-24T00:00:00Z",
+          "limit_label": "20,000 credits"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "5,000 of 20,000 credits used",
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 270000
+      },
+      {
+        "model_id": "zai-5h",
+        "provider": "zai",
+        "account": "key ····-one",
+        "display_name": "Z.ai · 5h credits — key ····-one",
+        "window_label": "5h credits",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 30.9,
+          "reset_in_seconds": 7200,
+          "limit_window_hours": 5,
+          "limit_label": "4,000 credits"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "1,235 of 4,000 credits used",
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 34.55
+      },
+      {
+        "model_id": "minimax-5h",
+        "provider": "minimax",
+        "display_name": "MiniMax · 5-hour session",
+        "window_label": "5h session",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 20,
+          "reset_in_seconds": 10400,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T20:53:20.000Z",
+          "limit_label": "MiniMax-M2 coding plan"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "MiniMax-M2",
+        "waste_risk": "CRITICAL",
+        "routing_priority": 1,
+        "waste_score": 27.692307692307693
+      },
+      {
+        "model_id": "minimax-weekly",
+        "provider": "minimax",
+        "display_name": "MiniMax · Weekly",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 27.5,
+          "reset_in_seconds": 300000,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-24T05:20:00.000Z",
+          "limit_label": "MiniMax-M2 coding plan"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "MiniMax-M2",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.87
+      },
+      {
+        "model_id": "vercel-ai-5h",
+        "provider": "vercel-ai",
+        "display_name": "Vercel AI Gateway",
+        "window_label": "Token Pass 5h",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 70,
+          "reset_in_seconds": 972000,
+          "limit_window_hours": 5,
+          "resets_at": "2027-01-01T00:00:00.000Z",
+          "limit_label": "$2.00 of $10.00 this window"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Token Pass $3.00 left this month",
+        "waste_risk": "MODERATE",
+        "routing_priority": 10,
+        "waste_score": 0.1111111111111111
+      },
+      {
+        "model_id": "openrouter-balance",
+        "provider": "openrouter",
+        "display_name": "OpenRouter · Credit balance",
+        "window_label": "credit balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 12.8765,
+          "backup_enabled": true,
+          "limit_label": "prepaid · all models"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "$12.88 left of $20.00 purchased · lifetime used $7.12 · key \"laptop\" · key used $7.12 · key cap $15 · ≤50 req/s",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "novita-balance",
+        "provider": "novita",
+        "display_name": "Novita AI",
+        "window_label": "Balance",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 12.3456,
+          "backup_enabled": true,
+          "limit_label": "Prepaid credits"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "$12.35 available ($10.00 cash + $2.35 credit limit)",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "hyperbolic-balance",
+        "provider": "hyperbolic",
+        "display_name": "Hyperbolic",
+        "window_label": "Credits",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_credits": 12.3456,
+          "backup_enabled": true,
+          "limit_label": "Prepaid credits"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "12.35 credits (units as reported by Hyperbolic, not converted to USD)",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "vercel-ai-balance",
+        "provider": "vercel-ai",
+        "display_name": "Vercel AI Gateway",
+        "window_label": "AI Gateway credits",
+        "tier_type": "metered",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_usd": 25.5,
+          "backup_enabled": true,
+          "limit_label": "Prepaid credits"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "$25.50 credits left · $4.50 used to date",
+        "waste_risk": "NONE",
+        "routing_priority": 99,
+        "waste_score": 360000
+      },
+      {
+        "model_id": "qwen-plan",
+        "provider": "qwen",
+        "display_name": "Qwen · ModelStudio Token Plan",
+        "window_label": "token plan",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "no public quota endpoint for the ModelStudio Token Plan — token usage shown below",
+        "unavailable": true,
+        "unavailable_reason": "no public quota endpoint for the ModelStudio Token Plan — token usage shown below",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "zai-plan",
+        "provider": "zai",
+        "account": "key ····-two",
+        "display_name": "Z.ai",
+        "window_label": "plan quota",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Z.ai key rejected",
+        "unavailable": true,
+        "unavailable_reason": "Z.ai key rejected",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "opencode-zen-5h",
+        "provider": "opencode-zen",
+        "display_name": "OpenCode Go",
+        "window_label": "5 hour",
+        "tier_type": "rolling_window",
+        "capacity": {
+          "used_pct": 40,
+          "reset_in_seconds": 10400,
+          "limit_window_hours": 5,
+          "resets_at": "2026-12-20T20:53:20.000Z"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "opencode-zen-weekly",
+        "provider": "opencode-zen",
+        "display_name": "OpenCode Go",
+        "window_label": "Weekly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 100,
+          "reset_in_seconds": 280800,
+          "limit_window_hours": 168,
+          "resets_at": "2026-12-24T00:00:00.000Z"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "OpenCode reports this window as rate-limited",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "opencode-zen-monthly",
+        "provider": "opencode-zen",
+        "display_name": "OpenCode Go",
+        "window_label": "Monthly",
+        "tier_type": "periodic_fixed",
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "OpenCode Monthly window missing or malformed (shape changed)",
+        "unavailable": true,
+        "unavailable_reason": "OpenCode Monthly window missing or malformed (shape changed)",
+        "waste_risk": "NONE",
+        "routing_priority": 999,
+        "waste_score": 0
+      },
+      {
+        "model_id": "perplexity-pro",
+        "provider": "perplexity",
+        "display_name": "Perplexity",
+        "window_label": "Pro Search",
+        "tier_type": "metered",
+        "info_only": true,
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_count": 300,
+          "balance_unit_label": "queries"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "waste_risk": "NONE",
+        "routing_priority": 1000,
+        "waste_score": 0
+      },
+      {
+        "model_id": "perplexity-research",
+        "provider": "perplexity",
+        "display_name": "Perplexity",
+        "window_label": "Deep Research",
+        "tier_type": "metered",
+        "info_only": true,
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_count": 5,
+          "balance_unit_label": "queries"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "waste_risk": "NONE",
+        "routing_priority": 1000,
+        "waste_score": 0
+      },
+      {
+        "model_id": "together-spend",
+        "provider": "together",
+        "display_name": "Together AI",
+        "window_label": "Month-to-date spend",
+        "tier_type": "metered",
+        "info_only": true,
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_count": 1.75,
+          "balance_unit_label": "USD spent this month"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Project billing through yesterday (UTC), credit-covered usage included; Together exposes no balance (2026-12)",
+        "waste_risk": "NONE",
+        "routing_priority": 1000,
+        "waste_score": 0
+      },
+      {
+        "model_id": "fireworks-spend",
+        "provider": "fireworks",
+        "display_name": "Fireworks AI",
+        "window_label": "30-day spend",
+        "tier_type": "metered",
+        "info_only": true,
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_count": 3.25,
+          "balance_unit_label": "USD spent, last 30 days"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Rated billing summary; Fireworks exposes no credit balance API",
+        "waste_risk": "NONE",
+        "routing_priority": 1000,
+        "waste_score": 0
+      },
+      {
+        "model_id": "huggingface-spend",
+        "provider": "huggingface",
+        "display_name": "Hugging Face",
+        "window_label": "Inference spend",
+        "tier_type": "metered",
+        "info_only": true,
+        "capacity": {
+          "used_pct": 0,
+          "reset_in_seconds": 0,
+          "balance_count": 0.5,
+          "balance_unit_label": "USD billable this month"
+        },
+        "last_updated": "2026-12-20T18:00:00.000Z",
+        "notes": "Inference Providers: $2.50 gross, $2.00 included, spending limit $10.00; prepaid wallet not readable with a token",
+        "waste_risk": "NONE",
+        "routing_priority": 1000,
+        "waste_score": 0
+      }
+    ],
+    "provider_models": [
+      {
+        "provider": "minimax",
+        "catalog": [
+          "MiniMax-M2"
+        ],
+        "catalog_source": "provider_api",
+        "usage": [],
+        "usage_source": "none"
+      },
+      {
+        "provider": "qwen",
+        "catalog": [],
+        "catalog_source": "unavailable",
+        "usage": [],
+        "usage_source": "none",
+        "note": "catalog unavailable (ENOENT: no such file or directory, open '<ROOT>/home/.qwen/settings.json')"
+      }
+    ],
+    "usage_pulse": {
+      "bucket_ms": 15000,
+      "buckets": 60,
+      "providers": [
+        {
+          "provider": "fireworks",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "huggingface",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "hyperbolic",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "minimax",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "novita",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "opencode-zen",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "openrouter",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "perplexity",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "qwen",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "together",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "vercel-ai",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        },
+        {
+          "provider": "zai",
+          "end_ms": 1797789615000,
+          "last_activity_ms": 1797789600000,
+          "models": []
+        }
+      ]
+    }
+  },
+  "requests": [
+    {
+      "method": "GET",
+      "url": "https://ai-gateway.vercel.sh/v1/credits",
+      "headers": {
+        "authorization": "<12 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.deepinfra.com/v1/openai/models",
+      "headers": {
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.fireworks.ai/v1/accounts",
+      "headers": {
+        "authorization": "<11 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.fireworks.ai/v1/accounts/my-acct/billing/summary?startTime=2026-11-20T18%3A00%3A00.000Z&endTime=2026-12-20T18%3A00%3A00.000Z",
+      "headers": {
+        "authorization": "<11 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.hyperbolic.xyz/billing/get_current_balance",
+      "headers": {
+        "authorization": "<12 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.minimax.io/v1/models",
+      "headers": {
+        "authorization": "<15 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.minimax.io/v1/token_plan/remains",
+      "headers": {
+        "authorization": "<15 chars>",
+        "content-type": "application/json",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.novita.ai/openapi/v1/billing/balance/detail",
+      "headers": {
+        "authorization": "<12 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.together.ai/v1/billing/usage?month=2026-12&granularity=day&limit=1000",
+      "headers": {
+        "authorization": "<12 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.z.ai/api/monitor/usage/quota/limit",
+      "headers": {
+        "authorization": "<14 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://api.z.ai/api/monitor/usage/quota/limit",
+      "headers": {
+        "authorization": "<14 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://huggingface.co/api/settings/billing/usage-v2?startDate=1796083200&endDate=1797789600",
+      "headers": {
+        "authorization": "<11 chars>",
+        "accept": "application/json",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://opencode.ai/zen/go/v1/usage",
+      "headers": {
+        "authorization": "<11 chars>",
+        "accept": "application/json",
+        "user-agent": "llmquota"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://openrouter.ai/api/v1/auth/key",
+      "headers": {
+        "authorization": "<14 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://openrouter.ai/api/v1/credits",
+      "headers": {
+        "authorization": "<14 chars>",
+        "accept": "*/*",
+        "user-agent": "node"
+      },
+      "body": ""
+    },
+    {
+      "method": "GET",
+      "url": "https://www.perplexity.ai/rest/rate-limit/all",
+      "headers": {
+        "authorization": "<15 chars>",
+        "accept": "application/json",
+        "origin": "https://www.perplexity.ai",
+        "referer": "https://www.perplexity.ai/",
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+      },
+      "body": ""
+    }
+  ],
+  "shim_calls": [],
+  "data_changes": {
+    "alerts.json": {
+      "before": null,
+      "after": "{\n  \"fired\": [\n    \"threshold:opencode-zen-weekly\",\n    \"unavailable:qwen\"\n  ]\n}"
+    }
+  },
+  "home_changes": {}
+}

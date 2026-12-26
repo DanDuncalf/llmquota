@@ -1,0 +1,21 @@
+{
+  "id": "zai",
+  "label": "Z.ai",
+  "company": "Zhipu AI",
+  "url": "https://z.ai/",
+  "website": "https://www.zhipuai.cn",
+  "palette": "violet",
+  "order": 130,
+  "aliases": [
+    "zai",
+    "z.ai",
+    "glm",
+    "glm coding plan",
+    "zhipu",
+    "bigmodel"
+  ],
+  "shown": true,
+  "windows": [],
+  "usage": {},
+  "notes": "GLM Coding Plan; 5h/weekly credit windows via the community-observed api.z.ai monitor endpoint (ZAI_API_KEY)."
+}

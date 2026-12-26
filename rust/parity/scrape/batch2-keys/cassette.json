@@ -1,0 +1,211 @@
+[
+  {
+    "method": "GET",
+    "url": "https://api.minimax.io/v1/token_plan/remains",
+    "body": {
+      "model_remains": [
+        {
+          "model_name": "MiniMax-M2",
+          "current_interval_total_count": 1500,
+          "current_interval_usage_count": 300,
+          "current_weekly_remaining_percent": 72.5,
+          "end_time": 1797800000000,
+          "weekly_remains_time": 300000
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.minimax.io/v1/models",
+    "body": {
+      "data": [
+        {
+          "id": "MiniMax-M2"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://openrouter.ai/api/v1/credits",
+    "body": {
+      "data": {
+        "total_credits": 20,
+        "total_usage": 7.123456
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://openrouter.ai/api/v1/auth/key",
+    "body": {
+      "data": {
+        "label": "laptop",
+        "usage": 7.12,
+        "limit": 15,
+        "is_free_tier": false,
+        "rate_limit": {
+          "requests": 50
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.z.ai/api/monitor/usage/quota/limit",
+    "body": {
+      "data": [
+        {
+          "name": "5 Hours Quota",
+          "total": 4000,
+          "used": 1234.6,
+          "reset_in_seconds": 7200
+        },
+        {
+          "type": "weekly",
+          "limit": "20000",
+          "remaining": "15000",
+          "reset_at": "2026-12-24T00:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.z.ai/api/monitor/usage/quota/limit",
+    "status": 401,
+    "body": {
+      "error": "no"
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.novita.ai/openapi/v1/billing/balance/detail",
+    "body": {
+      "availableBalance": 123456,
+      "cashBalance": "100000",
+      "creditLimit": 23456
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.hyperbolic.xyz/billing/get_current_balance",
+    "body": {
+      "credits": 12.3456
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.together.ai/v1/billing/usage?month=2026-12&granularity=day&limit=1000",
+    "body": {
+      "currency": "USD",
+      "data": [
+        {
+          "line_items": [
+            {
+              "cost": 1.25
+            },
+            {
+              "cost": "0.5"
+            }
+          ]
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.fireworks.ai/v1/accounts",
+    "body": {
+      "accounts": [
+        {
+          "name": "accounts/my-acct"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://api.fireworks.ai/v1/accounts/my-acct/billing/summary?startTime=2026-11-20T18%3A00%3A00.000Z&endTime=2026-12-20T18%3A00%3A00.000Z",
+    "body": {
+      "lineItems": [
+        {
+          "totalCost": {
+            "currencyCode": "USD",
+            "units": "3",
+            "nanos": 250000000
+          }
+        },
+        {
+          "totalCost": {
+            "currencyCode": "EUR",
+            "units": "1",
+            "nanos": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://huggingface.co/api/settings/billing/usage-v2?startDate=1796083200&endDate=1797789600",
+    "body": {
+      "usage": {
+        "inferenceProviders": {
+          "usedNanoUsd": 2500000000,
+          "includedNanoUsd": 2000000000,
+          "limitNanoUsd": 10000000000
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://opencode.ai/zen/go/v1/usage",
+    "body": {
+      "usage": {
+        "rolling": {
+          "percent": 40,
+          "resetsAt": 1797800000,
+          "status": "ok"
+        },
+        "weekly": {
+          "percent": "55.5",
+          "resetsAt": "2026-12-24T00:00:00Z",
+          "status": "rate-limited"
+        },
+        "monthly": {
+          "percent": 10
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://ai-gateway.vercel.sh/v1/credits",
+    "body": {
+      "balance": "25.5",
+      "total_used": 4.5,
+      "token_pass": {
+        "remaining": 3,
+        "resets_at": "2027-01-01T00:00:00Z",
+        "window": {
+          "limit": 10,
+          "used": 2,
+          "resets_at": "2026-12-20T21:00:00Z"
+        }
+      }
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.perplexity.ai/rest/rate-limit/all",
+    "body": {
+      "remaining_pro": 300,
+      "remaining_research": "5",
+      "remaining_labs": -1
+    }
+  }
+]
