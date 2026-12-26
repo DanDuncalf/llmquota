@@ -1,0 +1,51 @@
+//! Everything a scraper reads from the outside world, in one place, so tests
+//! can build it by hand and scrapers never touch the process environment.
+
+use crate::http::Http;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+pub struct Ctx {
+    /// Process environment with `.env` underneath (real variables win).
+    pub env: HashMap<String, String>,
+    /// `os.homedir()`.
+    pub home: PathBuf,
+    /// Repo or install root (config/cards, .env).
+    pub root: PathBuf,
+    /// Data dir (state.json, alerts.json, settings, caches).
+    pub data: PathBuf,
+    pub http: Http,
+}
+
+impl Ctx {
+    pub fn new(env: HashMap<String, String>, root: PathBuf, data: PathBuf) -> Ctx {
+        let home = home_from(&env);
+        let http = Http::new(&env);
+        Ctx { env, home, root, data, http }
+    }
+
+    /// `process.env[k]`, treating a missing variable as None. An empty value
+    /// is Some(""), so callers that use JS truthiness must use `var_set`.
+    pub fn var(&self, k: &str) -> Option<&str> {
+        self.env.get(k).map(String::as_str)
+    }
+
+    /// JS truthiness of `process.env[k]`.
+    pub fn var_set(&self, k: &str) -> Option<&str> {
+        self.var(k).filter(|v| !v.is_empty())
+    }
+
+    pub fn now_ms(&self) -> i64 {
+        llmquota_core::clock::now_ms()
+    }
+
+    pub fn now_iso(&self) -> String {
+        llmquota_core::text::iso(self.now_ms())
+    }
+}
+
+/// Node's `os.homedir()`: HOME on Unix, USERPROFILE on Windows.
+fn home_from(env: &HashMap<String, String>) -> PathBuf {
+    let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    env.get(key).filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+}

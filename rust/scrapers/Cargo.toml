@@ -10,7 +10,7 @@ description = "llmquota provider scrapers, usage tracker and the scrape tick"
 llmquota-core = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "fs"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "http2"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "http2", "gzip", "deflate"] }
 jiff = "0.2"
 
 [features]

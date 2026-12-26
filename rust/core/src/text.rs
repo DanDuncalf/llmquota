@@ -154,7 +154,7 @@ pub fn format_reset_label(cap: &Value, now: i64) -> String {
     format_duration(Some(reset_seconds(cap, now)))
 }
 
-fn iso(ms: i64) -> String {
+pub fn iso(ms: i64) -> String {
     Timestamp::from_millisecond(ms).map(|t| t.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()).unwrap_or_default()
 }
 
