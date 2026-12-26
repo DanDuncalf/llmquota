@@ -509,3 +509,13 @@ mod locale_tests {
         assert_eq!(locale_fixed(0.0, 2), "0.00");
     }
 }
+
+/// `n.toLocaleString('en-US')`: up to 3 fraction digits, grouped.
+pub fn locale_num(n: f64) -> String {
+    let s = locale_fixed(n, 3);
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        s
+    }
+}

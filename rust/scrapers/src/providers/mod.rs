@@ -2,6 +2,8 @@
 
 pub mod chatgpt;
 pub mod claude;
+pub mod copilot;
+pub mod cursor;
 pub mod deepinfra;
 pub mod deepseek;
 pub mod gateway;
@@ -13,6 +15,7 @@ pub mod minimax;
 pub mod prepaid;
 pub mod spend;
 pub mod util;
+pub mod windsurf;
 
 use crate::base::Bucket;
 use crate::ctx::Ctx;
@@ -49,6 +52,9 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
         "opencode-zen" => gateway::opencode(ctx).await,
         "vercel-ai" => gateway::vercel(ctx).await,
         "perplexity" => perplexity::scrape(ctx).await,
+        "github-copilot" => copilot::scrape(ctx).await,
+        "cursor" => cursor::scrape(ctx).await,
+        "windsurf" => windsurf::scrape(ctx).await,
         // shortcut: ported provider by provider in M4; until then the card
         // shows a clear failure rather than a silently different result.
         _ => Err(Error::msg("not ported to Rust yet")),

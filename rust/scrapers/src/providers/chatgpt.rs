@@ -374,3 +374,21 @@ pub async fn scrape(ctx: &Ctx) -> Result<Vec<Bucket>, Error> {
     let _ = num;
     Ok(buckets)
 }
+
+/// `decodeURIComponent`; None when it would throw (malformed escapes/UTF-8).
+pub fn decode_uri_component(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let h = s.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(h, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}

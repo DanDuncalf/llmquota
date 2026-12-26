@@ -13,6 +13,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "proce
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "http2", "gzip", "deflate"] }
 jiff = "0.2"
 sha2 = "0.10"
+regex-lite = "0.1"
 
 [features]
 parity = ["llmquota-core/parity"]
