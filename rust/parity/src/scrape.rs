@@ -74,8 +74,19 @@ fn pin_mtimes(base: &Path, dir: &Path, default_ms: i64, overrides: &Value) {
         let rel = p.strip_prefix(base).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
         let ms = overrides.get(&rel).and_then(Value::as_i64).unwrap_or(default_ms);
         let t = std::time::UNIX_EPOCH + Duration::from_millis(ms.max(0) as u64);
-        if let Ok(f) = std::fs::File::open(&p) {
-            let _ = f.set_modified(t);
+        // Windows needs write access to set times, and the backup-semantics
+        // flag to open a directory; a read-only handle fails silently.
+        let mut o = std::fs::OpenOptions::new();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            o.write(true).custom_flags(0x0200_0000);
+        }
+        #[cfg(not(windows))]
+        o.read(true);
+        match o.open(&p).and_then(|f| f.set_modified(t)) {
+            Ok(()) => {}
+            Err(e) => eprintln!("parity: cannot pin the mtime of {}: {e}", p.display()),
         }
     }
 }
