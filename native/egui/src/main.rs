@@ -6,7 +6,7 @@ mod settings_menu;
 mod theme;
 
 use llmquota_egui::client::spawn_worker;
-use llmquota_egui::service::{find_repo_root, validate_base_url};
+use llmquota_egui::service::{current_os, daemon_data_dir, find_daemon, validate_base_url};
 use std::path::PathBuf;
 
 #[cfg(windows)]
@@ -49,7 +49,14 @@ fn attach_parent_console_if_needed() {
     }
 }
 
-fn parse_args() -> (Option<PathBuf>, String) {
+struct Args {
+    daemon: Option<String>,
+    repo_root: Option<String>,
+    base: String,
+}
+
+fn parse_args() -> Args {
+    let mut daemon: Option<String> = std::env::var("LLMQUOTAD").ok().filter(|s| !s.trim().is_empty());
     let mut root: Option<String> = std::env::var("LLMQUOTA_ROOT")
         .ok()
         .filter(|s| !s.trim().is_empty());
@@ -57,6 +64,7 @@ fn parse_args() -> (Option<PathBuf>, String) {
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--daemon" => daemon = it.next(),
             "--repo-root" => root = it.next(),
             "--base-url" => {
                 if let Some(v) = it.next() {
@@ -67,8 +75,9 @@ fn parse_args() -> (Option<PathBuf>, String) {
                 #[cfg(windows)]
                 attach_parent_console_if_needed();
                 println!(
-                    "llmquota-egui [--repo-root <path>] [--base-url http://127.0.0.1:8787]\n\
-                     \x20 --repo-root  LLMQuota checkout for auto-starting scripts/service.mjs (or env LLMQUOTA_ROOT)\n\
+                    "llmquota-egui [--daemon <path>] [--repo-root <path>] [--base-url http://127.0.0.1:8787]\n\
+                     \x20 --daemon     llmquotad to start when the API is offline (or env LLMQUOTAD; default: next to this exe)\n\
+                     \x20 --repo-root  LLMQuota checkout whose rust/target build to use (or env LLMQUOTA_ROOT)\n\
                      \x20 --base-url   loopback API base URL (host must be 127.0.0.1, localhost or [::1])"
                 );
                 std::process::exit(0);
@@ -76,11 +85,12 @@ fn parse_args() -> (Option<PathBuf>, String) {
             _ => {}
         }
     }
-    (root.map(PathBuf::from), base)
+    Args { daemon, repo_root: root, base }
 }
 
 fn main() -> eframe::Result<()> {
-    let (explicit_root, raw_base) = parse_args();
+    let args = parse_args();
+    let raw_base = args.base.clone();
     let base_url = match validate_base_url(&raw_base) {
         Ok(b) => b,
         Err(e) => {
@@ -92,23 +102,23 @@ fn main() -> eframe::Result<()> {
     };
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let exe = std::env::current_exe().unwrap_or_else(|_| cwd.join("llmquota-egui"));
-    let explicit_str = explicit_root
-        .as_ref()
-        .map(|p| p.to_string_lossy().into_owned());
-    let repo_root = find_repo_root(explicit_str.as_deref(), &cwd, &exe, &|p| p.is_file());
-    let repo_error = if repo_root.is_none() {
-        Some(match &explicit_str {
-            Some(r) => format!("Repo root '{r}' lacks scripts/service.mjs - auto-start disabled"),
-            None => "Repo root not found (pass --repo-root or set LLMQUOTA_ROOT) - auto-start disabled".into(),
+    let daemon = find_daemon(args.daemon.as_deref(), args.repo_root.as_deref(), &cwd, &exe, current_os(), &|p| p.is_file());
+    let daemon_error = if daemon.is_none() {
+        Some(match &args.daemon {
+            Some(d) => format!("llmquotad not found at '{d}' - auto-start disabled"),
+            None => "llmquotad not found next to this app or in a checkout build (pass --daemon or set LLMQUOTAD) - auto-start disabled".into(),
         })
     } else {
         None
     };
 
-    let prefs_path = repo_root
-        .as_ref()
-        .map(|root| root.join("data").join("native-egui-ui.json"));
-    let handle = spawn_worker(base_url, repo_root, repo_error);
+    // Preferences live in the daemon's data folder (in a checkout that is
+    // <repo>/data, where they were before).
+    let prefs_path = daemon
+        .as_deref()
+        .and_then(daemon_data_dir)
+        .map(|dir| dir.join("native-egui-ui.json"));
+    let handle = spawn_worker(base_url, daemon, daemon_error);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_inner_size([1360.0, 900.0]),
         ..Default::default()

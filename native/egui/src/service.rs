@@ -44,48 +44,54 @@ pub fn validate_base_url(raw: &str) -> Result<String, String> {
     Ok(format!("http://{host_fmt}:{port}"))
 }
 
-fn has_service(dir: &Path, is_file: &dyn Fn(&Path) -> bool) -> bool {
-    is_file(&dir.join("scripts/service.mjs")) && is_file(&dir.join("package.json"))
+/// The daemon executable's file name on this OS.
+pub fn daemon_file_name(os: &str) -> &'static str {
+    if os == "windows" { "llmquotad.exe" } else { "llmquotad" }
 }
 
-pub fn find_repo_root(
+/// Find `llmquotad`: `--daemon` / `LLMQUOTAD` first; then next to this
+/// executable (a release zip ships them together); then a Rust build in a
+/// checkout above `cwd` or the exe (`rust/target/{release,debug}`), or under
+/// an explicit `--repo-root`.
+pub fn find_daemon(
     explicit: Option<&str>,
+    repo_root: Option<&str>,
     cwd: &Path,
     exe: &Path,
+    os: &str,
     is_file: &dyn Fn(&Path) -> bool,
 ) -> Option<PathBuf> {
     if let Some(raw) = explicit.map(str::trim).filter(|s| !s.is_empty()) {
         let p = PathBuf::from(raw);
-        return if has_service(&p, is_file) { Some(p) } else { None };
+        return if is_file(&p) { Some(p) } else { None };
+    }
+    let name = daemon_file_name(os);
+    if let Some(dir) = exe.parent() {
+        let p = dir.join(name);
+        if is_file(&p) {
+            return Some(p);
+        }
+    }
+    // Both builds may exist: take the newer one (release first on a tie).
+    let in_checkout = |dir: &Path| {
+        let found: Vec<PathBuf> = ["release", "debug"].iter().map(|profile| dir.join("rust").join("target").join(profile).join(name)).filter(|p| is_file(p)).collect();
+        let mtime = |p: &PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        found.iter().fold(None::<&PathBuf>, |best, p| match best {
+            Some(b) if mtime(p) <= mtime(b) => Some(b),
+            _ => Some(p),
+        }).cloned()
+    };
+    if let Some(root) = repo_root.map(str::trim).filter(|s| !s.is_empty()) {
+        return in_checkout(Path::new(root));
     }
     for start in [cwd, exe.parent().unwrap_or(exe)] {
         for dir in start.ancestors() {
-            if has_service(dir, is_file) {
-                return Some(dir.to_path_buf());
+            if let Some(p) = in_checkout(dir) {
+                return Some(p);
             }
         }
     }
     None
-}
-
-pub fn node_program(
-    os: &str,
-    env_node: Option<&str>,
-    program_files: Option<&str>,
-    is_file: &dyn Fn(&Path) -> bool,
-) -> String {
-    if let Some(n) = env_node.map(str::trim).filter(|s| !s.is_empty()) {
-        return n.to_string();
-    }
-    if os == "windows" {
-        if let Some(pf) = program_files.map(str::trim).filter(|s| !s.is_empty()) {
-            let candidate = Path::new(pf).join("nodejs").join("node.exe");
-            if is_file(&candidate) {
-                return candidate.to_string_lossy().into_owned();
-            }
-        }
-    }
-    "node".to_string()
 }
 
 pub fn should_spawn(healthy: bool, last_spawn_ms: Option<u64>, now_ms: u64) -> bool {
@@ -114,23 +120,31 @@ pub fn browser_command(os: &str, url: &str) -> Option<Vec<String>> {
     Some(args)
 }
 
-pub fn spawn_service_detached(root: &Path, node_bin: &str) -> std::io::Result<()> {
-    spawn_detached(node_bin, &["scripts/service.mjs"], Some(root))
+/// Start the daemon the way its Launch at Login entry would (so the restart
+/// policy applies), else detached. `llmquotad --launch` returns at once.
+pub fn launch_daemon(daemon: &Path) -> std::io::Result<()> {
+    spawn_detached(&daemon.to_string_lossy(), &["--launch"], None)
+}
+
+/// The daemon's data folder (`llmquotad --print-data-dir`), where the
+/// viewer preferences live.
+pub fn daemon_data_dir(daemon: &Path) -> Option<PathBuf> {
+    let mut cmd = Command::new(daemon);
+    cmd.arg("--print-data-dir").stdin(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok().filter(|o| o.status.success())?;
+    let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!line.is_empty()).then(|| PathBuf::from(line))
 }
 
 pub fn open_url_detached(url: &str) -> bool {
     let Some(argv) = browser_command(current_os(), url) else { return false; };
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     spawn_detached(refs[0], &refs[1..], None).is_ok()
-}
-
-pub fn resolve_node_program() -> String {
-    node_program(
-        current_os(),
-        std::env::var("LLMQUOTA_NODE").ok().as_deref(),
-        std::env::var("ProgramFiles").ok().as_deref(),
-        &|p: &Path| p.is_file(),
-    )
 }
 
 fn reap_in_thread(mut child: Child) {
@@ -188,45 +202,26 @@ mod tests {
     }
 
     #[test]
-    fn repo_root_walks_up_and_honors_explicit() {
+    fn daemon_found_beside_exe_then_in_a_checkout() {
         let is_file = fake_fs(&[
-            "/repo/scripts/service.mjs",
-            "/repo/package.json",
-            "/only-pkg/package.json",
+            "/apps/llmquotad",
+            "/repo/rust/target/debug/llmquotad",
+            "/repo/rust/target/release/llmquotad.exe",
+            "/custom/d",
         ]);
-        assert_eq!(
-            find_repo_root(None, Path::new("/repo/native/egui"), Path::new("/bin/app"), &is_file),
-            Some(PathBuf::from("/repo"))
-        );
-        assert_eq!(
-            find_repo_root(None, Path::new("/nowhere"), Path::new("/repo/target/release/llmquota-egui"), &is_file),
-            Some(PathBuf::from("/repo"))
-        );
-        assert_eq!(
-            find_repo_root(None, Path::new("/only-pkg/sub"), Path::new("/bin/app"), &is_file),
-            None
-        );
-        assert_eq!(
-            find_repo_root(Some("/only-pkg"), Path::new("/repo"), Path::new("/bin/app"), &is_file),
-            None
-        );
+        let find = |explicit, root, cwd: &str, exe: &str, os| find_daemon(explicit, root, Path::new(cwd), Path::new(exe), os, &is_file);
+        assert_eq!(find(None, None, "/x", "/apps/llmquota-egui", "linux"), Some(PathBuf::from("/apps/llmquotad")));
+        assert_eq!(find(None, None, "/repo/native/egui", "/bin/app", "linux"), Some(PathBuf::from("/repo/rust/target/debug/llmquotad")));
+        assert_eq!(find(None, None, "/x", "/repo/native/egui/target/release/llmquota-egui", "windows"), Some(PathBuf::from("/repo/rust/target/release/llmquotad.exe")));
+        assert_eq!(find(None, Some("/repo"), "/x", "/bin/app", "linux"), Some(PathBuf::from("/repo/rust/target/debug/llmquotad")));
+        assert_eq!(find(None, Some("/nowhere"), "/repo", "/bin/app", "linux"), None);
+        assert_eq!(find(Some("/custom/d"), None, "/x", "/bin/app", "linux"), Some(PathBuf::from("/custom/d")));
+        assert_eq!(find(Some("/missing"), None, "/repo", "/apps/x", "linux"), None);
+        assert_eq!(find(None, None, "/x", "/bin/app", "linux"), None);
     }
 
     #[test]
-    fn node_program_and_spawn_throttle() {
-        let pf = if cfg!(windows) { "C:\\Program Files" } else { "/pf" };
-        let expected_win = Path::new(pf).join("nodejs").join("node.exe");
-        let expected_str = expected_win.to_string_lossy().into_owned();
-        let is_win = |p: &Path| p == expected_win;
-        let custom = Path::new("/custom").join("node-bin");
-        assert_eq!(
-            node_program("windows", custom.to_str(), Some(pf), &is_win),
-            custom.to_string_lossy()
-        );
-        assert_eq!(node_program("windows", None, Some(pf), &is_win), expected_str);
-        assert_eq!(node_program("windows", None, Some(pf), &|_| false), "node");
-        assert_eq!(node_program("linux", None, None, &|_| true), "node");
-
+    fn spawn_throttle() {
         assert!(!should_spawn(true, None, 100_000));
         assert!(should_spawn(false, None, 0));
         assert!(!should_spawn(false, Some(1_000), 15_999));

@@ -4,6 +4,8 @@
 //! logon task and launchd never restart-loop.
 //!
 //!   llmquotad [--background] [--data-dir <path>] [--mock] [--no-tray]
+//!   llmquotad --launch          start it like the login entry would, then exit
+//!   llmquotad --print-data-dir  where the daemon keeps its files
 //!
 //! The tray runs on the main thread (Windows, macOS) or its own D-Bus thread
 //! (Linux); `--no-tray` or `LLMQUOTA_NO_TRAY=1` runs headless, and a desktop
@@ -25,12 +27,15 @@ struct Args {
     server_only: bool,
     background: bool,
     no_tray: bool,
+    /// Start the daemon the way the OS entry would, else detached, and exit.
+    launch: bool,
+    print_data_dir: bool,
     data_dir: Option<PathBuf>,
     mock: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut a = Args { server_only: false, background: false, no_tray: false, data_dir: None, mock: false };
+    let mut a = Args { server_only: false, background: false, no_tray: false, launch: false, print_data_dir: false, data_dir: None, mock: false };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -38,9 +43,11 @@ fn parse_args() -> Result<Args, String> {
             "--mock" => a.mock = true,
             "--server-only" => a.server_only = true,
             "--no-tray" => a.no_tray = true,
+            "--launch" => a.launch = true,
+            "--print-data-dir" => a.print_data_dir = true,
             "--data-dir" => a.data_dir = Some(it.next().ok_or("--data-dir needs a path")?.into()),
             s if s.starts_with("--data-dir=") => a.data_dir = Some(s["--data-dir=".len()..].into()),
-            "--help" | "-h" => return Err("usage: llmquotad [--background] [--data-dir <path>] [--mock] [--no-tray] [--server-only]".into()),
+            "--help" | "-h" => return Err("usage: llmquotad [--background] [--data-dir <path>] [--mock] [--no-tray] [--server-only] | --launch | --print-data-dir".into()),
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -118,15 +125,35 @@ async fn shutdown_signal() {
     }
 }
 
-/// A GUI-subsystem exe has no console; borrow the terminal's when there is one.
+/// A GUI-subsystem exe has no console; borrow the terminal's when there is
+/// one, keeping handles a parent already gave us (a pipe, a file).
 fn attach_parent_console() {
     #[cfg(windows)]
     {
+        use core::ffi::c_void;
         unsafe extern "system" {
             fn AttachConsole(pid: u32) -> i32;
+            fn GetStdHandle(which: u32) -> *mut c_void;
+            fn SetStdHandle(which: u32, h: *mut c_void) -> i32;
+            fn GetFileType(h: *mut c_void) -> u32;
         }
+        const OUT: u32 = -11i32 as u32;
+        const ERR: u32 = -12i32 as u32;
         unsafe {
-            AttachConsole(u32::MAX);
+            let valid = |h: *mut c_void| !h.is_null() && h as isize != -1 && GetFileType(h) != 0;
+            let (out, err) = (GetStdHandle(OUT), GetStdHandle(ERR));
+            let (out_ok, err_ok) = (valid(out), valid(err));
+            if out_ok && err_ok {
+                return;
+            }
+            if AttachConsole(u32::MAX) != 0 {
+                if out_ok {
+                    SetStdHandle(OUT, out);
+                }
+                if err_ok {
+                    SetStdHandle(ERR, err);
+                }
+            }
         }
     }
 }
@@ -152,6 +179,27 @@ fn main() -> ExitCode {
     }
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("llmquotad"));
     let layout = paths::resolve(&exe, args.data_dir.as_deref(), &paths::process_var);
+    if args.print_data_dir {
+        println!("{}", layout.data.display());
+        return ExitCode::SUCCESS;
+    }
+    if args.launch {
+        if llmquota_platform::autostart::start_now() {
+            return ExitCode::SUCCESS;
+        }
+        let data = layout.data.to_string_lossy().into_owned();
+        let mut a = vec!["--background"];
+        if args.data_dir.is_some() {
+            a.extend(["--data-dir", data.as_str()]);
+        }
+        return match llmquota_platform::spawn_detached(&exe, &a) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("llmquotad: cannot start {}: {e}", exe.display());
+                ExitCode::from(1)
+            }
+        };
+    }
     if let Err(e) = std::fs::create_dir_all(&layout.data) {
         eprintln!("llmquotad: cannot create {}: {e}", layout.data.display());
         return ExitCode::from(1);

@@ -10,10 +10,13 @@ ImGui client.
 - Polls `GET {base}/api/quota-state?format=json` every 15 s on a background
   thread (every 3 s while waiting for `state.json`, every 2 s while offline).
   The UI thread never blocks on network or process spawning.
-- If `:8787` refuses connections, launches `node scripts/service.mjs` detached
-  from the LLMQuota repo root (at most one launch per 15 s). `service.mjs`
-  starts both the scraper daemon and the Express API on `:8787` and exits
-  without starting a duplicate if `:8787` is already served.
+- If `:8787` refuses connections, runs `llmquotad --launch` (at most one
+  launch per 15 s), which starts the Rust daemon through its Launch at Login
+  entry when one is installed, or detached otherwise. The daemon runs the
+  scrapers and the API on `:8787` and exits without starting a duplicate if
+  `:8787` is already served. No Node is needed. `llmquotad` is found next to
+  this executable, then in a checkout's `rust/target/{release,debug}` (the
+  newer build), or at `--daemon <path>` / `LLMQUOTAD`.
 - Renders a dark web-parity dashboard:
   - Header with Threadbull logo link, version/live/mock badges,
     `Dashboard | Cards (N)` view switcher, manual **Refresh**, sort selector
@@ -45,7 +48,9 @@ ImGui client.
 
 ## UI preferences
 
-- Stored in `<repo_root>/data/native-egui-ui.json` (gitignored, written
+- Stored in the daemon's data folder as `native-egui-ui.json` (in a checkout
+  that is `<repo_root>/data/`, as before; `llmquotad --print-data-dir` shows
+  it; gitignored, written
   atomically). Persists `custom_order`, `sort_mode`, and `compact` density across
   restarts (falling back to `alpha` if `sort_mode` is `custom` with an empty
   `custom_order`).

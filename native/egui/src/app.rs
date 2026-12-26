@@ -868,7 +868,7 @@ impl LlmQuotaApp {
                             true,
                             6,
                             egui::vec2(10.0, 4.0),
-                            "Re-check API and spawn service.mjs immediately if offline",
+                            "Re-check API and start llmquotad immediately if offline",
                         )
                         .clicked()
                         {

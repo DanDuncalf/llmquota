@@ -1,5 +1,5 @@
 use crate::model::DashboardResponse;
-use crate::service::{now_ms, resolve_node_program, should_spawn, spawn_service_detached};
+use crate::service::{launch_daemon, now_ms, should_spawn};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
@@ -91,10 +91,10 @@ pub struct WorkerHandle {
     pub rx: mpsc::Receiver<WorkerEvent>,
 }
 
-pub fn spawn_worker(base_url: String, repo_root: Option<PathBuf>, repo_error: Option<String>) -> WorkerHandle {
+pub fn spawn_worker(base_url: String, daemon: Option<PathBuf>, daemon_error: Option<String>) -> WorkerHandle {
     let (cmd_tx, cmd_rx) = mpsc::channel::<Command>();
     let (ev_tx, ev_rx) = mpsc::channel::<WorkerEvent>();
-    thread::spawn(move || run_loop(base_url, repo_root, repo_error, cmd_rx, ev_tx));
+    thread::spawn(move || run_loop(base_url, daemon, daemon_error, cmd_rx, ev_tx));
     WorkerHandle { tx: cmd_tx, rx: ev_rx }
 }
 
@@ -257,8 +257,8 @@ fn send_status(
 
 fn run_loop(
     base_url: String,
-    repo_root: Option<PathBuf>,
-    repo_error: Option<String>,
+    daemon: Option<PathBuf>,
+    daemon_error: Option<String>,
     cmd_rx: mpsc::Receiver<Command>,
     ev_tx: mpsc::Sender<WorkerEvent>,
 ) {
@@ -272,7 +272,6 @@ fn run_loop(
         .timeout_read(Duration::from_secs(60))
         .redirects(0)
         .build();
-    let node_bin = resolve_node_program();
     let mut token: Option<String> = None;
     let mut last_spawn_ms: Option<u64> = None;
     let mut first_spawn_ms: Option<u64> = None;
@@ -379,30 +378,30 @@ fn run_loop(
                 } else if code != 0 {
                     format!("API responded HTTP {code} - retrying")
                 } else if should_spawn(false, last_spawn_ms, now_ms()) {
-                    match &repo_root {
-                        Some(root) => {
+                    match &daemon {
+                        Some(exe) => {
                             let now = now_ms();
                             last_spawn_ms = Some(now);
-                            match spawn_service_detached(root, &node_bin) {
+                            match launch_daemon(exe) {
                                 Ok(()) => {
                                     if first_spawn_ms.is_none() {
                                         first_spawn_ms = Some(now);
                                     }
-                                    format!("Started service.mjs in {}", root.display())
+                                    format!("Started {}", exe.display())
                                 }
-                                Err(e) => format!("Could not launch {node_bin} scripts/service.mjs: {e}"),
+                                Err(e) => format!("Could not launch {}: {e}", exe.display()),
                             }
                         }
-                        None => repo_error
+                        None => daemon_error
                             .clone()
-                            .unwrap_or_else(|| "API offline - repo root unknown (pass --repo-root or set LLMQUOTA_ROOT)".into()),
+                            .unwrap_or_else(|| "API offline - llmquotad not found (pass --daemon or set LLMQUOTAD)".into()),
                     }
                 } else {
                     let long_wait = first_spawn_ms
                         .map(|t| now_ms().saturating_sub(t) > 45_000)
                         .unwrap_or(false);
                     if long_wait {
-                        "Service did not answer on :8787 after 45s - check data/service.log (port may be occupied)".into()
+                        "Service did not answer on :8787 after 45s - check llmquotad.log in the data folder (port may be occupied)".into()
                     } else {
                         "Waiting for llmquota API on 127.0.0.1:8787 ...".into()
                     }
@@ -486,7 +485,7 @@ mod tests {
 
     #[test]
     fn offline_worker_emits_status_without_root_and_stops_on_drop() {
-        // Port 1 on loopback refuses TCP immediately; repo_root None guarantees 0 process spawns.
+        // Port 1 on loopback refuses TCP immediately; daemon None guarantees 0 process spawns.
         let handle = spawn_worker("http://127.0.0.1:1".into(), None, Some("no root configured".into()));
         let mut got_status = false;
         let deadline = Instant::now() + Duration::from_secs(4);
