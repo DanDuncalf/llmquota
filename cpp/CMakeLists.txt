@@ -46,6 +46,7 @@ target_compile_definitions(llmquota_core PUBLIC LLMQUOTA_VERSION="${LQ_VERSION}"
 target_link_libraries(llmquota_core PUBLIC nlohmann_json::nlohmann_json lq_httplib Threads::Threads)
 if(MSVC)
   target_compile_options(llmquota_core PUBLIC /W4 /utf-8 /permissive- /Zc:__cplusplus)
+  target_compile_definitions(llmquota_core PUBLIC _CRT_SECURE_NO_WARNINGS)  # std::getenv is fine here
 else()
   target_compile_options(llmquota_core PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
 endif()

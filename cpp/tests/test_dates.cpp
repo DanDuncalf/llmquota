@@ -4,7 +4,9 @@
 #include "fixture.hpp"
 
 using namespace lq;
-using namespace std::chrono;
+using std::chrono::day;
+using std::chrono::month;
+using std::chrono::year;
 
 namespace {
 Date ymd(int y, unsigned m, unsigned d) { return Date{year{y}, month{m}, day{d}}; }

@@ -139,8 +139,8 @@ std::string full_date(Date date) {
 namespace {
 std::optional<Date> add_months(Date base, int months_to_add) {
     const year_month ym = year_month{base.year(), base.month()} + months{months_to_add};
-    const day last = year_month_day_last{ym.year(), month_day_last{ym.month()}}.day();
-    const Date out{ym.year(), ym.month(), std::min(base.day(), last)};
+    const day last_day = year_month_day_last{ym.year(), month_day_last{ym.month()}}.day();
+    const Date out{ym.year(), ym.month(), std::min(base.day(), last_day)};
     return out.ok() ? std::optional(out) : std::nullopt;
 }
 }  // namespace
