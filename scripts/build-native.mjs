@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Cross-platform native release build: builds the Rust workspace's four
-// executables (llmquotad, llmquota, llmquota-app, llmquota-egui) and stages
-// them together in <repo>/bin/, so each client finds llmquotad beside it.
-// Cargo intermediates stay in rust/target/; only final executables go to bin/.
+// executables (llmquotad, llmquota, llmquota-app, llmquota-egui) and the C++
+// Dear ImGui client (llmquota-imgui, from cpp/ with CMake) and stages them
+// together in <repo>/bin/, so each client finds llmquotad beside it.
+// Cargo intermediates stay in rust/target/ and CMake's in cpp/build/release/;
+// only final executables go to bin/.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -51,8 +53,10 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 
 const binDir = path.join(repoRoot, 'bin');
 fs.mkdirSync(binDir, { recursive: true });
-for (const name of Object.keys(packages)) {
-  const src = path.join(repoRoot, 'rust', 'target', 'release', name + ext);
+const staged = Object.keys(packages).map((name) => [name, path.join(repoRoot, 'rust', 'target', 'release', name + ext)]);
+const imgui = buildImgui();
+if (imgui) staged.push(['llmquota-imgui', imgui]);
+for (const [name, src] of staged) {
   const dest = path.join(binDir, name + ext);
   try {
     fs.copyFileSync(src, dest);
@@ -64,4 +68,46 @@ for (const name of Object.keys(packages)) {
     process.exit(1);
   }
   console.log(`Release binary staged at bin/${name}${ext}`);
+}
+
+// cmake from PATH, else the copy Visual Studio bundles (found with vswhere).
+function findCmake() {
+  if (spawnSync('cmake', ['--version'], { stdio: 'ignore' }).status === 0) return 'cmake';
+  if (process.platform !== 'win32') return null;
+  const vswhere = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+  if (!fs.existsSync(vswhere)) return null;
+  const found = spawnSync(vswhere, ['-latest', '-products', '*', '-property', 'installationPath'], { encoding: 'utf8' });
+  const vs = found.status === 0 ? found.stdout.trim() : '';
+  const cmake = vs && path.join(vs, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'CMake', 'bin', 'cmake.exe');
+  return cmake && fs.existsSync(cmake) ? cmake : null;
+}
+
+// Configure and build cpp/ in Release; returns the executable, or null when
+// CMake is missing (the Rust executables are still staged).
+function buildImgui() {
+  const cmake = findCmake();
+  if (!cmake) {
+    console.warn('CMake not found (PATH or Visual Studio): skipping the C++ client llmquota-imgui.');
+    return null;
+  }
+  const source = path.join(repoRoot, 'cpp');
+  const build = path.join(source, 'build', 'release');
+  const steps = [
+    ['-S', source, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DLLMQUOTA_IMGUI_TESTS=OFF'],
+    ['--build', build, '--config', 'Release', '--parallel', '--target', 'llmquota-imgui'],
+  ];
+  for (const args of steps) {
+    const run = spawnSync(cmake, args, { cwd: repoRoot, stdio: 'inherit', env });
+    if (run.error || run.status !== 0) {
+      console.error(`cmake ${args.join(' ')} failed${run.error ? `: ${run.error.message}` : ''}`);
+      process.exit(run.status || 1);
+    }
+  }
+  // Multi-config generators (Visual Studio, Xcode) put it under Release/.
+  const exe = [path.join(build, 'Release', 'llmquota-imgui' + ext), path.join(build, 'llmquota-imgui' + ext)].find((p) => fs.existsSync(p));
+  if (!exe) {
+    console.error(`llmquota-imgui${ext} not found under ${build}`);
+    process.exit(1);
+  }
+  return exe;
 }

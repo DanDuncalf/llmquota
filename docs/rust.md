@@ -12,6 +12,7 @@ until the switch-over below is done.
 | `llmquota-app` | Desktop viewer: starts the daemon if needed and shows the dashboard in a window |
 | `llmquota` | Console CLI: `query` (the agent CLI), `scrape --once`, `cards check`, `reset-state`, `gemini-login`, `autostart on\|off`, `stop`, `migrate`, `shadow` |
 | `llmquota-egui` | The native egui client, now a member of the same workspace (`rust/egui`); starts `llmquotad` with the viewer's launch code instead of Node |
+| `llmquota-imgui` | The native C++ client (`cpp/`, Dear ImGui): the same dashboard as egui, built with CMake; starts `llmquotad --launch` when the API is offline |
 
 ## Install from a release
 
@@ -100,10 +101,15 @@ switch is saved in `<data>/lan.json`; `LLMQUOTA_LAN=1` or `0` overrides it.
 ## Building from source
 
 ```bash
-npm run native:build   # all four executables, staged together in bin/
+npm run native:build   # all five executables, staged together in bin/
 # or directly:
 cd rust && cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app -p llmquota-egui
+cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release && cmake --build cpp/build --config Release
 ```
+
+`npm run native:build` builds the C++ client when it finds CMake (on `PATH`,
+or the copy Visual Studio bundles on Windows) and skips it otherwise; see
+`cpp/README.md`.
 
 Linux needs `libwebkit2gtk-4.1-dev` for the viewer and the usual X11, Wayland and OpenGL development packages for egui (see `rust/egui/README.md`). Rebuild the UI
 (`npm run ui:build`) before `cargo build` when the UI changes, because the

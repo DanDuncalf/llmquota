@@ -1,5 +1,23 @@
 # Native C++ (Dear ImGui) Client Implementation Plan
 
+> **Status (Dec 27, 2026): built, on `AwayFromTS`.** This plan was written for the
+> Node service and an MVP scope; it was carried out against the Rust daemon and
+> to egui's full feature set instead. What changed from the plan:
+>
+> - Lives in `cpp/` (beside `rust/`), not `native/imgui/`; binary `llmquota-imgui`,
+>   staged into `bin/` by `npm run native:build` (CMake from `PATH` or Visual Studio).
+> - Starts `llmquotad --launch` (found beside the exe, `--daemon` or `LLMQUOTAD`)
+>   instead of `node scripts/service.mjs`; no repo-root or Node lookup.
+> - Ports `rust/egui` module for module, so drag-and-drop order, pulse sparklines,
+>   token usage tables, the global and per-card settings menus and the Cards view
+>   are in (the plan's scope list left them out). Preferences go to
+>   `native-imgui-ui.json` in the daemon's data folder.
+> - C++20, CMake 3.24+, Dear ImGui 1.93.1, GLFW 3.5.1, cpp-httplib 0.39.0,
+>   nlohmann/json 3.12.0, doctest 2.5.3, DejaVu fonts embedded; all fetched by
+>   URL with SHA-256.
+> - CI: `.github/workflows/native-imgui.yml` (Windows, macOS, Linux). Usage and
+>   layout: `cpp/README.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a lightweight cross-platform (Windows PC, Linux, macOS) native Dear ImGui dashboard in `native/imgui/` that talks to the exact same LLMQuota HTTP API on `127.0.0.1:8787` as the Rust egui client (zero browser/webview/HTML), launches the scraper daemon + API service itself when `:8787` is not serving, and renders cards, window bars, status labels, balances, alerts, and top recommendation natively.

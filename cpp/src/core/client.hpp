@@ -1,0 +1,99 @@
+// The background worker: polls GET /api/quota-state, starts llmquotad when the
+// API is down, and performs writes (card refresh, settings, show/hide) with
+// the lazily fetched write token. The UI thread never touches the network.
+#pragma once
+
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <variant>
+
+#include "core/channel.hpp"
+#include "core/model.hpp"
+#include "core/service.hpp"
+
+namespace lq {
+
+enum class PollKind { Ready, StatePending, Offline };
+struct PollOutcome {
+    PollKind kind = PollKind::Offline;
+    std::optional<DashboardResponse> data;
+};
+PollOutcome classify_quota_response(int status, std::string_view body);
+
+std::string format_refresh_result(int status, std::optional<std::string_view> retry_after);
+std::string format_write_result(std::string_view label, std::string_view ok_msg, int status,
+                                std::optional<std::string_view> retry_after);
+bool is_valid_card_id(std::string_view id);
+
+namespace cmd {
+struct FetchNow {};
+struct RefreshCard {
+    std::string card_id;
+};
+struct RetryService {};
+struct PutSettings {
+    Json patch;
+};
+struct SetCardShown {
+    std::string card_id;
+    Json body;
+};
+}  // namespace cmd
+using Command = std::variant<cmd::FetchNow, cmd::RefreshCard, cmd::RetryService, cmd::PutSettings, cmd::SetCardShown>;
+
+namespace ev {
+struct Status {
+    std::string text;
+    bool ready = false;
+};
+struct Snapshot {
+    std::shared_ptr<const DashboardResponse> data;
+};
+struct ActionDone {
+    std::optional<std::string> card_id;  // nullopt: a settings write
+    std::string message;
+};
+}  // namespace ev
+using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone>;
+
+// Both ends of the worker's queues; the UI holds one, the worker another.
+struct WorkerLink {
+    std::shared_ptr<Channel<Command>> commands = std::make_shared<Channel<Command>>();
+    std::shared_ptr<Channel<WorkerEvent>> events = std::make_shared<Channel<WorkerEvent>>();
+};
+
+struct WorkerConfig {
+    BaseUrl base;
+    std::optional<std::filesystem::path> daemon;
+    std::optional<std::string> daemon_error;
+    std::function<void()> wake;  // called after each event, to wake the UI loop
+};
+
+class Worker {
+public:
+    Worker(WorkerConfig config, WorkerLink link);
+    ~Worker();
+    Worker(const Worker&) = delete;
+    Worker& operator=(const Worker&) = delete;
+
+    // Close the command queue and wait up to `grace` for the thread to finish.
+    // A thread still inside an HTTP call (a card refresh can take a minute)
+    // is left to finish on its own; it owns everything it touches.
+    void stop(std::chrono::milliseconds grace = std::chrono::seconds(30));
+
+private:
+    struct Shared;
+    std::shared_ptr<Shared> shared_;
+    std::future<void> done_;
+    std::thread thread_;
+};
+
+}  // namespace lq

@@ -69,10 +69,10 @@ Product overview and user-facing install: [`README.md`](README.md).
    `server.watch.usePolling: true` in `vite.config.ts` (native fs events miss
    tool writes; removing it caused blank UIs with stale `?t=` exports).
 7. **Release executables go in `bin/`.** `npm run native:build` builds the Rust
-   workspace release and stages `llmquotad`, `llmquota`, `llmquota-app` and
-   `llmquota-egui` (`.exe` on Windows) together into `<repo>/bin/` via
-   `scripts/build-native.mjs` (Cargo intermediates stay in
-   `rust/target/`). `bin/` binaries are gitignored — never commit them.
+   workspace release and the C++ client (`cpp/`, CMake) and stages `llmquotad`,
+   `llmquota`, `llmquota-app`, `llmquota-egui` and `llmquota-imgui` (`.exe` on
+   Windows) together into `<repo>/bin/` via `scripts/build-native.mjs` (Cargo
+   intermediates stay in `rust/target/`, CMake's in `cpp/build/release/`). `bin/` binaries are gitignored — never commit them.
    `dist-ui/` is a web bundle and remains committed.
 8. **Alerts are derived, not stored in state.** Active set comes from
    `computeActiveAlerts()` (`src/lib/alerts.ts`) used by dashboard, daemon and
@@ -127,6 +127,7 @@ Find your primary role and read only the listed docs/sections before editing:
 | **HTTP API / server / alerts** (`src/server/`) | `docs/api.md` (security model, endpoints, `#alerts`) | `docs/dashboard.md#1-status-panels-that-name-providers` (summary rules) and `#window-semantics-and-shared-routing-rules` |
 | **Token usage / logs / pulse / catalogs** (`src/scraper/usage/`, pulse settings) | `docs/usage.md` + `docs/architecture.md#extending` (`SOURCES` single-list rule) | `docs/dashboard.md` refresh-rate/pulse UI sections if changing schedules/settings; Antigravity catalog specifics in `docs/setup.md` (linked from `usage.md`) |
 | **Native Rust client** (`rust/egui/`) | `rust/egui/README.md` (build → `bin/`, run, scope, mirror rules) | `docs/dashboard.md#window-semantics-and-shared-routing-rules` and shared `src/lib/` modules when mirroring status/pool/order logic |
+| **Native C++ client** (`cpp/`) | `cpp/README.md` (build, run, layout) | `rust/egui/README.md` (scope limits and mirror rules it shares with egui) |
 | **Ops / release / tooling** (`scripts/`, `package.json`, CI) | `docs/operations.md` | `docs/setup.md#secrets` and `#operational-tuning` (scoped sections only); `rust/egui/README.md` for native build |
 | **Pure quota math / availability** (`src/lib/`, `calculator.ts`) | `docs/dashboard.md` (Waste Risk + shared window rules) | `docs/agent.md` and `docs/api.md` (consumers of shared helpers — never let `src/lib/` import `src/scraper/`) |
 
