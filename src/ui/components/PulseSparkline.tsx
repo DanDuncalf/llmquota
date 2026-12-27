@@ -24,11 +24,9 @@ import type {
 import {
   formatPulseView,
   formatPulseSpan,
-  PULSE_BUCKET_MS,
-  PULSE_BUCKETS,
   PULSE_RANGES,
   PULSE_VIEW_DEFAULT,
-  pulseRangeFor,
+  pulseFrame,
 } from '../../lib/pulse.js';
 import { fmtTokens } from '../lib/meta.js';
 
@@ -250,12 +248,8 @@ export function PulseSparkline({
 
   const view = useMemo(() => {
     if (!pulse) return null;
-    const range = pulseRangeFor(viewSeconds) ?? PULSE_RANGES[0];
-    if (range.range_ms === PULSE_RANGES[0].range_ms) {
-      return buildView(pulse.models, PULSE_BUCKET_MS, PULSE_BUCKETS);
-    }
-    const frame = pulse.views?.find((v) => v.range_ms === range.range_ms);
-    return buildView(frame?.models ?? [], frame?.bucket_ms ?? range.bucket_ms, range.buckets);
+    const frame = pulseFrame(pulse, viewSeconds);
+    return { ...buildView(frame.models, frame.bucket_ms, frame.buckets), rangeSeconds: frame.range_seconds };
   }, [pulse, viewSeconds]);
 
   useEffect(
@@ -287,8 +281,7 @@ export function PulseSparkline({
   };
 
   const hasScale = view.peak > 0;
-  const range = pulseRangeFor(viewSeconds) ?? PULSE_RANGES[0];
-  const rangeSeconds = range.range_ms / 1000;
+  const rangeSeconds = view.rangeSeconds;
   const spanShort = formatPulseSpan(rangeSeconds);
   const spanLabel = formatPulseView(rangeSeconds);
   const spanWords = rangeSeconds === 900 ? '15 minutes' : spanLabel;

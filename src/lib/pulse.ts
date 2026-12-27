@@ -56,21 +56,72 @@ export function pulseKeyOf(p: { provider: string; account?: string }): string {
   return p.account ? `${p.provider}\u0000${p.account}` : p.provider;
 }
 
+/** Custom graph views: any whole number of seconds from 5 minutes to the
+ *  24 hours of history the tracker keeps. The four presets are drawn from
+ *  their own grids; other lengths crop the next longer grid (see pulseFrame). */
+export const PULSE_VIEW_MIN = 300;
+export const PULSE_VIEW_MAX = 86_400;
+
 export function isValidPulseView(value: unknown): value is number {
-  return typeof value === 'number' && PULSE_VIEW_OPTIONS.includes(value);
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= PULSE_VIEW_MIN &&
+    value <= PULSE_VIEW_MAX
+  );
 }
 
-/** "15 min", "1 hour", "8 hours", "24 hours" — option label for menus/selects. */
+/** "15 min", "90 min", "1 hour", "8 hours", "24 hours": option label for menus/selects. */
 export function formatPulseView(seconds: number): string {
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+  if (seconds < 3600 || seconds % 3600 !== 0) return `${Math.round(seconds / 60)} min`;
   if (seconds === 3600) return '1 hour';
-  return `${Math.round(seconds / 3600)} hours`;
+  return `${seconds / 3600} hours`;
 }
 
 /** Compact span for chart labels: "15m", "1h", "8h", "24h". */
 export function formatPulseSpan(seconds: number): string {
   if (seconds % 3600 === 0) return `${seconds / 3600}h`;
   return `${Math.round(seconds / 60)}m`;
+}
+
+/** One graph frame for a view length: the models on a bucket grid. */
+export interface PulseFrame {
+  models: Array<{ model: string; cached: number[]; output: number[]; uncached: number[] }>;
+  bucket_ms: number;
+  buckets: number;
+  /** What the frame covers, in seconds (buckets * bucket_ms / 1000). */
+  range_seconds: number;
+}
+
+/**
+ * The series a graph view draws. A preset view uses its own grid; any other
+ * length takes the shortest stored grid that covers it and keeps its newest
+ * buckets (at least 1). The 15-minute grid is the provider's base series.
+ */
+export function pulseFrame(
+  pulse: {
+    models: PulseFrame['models'];
+    views?: Array<{ range_ms: number; bucket_ms: number; models: PulseFrame['models'] }>;
+  },
+  viewSeconds: number,
+): PulseFrame {
+  const wanted = Math.min(PULSE_VIEW_MAX, Math.max(PULSE_VIEW_MIN, Math.round(viewSeconds))) * 1000;
+  const range = PULSE_RANGES.find((r) => r.range_ms >= wanted) ?? PULSE_RANGES[PULSE_RANGES.length - 1];
+  const models =
+    range === PULSE_RANGES[0]
+      ? pulse.models
+      : (pulse.views?.find((v) => v.range_ms === range.range_ms)?.models ?? []);
+  const buckets = Math.max(1, Math.min(range.buckets, Math.round(wanted / range.bucket_ms)));
+  const crop = (xs: number[]) => (xs.length > buckets ? xs.slice(xs.length - buckets) : xs);
+  return {
+    models:
+      buckets === range.buckets
+        ? models
+        : models.map((m) => ({ model: m.model, cached: crop(m.cached), output: crop(m.output), uncached: crop(m.uncached) })),
+    bucket_ms: range.bucket_ms,
+    buckets,
+    range_seconds: (buckets * range.bucket_ms) / 1000,
+  };
 }
 
 // -----------------------------------------------------------------------------

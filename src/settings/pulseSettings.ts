@@ -10,10 +10,11 @@
 //   {
 //     "version": 1,
 //     "refresh_seconds": 20,          // global default (10..300)
-//     "view_seconds": 900,            // global graph range (900/3600/28800/86400)
+//     "view_seconds": 900,            // global graph range (300..86400)
 //     "smart_quiet": true,            // slow quiet cards to 5 minutes
 //     "cards": { "anthropic": 30 },   // per-card refresh overrides; absent = default
-//     "card_views": { "openai": 3600 },// per-card graph-range overrides
+//     "card_views": { "openai": 3600 },// per-card graph-range overrides (300..86400)
+//     "account_aliases": { "gemini": { "you@example.com": "Work" } }, // account names
 //     "alerts": {                     // alert thresholds (see AlertSettings)
 //       "enabled": true,
 //       "used_pct_threshold": 90,     // fire when a plan window hits this used-%
@@ -48,6 +49,20 @@ import type {
 export const ALERT_THRESHOLD_MIN = 1;
 export const ALERT_THRESHOLD_MAX = 100;
 export const ALERT_THRESHOLD_DEFAULT = 90;
+/** Longest account alias, in UTF-16 units (what Zod's .max counts). */
+export const ALIAS_MAX = 40;
+
+/** A key that would reach Object.prototype through `obj[key] ??= {}`. */
+function unsafeKey(k: string): boolean {
+  return k === '__proto__';
+}
+
+/** Trimmed alias with control characters removed; "" means none. */
+export function cleanAlias(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, ALIAS_MAX);
+}
 
 function isValidThreshold(v: unknown): v is number {
   return (
@@ -107,6 +122,8 @@ export interface PulseSettingsPatch {
   cards?: Record<string, number | null | undefined>;
   /** Per-card graph-range overrides (`card_views`); same null-clears semantics. */
   card_views?: Record<string, number | null | undefined>;
+  /** Account aliases: card id -> account -> alias; null or "" clears one. */
+  account_aliases?: Record<string, Record<string, string | null | undefined>>;
   /** Alert settings patch; same "only present keys touched, null clears" semantics. */
   alerts?: {
     enabled?: boolean;
@@ -126,6 +143,7 @@ export function defaultPulseSettings(): PulseSettingsFile {
     cards: {},
     card_views: {},
     alerts: defaultAlertSettings(),
+    account_aliases: {},
     resets: {},
   };
 }
@@ -159,6 +177,17 @@ export function loadPulseSettingsFile(): PulseSettingsFile {
     }
   }
   base.alerts = sanitizeAlertSettings(j.alerts);
+  const aliasRaw = j.account_aliases;
+  if (aliasRaw && typeof aliasRaw === 'object' && !Array.isArray(aliasRaw)) {
+    for (const [id, accounts] of Object.entries(aliasRaw as Record<string, unknown>)) {
+      if (unsafeKey(id) || !accounts || typeof accounts !== 'object' || Array.isArray(accounts)) continue;
+      for (const [account, v] of Object.entries(accounts as Record<string, unknown>)) {
+        if (unsafeKey(account)) continue;
+        const alias = cleanAlias(v);
+        if (alias) (base.account_aliases[id] ??= {})[account] = alias;
+      }
+    }
+  }
   const resets = j.resets;
   if (resets && typeof resets === 'object') {
     for (const [id, v] of Object.entries(resets as Record<string, unknown>)) {
@@ -187,6 +216,7 @@ export function publicPulseSettings(settings: PulseSettingsFile): PulseSettings 
       ...settings.alerts,
       cards: { ...settings.alerts.cards },
     },
+    account_aliases: Object.fromEntries(Object.entries(settings.account_aliases).map(([id, a]) => [id, { ...a }])),
   };
 }
 
@@ -278,6 +308,7 @@ export function applyPulseSettingsPatch(
     cards: { ...settings.cards },
     card_views: { ...settings.card_views },
     alerts: { ...settings.alerts, cards: { ...settings.alerts.cards } },
+    account_aliases: Object.fromEntries(Object.entries(settings.account_aliases).map(([id, a]) => [id, { ...a }])),
     resets: { ...settings.resets },
   };
   if (typeof patch.refresh_seconds === 'number') next.refresh_seconds = patch.refresh_seconds;
@@ -306,6 +337,20 @@ export function applyPulseSettingsPatch(
     for (const [id, value] of Object.entries(patch.card_views)) {
       if (value === null || value === undefined) delete next.card_views[id];
       else next.card_views[id] = value;
+    }
+  }
+  if (patch.account_aliases) {
+    for (const [id, accounts] of Object.entries(patch.account_aliases)) {
+      if (unsafeKey(id)) continue;
+      for (const [account, value] of Object.entries(accounts)) {
+        if (unsafeKey(account)) continue;
+        const alias = cleanAlias(value);
+        if (alias) (next.account_aliases[id] ??= {})[account] = alias;
+        else if (next.account_aliases[id]) {
+          delete next.account_aliases[id][account];
+          if (Object.keys(next.account_aliases[id]).length === 0) delete next.account_aliases[id];
+        }
+      }
     }
   }
   return next;

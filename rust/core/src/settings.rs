@@ -8,6 +8,10 @@ pub const PULSE_REFRESH_DEFAULT: i64 = 20;
 pub const PULSE_REFRESH_MIN: f64 = 10.0;
 pub const PULSE_REFRESH_MAX: f64 = 300.0;
 pub const PULSE_VIEW_OPTIONS: [i64; 4] = [900, 3600, 28800, 86400];
+pub const PULSE_VIEW_MIN: f64 = 300.0;
+pub const PULSE_VIEW_MAX: f64 = 86400.0;
+/// Longest account alias in UTF-16 units (`ALIAS_MAX`).
+pub const ALIAS_MAX: usize = 40;
 pub const PULSE_QUIET_AFTER_MS: i64 = 5 * 60 * 1000;
 pub const PULSE_QUIET_REFRESH_SECONDS: i64 = 300;
 pub const ALERT_THRESHOLD_MIN: f64 = 1.0;
@@ -24,7 +28,47 @@ pub fn is_valid_refresh(v: &Value) -> bool {
 }
 
 pub fn is_valid_view(v: &Value) -> bool {
-    v.as_f64().is_some_and(|f| f.fract() == 0.0 && PULSE_VIEW_OPTIONS.contains(&(f as i64)))
+    int_in(v, PULSE_VIEW_MIN, PULSE_VIEW_MAX).is_some()
+}
+
+/// `cleanAlias`: control characters removed, trimmed, at most ALIAS_MAX
+/// UTF-16 units; "" means none.
+pub fn clean_alias(v: &Value) -> String {
+    let Some(s) = v.as_str() else { return String::new() };
+    let kept: String = s.chars().filter(|&c| !(c <= '\u{1f}' || c == '\u{7f}')).collect();
+    let trimmed = kept.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let mut out = String::new();
+    let mut units = 0;
+    for c in trimmed.chars() {
+        units += c.len_utf16();
+        if units > ALIAS_MAX {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Merge one alias into `card id -> account -> alias`; "" removes it (and an
+/// emptied card). `__proto__` keys are skipped, as in the TypeScript.
+pub fn set_alias(aliases: &mut Value, id: &str, account: &str, alias: &str) {
+    if id == "__proto__" || account == "__proto__" {
+        return;
+    }
+    let Value::Object(map) = aliases else { return };
+    if alias.is_empty() {
+        if let Some(Value::Object(accounts)) = map.get_mut(id) {
+            accounts.shift_remove(account);
+            if accounts.is_empty() {
+                map.shift_remove(id);
+            }
+        }
+        return;
+    }
+    let entry = map.entry(id.to_string()).or_insert_with(|| json!({}));
+    if let Value::Object(accounts) = entry {
+        accounts.insert(account.to_string(), json!(alias));
+    }
 }
 
 fn is_valid_threshold(v: &Value) -> bool {
@@ -33,7 +77,7 @@ fn is_valid_threshold(v: &Value) -> bool {
 
 /// The settings file in memory: an object with the TypeScript key order
 /// (version, refresh_seconds, view_seconds, smart_quiet, cards, card_views,
-/// alerts, resets).
+/// alerts, account_aliases, resets).
 #[derive(Clone, Debug)]
 pub struct SettingsFile(pub Map<String, Value>);
 
@@ -50,6 +94,7 @@ pub fn defaults() -> SettingsFile {
         "cards": {},
         "card_views": {},
         "alerts": default_alerts(),
+        "account_aliases": {},
         "resets": {},
     });
     SettingsFile(v.as_object().unwrap().clone())
@@ -105,6 +150,19 @@ pub fn load(data: &Path) -> SettingsFile {
         }
     }
     b.insert("alerts".into(), sanitize_alerts(j.get("alerts")));
+    if let Some(Value::Object(m)) = j.get("account_aliases") {
+        let out = b.get_mut("account_aliases").unwrap();
+        for (id, accounts) in m {
+            if let Value::Object(accounts) = accounts {
+                for (account, v) in accounts {
+                    let alias = clean_alias(v);
+                    if !alias.is_empty() {
+                        set_alias(out, id, account, &alias);
+                    }
+                }
+            }
+        }
+    }
     if let Some(Value::Object(m)) = j.get("resets") {
         let out = b["resets"].as_object_mut().unwrap();
         for (id, v) in m {
@@ -136,6 +194,7 @@ impl SettingsFile {
             "cards": s["cards"],
             "card_views": s["card_views"],
             "alerts": s["alerts"],
+            "account_aliases": s["account_aliases"],
         })
     }
 

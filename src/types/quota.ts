@@ -308,7 +308,7 @@ export interface UsagePulse {
 export interface PulseSettings {
   /** Global default refresh rate for cards without an override. */
   refresh_seconds: number;
-  /** Global default graph range in seconds (15 min / 1 h / 8 h / 24 h). */
+  /** Global default graph range in seconds (300..86400; presets 15 min / 1 h / 8 h / 24 h). */
   view_seconds: number;
   /** Slow quiet cards (>=5 min without token activity) to a 5-minute cadence. */
   smart_quiet: boolean;
@@ -318,6 +318,12 @@ export interface PulseSettings {
   card_views: Record<string, number | null>;
   /** Alert thresholds: global used-% alert, unavailable alert, per-card overrides. */
   alerts: AlertSettings;
+  /**
+   * Display names for accounts, keyed by card id then account ("" for a card
+   * with no account), e.g. { "gemini": { "you@example.com": "Work" } }. The
+   * account stays the key; the alias only changes what the clients show.
+   */
+  account_aliases: Record<string, Record<string, string>>;
 }
 
 /**

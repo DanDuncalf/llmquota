@@ -13,6 +13,14 @@ import { fmtTokens } from '../../lib/format.js';
 
 export { fmtTokens };
 
+/** fmtTokens with at most three significant digits ("170M", not "170.03M"),
+ *  so a narrow token table's columns never run into each other. */
+export function fmtTokensShort(n: number): string {
+  if (!Number.isFinite(n) || n < 1_000_000) return fmtTokens(n);
+  const [v, unit] = n < 1_000_000_000 ? [n / 1_000_000, 'M'] : [n / 1_000_000_000, 'B'];
+  return `${v >= 100 ? Math.round(v) : v >= 10 ? v.toFixed(1) : v.toFixed(2)}${unit}`;
+}
+
 export interface Palette {
   badge: string; // full chip classes
 }
@@ -44,8 +52,17 @@ export function plural(n: number, word: string): string {
 /** Standard small uppercase label used across cards and forms. */
 export const LABEL_CLS = 'text-[10px] uppercase tracking-wider text-zinc-500';
 
+/** Drawn icon for a status chip (emoji such as the coin miss some fonts). */
+export type StatusIcon = 'dot' | 'square' | 'coin' | 'bolt' | 'warn' | 'info';
+
 export interface StatusMeta {
   emoji: string;
+  icon: StatusIcon;
+  /** Text color class for the icon (it fills with currentColor). */
+  iconCls: string;
+  /** Capacity-bar fill (gradient classes and its two hex stops): a window's
+   *  status shows as the color of its bar. */
+  bar: { fill: string; stops: readonly [string, string] };
   label: string;
   /** Full chip classes for the status pill. */
   chip: string;
@@ -63,6 +80,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
   switch (status) {
     case 'unavailable':
       return {
+        icon: 'warn',
+        iconCls: 'text-zinc-400',
+        bar: { fill: 'bg-gradient-to-r from-zinc-600 to-zinc-500', stops: ['#52525b', '#71717a'] },
         emoji: '⚠️',
         label: 'UNAVAILABLE',
         chip: 'bg-zinc-600/20 text-zinc-400 border border-zinc-600/50',
@@ -71,6 +91,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'cooldown':
       return {
+        icon: 'dot',
+        iconCls: 'text-red-500',
+        bar: { fill: 'bg-gradient-to-r from-red-600 to-red-500', stops: ['#dc2626', '#ef4444'] },
         emoji: '🔴',
         label: 'COOLDOWN',
         chip: 'bg-red-500/20 text-red-300 border border-red-500/40',
@@ -79,6 +102,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'metered':
       return {
+        icon: 'coin',
+        iconCls: 'text-amber-400',
+        bar: { fill: 'bg-gradient-to-r from-blue-600 to-blue-500', stops: ['#2563eb', '#3b82f6'] },
         emoji: '🪙',
         label: 'METERED STANDBY',
         chip: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
@@ -87,6 +113,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'info':
       return {
+        icon: 'info',
+        iconCls: 'text-zinc-400',
+        bar: { fill: 'bg-gradient-to-r from-zinc-500 to-zinc-400', stops: ['#71717a', '#a1a1aa'] },
         emoji: 'ℹ️',
         label: 'INFO',
         chip: 'bg-zinc-500/15 text-zinc-300 border border-zinc-500/40',
@@ -95,6 +124,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'CRITICAL':
       return {
+        icon: 'bolt',
+        iconCls: 'text-amber-400',
+        bar: { fill: 'bg-gradient-to-r from-amber-500 to-amber-400', stops: ['#f59e0b', '#fbbf24'] },
         emoji: '⚡',
         label: 'HIGH PRIORITY',
         chip: 'bg-amber-500/20 text-amber-300 border border-amber-500/50 animate-pulse-slow',
@@ -103,6 +135,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'HIGH':
       return {
+        icon: 'square',
+        iconCls: 'text-orange-500',
+        bar: { fill: 'bg-gradient-to-r from-orange-500 to-orange-400', stops: ['#f97316', '#fb923c'] },
         emoji: '🟧',
         label: 'HIGH',
         chip: 'bg-orange-500/20 text-orange-300 border border-orange-500/40',
@@ -111,6 +146,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'MODERATE':
       return {
+        icon: 'dot',
+        iconCls: 'text-emerald-500',
+        bar: { fill: 'bg-gradient-to-r from-emerald-500 to-emerald-400', stops: ['#10b981', '#34d399'] },
         emoji: '🟢',
         label: 'ACTIVE',
         chip: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40',
@@ -119,6 +157,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'LOW':
       return {
+        icon: 'square',
+        iconCls: 'text-sky-500',
+        bar: { fill: 'bg-gradient-to-r from-slate-500 to-slate-400', stops: ['#64748b', '#94a3b8'] },
         emoji: '🟦',
         label: 'LOW',
         chip: 'bg-zinc-500/15 text-zinc-300 border border-zinc-500/40',
@@ -127,6 +168,9 @@ export function statusMeta(status: BucketStatus): StatusMeta {
       };
     case 'NONE':
       return {
+        icon: 'dot',
+        iconCls: 'text-zinc-400',
+        bar: { fill: 'bg-gradient-to-r from-zinc-600 to-zinc-500', stops: ['#52525b', '#71717a'] },
         emoji: '⚪',
         label: 'UNAVAILABLE',
         chip: 'bg-zinc-500/15 text-zinc-300 border border-zinc-500/40',

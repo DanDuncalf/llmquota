@@ -83,12 +83,14 @@ header chip and the `open console ↗` link still open the usage console.
 Where the old quota-window count chip used to sit, each card header shows a small
 **stacked token-rate sparkline** over the last **15 minutes** (60 buckets of 15
 seconds, sampled locally from the local agent transcripts — no provider API
-calls). Each card's **☰** menu has a *Graph view* section (and the dashboard
-header's own **☰** menu a *Global graph view* section) to show **15 min**, **1
-hour**, **8 hours** or **24 hours**: the scraper retains 24h of pulse events and
-attaches the longer ranges
+calls). Each card's **☰** pane has a *Graph view* list (and the toolbar's
+Settings menu a *Global graph view* section) to show **15 min**, **1
+hour**, **8 hours**, **24 hours** or a *Custom* length from 5 minutes to 24
+hours: the scraper retains 24h of pulse events and attaches the longer ranges
 to each provider as pre-aggregated `views` on coarser grids (1 min / 8 min / 24
-min buckets, still 60 bars). Three disjoint stacks are drawn from the bottom up:
+min buckets, still 60 bars). A custom length is drawn from the shortest of
+those grids that covers it, keeping its newest bars (2 hours shows the last 15
+bars of the 8-hour grid). Three disjoint stacks are drawn from the bottom up:
 **output** (orange, including reasoning where reported), **uncached input** (sky
 blue, fresh input + cache writes), and **cached input** on top (bluish green,
 `cache_read`). Colors are the Okabe–Ito colorblind-safe palette. Idle buckets
@@ -110,22 +112,36 @@ the two concepts are not conflated.
 
 The card's refresh cadence (dashboard polling **and** pulse sampling) is stored
 in seconds in `data/settings.json` and defaults to **20s**. Options are 10s,
-20s, 1 min, 2 min and 5 min. Each card's **☰** menu has a *Refresh rate*
-section: **Default (global)** or a specific rate; the chosen rate is that
-card's override. The **Settings** (gear) button in the toolbar holds the
+20s, 1 min, 2 min and 5 min. Each card's **☰** opens a small pane with a
+*Name* box (see Account names below) and three drop-down lists, *Refresh
+rate*, *Graph view* and *Alert at*. Each list offers **Default (global)**, the
+presets and **Custom…**, which opens a number box: refresh 10 to 300 seconds
+(the 10 s floor protects the provider APIs, and 5 minutes is the smart-quiet
+cadence), graph view 5 to 1,440 minutes (the 24 hours of history kept) and
+alert 1 to 100 % used. A value applies when it is picked, or on Enter or when
+the box loses focus; the pane stays open, and its Refresh, Hide, Edit and
+Delete buttons sit at the bottom. The **Settings** (gear) button in the toolbar holds the
 global defaults: *Global refresh*, *Global graph view* and the *Smart quiet*
 toggle, using the same radio-section interface as the card menus, next to the
-card order, the theme and *Hide unavailable cards*. A value
-hand-edited into `settings.json` that is not in the option list (e.g. 15s or
-30s, which the API still accepts) is shown as a checked `(settings.json)` row
-instead of leaving nothing selected.
+card order, the theme and *Hide unavailable cards*. In the Settings menu, a
+value set as Custom or hand-edited into `settings.json` (e.g. 15s or 30s) is
+shown as a checked `(settings.json)` row instead of leaving nothing selected.
 
 The graph range is stored the same way (`view_seconds`, default **15 min**,
-options 15 min / 1 hour / 8 hours / 24 hours) with per-card overrides
-(`card_views`) set from the card's **☰** → *Graph view* section and the global
-default from the header **☰** → *Global graph view*. Both menus share
-`HamburgerMenu`, which renders in a portal so the card's `overflow-hidden`
-cannot clip the lower options (8 hours / 24 hours).
+any whole number of seconds from 300 to 86,400) with per-card overrides
+(`card_views`) set from the card's **☰** → *Graph view* list and the global
+default from Settings → *Global graph view*. Both share `HamburgerMenu`, which
+renders in a portal so the card's `overflow-hidden` cannot clip them.
+
+### Account names
+
+Two cards for one provider differ only by account (Antigravity keys its cards
+by the Google email). The *Name* box in a card's **☰** pane gives the account a
+short alias, like *Work* or *Personal*, of up to 40 characters. The alias shows
+in place of the account in the compact row (`Antigravity · Work`) and on the
+card, with the account in the hover text. It is stored per card and account in
+`settings.json` (`account_aliases`, `""` for a card with no account), so all
+three clients show it; the account stays the key. Clearing the box removes it.
 
 **Smart quiet** is on by default: when a card's local token pulse has had no
 movement for 5 minutes it temporarily drops to a 5-minute refresh cadence
@@ -149,34 +165,43 @@ and when the next retry is due.
 
 Weekly rows use the same `% used` and reset line as other plan windows (no
 separate "Weekly limit remaining" line; remaining is `100 - used_pct`).
-Non-unavailable rows also
-show their reading age (like `4m ago`, based on `last_updated`) next to the
-status chip; cached or ≥5-minute-old
-readings turn amber and carry a `cached ·` prefix so a lagging percentage is
-distinguishable from a fresh fetch.
+
+Status is said once. The card's lead status chip sits directly under the
+provider name (on metered cards too, as METERED STANDBY), and each window's own
+status shows as the color of its bar (red cooldown, amber high priority,
+orange high, green active, slate low, blue metered, gray unavailable) and in
+its hover text. The title bar shows one `updated 21s ago` time (when the
+scraper last wrote `state.json`). A card whose oldest reading is cached or
+5 minutes old adds that age, in amber, beside its status chip; fresh cards
+show no age.
+
+A card whose only row is a balance shows no row heading (no "balance & spend"
+or "metered balance"), and every prepaid dollar amount is labeled BALANCE.
 
 When a billing date is known, the card header adds a line such as
 `⟳ renews Dec 8 · monthly · in 10d` (provider-reported or declared on the card).
-Plan cards without a date say `⟳ renewal date not set` instead of hiding the
-field — see [`cards.md#renewal--billing-dates`](cards.md#renewal--billing-dates).
+Cards without a date show nothing; the date is set with **☰ → Edit** — see
+[`cards.md#renewal--billing-dates`](cards.md#renewal--billing-dates).
 
 ## 3. Per-model token usage + full model catalog
 
-Inside each card: a `model × 1h / 5h / 24h` table, plus a **"Show all N models"**
-toggle revealing the provider's whole catalog (used models highlighted green).
-The toggle only appears when the catalog has models that are not already rows in
-the table; otherwise it would just repeat them.
+Inside each card: a `model × 1h / 5h / 24h` table of the models used in the
+last 24 hours (and a monthly total where the provider reports one). A card
+with no traffic in 24 hours and no monthly total shows no token section, and
+models with no traffic are not listed. The table's token counts keep three
+significant digits (`170M`, `1.21M`) so narrow columns never run together.
 
 ```
 KIMI  (6 models · from provider API)
   model                              1h         5h         24h  reqs(24h)
   kimi-code/kimi-for-coding      23.30M     30.75M      32.41M  213
   kimi-code/k3                        —          —        202k  4
-  (+2 catalog models with no traffic: k3-256k, kimi-for-coding-highspeed)
 ```
 
 Status pills: ⚡ HIGH PRIORITY · 🟧 HIGH · 🟢 ACTIVE · 🟦 LOW · 🔴 COOLDOWN ·
-🪙 METERED STANDBY · ⚠️ UNAVAILABLE. The best window is marked **★ NEXT**.
+🪙 METERED STANDBY · ⚠️ UNAVAILABLE. The clients draw these icons themselves
+(the coin and others are missing from some fonts). The best window is marked
+**★ NEXT**, and the card that holds it gets a gold ring.
 
 Where the numbers come from: [`usage.md`](usage.md).
 

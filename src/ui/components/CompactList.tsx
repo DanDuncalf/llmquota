@@ -26,6 +26,8 @@ export interface CompactRowData {
   key: string;
   spec: CardLike;
   account?: string;
+  /** Display name for the account (set in the card's ☰ pane). */
+  alias?: string;
   buckets: NormalizedQuotaBucket[];
   models?: ProviderModels;
   pulse?: UsagePulseProvider;
@@ -155,10 +157,11 @@ function Row({
   onOpen: (key: string, el: HTMLElement, delay?: number) => void;
   onClose: () => void;
 }) {
-  const { spec, account, buckets } = row;
+  const { spec, account, alias, buckets } = row;
+  const shownAccount = alias ?? account;
   const summary = rowSummary(spec, buckets);
   const next = buckets.some((b) => isNextPick(b, topRecommendation));
-  const name = account ? `${spec.label} · ${account}` : spec.label;
+  const name = shownAccount ? `${spec.label} · ${shownAccount}` : spec.label;
   const reason = summary.unavailable
     ? (buckets.length === 0 ? 'waiting for the scraper' : unavailableReason(buckets[0]) ?? 'unavailable')
     : undefined;
@@ -189,9 +192,14 @@ function Row({
         className="h-4 w-4"
         fallback={<LetterTile label={spec.label} />}
       />
-      <span className="min-w-0 flex-1 truncate text-[12px] text-zinc-200" title={name}>
+      <span
+        className="min-w-0 flex-1 truncate text-[12px] text-zinc-200"
+        title={alias && account ? `${name} (${account})` : name}
+      >
         {spec.label}
-        {account && <span className="text-zinc-500"> · {account}</span>}
+        {shownAccount && (
+          <span className={alias ? 'text-zinc-300' : 'text-zinc-500'}> · {shownAccount}</span>
+        )}
         {next && (
           <span className="ml-1 text-[10px] text-amber-300" title="Next pick">
             ★

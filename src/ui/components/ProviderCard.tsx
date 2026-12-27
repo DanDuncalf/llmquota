@@ -22,12 +22,13 @@ import type {
 } from '../../types/quota.js';
 import { CapacityBar } from './CapacityBar.js';
 import { PulseSparkline } from './PulseSparkline.js';
-import { HamburgerMenu } from './HamburgerMenu.js';
+import { CardOptions } from './CardOptions.js';
+import type { CardAliasInfo, CardOptionsProps } from './CardOptions.js';
 import { CountdownTimer } from './CountdownTimer.js';
 import { resolveRenewal } from '../../cards/renewal.js';
 import type { ResolvedRenewal } from '../../cards/renewal.js';
-import { fmtTokens, LABEL_CLS, plural, statusMeta } from '../lib/meta.js';
-import type { StatusMeta } from '../lib/meta.js';
+import { fmtTokens, fmtTokensShort, LABEL_CLS, plural, statusMeta } from '../lib/meta.js';
+import type { StatusIcon, StatusMeta } from '../lib/meta.js';
 import { catalogLabelFor, modelKey } from '../../types/quota.js';
 import { catalogSourceLabel, formatCredits, formatUsd, shortModelId } from '../../lib/format.js';
 import { resetCreditsOf } from '../../lib/credits.js';
@@ -35,14 +36,8 @@ import { summarizeMetered } from '../../lib/metered.js';
 import { isNextPick } from '../../lib/recommend.js';
 import { formatDuration } from '../../lib/time.js';
 import { readingFreshness } from '../../lib/freshness.js';
-import {
-  formatPulseRefresh,
-  formatPulseView,
-  PULSE_REFRESH_OPTIONS,
-  PULSE_VIEW_OPTIONS,
-} from '../../lib/pulse.js';
+import { formatPulseRefresh } from '../../lib/pulse.js';
 import { isPlanRow, orderBuckets, visibleRows, windowFor, windowHours } from '../../lib/windows.js';
-import { ALERT_THRESHOLD_OPTIONS } from '../../lib/alerts.js';
 import { bucketStatus, unavailableReason } from '../../lib/status.js';
 import { cardKey } from '../lib/cardOrder.js';
 import { ProviderChip } from './ProviderChip.js';
@@ -55,8 +50,6 @@ import {
 } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
 
-/** Expanded catalogs taller than this get their own scrollbox. */
-const CATALOG_SCROLL_THRESHOLD = 9;
 
 /** "Dec 5" (same year) or "Dec 5, 2024" — the card's short date form. */
 function shortDate(when: Date): string {
@@ -88,9 +81,33 @@ function StatusChip({
       className={`chip ${status.chip}${className ? ` ${className}` : ''}`}
       title={detail ? `${status.description} · ${detail}` : status.description}
     >
-      <span aria-hidden>{status.emoji}</span>
+      <StatusGlyph icon={status.icon} className={status.iconCls} />
       {status.label}
     </span>
+  );
+}
+
+/** Drawn status icons: emoji such as the coin are missing from some fonts. */
+function StatusGlyph({ icon, className }: { icon: StatusIcon; className: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 ${className}`} fill="currentColor">
+      {icon === 'dot' ? (
+        <circle cx="6" cy="6" r="4.5" />
+      ) : icon === 'square' ? (
+        <rect x="1.5" y="1.5" width="9" height="9" rx="1.5" />
+      ) : icon === 'coin' ? (
+        <>
+          <circle cx="6" cy="6" r="5" />
+          <circle cx="6" cy="6" r="3" fill="none" stroke="rgb(0 0 0 / 0.35)" strokeWidth="1" />
+        </>
+      ) : icon === 'bolt' ? (
+        <path d="M7 0.5 1.8 7h3.4L4.6 11.5 10.2 5H6.6z" />
+      ) : icon === 'warn' ? (
+        <path d="M6 0.8 11.4 10.7H0.6z M5.4 4.2v3.4h1.2V4.2z M5.4 8.4v1.2h1.2V8.4z" fillRule="evenodd" />
+      ) : (
+        <path d="M6 0.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.4 5h1.2v4H5.4zM5.4 2.8h1.2V4H5.4z" fillRule="evenodd" />
+      )}
+    </svg>
   );
 }
 
@@ -325,29 +342,6 @@ function RenewalLine({ renewal }: { renewal: ResolvedRenewal }) {
   );
 }
 
-/** Shown on plan cards with no date: never leave the user guessing. */
-function NoRenewal({ onEdit }: { onEdit?: () => void }) {
-  return (
-    <div
-      className="mt-1 flex items-baseline gap-1 text-[10px] text-zinc-600"
-      title="Set the billing date in Cards → Edit"
-    >
-      <span aria-hidden>⟳</span>
-      <span>renewal date not set</span>
-      {onEdit && (
-        <button
-          type="button"
-          onClick={onEdit}
-          title="Set this card's billing date in the card editor"
-          className="text-accent-400 hover:text-accent-500 transition-colors"
-        >
-          set
-        </button>
-      )}
-    </div>
-  );
-}
-
 // -----------------------------------------------------------------------------
 // Row bodies — the card's `display` field picks one of these primitives.
 // -----------------------------------------------------------------------------
@@ -372,9 +366,7 @@ function CurrencyBody({
             <span className={compact ? 'stat-num text-base leading-none text-blue-300' : 'stat-num text-lg text-blue-300'}>
               {formatUsd(balance)}
             </span>
-            <span className={LABEL_CLS}>
-              prepaid credits
-            </span>
+            <span className={LABEL_CLS}>balance</span>
           </div>
           {/* Label and amount stay on one line: a lone right-aligned value
              under the balance reads as belonging to the balance above, not to
@@ -423,10 +415,13 @@ function PercentBody({
   compact,
   windowHours,
   detail,
+  status,
 }: {
   bucket: NormalizedQuotaBucket;
   caption?: string;
   compact?: boolean;
+  /** The window's status word: the bar is drawn in its color. */
+  status?: StatusMeta;
   /** Declared window length, used when the scraper omitted limit_window_hours. */
   windowHours?: number;
   /** Hover explanation of the window (from describeWindow). */
@@ -442,7 +437,12 @@ function PercentBody({
 
   return (
     <>
-      <CapacityBar used_pct={bucket.capacity.used_pct} elapsed_pct={elapsedPct} detail={detail} />
+      <CapacityBar
+        used_pct={bucket.capacity.used_pct}
+        elapsed_pct={elapsedPct}
+        detail={status ? `${status.label.toLowerCase()} · ${detail ?? ''}` : detail}
+        bar={status?.bar}
+      />
       <div className={`flex items-baseline justify-between text-[11px] ${compact ? 'mt-1' : 'mt-1.5'}`}>
         <span className="text-zinc-300">
           <span className={compact ? 'stat-num text-xl leading-none text-zinc-100' : 'stat-num text-zinc-100'}>
@@ -475,11 +475,14 @@ function WindowRow({
   bucket,
   isNext,
   compact,
+  hideLabel,
 }: {
   spec: CardLike;
   bucket: NormalizedQuotaBucket;
   isNext: boolean;
   compact?: boolean;
+  /** A card's only balance row needs no heading: the card says what it is. */
+  hideLabel?: boolean;
 }) {
   const isUnavailable = Boolean(bucket.unavailable);
   const status = statusOf(bucket);
@@ -487,40 +490,31 @@ function WindowRow({
   const label = labelOf(spec, bucket);
   const detail = describeWindow(spec, bucket);
   const caption = bucket.capacity.limit_label ?? windowFor(spec, bucket)?.limit_label;
-  const fresh = readingFreshness(bucket, Date.now());
 
+  // Status is said once, under the card name; a window's own status shows as
+  // its bar color (and in the hover text), and its age only when it is stale.
   return (
     <div
       className="py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0"
-      title={`${label} — ${detail}`}
+      title={`${label} — ${status.label.toLowerCase()} — ${detail}`}
     >
-      <div className={`flex items-center justify-between gap-2 ${compact ? 'flex-wrap' : ''}`}>
-        <span className="text-xs font-medium text-zinc-200 truncate cursor-help" title={`${label} — ${detail}`}>
-          {label}
-        </span>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {!isUnavailable && fresh.ageLabel && (
-            <span
-              title={`Reading last fetched ${new Date(bucket.last_updated).toLocaleString()}${fresh.isCached ? ' (served from cache)' : ''}`}
-              className={`text-[10px] whitespace-nowrap ${fresh.isStale ? 'text-amber-300' : 'text-zinc-500'}`}
-            >
-              {fresh.isCached ? 'cached · ' : ''}
-              {fresh.ageLabel}
-            </span>
+      {(!hideLabel || isNext) && (
+        <div className={`flex items-center justify-between gap-2 ${compact ? 'flex-wrap' : ''}`}>
+          {!hideLabel && (
+            <span className="text-xs font-medium text-zinc-200 truncate cursor-help">{label}</span>
           )}
           {isNext && (
             <span
-              title="Highest routing priority right now"
-              className="chip bg-amber-400/20 text-amber-200 border border-amber-400/50 !px-1.5 !py-0"
+              title="Next pick: the window to use next"
+              className="chip bg-amber-400/20 text-amber-200 border border-amber-400/50 !px-1.5 !py-0 shrink-0"
             >
               ★ NEXT
             </span>
           )}
-          <StatusChip status={status} detail={detail} className="!px-2 !py-0.5" />
         </div>
-      </div>
+      )}
 
-      <div className="mt-2">
+      <div className={hideLabel && !isNext ? '' : 'mt-2'}>
         {isUnavailable ? (
           <p className="text-[11px] text-zinc-500 italic">
             {unavailableReason(bucket)}
@@ -540,6 +534,7 @@ function WindowRow({
             bucket={bucket}
             caption={caption}
             compact={compact}
+            status={status}
             windowHours={windowHours(spec, bucket)}
             detail={detail}
           />
@@ -616,19 +611,10 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
 }
 
 function UsageTable({ models, compact }: { models: ProviderModels; compact?: boolean }) {
-  const [showCatalog, setShowCatalog] = useState(false);
-
-  const usedKeys = new Set(models.usage.map((u) => modelKey(u.model)));
-  const noTraffic = models.catalog.filter((m) => !usedKeys.has(modelKey(m)));
-
   const labelFor = (id: string): string => catalogLabelFor(models.catalog_labels, id);
 
-  const lastActivity = models.last_activity
-    ? `${Math.max(
-        0,
-        Math.round((Date.now() - Date.parse(models.last_activity)) / 86400000),
-      )}d ago`
-    : undefined;
+  // Nothing used in 24h and no monthly total: the section would only say so.
+  if (models.usage.length === 0 && !models.monthly) return null;
 
   return (
     <div className="mt-3 pt-3 border-t border-surface-700/50">
@@ -640,13 +626,7 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
         </span>
       </div>
 
-      {models.usage.length === 0 ? (
-        <p className="mt-2 text-[11px] text-zinc-500 italic truncate" title={models.note}>
-          no usage in the last 24h
-          {lastActivity ? ` · logs last written ${lastActivity}` : ''}
-          {models.note ? ` · ${models.note}` : ''}
-        </p>
-      ) : (
+      {models.usage.length === 0 ? null : (
         <table className={`mt-2 w-full text-[11px] ${compact ? 'table-fixed' : ''}`}>
           <thead>
             <tr className={LABEL_CLS}>
@@ -686,19 +666,19 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
                   className={`py-1 pl-1 text-right font-mono text-zinc-400 ${compact ? 'text-[10px]' : ''}`}
                   title={tallyTitle(u.windows.h1)}
                 >
-                  {fmtTokens(u.windows.h1.total)}
+                  {fmtTokensShort(u.windows.h1.total)}
                 </td>
                 <td
                   className={`py-1 pl-1 text-right font-mono text-zinc-300 ${compact ? 'text-[10px]' : ''}`}
                   title={tallyTitle(u.windows.h5)}
                 >
-                  {fmtTokens(u.windows.h5.total)}
+                  {fmtTokensShort(u.windows.h5.total)}
                 </td>
                 <td
                   className={`py-1 pl-1 text-right font-mono text-zinc-200 ${compact ? 'text-[10px]' : ''}`}
                   title={tallyTitle(u.windows.h24)}
                 >
-                  {fmtTokens(u.windows.h24.total)}
+                  {fmtTokensShort(u.windows.h24.total)}
                 </td>
               </tr>
             ))}
@@ -722,58 +702,6 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
               .join(', ')}
           </span>
         </div>
-      )}
-
-      {/* Only offer the full catalog when it adds rows. When every catalog
-          model already has a usage row, "Show all" would just repeat the
-          table — and for an observed catalog that is always the case. */}
-      {noTraffic.length > 0 && (
-        <>
-          <button
-            onClick={() => setShowCatalog((v) => !v)}
-            title={showCatalog ? 'Hide the full model catalog' : 'Show every model the provider offers'}
-            className="mt-2 text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
-          >
-            {showCatalog ? '▾' : '▸'} {showCatalog ? 'Hide' : 'Show'} all {models.catalog.length}{' '}
-            models
-            {noTraffic.length > 0 && ` (${noTraffic.length} no traffic)`}
-          </button>
-          {showCatalog && (
-            <div
-              className={`mt-1.5 flex flex-wrap gap-1 ${
-                models.catalog.length > CATALOG_SCROLL_THRESHOLD
-                  ? 'max-h-40 overflow-y-auto pr-1'
-                  : ''
-              }`}
-              data-no-drag
-            >
-              {models.catalog.map((m) => {
-                const label = labelFor(m);
-                const named = label !== m;
-                const used = usedKeys.has(modelKey(m));
-                return (
-                  <span
-                    key={m}
-                    className={`chip !px-1.5 !py-0 text-[10px] ${
-                      used
-                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
-                        : 'bg-zinc-700/30 text-zinc-400 border border-zinc-600/40'
-                    }`}
-                    title={
-                      named
-                        ? `${label} · ${m} · ${used ? 'used in the last 24h' : 'no traffic in the last 24h'}`
-                        : used
-                          ? 'used in the last 24h'
-                          : 'no traffic in the last 24h'
-                    }
-                  >
-                    {label}
-                  </span>
-                );
-              })}
-            </div>
-          )}
-        </>
       )}
 
       {models.usage.length > 0 && models.note && (
@@ -826,229 +754,8 @@ export interface CardAlertInfo {
   onChange: (pct: number | null) => void;
 }
 
-export interface CardMenuProps {
-  busy: boolean;
-  onRefresh: () => void;
-  onHide: () => void;
-  onEdit: () => void;
-  /** Absent for shipped cards: their JSON is a git-tracked default, so the
-   *  dashboard only allows hiding them. */
-  onDelete?: () => void;
-  /** Per-card refresh-rate picker (Default or a specific rate). */
-  refresh?: CardRefreshInfo;
-  /** Per-card graph-range picker (15 min / 1 h / 8 h / 24 h). */
-  view?: CardViewInfo;
-  /** Per-card alert-threshold picker (Default or a specific %). */
-  alerts?: CardAlertInfo;
-}
-
-/** "☰" card menu: actions + per-card Refresh rate and Graph view pickers. */
-function CardMenu({ busy, onRefresh, onHide, onEdit, onDelete, refresh, view, alerts }: CardMenuProps) {
-  const itemCls =
-    'block w-full text-left px-3 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
-  const optionCls = (active: boolean) =>
-    `${itemCls} flex items-center justify-between gap-3 ${active ? 'text-emerald-300' : ''}`;
-  const refreshCustom =
-    refresh?.overrideSeconds != null &&
-    !(PULSE_REFRESH_OPTIONS as readonly number[]).includes(refresh.overrideSeconds)
-      ? refresh.overrideSeconds
-      : null;
-  const viewCustom =
-    view?.overrideSeconds != null &&
-    !(PULSE_VIEW_OPTIONS as readonly number[]).includes(view.overrideSeconds)
-      ? view.overrideSeconds
-      : null;
-  const alertsCustom =
-    alerts?.overrideThreshold != null &&
-    !(ALERT_THRESHOLD_OPTIONS as readonly number[]).includes(alerts.overrideThreshold)
-      ? alerts.overrideThreshold
-      : null;
-
-  return (
-    <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-      <HamburgerMenu busy={busy} label="Card actions" title="Card actions">
-        {(close) => {
-          const run = (fn: () => void) => () => {
-            close();
-            fn();
-          };
-          return (
-            <>
-              <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onRefresh)}>
-                ↻ Refresh
-              </button>
-              <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onHide)}>
-                Hide
-              </button>
-              <button role="menuitem" className={itemCls} disabled={busy} onClick={run(onEdit)}>
-                Edit
-              </button>
-              {onDelete && (
-                <button
-                  role="menuitem"
-                  className={`${itemCls} text-red-300 hover:text-red-200 hover:bg-red-500/10`}
-                  disabled={busy}
-                  onClick={run(onDelete)}
-                >
-                  Delete
-                </button>
-              )}
-              {refresh && (
-                <>
-                  <div className="my-1 border-t border-surface-700/60" />
-                  <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500">
-                    Refresh rate{refresh.quiet ? ' · quiet' : ''}
-                  </div>
-                  <button
-                    role="menuitemradio"
-                    aria-checked={refresh.overrideSeconds === null}
-                    className={optionCls(refresh.overrideSeconds === null)}
-                    disabled={busy}
-                    title="Use the global default refresh rate"
-                    onClick={run(() => refresh.onChange(null))}
-                  >
-                    <span>Default ({formatPulseRefresh(refresh.globalSeconds)})</span>
-                    {refresh.overrideSeconds === null && <span aria-hidden>✓</span>}
-                  </button>
-                  {refreshCustom != null && (
-                    <button
-                      role="menuitemradio"
-                      aria-checked
-                      className={optionCls(true)}
-                      disabled={busy}
-                      title="Refresh rate set in data/settings.json"
-                      onClick={run(() => refresh.onChange(refreshCustom))}
-                    >
-                      <span>{formatPulseRefresh(refreshCustom)} (settings.json)</span>
-                      <span aria-hidden>✓</span>
-                    </button>
-                  )}
-                  {PULSE_REFRESH_OPTIONS.map((seconds) => {
-                    const active = refresh.overrideSeconds === seconds;
-                    return (
-                      <button
-                        key={seconds}
-                        role="menuitemradio"
-                        aria-checked={active}
-                        className={optionCls(active)}
-                        disabled={busy}
-                        onClick={run(() => refresh.onChange(seconds))}
-                      >
-                        <span>{formatPulseRefresh(seconds)}</span>
-                        {active && <span aria-hidden>✓</span>}
-                      </button>
-                    );
-                  })}
-                  <div className="px-3 pb-1 pt-1 text-[10px] text-zinc-600">
-                    {refresh.quiet
-                      ? `Quiet → every ${formatPulseRefresh(refresh.effectiveSeconds)}`
-                      : `Every ${formatPulseRefresh(refresh.effectiveSeconds)}`}
-                  </div>
-                </>
-              )}
-              {view && (
-                <>
-                  <div className="my-1 border-t border-surface-700/60" />
-                  <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500">
-                    Graph view
-                  </div>
-                  <button
-                    role="menuitemradio"
-                    aria-checked={view.overrideSeconds === null}
-                    className={optionCls(view.overrideSeconds === null)}
-                    disabled={busy}
-                    title="Use the global default graph range"
-                    onClick={run(() => view.onChange(null))}
-                  >
-                    <span>Default ({formatPulseView(view.globalSeconds)})</span>
-                    {view.overrideSeconds === null && <span aria-hidden>✓</span>}
-                  </button>
-                  {viewCustom != null && (
-                    <button
-                      role="menuitemradio"
-                      aria-checked
-                      className={optionCls(true)}
-                      disabled={busy}
-                      title="Graph view set in data/settings.json"
-                      onClick={run(() => view.onChange(viewCustom))}
-                    >
-                      <span>{formatPulseView(viewCustom)} (settings.json)</span>
-                      <span aria-hidden>✓</span>
-                    </button>
-                  )}
-                  {PULSE_VIEW_OPTIONS.map((seconds) => {
-                    const active = view.overrideSeconds === seconds;
-                    return (
-                      <button
-                        key={seconds}
-                        role="menuitemradio"
-                        aria-checked={active}
-                        className={optionCls(active)}
-                        disabled={busy}
-                        onClick={run(() => view.onChange(seconds))}
-                      >
-                        <span>{formatPulseView(seconds)}</span>
-                        {active && <span aria-hidden>✓</span>}
-                      </button>
-                    );
-                  })}
-                </>
-              )}
-              {alerts && (
-                <>
-                  <div className="my-1 border-t border-surface-700/60" />
-                  <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500">
-                    Alert at
-                  </div>
-                  <button
-                    role="menuitemradio"
-                    aria-checked={alerts.overrideThreshold === null}
-                    className={optionCls(alerts.overrideThreshold === null)}
-                    disabled={busy}
-                    title="Use the global alert threshold"
-                    onClick={run(() => alerts.onChange(null))}
-                  >
-                    <span>Default ({alerts.globalThreshold}%)</span>
-                    {alerts.overrideThreshold === null && <span aria-hidden>✓</span>}
-                  </button>
-                  {alertsCustom != null && (
-                    <button
-                      role="menuitemradio"
-                      aria-checked
-                      className={optionCls(true)}
-                      disabled={busy}
-                      title="Alert threshold set in data/settings.json"
-                      onClick={run(() => alerts.onChange(alertsCustom))}
-                    >
-                      <span>{alertsCustom}% (settings.json)</span>
-                      <span aria-hidden>✓</span>
-                    </button>
-                  )}
-                  {ALERT_THRESHOLD_OPTIONS.map((pct) => {
-                    const active = alerts.overrideThreshold === pct;
-                    return (
-                      <button
-                        key={pct}
-                        role="menuitemradio"
-                        aria-checked={active}
-                        className={optionCls(active)}
-                        disabled={busy}
-                        onClick={run(() => alerts.onChange(pct))}
-                      >
-                        <span>{pct}%</span>
-                        {active && <span aria-hidden>✓</span>}
-                      </button>
-                    );
-                  })}
-                </>
-              )}
-            </>
-          );
-        }}
-      </HamburgerMenu>
-    </div>
-  );
-}
+/** The card's ☰ pane props (see CardOptions). */
+export type CardMenuProps = Omit<CardOptionsProps, 'refresh' | 'view' | 'alerts' | 'alias'>;
 
 interface Props {
   spec: CardLike;
@@ -1071,6 +778,8 @@ interface Props {
   menu?: CardMenuProps;
   /** Narrow layout: tighter padding, wrapping headers, smaller table columns. */
   compact?: boolean;
+  /** The account's display name and its editor in the ☰ pane. */
+  alias?: CardAliasInfo;
 }
 
 export function ProviderCard({
@@ -1087,13 +796,25 @@ export function ProviderCard({
   drag,
   menu,
   compact,
+  alias,
 }: Props) {
   const lead = leadBucket(spec, buckets);
   const resetCredits = resetCreditsOf(buckets);
   const renewal = resolveRenewal(buckets, spec.billing);
-  // Metered/prepaid cards have no renewal to report — say nothing rather than
-  // nagging. Every card with a plan window gets a date or an explicit "not set".
-  const hasPlanBuckets = buckets.some((b) => isPlanRow(b));
+  // Every reading older than STALE_READING_MS (or served from a cache) gets
+  // one age note under the name; fresh cards say nothing (the title bar has
+  // the update time).
+  const staleAge = useMemo(() => {
+    const now = Date.now();
+    let worst: { label: string; ts: number } | null = null;
+    for (const b of buckets) {
+      if (b.unavailable) continue;
+      const f = readingFreshness(b, now);
+      const ts = Date.parse(b.last_updated);
+      if (f.isStale && f.ageLabel && (!worst || ts < worst.ts)) worst = { label: `${f.isCached ? 'cached · ' : ''}${f.ageLabel}`, ts };
+    }
+    return worst?.label ?? null;
+  }, [buckets]);
   const anyNext = buckets.some((b) => isNextPick(b, topRecommendation));
   const host = hostOf(spec.url);
   // Footer identity links to the company's own site when declared; a card that
@@ -1218,26 +939,30 @@ export function ProviderCard({
             }
           />
         </div>
-        {menu && <CardMenu {...menu} refresh={refresh} view={view} alerts={alerts} />}
+        {menu && <CardOptions {...menu} refresh={refresh} view={view} alerts={alerts} alias={alias} />}
       </header>
 
-      {leadStatus && hasPlanBuckets && (
-        <div className="mt-1.5 flex">
+      {leadStatus && (
+        <div className="mt-1.5 flex items-center gap-2">
           <StatusChip status={leadStatus} />
+          {staleAge && (
+            <span className="text-[10px] text-amber-300" title="The newest reading on this card is this old">
+              {staleAge}
+            </span>
+          )}
         </div>
       )}
 
-      {account && (
-        <div className="mt-1 text-[10px] text-zinc-400 truncate" title={account}>
-          {account}
+      {(alias?.value || account) && (
+        <div
+          className={`mt-1 truncate text-[10px] ${alias?.value ? 'font-medium text-zinc-200' : 'text-zinc-400'}`}
+          title={account}
+        >
+          {alias?.value || account}
         </div>
       )}
 
-      {renewal ? (
-        <RenewalLine renewal={renewal} />
-      ) : hasPlanBuckets ? (
-        <NoRenewal onEdit={menu?.onEdit} />
-      ) : null}
+      {renewal && <RenewalLine renewal={renewal} />}
 
       <div
         className={`mt-3 overflow-y-auto overscroll-contain pr-1 ${compact ? 'max-h-96' : 'max-h-80'}`}
@@ -1260,6 +985,7 @@ export function ProviderCard({
                 bucket={b}
                 isNext={isNextPick(b, topRecommendation)}
                 compact={compact}
+                hideLabel={!hasNonCurrencyRows && visibleBuckets.length === 1}
               />
             ),
           )

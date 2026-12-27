@@ -18,6 +18,8 @@ interface Props {
   elapsed_pct?: number;
   /** Hover explanation of the window (from describeWindow). */
   detail?: string;
+  /** Fill drawn in place of the used-% bands (a window's status color). */
+  bar?: { fill: string; stops: readonly [string, string] };
 }
 
 /**
@@ -82,8 +84,8 @@ function hslToHex(h: number, s: number, l: number): string {
  * The gradient's two stops are averaged first so the marker tracks the whole
  * bar rather than one end of the gradient.
  */
-function markerColor(used_pct: number): string {
-  const stops = bandFor(used_pct).stops.map(parseHex);
+function markerColor(band: { stops: readonly [string, string] | readonly string[] }): string {
+  const stops = band.stops.map(parseHex);
   const avg: [number, number, number] = [
     (stops[0][0] + stops[1][0]) / 2,
     (stops[0][1] + stops[1][1]) / 2,
@@ -96,10 +98,12 @@ export function CapacityBar({
   used_pct,
   elapsed_pct,
   detail,
+  bar,
 }: Props) {
   const pct = Math.max(0, Math.min(100, used_pct));
-  const gradient = bandFor(pct).fill;
-  const marker = markerColor(pct);
+  const band = bar ?? bandFor(pct);
+  const gradient = band.fill;
+  const marker = markerColor(band);
   const elapsed = elapsed_pct == null ? undefined : Math.max(0, Math.min(100, elapsed_pct));
 
   return (

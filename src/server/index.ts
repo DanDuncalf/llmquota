@@ -57,8 +57,8 @@ import {
   recordCardRefresh,
   savePulseSettingsFile,
 } from '../settings/pulseSettings.js';
-import { isValidPulseView, PULSE_REFRESH_MAX, PULSE_REFRESH_MIN } from '../lib/pulse.js';
-import { ALERT_THRESHOLD_MAX, ALERT_THRESHOLD_MIN } from '../settings/pulseSettings.js';
+import { PULSE_REFRESH_MAX, PULSE_REFRESH_MIN, PULSE_VIEW_MAX, PULSE_VIEW_MIN } from '../lib/pulse.js';
+import { ALERT_THRESHOLD_MAX, ALERT_THRESHOLD_MIN, ALIAS_MAX } from '../settings/pulseSettings.js';
 import type { CardLoadError, LoadedCard } from '../cards/registry.js';
 import type {
   ActiveAlert,
@@ -82,10 +82,7 @@ const HOST = process.env.API_HOST ?? '127.0.0.1';
 const apiToken = loadOrCreateApiToken();
 const refreshLimiter = new RefreshRateLimiter();
 
-const PulseViewSchema = z
-  .number()
-  .int()
-  .refine(isValidPulseView, { message: 'unsupported graph view' });
+const PulseViewSchema = z.number().int().min(PULSE_VIEW_MIN).max(PULSE_VIEW_MAX);
 
 const PulseSettingsPatchSchema = z.object({
   refresh_seconds: z.number().int().min(PULSE_REFRESH_MIN).max(PULSE_REFRESH_MAX).optional(),
@@ -98,6 +95,9 @@ const PulseSettingsPatchSchema = z.object({
     )
     .optional(),
   card_views: z.record(z.string(), PulseViewSchema.nullable()).optional(),
+  account_aliases: z
+    .record(z.string(), z.record(z.string(), z.string().max(ALIAS_MAX).nullable()))
+    .optional(),
   alerts: z
     .object({
       enabled: z.boolean().optional(),

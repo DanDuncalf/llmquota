@@ -4,7 +4,7 @@
 use crate::express::{self, Resp};
 use crate::App;
 use hyper::HeaderMap;
-use llmquota_core::zod::{self, obj, record, NumCheck, S};
+use llmquota_core::zod::{self, obj, record, NumCheck, StrCheck, S};
 use llmquota_core::{cards, clock, json, jsparse, settings};
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -244,7 +244,7 @@ fn refresh_value() -> S {
     S::Num(vec![NumCheck::Int, NumCheck::Min(settings::PULSE_REFRESH_MIN), NumCheck::Max(settings::PULSE_REFRESH_MAX)])
 }
 fn view_value() -> S {
-    S::Refine(Box::new(S::Num(vec![NumCheck::Int])), settings::is_valid_view, "unsupported graph view")
+    S::Num(vec![NumCheck::Int, NumCheck::Min(settings::PULSE_VIEW_MIN), NumCheck::Max(settings::PULSE_VIEW_MAX)])
 }
 fn threshold_value() -> S {
     S::Num(vec![NumCheck::Int, NumCheck::Min(settings::ALERT_THRESHOLD_MIN), NumCheck::Max(settings::ALERT_THRESHOLD_MAX)])
@@ -258,6 +258,7 @@ fn settings_patch_schema() -> S {
         ("smart_quiet", S::Bool.opt()),
         ("cards", record(refresh_value().nullable()).opt()),
         ("card_views", record(view_value().nullable()).opt()),
+        ("account_aliases", record(record(S::Str(vec![StrCheck::Max(settings::ALIAS_MAX)]).nullable())).opt()),
         (
             "alerts",
             obj(vec![
@@ -302,5 +303,15 @@ fn apply_patch(mut s: settings::SettingsFile, patch: &Value) -> settings::Settin
     }
     merge(m.get_mut("cards").unwrap(), patch.get("cards"));
     merge(m.get_mut("card_views").unwrap(), patch.get("card_views"));
+    if let Some(Value::Object(cards)) = patch.get("account_aliases") {
+        let aliases = m.get_mut("account_aliases").unwrap();
+        for (id, accounts) in cards {
+            if let Value::Object(accounts) = accounts {
+                for (account, v) in accounts {
+                    settings::set_alias(aliases, id, account, &settings::clean_alias(v));
+                }
+            }
+        }
+    }
     s
 }

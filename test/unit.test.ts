@@ -64,10 +64,12 @@ import {
   PULSE_BUCKET_MS,
   PULSE_BUCKETS,
   PULSE_DOMAIN_MS,
+  pulseFrame,
   pulseKeyOf,
 } from '../src/lib/pulse.js';
 import {
   applyPulseSettingsPatch,
+  cleanAlias,
   computeCardSchedule,
   defaultPulseSettings,
 } from '../src/settings/pulseSettings.js';
@@ -937,8 +939,51 @@ test('pulse settings: graph view default and per-card overrides', () => {
   assert.equal(formatPulseView(3600), '1 hour');
   assert.equal(formatPulseView(28_800), '8 hours');
   assert.equal(formatPulseView(86_400), '24 hours');
+  assert.equal(formatPulseView(5400), '90 min');
   assert.equal(isValidPulseView(900), true);
-  assert.equal(isValidPulseView(1234), false);
+  assert.equal(isValidPulseView(1234), true);
+  assert.equal(isValidPulseView(299), false);
+  assert.equal(isValidPulseView(86_401), false);
+  assert.equal(isValidPulseView(900.5), false);
+});
+
+test('pulseFrame: presets use their grid, custom views crop the next longer one', () => {
+  const series = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  const pulse = {
+    models: [{ model: 'm', cached: series(60), output: series(60), uncached: series(60) }],
+    views: [
+      { range_ms: 3_600_000, bucket_ms: 60_000, models: [{ model: 'm', cached: series(60), output: series(60), uncached: series(60) }] },
+      { range_ms: 28_800_000, bucket_ms: 480_000, models: [{ model: 'm', cached: series(60), output: series(60), uncached: series(60) }] },
+    ],
+  };
+  const base = pulseFrame(pulse, 900);
+  assert.equal(base.buckets, 60);
+  assert.equal(base.bucket_ms, 15_000);
+  const five = pulseFrame(pulse, 300);
+  assert.equal(five.buckets, 20);
+  assert.equal(five.range_seconds, 300);
+  assert.deepEqual(five.models[0].output.slice(0, 2), [41, 42]);
+  const twoHours = pulseFrame(pulse, 7200);
+  assert.equal(twoHours.bucket_ms, 480_000);
+  assert.equal(twoHours.buckets, 15);
+  assert.equal(twoHours.models[0].cached.at(-1), 60);
+  const day = pulseFrame(pulse, 43_200);
+  assert.deepEqual(day.models, []);
+  assert.equal(day.buckets, 30);
+});
+
+test('account aliases: trimmed, cleared by null or blank, never on the prototype', () => {
+  const s = defaultPulseSettings();
+  const a = applyPulseSettingsPatch(s, {
+    account_aliases: { gemini: { 'you@example.com': '  Work ', 'second@example.com': 'Personal' } },
+  });
+  assert.deepEqual(a.account_aliases, { gemini: { 'you@example.com': 'Work', 'second@example.com': 'Personal' } });
+  const b = applyPulseSettingsPatch(a, { account_aliases: { gemini: { 'you@example.com': null, 'second@example.com': ' ' } } });
+  assert.deepEqual(b.account_aliases, {});
+  const c = applyPulseSettingsPatch(s, { account_aliases: { __proto__: { x: 'y' } } as never });
+  assert.equal(({} as Record<string, unknown>).x, undefined);
+  assert.deepEqual(c.account_aliases, {});
+  assert.equal(cleanAlias('a\u0007b'), 'ab');
 });
 
 // -----------------------------------------------------------------------------

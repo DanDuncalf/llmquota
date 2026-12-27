@@ -28,6 +28,7 @@ import { ProviderCard } from './ProviderCard.js';
 import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
 import { CompactList } from './CompactList.js';
+import type { CardAliasInfo } from './CardOptions.js';
 import type { CompactRowData } from './CompactList.js';
 import { CardList } from './CardList.js';
 import { APP_TITLE, APP_VENDOR, APP_VERSION_LABEL } from '../../version.js';
@@ -325,6 +326,14 @@ export function Dashboard() {
     [withMenuBusy],
   );
 
+  const handleAliasChange = useCallback(
+    (provider: string, account: string | undefined, alias: string | null) =>
+      withMenuBusy(provider, () =>
+        updatePulseSettings({ account_aliases: { [provider]: { [account ?? '']: alias } } }),
+      ),
+    [withMenuBusy],
+  );
+
   const handleCardAlertChange = useCallback(
     (provider: string, pct: number | null) =>
       withMenuBusy(provider, () => updatePulseSettings({ alerts: { cards: { [provider]: pct } } })),
@@ -603,6 +612,14 @@ export function Dashboard() {
     };
   };
 
+  const aliasOf = (provider: string, account?: string): string =>
+    pulseSettings?.settings.account_aliases?.[provider]?.[account ?? ''] ?? '';
+  const aliasInfoFor = (provider: string, label: string, account?: string): CardAliasInfo => ({
+    value: aliasOf(provider, account),
+    placeholder: account ?? label,
+    onChange: (alias) => void handleAliasChange(provider, account, alias),
+  });
+
   if (state.loading && !state.data) {
     return <LoadingScreen />;
   }
@@ -632,6 +649,7 @@ export function Dashboard() {
         refresh={refreshInfoFor(provider)}
         view={viewInfoFor(provider)}
         alerts={alertInfoFor(provider)}
+        alias={aliasInfoFor(provider, specFor(specs, provider).label, account)}
         topRecommendation={topRecommendation}
         pending={pending}
         compact
@@ -656,6 +674,7 @@ export function Dashboard() {
     key: cardKey(group.provider, group.account),
     spec: specFor(specs, group.provider),
     account: group.account,
+    alias: aliasOf(group.provider, group.account) || undefined,
     buckets: group.buckets,
     models: modelsByProvider.get(accountKey(group)),
     pulse: pulseByKey.get(pulseKeyOf(group)),
@@ -680,6 +699,7 @@ export function Dashboard() {
         onToggleLayout={toggleLayout}
         cardCount={cards.length}
         error={state.error}
+        updatedAt={state.data?.state.generated_at}
         settings={
           <SettingsMenu
             sortMode={sortMode}
@@ -1193,6 +1213,7 @@ function Header({
   cardCount,
   error,
   settings,
+  updatedAt,
 }: {
   view: 'dashboard' | 'cards';
   onView: (v: 'dashboard' | 'cards') => void;
@@ -1201,7 +1222,10 @@ function Header({
   cardCount: number;
   error: string | null;
   settings: ReactNode;
+  /** When the scraper last wrote state.json: the one update time on screen. */
+  updatedAt?: string;
 }) {
+  const updated = updatedAt ? new Date(updatedAt) : null;
   return (
     <header className="flex items-center gap-2">
       <a
@@ -1215,6 +1239,14 @@ function Header({
         <LogoMark />
         <span className="truncate text-sm font-semibold tracking-tight">{APP_TITLE}</span>
       </a>
+      {updated && !Number.isNaN(updated.getTime()) && (
+        <span
+          className="truncate text-[10px] text-zinc-500"
+          title={`Data last written ${updated.toLocaleString()}`}
+        >
+          updated {timeSince(updated)}
+        </span>
+      )}
       <span className="flex-1" />
       {view === 'dashboard' && (
         <button

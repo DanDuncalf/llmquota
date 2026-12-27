@@ -43,6 +43,7 @@ export interface PulseSettingsPatch {
   smart_quiet?: boolean;
   cards?: Record<string, number | null>;
   card_views?: Record<string, number | null>;
+  account_aliases?: Record<string, Record<string, string | null>>;
   alerts?: {
     enabled?: boolean;
     used_pct_threshold?: number;
