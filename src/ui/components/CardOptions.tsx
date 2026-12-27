@@ -85,7 +85,7 @@ const fieldCls =
  * A drop-down of Default + presets + Custom. Picking an option applies it;
  * Custom opens a number box that applies on Enter or when it loses focus.
  */
-function ChoiceField({
+export function ChoiceField({
   label,
   busy,
   override,
@@ -99,7 +99,8 @@ function ChoiceField({
   label: string;
   busy: boolean;
   override: number | null;
-  defaultLabel: string;
+  /** Absent for a setting with no Default (the global values). */
+  defaultLabel?: string;
   presets: readonly number[];
   format: (v: number) => string;
   custom: Custom;
@@ -140,7 +141,7 @@ function ChoiceField({
           onChange(v === 'default' ? null : Number(v));
         }}
       >
-        <option value="default">{defaultLabel}</option>
+        {defaultLabel !== undefined && <option value="default">{defaultLabel}</option>}
         {presets.map((p) => (
           <option key={p} value={String(p)}>
             {format(p)}
@@ -178,78 +179,59 @@ function ChoiceField({
   );
 }
 
-/**
- * A Custom… row for a menu of radio options (the Settings menu): checked when
- * the stored value is none of the presets; pressing it opens a number box
- * that applies on Enter or when it loses focus. The menu stays open.
- */
-export function CustomMenuRow({
-  className,
-  busy,
+/** A drop-down of named values (the Settings pane). */
+export function NameField<T extends string>({
+  label,
   value,
-  presets,
-  format,
-  custom,
+  options,
+  title,
   onChange,
 }: {
-  /** Row classes for the checked or unchecked state. */
-  className: (active: boolean) => string;
-  busy: boolean;
-  value: number;
-  presets: readonly number[];
-  format: (v: number) => string;
-  custom: Custom;
-  onChange: (v: number) => void;
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  title?: string;
+  onChange: (v: T) => void;
 }) {
-  const active = !presets.includes(value);
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState(String(custom.toShown(value)));
-  useEffect(() => setText(String(custom.toShown(value))), [value, custom]);
-  const shown = Number(text);
-  const valid = text.trim() !== '' && Number.isInteger(shown) && shown >= custom.min && shown <= custom.max;
-  const apply = () => {
-    if (valid && custom.toStored(shown) !== value) onChange(custom.toStored(shown));
-  };
   return (
-    <>
-      <button
-        role="menuitemradio"
-        aria-checked={active}
-        aria-expanded={open}
-        className={className(active)}
+    <label className="block" title={title}>
+      <span className={labelCls}>{label}</span>
+      <select className={`${fieldCls} mt-0.5`} value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** A checkbox row in a pane. */
+export function CheckField({
+  label,
+  checked,
+  busy,
+  title,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  busy?: boolean;
+  title?: string;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-[12px] text-zinc-200" title={title}>
+      <input
+        type="checkbox"
+        className="h-3.5 w-3.5 accent-emerald-500"
+        checked={checked}
         disabled={busy}
-        title={`Type any value from ${custom.min} to ${custom.max} ${custom.unit}`}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span>{active ? `Custom (${format(value)})` : 'Custom…'}</span>
-        {active && <span aria-hidden>✓</span>}
-      </button>
-      {open && (
-        <span className="flex items-center gap-1.5 px-3 pb-1.5 pt-0.5">
-          <input
-            type="number"
-            inputMode="numeric"
-            min={custom.min}
-            max={custom.max}
-            step={1}
-            autoFocus
-            className={`${fieldCls} w-20 ${text && !valid ? '!border-red-500' : ''}`}
-            disabled={busy}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onFocus={(e) => e.target.select()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') apply();
-            }}
-            onBlur={apply}
-            aria-label={custom.unit}
-          />
-          <span className={`text-[11px] ${text && !valid ? 'text-red-400' : 'text-zinc-500'}`}>
-            {custom.unit} ({custom.min}–{custom.max})
-          </span>
-        </span>
-      )}
-    </>
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {label}
+    </label>
   );
 }
 

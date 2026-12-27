@@ -11363,3 +11363,25 @@ test('gemini (Antigravity): normalizeProviders uses per-account plan catalogs an
   assert.ok(q.providers.every((p) => p.account !== 'starter@example.com'));
   assert.ok(q.providers.some((p) => p.account === 'pro@example.com'));
 });
+
+import { LOGO_FLATTEN_MS, LOGO_UNTANGLE_MS, hoverMotion, leaveMotion, logoPaths } from '../src/ui/lib/logo.js';
+
+test('logo: hover knots the thread then untangles it; leaving flattens the wave', () => {
+  assert.deepEqual(hoverMotion(0), { loop: 1, wave: 0, animating: true });
+  const done = hoverMotion(LOGO_UNTANGLE_MS + 1);
+  assert.equal(done.loop, 0);
+  assert.equal(done.wave, 1);
+  assert.equal(done.animating, false);
+  assert.equal(leaveMotion(0, 1).wave, 1);
+  assert.deepEqual(leaveMotion(LOGO_FLATTEN_MS + 1, 1), { loop: 0, wave: 0, animating: false });
+});
+
+test('logo: at rest the paths are the plain mark; knotted swings back', () => {
+  const rest = logoPaths(0, 0);
+  assert.deepEqual(rest.curve[0], [3, 7]);
+  assert.ok(Math.abs(rest.curve.at(-1)![0] - 21) < 1e-9 && Math.abs(rest.curve.at(-1)![1] - 14) < 1e-9);
+  assert.ok(rest.line.every(([, y]) => y === 12));
+  const knotted = logoPaths(1, 0).curve;
+  const mid = knotted.slice(Math.floor(knotted.length / 3), Math.floor((knotted.length * 2) / 3));
+  assert.ok(Math.min(...mid.map(([x]) => x)) < 9);
+});

@@ -28,7 +28,7 @@ import { ProviderCard } from './ProviderCard.js';
 import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
 import { CompactList } from './CompactList.js';
-import { ALERT_CUSTOM, CustomMenuRow, REFRESH_CUSTOM, VIEW_CUSTOM } from './CardOptions.js';
+import { ALERT_CUSTOM, CheckField, ChoiceField, NameField, REFRESH_CUSTOM, VIEW_CUSTOM } from './CardOptions.js';
 import type { CardAliasInfo } from './CardOptions.js';
 import type { CompactRowData } from './CompactList.js';
 import { CardList } from './CardList.js';
@@ -87,7 +87,9 @@ import {
   saveSortMode,
 } from '../lib/cardOrder.js';
 import type { DashboardLayout, OnTopPref, SortMode } from '../lib/cardOrder.js';
-import { THEME_OPTIONS, useTheme } from '../lib/theme.js';
+import { useTheme } from '../lib/theme.js';
+import { hoverMotion, leaveMotion, logoPaths, toSvgPath } from '../lib/logo.js';
+import type { LogoMotion } from '../lib/logo.js';
 import type { ThemePref } from '../lib/theme.js';
 
 const PULSE_SCHEDULER_MS = 1000;
@@ -186,7 +188,9 @@ export function Dashboard() {
     return saved === 'custom' && loadCardOrder().length === 0 ? 'alpha' : saved;
   });
   const [customOrder, setCustomOrder] = useState<string[]>(loadCardOrder);
-  const [layout, setLayout] = useState<DashboardLayout>(loadDashboardLayout);
+  // The web page has no small list (the desktop clients do): it always shows
+  // the full cards. The list's code stays, behind COMPACT_VIEW.
+  const [layout, setLayout] = useState<DashboardLayout>(() => (COMPACT_VIEW ? loadDashboardLayout() : 'cards'));
   const [hideUnavailable, setHideUnavailable] = useState<boolean>(loadHideUnavailable);
   const [onTop, setOnTop] = useState<OnTopPref>(loadOnTop);
   const [theme, setTheme] = useTheme();
@@ -921,10 +925,19 @@ function sortGroups(
 // -----------------------------------------------------------------------------
 /** Header ☰ menu: the global refresh rate, graph range and smart-quiet toggle.
  *  Same radio-section interface as the card menus, minus the per-card bits. */
-const ON_TOP_OPTIONS: Array<{ value: OnTopPref; label: string; title: string }> = [
-  { value: 'list', label: 'In the small list', title: 'Keep the window above others while it shows the compact list' },
-  { value: 'always', label: 'Always', title: 'Keep the window above others in every view' },
-  { value: 'off', label: 'Off', title: 'A normal window' },
+// The web page has no small list, so Always on top is simply on or off.
+/** Whether the web page offers the small list (the desktop clients do). */
+const COMPACT_VIEW = false;
+
+const ON_TOP_CHOICES: { value: OnTopPref; label: string }[] = [
+  { value: 'always', label: 'On' },
+  { value: 'off', label: 'Off' },
+];
+
+const THEME_CHOICES: { value: ThemePref; label: string; icon: ReactNode }[] = [
+  { value: 'system', label: "System: follow the computer's light or dark setting", icon: <MonitorIcon /> },
+  { value: 'light', label: 'Light', icon: <SunIcon /> },
+  { value: 'dark', label: 'Dark', icon: <MoonIcon /> },
 ];
 
 /** The desktop viewer's message bridge (wry's window.ipc), absent in a browser. */
@@ -981,250 +994,155 @@ function SettingsMenu({
   onSmartQuietChange: (enabled: boolean) => void;
   onAlertsChange: (patch: PulseSettingsPatch['alerts']) => void;
 }) {
-  const itemCls =
-    'block w-full text-left px-3 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
-  const optionCls = (active: boolean) =>
-    `${itemCls} flex items-center justify-between gap-3 ${active ? 'text-emerald-300' : ''}`;
-  const sectionCls = 'px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500';
-
   return (
     <HamburgerMenu
       busy={busy}
       label="Settings"
       title="Settings: order, theme, refresh, graph view and alerts"
-      icon={<GearIcon />}
-      width={224}
+      icon={<SlidersIcon />}
+      width={248}
       buttonClassName={TOOL_BTN}
     >
       {(close) => {
-        const run = (fn: () => void) => () => {
-          close();
-          fn();
-        };
-        const sortOptions: [SortMode, string][] = [
-          ['alpha', 'A→Z'],
-          ['availability', 'Most available'],
-          ['underutilized', 'Most underutilized'],
-          ['expiring', 'Use it or lose it'],
-          ...(hasCustomOrder ? ([['custom', 'Custom order']] as [SortMode, string][]) : []),
+        const sortOptions: { value: SortMode; label: string }[] = [
+          { value: 'alpha', label: 'A→Z' },
+          { value: 'availability', label: 'Most available' },
+          { value: 'underutilized', label: 'Most underutilized' },
+          { value: 'expiring', label: 'Use it or lose it' },
+          ...(hasCustomOrder ? [{ value: 'custom' as SortMode, label: 'Custom order' }] : []),
         ];
+        // Picks apply at once and keep the pane open, like the card's ☰.
         return (
-          <>
-            <div className={sectionCls}>Order</div>
-            {sortOptions.map(([mode, label]) => {
-              const active = sortMode === mode;
-              return (
-                <button
-                  key={mode}
-                  role="menuitemradio"
-                  aria-checked={active}
-                  title={SORT_TITLE[mode]}
-                  className={optionCls(active)}
-                  onClick={run(() => onSortChange(mode))}
-                >
-                  <span>{label}</span>
-                  {active && <span aria-hidden>✓</span>}
-                </button>
-              );
-            })}
-            <button
-              role="menuitemcheckbox"
-              aria-checked={hideUnavailable}
-              className={optionCls(hideUnavailable)}
+          <div className="space-y-2.5 px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <span className="mr-1 text-zinc-400" title="Theme" aria-label="Theme">
+                <ThemeIcon />
+              </span>
+              {THEME_CHOICES.map(({ value, label, icon }) => {
+                const active = theme === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => onThemeChange(value)}
+                    className={`flex h-[26px] w-[34px] items-center justify-center rounded-[5px] border transition-colors ${
+                      active
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300'
+                        : 'border-surface-600 bg-surface-900 text-zinc-400 hover:bg-surface-700 hover:text-zinc-100'
+                    }`}
+                  >
+                    {icon}
+                  </button>
+                );
+              })}
+            </div>
+            <NameField
+              label="Order"
+              value={sortMode}
+              options={sortOptions}
+              title={SORT_TITLE[sortMode]}
+              onChange={onSortChange}
+            />
+            <CheckField
+              label="Hide unavailable cards"
+              checked={hideUnavailable}
               title="Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"
-              onClick={run(() => onHideUnavailableChange(!hideUnavailable))}
-            >
-              <span>Hide unavailable cards</span>
-              {hideUnavailable && <span aria-hidden>✓</span>}
-            </button>
-            <div className="my-1 border-t border-surface-700/60" />
-            <div className={sectionCls}>Theme</div>
-            {THEME_OPTIONS.map(({ value, label }) => {
-              const active = theme === value;
-              return (
-                <button
-                  key={value}
-                  role="menuitemradio"
-                  aria-checked={active}
-                  className={optionCls(active)}
-                  onClick={run(() => onThemeChange(value))}
-                >
-                  <span>{label}</span>
-                  {active && <span aria-hidden>✓</span>}
-                </button>
-              );
-            })}
+              onChange={onHideUnavailableChange}
+            />
             {onTop && (
-              <>
-                <div className="my-1 border-t border-surface-700/60" />
-                <div className={sectionCls}>Always on top</div>
-                {ON_TOP_OPTIONS.map(({ value, label, title }) => {
-                  const active = onTop === value;
-                  return (
-                    <button
-                      key={value}
-                      role="menuitemradio"
-                      aria-checked={active}
-                      className={optionCls(active)}
-                      title={title}
-                      onClick={run(() => onOnTopChange(value))}
-                    >
-                      <span>{label}</span>
-                      {active && <span aria-hidden>✓</span>}
-                    </button>
-                  );
-                })}
-              </>
+              <NameField
+                label="Always on top"
+                value={onTop === 'always' ? 'always' : 'off'}
+                options={ON_TOP_CHOICES}
+                title="Keep this window above other windows"
+                onChange={onOnTopChange}
+              />
             )}
-            <div className="my-1 border-t border-surface-700/60" />
-            <div className={sectionCls}>Global refresh</div>
-            {PULSE_REFRESH_OPTIONS.map((seconds) => {
-              const active = refreshSeconds === seconds;
-              return (
-                <button
-                  key={seconds}
-                  role="menuitemradio"
-                  aria-checked={active}
-                  className={optionCls(active)}
-                  disabled={busy}
-                  onClick={run(() => onRefreshChange(seconds))}
-                >
-                  <span>{formatPulseRefresh(seconds)}</span>
-                  {active && <span aria-hidden>✓</span>}
-                </button>
-              );
-            })}
-            <CustomMenuRow
-              className={optionCls}
+            <ChoiceField
+              label="Refresh rate"
               busy={busy}
-              value={refreshSeconds}
+              override={refreshSeconds}
               presets={PULSE_REFRESH_OPTIONS}
               format={formatPulseRefresh}
               custom={REFRESH_CUSTOM}
-              onChange={onRefreshChange}
+              onChange={(v) => v !== null && onRefreshChange(v)}
             />
-            <div className="my-1 border-t border-surface-700/60" />
-            <div className={sectionCls}>Global graph view</div>
-            {PULSE_VIEW_OPTIONS.map((seconds) => {
-              const active = viewSeconds === seconds;
-              return (
-                <button
-                  key={seconds}
-                  role="menuitemradio"
-                  aria-checked={active}
-                  className={optionCls(active)}
-                  disabled={busy}
-                  onClick={run(() => onViewChange(seconds))}
-                >
-                  <span>{formatPulseView(seconds)}</span>
-                  {active && <span aria-hidden>✓</span>}
-                </button>
-              );
-            })}
-            <CustomMenuRow
-              className={optionCls}
+            <CheckField
+              label="Smart quiet (5 min when idle)"
+              checked={smartQuiet}
               busy={busy}
-              value={viewSeconds}
+              title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
+              onChange={onSmartQuietChange}
+            />
+            <ChoiceField
+              label="Graph view"
+              busy={busy}
+              override={viewSeconds}
               presets={PULSE_VIEW_OPTIONS}
               format={formatPulseView}
               custom={VIEW_CUSTOM}
-              onChange={onViewChange}
+              onChange={(v) => v !== null && onViewChange(v)}
             />
-            <div className="my-1 border-t border-surface-700/60" />
-            <button
-              role="menuitemcheckbox"
-              aria-checked={smartQuiet}
-              className={optionCls(smartQuiet)}
-              disabled={busy}
-              title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
-              onClick={run(() => onSmartQuietChange(!smartQuiet))}
-            >
-              <span>Smart quiet (5 min when idle)</span>
-              {smartQuiet && <span aria-hidden>✓</span>}
-            </button>
-            <div className="my-1 border-t border-surface-700/60" />
-            <button
-              role="menuitemcheckbox"
-              aria-checked={alerts.enabled}
-              className={optionCls(alerts.enabled)}
-              disabled={busy}
-              title="Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."
-              onClick={run(() => onAlertsChange({ enabled: !alerts.enabled }))}
-            >
-              <span>Alerts enabled</span>
-              {alerts.enabled && <span aria-hidden>✓</span>}
-            </button>
-            <div className={sectionCls}>Alert at used %</div>
-            {ALERT_THRESHOLD_OPTIONS.map((pct) => {
-              const active = alerts.used_pct_threshold === pct;
-              return (
-                <button
-                  key={pct}
-                  role="menuitemradio"
-                  aria-checked={active}
-                  className={optionCls(active)}
-                  disabled={busy}
-                  onClick={run(() => onAlertsChange({ used_pct_threshold: pct }))}
-                >
-                  <span>{pct}%</span>
-                  {active && <span aria-hidden>✓</span>}
-                </button>
-              );
-            })}
-            <CustomMenuRow
-              className={optionCls}
+            <ChoiceField
+              label="Alert at"
               busy={busy}
-              value={alerts.used_pct_threshold}
+              override={alerts.used_pct_threshold}
               presets={ALERT_THRESHOLD_OPTIONS}
               format={(p) => `${p}%`}
               custom={ALERT_CUSTOM}
-              onChange={(pct) => onAlertsChange({ used_pct_threshold: pct })}
+              onChange={(v) => v !== null && onAlertsChange({ used_pct_threshold: v })}
             />
+            <div className="space-y-1.5">
+              <CheckField
+                label="Alerts enabled"
+                checked={alerts.enabled}
+                busy={busy}
+                title="Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."
+                onChange={(v) => onAlertsChange({ enabled: v })}
+              />
+              <CheckField
+                label="Alert when provider unavailable"
+                checked={alerts.notify_unavailable}
+                busy={busy}
+                title="Alert when a shown provider has no usable window at all."
+                onChange={(v) => onAlertsChange({ notify_unavailable: v })}
+              />
+              <CheckField
+                label="System notification"
+                checked={alerts.toast}
+                busy={busy}
+                title="System notification for new alerts, shown by this dashboard tab through the Web Notification API (Windows routes it to the Action Center). Needs the tab open; the browser asks for permission once."
+                onChange={(v) => {
+                  if (v) void ensureNotifyPermission();
+                  onAlertsChange({ toast: v });
+                }}
+              />
+            </div>
             <button
-              role="menuitemcheckbox"
-              aria-checked={alerts.notify_unavailable}
-              className={optionCls(alerts.notify_unavailable)}
-              disabled={busy}
-              title="Alert when a shown provider has no usable window at all."
-              onClick={run(() => onAlertsChange({ notify_unavailable: !alerts.notify_unavailable }))}
-            >
-              <span>Alert when provider unavailable</span>
-              {alerts.notify_unavailable && <span aria-hidden>✓</span>}
-            </button>
-            <button
-              role="menuitemcheckbox"
-              aria-checked={alerts.toast}
-              className={optionCls(alerts.toast)}
-              disabled={busy}
-              title="System notification for new alerts, shown by this dashboard tab through the Web Notification API (Windows routes it to the Action Center). Needs the tab open; the browser asks for permission once."
-              onClick={run(() => {
-                if (!alerts.toast) void ensureNotifyPermission();
-                onAlertsChange({ toast: !alerts.toast });
-              })}
-            >
-              <span>System notification</span>
-              {alerts.toast && <span aria-hidden>✓</span>}
-            </button>
-            <div className="my-1 border-t border-surface-700/60" />
-            <button
-              role="menuitem"
-              className={itemCls}
+              type="button"
+              className="rounded border border-surface-600 px-2 py-1 text-[11px] text-zinc-300 transition-colors hover:bg-surface-700 hover:text-zinc-100"
               title="Reload displayed data — use a card's menu → Refresh to re-poll a provider"
-              onClick={run(onReload)}
+              onClick={() => {
+                close();
+                onReload();
+              }}
             >
-              Reload data
+              ↻ Reload data
             </button>
-            <div className="px-3 pt-1 pb-0.5 text-[10px] leading-relaxed text-zinc-500">
+            <div className="text-[10px] leading-relaxed text-zinc-500">
               <div>
-                {APP_TITLE} {APP_VERSION_LABEL} ·{' '}
-                {source === 'mock' ? 'mock data' : 'live data'}
+                {APP_TITLE} {APP_VERSION_LABEL} · {source === 'mock' ? 'mock data' : 'live data'}
               </div>
               <div>
                 fetched {timeSince(lastFetch)}
                 {generatedAt && <> · state {timeSince(new Date(generatedAt))}</>}
               </div>
             </div>
-          </>
+          </div>
         );
       }}
     </HamburgerMenu>
@@ -1260,9 +1178,12 @@ function Header({
   updatedAt?: string;
 }) {
   const updated = updatedAt ? new Date(updatedAt) : null;
+  const [logoHovered, setLogoHovered] = useState(false);
   return (
     <header className="flex items-center gap-2">
       <a
+        onMouseEnter={() => setLogoHovered(true)}
+        onMouseLeave={() => setLogoHovered(false)}
         href="https://threadbull.com"
         target="_blank"
         rel="noopener noreferrer"
@@ -1270,7 +1191,7 @@ function Header({
         aria-label="Open threadbull.com"
         className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-zinc-100 transition-colors hover:bg-surface-800 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-500/60"
       >
-        <LogoMark />
+        <LogoMark hovered={logoHovered} />
         <span className="truncate text-sm font-semibold tracking-tight">{APP_TITLE}</span>
       </a>
       {updated && !Number.isNaN(updated.getTime()) && (
@@ -1282,7 +1203,7 @@ function Header({
         </span>
       )}
       <span className="flex-1" />
-      {view === 'dashboard' && (
+      {COMPACT_VIEW && view === 'dashboard' && (
         <button
           type="button"
           onClick={onToggleLayout}
@@ -1323,12 +1244,28 @@ function Header({
   );
 }
 
-/** The llmquota wave mark (also the favicon). */
-function LogoMark() {
+/** The llmquota wave mark (also the favicon); animates while `hovered`. */
+function LogoMark({ hovered }: { hovered: boolean }) {
+  const [motion, setMotion] = useState<LogoMotion>({ loop: 0, wave: 0, animating: false });
+  const waveRef = useRef(0);
+  useEffect(() => {
+    const start = performance.now();
+    const waveAtLeave = waveRef.current;
+    let frame = 0;
+    const tick = (now: number) => {
+      const m = hovered ? hoverMotion(now - start) : leaveMotion(now - start, waveAtLeave);
+      waveRef.current = m.wave;
+      setMotion(m);
+      if (m.animating) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [hovered]);
+  const { curve, line } = logoPaths(motion.loop, motion.wave);
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-accent-400">
-      <path d="M3 7c5 0 6 10 11 10 3 0 4-3 7-3" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M3 12h18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity=".55" />
+      <path d={toSvgPath(curve)} stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={toSvgPath(line)} stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity=".55" />
     </svg>
   );
 }
@@ -1341,11 +1278,48 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-function GearIcon() {
+/** Settings: slider tracks, each broken by its knob (a cog reads as a brightness sun). */
+function SlidersIcon() {
   return (
     <Icon>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+      <path d="M3 5h11M18 5h3M3 12h4M11 12h10M3 19h7M14 19h7" />
+      <path d="M16 2.5v5M9 9.5v5M12 16.5v5" strokeWidth="2.6" />
+    </Icon>
+  );
+}
+
+/** Theme: a circle, its right half filled. */
+function ThemeIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" />
+    </Icon>
+  );
+}
+
+function MonitorIcon() {
+  return (
+    <Icon>
+      <rect x="2.5" y="3.5" width="19" height="13" rx="1.5" />
+      <path d="M12 16.5v4M7.5 20.5h9" />
+    </Icon>
+  );
+}
+
+function SunIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+    </Icon>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <Icon>
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z" />
     </Icon>
   );
 }

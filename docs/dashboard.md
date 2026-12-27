@@ -120,15 +120,14 @@ presets and **Custom…**, which opens a number box: refresh 10 to 300 seconds
 cadence), graph view 5 to 1,440 minutes (the 24 hours of history kept) and
 alert 1 to 100 % used. A value applies when it is picked, or on Enter or when
 the box loses focus; the pane stays open, and its Refresh, Hide, Edit and
-Delete buttons sit at the bottom. The **Settings** (gear) button in the toolbar holds the
-global defaults: *Global refresh*, *Global graph view* and the *Smart quiet*
-toggle, using the same radio-section interface as the card menus, next to the
-card order, the theme and *Hide unavailable cards*. Refresh, graph view and
-*Alert at used %* each end with **Custom…**, which opens a number box with the
-same limits as the card pane (refresh 10 to 300 seconds, graph 5 to 1440
-minutes, alert 1 to 100 %); it applies on Enter or when the box loses focus.
-A value that is none of the presets, typed there or hand-edited into
-`settings.json`, shows as a checked *Custom (value)* row.
+Delete buttons sit at the bottom. The **Settings** button in the toolbar
+(slider icon) opens a pane built the same way: the theme as an icon followed
+by three icon buttons (System, Light, Dark), then drop-down lists for *Order*,
+*Always on top*, *Refresh rate*, *Graph view* and *Alert at* (the numeric ones
+with the presets and **Custom…**, same limits as the card pane), and
+checkboxes for *Hide unavailable cards*, *Smart quiet*, *Alerts enabled*,
+*Alert when provider unavailable* and *System notification*, then *Reload
+data* and the version line. Picks apply at once and keep the pane open.
 
 The graph range is stored the same way (`view_seconds`, default **15 min**,
 any whole number of seconds from 300 to 86,400) with per-card overrides
@@ -399,7 +398,18 @@ unavailable and `reset_unknown` rows never qualify.
 
 ## Compact list, card layout and theme
 
-The dashboard opens as a **compact list**: one row per card with the
+The **web page** always shows the full cards: its toolbar has no list switch
+(the compact list's code stays, behind `COMPACT_VIEW` in `Dashboard.tsx`). The
+desktop clients (egui and the C++ client) open as the compact list described
+here.
+
+Hovering the LLMQuota mark in the toolbar animates it the way the mark does on
+threadbull.com: the thread starts knotted in a loop around the line and
+untangles over 0.9 s while the line turns into a gentle wave, which flattens
+again when the pointer leaves (`src/ui/lib/logo.ts`; egui and C++ draw the same
+paths).
+
+The desktop clients open as a **compact list**: one row per card with the
 provider's logo (the same site favicon as the card footer; a letter tile when
 the site has none), its name (★ marks the next pick), the token sparkline with
 its hover graph, and two numbers: the **5h** session and the **wk** weekly cap
@@ -407,13 +417,19 @@ its hover graph, and two numbers: the **5h** session and the **wk** weekly cap
 metered headline (balance, else credits, else spend). Cards whose windows are
 pools of one length (Antigravity) show their first two, tagged by the word
 where their labels differ (`Pro`, `Flash`). Used % turns amber from 70% and
-red from 90%. Hovering or focusing the rest of a row opens the full card
-beside it (under the row in a narrow window). The rules live in
-`src/ui/lib/compactRow.ts`; the egui and C++ clients mirror them.
+red from 90%. Hovering the rest of a row opens the full card in its own small
+window beside the list, like a tooltip that may reach past the window's edge;
+one card shows at a time, and it has no company / open console line, because
+clicking a row's logo opens that provider's console in the browser. The
+window takes exactly the list's height (it grows while the Settings pane is
+open), and the list and the full cards each keep their own window size
+(`list_width`, `cards_width`, `cards_height` in the prefs file). The rules
+live in `src/ui/lib/compactRow.ts`; the egui and C++ clients mirror them.
 
 The toolbar holds the logo, the **expand** button (list ↔ the grid of narrow
-cards, auto-filled at a ~210px minimum, where drag-and-drop ordering lives),
-**Settings** and **Cards**; the Cards view swaps Cards for **Dashboard**.
+cards, auto-filled at a ~210px minimum, where drag-and-drop ordering lives)
+and **Settings**; the full cards add **Cards**, and the Cards view swaps it
+for **Dashboard**.
 Cards with no usable window sit at the bottom, greyed out, or leave the list
 with *Hide unavailable cards*. The status panels, next-pick banner and legend
 are gone from the UI (the JSON summary and text report keep them).
@@ -423,13 +439,14 @@ Every Tailwind palette is routed through CSS variables
 (`tailwind.config.js`); `html.light` swaps each shade for its mirror
 (100 ↔ 900, 300 ↔ 700), so the same classes draw both themes.
 
-**Always on top** (Settings → *Always on top*, desktop windows only):
-**In the small list** (default) keeps the window above other windows while it
-shows the compact list, **Always** in both views, **Off** never. In a browser
-tab the section is hidden, since a page cannot float its tab; inside
-`llmquota-app` the page tells the window through wry's IPC bridge
-(`on_top:1` / `on_top:0`). egui and the C++ client keep the same choice in
-their prefs file (`on_top`: `list`, `always` or `off`).
+**Always on top** (Settings → *Always on top*, desktop windows only): in egui
+and the C++ client, **In the small list** (default) keeps the window above
+other windows while it shows the compact list, **Always** in both views,
+**Off** never (prefs `on_top`: `list`, `always` or `off`). The web page has no
+small list, so inside `llmquota-app` the list offers **On** or **Off** (off by
+default), and the page tells the window through wry's IPC bridge (`on_top:1`
+/ `on_top:0`). In a browser tab it is hidden, since a page cannot float its
+tab.
 
 The layout, theme, hide and always-on-top choices persist in `localStorage`
 (`quota-dashboard.layout.v1`, `quota-dashboard.theme.v1`,
