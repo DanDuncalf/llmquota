@@ -59,6 +59,9 @@ struct CopyText {
     std::string text;
 };
 struct ToggleShowLinks {};
+struct SetTls {
+    bool on;
+};
 struct SetLan {
     bool on;
 };
@@ -69,7 +72,7 @@ struct ResetKey {
 using SettingsAction =
     std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
                  act::AddServer, act::EditServer, act::RemoveServer, act::CopyServerLink, act::CopyText,
-                 act::ToggleShowLinks, act::SetLan, act::ResetKey>;
+                 act::ToggleShowLinks, act::SetLan, act::SetTls, act::ResetKey>;
 
 // The dot beside a server: green connected, amber connecting, red key problem, grey idle.
 Color server_dot(ServerRow::State s);

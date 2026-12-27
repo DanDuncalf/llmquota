@@ -19,9 +19,13 @@ llmquota-scrapers = { path = "../scrapers" }
 serde_json = { version = "1", features = ["preserve_order"] }
 if-addrs = "0.16"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "http2", "gzip", "deflate"] }
+# Optional HTTPS for remote access: a self-signed certificate, pinned by clients.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring"] }
 
 [features]
 parity = ["llmquota-core/parity", "llmquota-scrapers/parity"]
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util"] }

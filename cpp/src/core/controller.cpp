@@ -162,7 +162,7 @@ void Controller::retarget() {
         if (auto l = parse_link(sv->link()).link) {
             std::string host = l->host;
             if (host.starts_with('[')) host = host.substr(1, host.size() - 2);
-            t = cmd::SetTarget{BaseUrl{l->base_url(), host, l->port}, l->key};
+            t = cmd::SetTarget{BaseUrl{l->base_url(), host, l->port, l->https, l->fp}, l->key};
         }
     }
     snapshot_.reset();

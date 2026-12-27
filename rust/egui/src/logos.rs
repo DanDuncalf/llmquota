@@ -26,17 +26,19 @@ pub struct LogoFetcher {
     base: String,
     /// A remote server's key, sent as `X-LLMQuota-Key`.
     key: Option<String>,
+    /// An https:// server's certificate fingerprint.
+    fp: Option<String>,
     state: Arc<Mutex<HashMap<String, State>>>,
 }
 
 impl LogoFetcher {
     pub fn new(base: String) -> Self {
-        Self { base, key: None, state: Arc::default() }
+        Self { base, key: None, fp: None, state: Arc::default() }
     }
 
     /// Logos from another server (a fresh cache: card ids differ between servers).
-    pub fn for_server(base: String, key: Option<String>) -> Self {
-        Self { base, key, state: Arc::default() }
+    pub fn for_server(base: String, key: Option<String>, fp: Option<String>) -> Self {
+        Self { base, key, fp, state: Arc::default() }
     }
 
     /// The decoded logo, once, the first time it is ready (the caller keeps
@@ -51,8 +53,9 @@ impl LogoFetcher {
                 let state = self.state.clone();
                 let id = card_id.to_string();
                 let key = self.key.clone();
+                let fp = self.fp.clone();
                 thread::spawn(move || {
-                    let logo = fetch(&url, key.as_deref());
+                    let logo = fetch(&url, key.as_deref(), fp.as_deref());
                     let next = logo.map_or(State::Missing, State::Ready);
                     state.lock().unwrap().insert(id, next);
                 });
@@ -76,8 +79,8 @@ fn encode_segment(s: &str) -> String {
         .collect()
 }
 
-fn fetch(url: &str, key: Option<&str>) -> Option<Logo> {
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(20)).build();
+fn fetch(url: &str, key: Option<&str>, fp: Option<&str>) -> Option<Logo> {
+    let agent = crate::client::agent_for(fp, Duration::from_secs(20));
     let mut req = agent.get(url);
     if let Some(k) = key {
         req = req.set(crate::client::KEY_HEADER, k);

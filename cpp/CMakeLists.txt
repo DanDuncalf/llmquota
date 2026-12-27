@@ -46,10 +46,19 @@ add_library(llmquota_core STATIC
   src/core/link.cpp
   src/core/servers.cpp
   src/core/notify.cpp
+  src/core/https.cpp
 )
 target_include_directories(llmquota_core PUBLIC src)
 target_compile_definitions(llmquota_core PUBLIC LLMQUOTA_VERSION="${LQ_VERSION}")
 target_link_libraries(llmquota_core PUBLIC nlohmann_json::nlohmann_json lq_httplib Threads::Threads PRIVATE lq_stb)
+# https:// server links, pinned to the certificate fingerprint in the link.
+# Off by default: Windows ships no OpenSSL, and the client would need its DLLs.
+option(LLMQUOTA_HTTPS "Open https:// server links (needs OpenSSL 3)" OFF)
+if(LLMQUOTA_HTTPS)
+  find_package(OpenSSL 3 REQUIRED)
+  target_compile_definitions(llmquota_core PUBLIC CPPHTTPLIB_OPENSSL_SUPPORT)
+  target_link_libraries(llmquota_core PUBLIC OpenSSL::SSL OpenSSL::Crypto)
+endif()
 if(MSVC)
   target_compile_options(llmquota_core PUBLIC /W4 /utf-8 /permissive- /Zc:__cplusplus)
   target_compile_definitions(llmquota_core PUBLIC _CRT_SECURE_NO_WARNINGS)  # std::getenv is fine here

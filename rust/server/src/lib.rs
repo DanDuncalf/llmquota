@@ -10,6 +10,7 @@ mod statics;
 mod refresh;
 mod writes;
 mod logo;
+pub mod tls;
 
 use bytes::Bytes;
 use express::Resp;
@@ -56,6 +57,7 @@ pub struct App {
     /// Process environment with `.env` underneath, read once at start (src/env.ts).
     env: std::collections::HashMap<String, String>,
     lan: Arc<lan::Lan>,
+    tls: Arc<tls::Tls>,
     access: access::Access,
 }
 
@@ -66,6 +68,10 @@ impl App {
     }
 
     pub fn with_lan(cfg: Config, lan: Arc<lan::Lan>) -> App {
+        App::with_remote(cfg, lan, tls::Tls::disabled())
+    }
+
+    pub fn with_remote(cfg: Config, lan: Arc<lan::Lan>, tls: Arc<tls::Tls>) -> App {
         let p = cfg.port;
         let allowed_hosts = [format!("{}:{p}", cfg.host), format!("127.0.0.1:{p}"), format!("localhost:{p}"), format!("[::1]:{p}")]
             .into_iter()
@@ -75,7 +81,7 @@ impl App {
         let limiter = std::sync::Mutex::new(writes::RateLimiter::new(llmquota_core::clock::now_ms()));
         let env = llmquota_core::env::load(&cfg.root);
         let access = access::Access::load(&cfg.data);
-        App { cfg, allowed_hosts, token, limiter, env, lan, access }
+        App { cfg, allowed_hosts, token, limiter, env, lan, tls, access }
     }
 
     fn dist(&self) -> PathBuf {
@@ -233,7 +239,12 @@ pub async fn serve_on(listener: TcpListener, cfg: Config, shutdown: impl std::fu
 
 /// As `serve_on`, plus the LAN listeners while `lan` is on.
 pub async fn serve_with_lan(listener: TcpListener, cfg: Config, lan: Arc<lan::Lan>, shutdown: impl std::future::Future<Output = ()>) -> std::io::Result<()> {
-    let app = Arc::new(App::with_lan(cfg, lan.clone()));
+    serve_with(listener, cfg, lan, tls::Tls::disabled(), shutdown).await
+}
+
+/// As `serve_with_lan`, with optional HTTPS for remote peers.
+pub async fn serve_with(listener: TcpListener, cfg: Config, lan: Arc<lan::Lan>, tls: Arc<tls::Tls>, shutdown: impl std::future::Future<Output = ()>) -> std::io::Result<()> {
+    let app = Arc::new(App::with_remote(cfg, lan.clone(), tls));
     let lan_task = tokio::spawn(lan_listeners(app.clone(), lan));
     tokio::pin!(shutdown);
     let res = loop {
@@ -253,6 +264,33 @@ pub async fn serve_with_lan(listener: TcpListener, cfg: Config, lan: Arc<lan::La
 /// One HTTP/1.1 connection. A LAN connection also ends when LAN is turned off.
 async fn serve_connection(app: Arc<App>, stream: tokio::net::TcpStream, peer: std::net::SocketAddr, lan_on: Option<tokio::sync::watch::Receiver<bool>>) {
     let loopback = lan::is_loopback_peer(&peer);
+    // With HTTPS on, the first byte tells a TLS handshake (0x16) from plain
+    // HTTP, so one port serves both: plain only to this machine.
+    if let Some(acceptor) = app.tls.acceptor() {
+        let mut first = [0u8; 1];
+        match stream.peek(&mut first).await {
+            Ok(1) if first[0] == 0x16 => {
+                if let Ok(Ok(tls)) = tokio::time::timeout(std::time::Duration::from_secs(10), acceptor.accept(stream)).await {
+                    serve_io(app, TokioIo::new(tls), peer, loopback, lan_on).await;
+                }
+                return;
+            }
+            Ok(1) if !loopback => {
+                let svc = service_fn(|req: Request<Incoming>| async move { Ok::<_, Infallible>(access::tls_required(req.headers())) });
+                let _ = http1::Builder::new().keep_alive(false).serve_connection(TokioIo::new(stream), svc).await;
+                return;
+            }
+            Ok(1) => {}
+            _ => return,
+        }
+    }
+    serve_io(app, TokioIo::new(stream), peer, loopback, lan_on).await;
+}
+
+async fn serve_io<I>(app: Arc<App>, io: TokioIo<I>, peer: std::net::SocketAddr, loopback: bool, lan_on: Option<tokio::sync::watch::Receiver<bool>>)
+where
+    I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     let svc = service_fn(move |req: Request<Incoming>| {
         let app = app.clone();
         async move {
@@ -264,7 +302,7 @@ async fn serve_connection(app: Arc<App>, stream: tokio::net::TcpStream, peer: st
             Ok::<_, Infallible>(resp)
         }
     });
-    let conn = http1::Builder::new().serve_connection(TokioIo::new(stream), svc);
+    let conn = http1::Builder::new().serve_connection(io, svc);
     match lan_on {
         None => {
             let _ = conn.await;
@@ -346,7 +384,7 @@ mod lan_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let lan = lan::Lan::load(&dir, 8787);
         lan.set_enabled(true).unwrap();
-        let app = App::with_lan(Config { host: "127.0.0.1".into(), port: 8787, root: root(), data: dir.clone() }, lan.clone());
+        let app = App::with_remote(Config { host: "127.0.0.1".into(), port: 8787, root: root(), data: dir.clone() }, lan.clone(), tls::Tls::load(&dir));
         (app, lan, dir)
     }
 
@@ -497,7 +535,85 @@ mod lan_tests {
         let (status, _, _) = body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"lan":false}"#).await).await;
         assert_eq!(status, 200);
         assert!(!lan.is_enabled());
-        assert_eq!(body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"tls":true}"#).await).await.0, 400);
+        assert_eq!(body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"tls":"on"}"#).await).await.0, 400);
+        assert_eq!(body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"port":1}"#).await).await.0, 400);
+        // HTTPS on: the links switch to https:// with the certificate's fingerprint; the keys stay.
+        let (status, _, text) = body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"tls":true}"#).await).await;
+        assert_eq!(status, 200, "{text}");
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["tls"], true);
+        let fp = v["fp"].as_str().unwrap().to_string();
+        assert_eq!(keys(&app).0, new_read);
+        for l in v["read"]["links"].as_array().unwrap() {
+            let l = llmquota_core::link::Link::parse(l.as_str().unwrap()).unwrap();
+            assert!(l.https);
+            assert_eq!(l.fp.as_deref(), Some(fp.as_str()));
+        }
+        let (_, _, text) = body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"tls":false}"#).await).await;
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["tls"], false);
+        assert!(v["fp"].is_null());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    async fn https_get(addr: std::net::SocketAddr, fp: &str, path: &str, key: &str) -> std::io::Result<String> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let cfg = llmquota_core::pin::client_config(fp);
+        let tcp = tokio::net::TcpStream::connect(addr).await?;
+        let name = rustls::pki_types::ServerName::IpAddress(addr.ip().into());
+        let mut tls = tokio_rustls::TlsConnector::from(cfg).connect(name, tcp).await?;
+        tls.write_all(format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\n{}: {key}\r\nConnection: close\r\n\r\n", access::KEY_HEADER).as_bytes()).await?;
+        let mut out = String::new();
+        tls.read_to_string(&mut out).await.ok();
+        Ok(out)
+    }
+
+    async fn plain_get(addr: std::net::SocketAddr, path: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        tcp.write_all(format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut out = String::new();
+        tcp.read_to_string(&mut out).await.ok();
+        out
+    }
+
+    #[tokio::test]
+    async fn https_round_trip_pinning_and_tls_required() {
+        let dir = std::env::temp_dir().join(format!("llmq-https-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let tls = tls::Tls::enabled_in(&dir).unwrap();
+        let fp = tls.fingerprint().unwrap();
+        let read = access::Access::load(&dir).keys.read().unwrap().read.key.clone();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let lan = lan::Lan::disabled(addr.port());
+        let cfg = Config { host: "127.0.0.1".into(), port: addr.port(), root: root(), data: dir.clone() };
+        let server = tokio::spawn(serve_with(listener, cfg, lan, tls.clone(), std::future::pending()));
+        // This machine keeps plain HTTP.
+        assert!(plain_get(addr, "/api/health").await.starts_with("HTTP/1.1 200"));
+        // A TLS handshake gets HTTPS, here too.
+        let out = https_get(addr, &fp, "/api/health", &read).await.unwrap();
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        // A different certificate is refused by a pinning client.
+        assert!(https_get(addr, &"A".repeat(llmquota_core::link::FP_LEN), "/api/health", &read).await.is_err());
+        server.abort();
+
+        // Another device asking in plain HTTP gets a clear refusal. That needs
+        // a non-loopback address on this machine, which a CI runner may lack.
+        if let Some(ip) = lan::lan_addresses().into_iter().find(|ip| ip.is_ipv4()) {
+            let listener = TcpListener::bind((ip, 0)).await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let lan = lan::Lan::load(&dir, addr.port());
+            lan.set_enabled(true).unwrap();
+            let cfg = Config { host: ip.to_string(), port: addr.port(), root: root(), data: dir.clone() };
+            let server = tokio::spawn(serve_with(listener, cfg, lan, tls.clone(), std::future::pending()));
+            let out = plain_get(addr, "/api/health").await;
+            assert!(out.starts_with("HTTP/1.1 400") && out.contains("tls_required"), "{out}");
+            let out = https_get(addr, &fp, "/api/health", &read).await.unwrap();
+            assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+            server.abort();
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 

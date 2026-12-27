@@ -43,6 +43,9 @@ pub struct Server {
     /// `http://host:port`, no trailing slash.
     pub url: String,
     pub key: String,
+    /// An https:// server's certificate fingerprint (the link's `fp`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fp: Option<String>,
     /// "read" or "admin", as the server last said.
     pub role: String,
     pub custom_order: Vec<String>,
@@ -53,7 +56,10 @@ pub struct Server {
 impl Server {
     /// The link to share it again (the same form the server hands out).
     pub fn link(&self) -> String {
-        format!("{}/#key={}", self.url, self.key)
+        match &self.fp {
+            Some(fp) => format!("{}/#key={}&fp={fp}", self.url, self.key),
+            None => format!("{}/#key={}", self.url, self.key),
+        }
     }
 }
 
@@ -203,6 +209,18 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         std::env::temp_dir().join(format!("llmquota-egui-{tag}-{}-{nanos}", std::process::id()))
+    }
+
+    #[test]
+    fn an_https_server_keeps_its_fingerprint_in_its_link() {
+        let fp = "1KS5NJQXXPBJH8QT14T6P2J8ZRGDV8SHZHAZEMT8NFJZ4ANCKEYY";
+        let s = Server { url: "https://192.168.0.99:8787".into(), key: "3QZ7K9M2D4X8V1R6T0N5B2C7HF".into(), fp: Some(fp.into()), ..Default::default() };
+        let l = llmquota_core::link::Link::parse(&s.link()).unwrap();
+        assert!(l.https);
+        assert_eq!(l.fp.as_deref(), Some(fp));
+        let plain = Server { fp: None, url: "http://192.168.0.99:8787".into(), ..s.clone() };
+        assert!(!plain.link().contains("fp="));
+        assert!(!serde_json::to_string(&plain).unwrap().contains("\"fp\""));
     }
 
     #[test]

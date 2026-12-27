@@ -135,3 +135,51 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     }
 }
+
+/// `llmquota tls on|off [--yes]`: HTTPS for other devices. This machine stays
+/// on plain HTTP; the keys don't change, the links do.
+pub fn tls(args: &[String]) -> ExitCode {
+    let on = match args.first().map(String::as_str) {
+        Some("on") => true,
+        Some("off") => false,
+        _ => {
+            eprintln!("usage: llmquota tls on|off [--yes]");
+            return ExitCode::from(2);
+        }
+    };
+    if !args.iter().any(|a| a == "--yes") {
+        let scheme = if on { "https://" } else { "http://" };
+        print!("Turn HTTPS {}? Every other device will need the new links, which start with {scheme}. The keys don't change. [y/N] ", if on { "on" } else { "off" });
+        let _ = std::io::stdout().flush();
+        let mut answer = String::new();
+        let _ = std::io::stdin().lock().read_line(&mut answer);
+        if !matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+            println!("Nothing changed.");
+            return ExitCode::SUCCESS;
+        }
+    }
+    let local = Local::current();
+    match local.call("PUT", "/api/access", Some(&format!(r#"{{"tls":{on}}}"#))) {
+        Some((200, v)) => {
+            println!("HTTPS is {}. New links:", if on { "on" } else { "off" });
+            print_links(&v, "read");
+            print_links(&v, "admin");
+            ExitCode::SUCCESS
+        }
+        Some((_, v)) => {
+            eprintln!("llmquota: {}", v["errors"][0].as_str().unwrap_or("the daemon refused the change"));
+            ExitCode::from(1)
+        }
+        // No daemon: save the switch it reads at start.
+        None => match std::fs::write(local.data.join("tls.json"), format!("{{\n  \"enabled\": {on}\n}}\n")) {
+            Ok(()) => {
+                println!("HTTPS will be {} when llmquotad starts (llmquota key show then lists the links).", if on { "on" } else { "off" });
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("llmquota: cannot save the HTTPS switch: {e}");
+                ExitCode::from(1)
+            }
+        },
+    }
+}

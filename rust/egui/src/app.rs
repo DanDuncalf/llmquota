@@ -459,10 +459,10 @@ impl LlmQuotaApp {
     /// Point the worker and the logos at the server on screen.
     fn retarget(&mut self) {
         let target = match self.prefs.active() {
-            Some(s) => Target { base: s.url.clone(), key: Some(s.key.clone()) },
+            Some(s) => Target { base: s.url.clone(), key: Some(s.key.clone()), fp: s.fp.clone() },
             None => Target::local(self.local_base.clone()),
         };
-        self.logos = LogoFetcher::for_server(target.base.clone(), target.key.clone());
+        self.logos = LogoFetcher::for_server(target.base.clone(), target.key.clone(), target.fp.clone());
         self.logo_tex.clear();
         self.snapshot = None;
         self.groups.clear();
@@ -568,6 +568,7 @@ impl LlmQuotaApp {
                 let _ = self.handle.tx.send(Command::SetLan(on));
             }
             SettingsAction::ResetKey(role) => self.confirm = Some(servers_ui::Confirm::reset(&role)),
+            SettingsAction::SetTls(on) => self.confirm = Some(servers_ui::Confirm::tls(on)),
             _ => {}
         }
     }
@@ -594,6 +595,9 @@ impl LlmQuotaApp {
                 let action = c.action.clone();
                 self.confirm = None;
                 match (yes, action) {
+                    (true, servers_ui::ConfirmAction::SetTls(on)) => {
+                        let _ = self.handle.tx.send(Command::SetTls(on));
+                    }
                     (true, servers_ui::ConfirmAction::ResetKey(role)) => {
                         let _ = self.handle.tx.send(Command::ResetKey(role));
                     }

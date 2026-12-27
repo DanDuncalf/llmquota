@@ -11,6 +11,7 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include "core/https.hpp"
 #include "core/link.hpp"
 #include "core/servers.hpp"
 #include "ui/app.hpp"
@@ -82,7 +83,7 @@ void App::server_action(SettingsAction a) {
     } else if (auto* r = std::get_if<act::RemoveServer>(&a)) {
         if (const Server* s = find(r->id))
             confirm_ = Confirm{"Remove " + s->alias + "?", "This computer forgets its link and key. You can add it again from its link.",
-                               "Remove", false, s->id, false};
+                               "Remove", Confirm::Kind::RemoveServer, s->id, false};
     } else if (auto* cp = std::get_if<act::CopyServerLink>(&a)) {
         if (const Server* s = find(cp->id)) {
             ImGui::SetClipboardText(s->link().c_str());
@@ -96,7 +97,12 @@ void App::server_action(SettingsAction a) {
     } else if (auto* lan = std::get_if<act::SetLan>(&a)) {
         c_.set_lan(lan->on);
     } else if (auto* rk = std::get_if<act::ResetKey>(&a)) {
-        confirm_ = Confirm{confirm_reset_title(rk->role), confirm_reset_body(rk->role), "Reset key", true, rk->role, false};
+        confirm_ = Confirm{confirm_reset_title(rk->role), confirm_reset_body(rk->role), "Reset key", Confirm::Kind::ResetKey, rk->role, false};
+    } else if (auto* tls = std::get_if<act::SetTls>(&a)) {
+        const char* scheme = tls->on ? "https://" : "http://";
+        confirm_ = Confirm{tls->on ? "Turn on HTTPS?" : "Turn off HTTPS?",
+                           std::string("Every other device will need the new links, which start with ") + scheme + ". The keys don't change.",
+                           tls->on ? "Turn on" : "Turn off", Confirm::Kind::SetTls, tls->on ? "on" : "off", false};
     }
 }
 
@@ -139,10 +145,10 @@ void App::dialogs() {
                     if (s.url == l.base_url() && (!d.editing || s.id != *d.editing)) dup = &s;
                 text_wrapped(dup ? "Already in your list as " + dup->alias + ". Saving updates its key." : std::string("Looks good"), 11.0f,
                              col::zinc400);
-                if (l.https) {
+                if (l.https && !https_supported()) {
                     ok_to_add = false;
-                    text_wrapped("This version can't open https:// links yet.", 11.0f, col::zinc400);
-                } else if (is_public_host(l.host)) {
+                    text_wrapped("This build can't open https:// links (it was built without OpenSSL).", 11.0f, col::zinc400);
+                } else if (!l.https && is_public_host(l.host)) {
                     text_wrapped("This connection isn't encrypted. Use it only on networks you trust, or turn on HTTPS on that "
                                  "server, or connect through Tailscale, WireGuard or an SSH tunnel.",
                                  11.0f, col::amber400);
@@ -220,8 +226,10 @@ void App::dialogs() {
         if (answer) {
             const Confirm done = std::move(cf);
             confirm_.reset();
-            if (*answer && done.reset)
+            if (*answer && done.kind == Confirm::Kind::ResetKey)
                 c_.reset_key(done.arg);
+            else if (*answer && done.kind == Confirm::Kind::SetTls)
+                c_.set_tls(done.arg == "on");
             else if (*answer)
                 c_.remove_server(done.arg);
         }

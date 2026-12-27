@@ -15,3 +15,4 @@ pub mod paths;
 pub mod encoding;
 pub mod access;
 pub mod link;
+pub mod pin;

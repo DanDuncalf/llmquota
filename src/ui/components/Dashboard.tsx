@@ -21,6 +21,7 @@ import {
   fetchQuotaState,
   resetAccessKey,
   setLan,
+  setTls,
   refreshCard,
   saveCard,
   updatePulseSettings,
@@ -1292,6 +1293,19 @@ function RemoteAccessSection({
         busy={busy}
         title="Let other devices on your network use this computer's links"
         onChange={(v) => void run(() => setLan(v))}
+      />
+      <CheckField
+        label="Use HTTPS"
+        checked={access.tls}
+        busy={busy}
+        title="Encrypt other devices' connections. This computer stays on plain HTTP; the links change, the keys don't"
+        onChange={(v) => {
+          const ok = window.confirm(
+            `Turn ${v ? 'on' : 'off'} HTTPS?\n\nEvery other device will need the new links, which start with ` +
+              `${v ? 'https://' : 'http://'}. The keys don't change.`,
+          );
+          if (ok) void run(() => setTls(v));
+        }}
       />
       {rows.map(({ role, label }) => {
         const link = access[role].links[0];

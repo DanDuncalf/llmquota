@@ -20,7 +20,7 @@ pub enum Check {
 
 /// `GET /api/access` with the link's key: the role, or why not.
 pub fn check_link(link: &Link) -> Check {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(6)).redirects(0).build();
+    let agent = llmquota_egui::client::agent_for(link.fp.as_deref(), Duration::from_secs(6));
     let base = link.base_url();
     match agent.get(&format!("{base}/api/access")).set(KEY_HEADER, &link.key).call() {
         Ok(r) => {
@@ -39,6 +39,7 @@ pub fn check_link(link: &Link) -> Check {
                 None => Check::Refused(format!("That address answered HTTP {code}, but it isn't an llmquota server.")),
             }
         }
+        Err(e) if llmquota_egui::client::pin_problem(&e) => Check::Refused("That server's certificate doesn't match this link. Get a new link from it.".into()),
         Err(ureq::Error::Transport(_)) => Check::Unreachable(format!("Can't reach {base}. It may be off, or its LAN connections are off.")),
     }
 }
@@ -89,6 +90,7 @@ impl ServerDialog {
         s.alias = alias;
         s.url = link.base_url();
         s.key = link.key.clone();
+        s.fp = link.fp.clone();
         s.role = role.to_string();
         s
     }
@@ -127,10 +129,7 @@ impl ServerDialog {
                         Some(d) => ui.label(format!("Already in your list as {}. Saving updates its key.", d.alias)),
                         None => ui.label("Looks good"),
                     };
-                    if l.https {
-                        ok_to_add = false;
-                        ui.label("This version can't open https:// links yet.");
-                    } else if is_public(&l.host) {
+                    if !l.https && is_public(&l.host) {
                         ui.colored_label(egui::Color32::from_rgb(0xF5, 0x9E, 0x0B), "This connection isn't encrypted. Use it only on networks you trust, or turn on HTTPS on that server, or connect through Tailscale, WireGuard or an SSH tunnel.");
                     }
                 }
@@ -199,6 +198,7 @@ pub struct Confirm {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConfirmAction {
     ResetKey(String),
+    SetTls(bool),
     RemoveServer(String),
 }
 
@@ -210,6 +210,16 @@ impl Confirm {
             body: format!("Every device using the {this} link will be disconnected until you give it the new one. Devices using the {other} link, and this computer, keep working. This can't be undone."),
             yes: "Reset key".into(),
             action: ConfirmAction::ResetKey(role.to_string()),
+        }
+    }
+
+    pub fn tls(on: bool) -> Confirm {
+        let (title, scheme) = if on { ("Turn on HTTPS?", "https://") } else { ("Turn off HTTPS?", "http://") };
+        Confirm {
+            title: title.into(),
+            body: format!("Every other device will need the new links, which start with {scheme}. The keys don't change."),
+            yes: if on { "Turn on".into() } else { "Turn off".into() },
+            action: ConfirmAction::SetTls(on),
         }
     }
 

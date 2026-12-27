@@ -82,6 +82,8 @@ pub enum Command {
     /// This machine's remote access settings (`GET /api/access`).
     FetchAccess,
     SetLan(bool),
+    /// HTTPS for other devices (this machine only).
+    SetTls(bool),
     ResetKey(String),
 }
 
@@ -91,12 +93,30 @@ pub enum Command {
 pub struct Target {
     pub base: String,
     pub key: Option<String>,
+    /// An https:// server's certificate fingerprint, from its link.
+    pub fp: Option<String>,
 }
 
 impl Target {
     pub fn local(base: String) -> Target {
-        Target { base, key: None }
+        Target { base, key: None, fp: None }
     }
+}
+
+/// An agent for one server: an https:// one trusts only the certificate in
+/// its link. No redirects, so a key never follows one elsewhere.
+pub fn agent_for(fp: Option<&str>, read: Duration) -> ureq::Agent {
+    let mut b = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout_read(read).redirects(0);
+    if let Some(fp) = fp {
+        b = b.tls_config(llmquota_core::pin::client_config(fp));
+    }
+    b.build()
+}
+
+/// The words for a connection that failed because the certificate isn't the
+/// one in the link.
+pub fn pin_problem(e: &ureq::Error) -> bool {
+    e.to_string().contains("doesn't match its link")
 }
 
 #[derive(Debug)]
@@ -144,6 +164,9 @@ fn get_keyed(agent: &ureq::Agent, url: &str, key: Option<&str>) -> (u16, String)
             let body = res.into_string().unwrap_or_default();
             (code, body)
         }
+        // A certificate other than the link's reads as a refusal (495, as
+        // nginx calls a certificate error), so the window asks for a new link.
+        Err(e) if pin_problem(&e) => (495, r#"{"error":"cert_mismatch"}"#.into()),
         Err(ureq::Error::Transport(_)) => (0, String::new()),
     }
 }
@@ -303,13 +326,16 @@ pub fn key_problem_message(code: &str, alias: &str) -> String {
         "key_required" | "key_invalid" => format!("{alias} rejected this computer's key. It may have been reset."),
         "lan_off" => format!("{alias} has LAN connections turned off."),
         "too_many_attempts" => "Too many wrong keys from this computer. Try again later.".into(),
+        "tls_required" => format!("{alias} now uses HTTPS. Paste its new https:// link."),
+        "cert_mismatch" => format!("{alias}'s certificate doesn't match the link this computer has. Paste its new link."),
         other => format!("{alias} refused this computer ({other})."),
     }
 }
 
 /// The error code in a remote server's refusal (401, 403 or 429).
 fn refusal_code(status: u16, body: &str) -> Option<String> {
-    if !matches!(status, 401 | 403 | 429) {
+    let tls_required = status == 400 && body.contains("tls_required");
+    if !matches!(status, 401 | 403 | 429 | 495) && !tls_required {
         return None;
     }
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
@@ -323,16 +349,8 @@ fn run_loop(
     cmd_rx: mpsc::Receiver<Command>,
     ev_tx: mpsc::Sender<WorkerEvent>,
 ) {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(2))
-        .timeout_read(Duration::from_secs(15))
-        .redirects(0)
-        .build();
-    let refresh_agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(2))
-        .timeout_read(Duration::from_secs(60))
-        .redirects(0)
-        .build();
+    let mut agent = agent_for(None, Duration::from_secs(15));
+    let mut refresh_agent = agent_for(None, Duration::from_secs(60));
     let mut token: Option<String> = None;
     let mut key: Option<String> = None;
     let mut role_known = false;
@@ -364,6 +382,8 @@ fn run_loop(
                             next_poll = Instant::now();
                         }
                         Command::SetTarget(t) => {
+                            agent = agent_for(t.fp.as_deref(), Duration::from_secs(15));
+                            refresh_agent = agent_for(t.fp.as_deref(), Duration::from_secs(60));
                             base_url = t.base;
                             token = t.key.as_ref().map(|k| format!("key:{k}"));
                             key = t.key;
@@ -381,14 +401,24 @@ fn run_loop(
                                 }
                             }
                         }
-                        Command::SetLan(_) | Command::ResetKey(_) => {
+                        Command::SetLan(_) | Command::SetTls(_) | Command::ResetKey(_) => {
                             let (method, path, body, label) = match &c {
                                 Command::SetLan(on) => ("PUT", "/api/access", format!(r#"{{"lan":{on}}}"#), "LAN connections"),
+                                Command::SetTls(on) => ("PUT", "/api/access", format!(r#"{{"tls":{on}}}"#), "HTTPS"),
                                 Command::ResetKey(role) => ("POST", "/api/access/reset", format!(r#"{{"key":"{role}"}}"#), "key reset"),
                                 _ => unreachable!(),
                             };
                             let msg = match call_with_token_retry(&refresh_agent, &base_url, &mut token, method, path, &body) {
-                                Ok((code, retry)) => format_write_result(label, if label == "key reset" { "Key reset: share the new link" } else { "LAN connections updated" }, code, retry.as_deref()),
+                                Ok((code, retry)) => format_write_result(
+                                    label,
+                                    match label {
+                                        "key reset" => "Key reset: share the new link",
+                                        "HTTPS" => "HTTPS updated: share the new links",
+                                        _ => "LAN connections updated",
+                                    },
+                                    code,
+                                    retry.as_deref(),
+                                ),
                                 Err(m) => format!("{label}: {m}"),
                             };
                             let (code, text) = get_text(&agent, &format!("{base_url}/api/access"));
@@ -1073,6 +1103,33 @@ mod tests {
     /// A remote server: the key rides on every request, a refusal is
     /// reported by code, the role comes from /api/access, admin writes carry
     /// the key instead of the write token, and the daemon is never started.
+    /// Against a running llmquotad with HTTPS on (LQ_HTTPS_TEST_LINK = its
+    /// read-only https:// link).
+    #[test]
+    fn https_link_pins_the_certificate() {
+        let Ok(raw) = std::env::var("LQ_HTTPS_TEST_LINK") else { return };
+        let l = llmquota_core::link::Link::parse(&raw).unwrap();
+        let url = format!("{}/api/access", l.base_url());
+        let ok = get_keyed(&agent_for(l.fp.as_deref(), Duration::from_secs(5)), &url, Some(&l.key));
+        assert_eq!(ok.0, 200, "{}", ok.1);
+        assert!(ok.1.contains(r#""role":"read""#));
+        let wrong = "A".repeat(llmquota_core::link::FP_LEN);
+        let bad = get_keyed(&agent_for(Some(&wrong), Duration::from_secs(5)), &url, Some(&l.key));
+        assert_eq!(refusal_code(bad.0, &bad.1).as_deref(), Some("cert_mismatch"));
+        // The http:// link to the same server gets a clear refusal.
+        let plain = get_keyed(&agent_for(None, Duration::from_secs(5)), &url.replacen("https://", "http://", 1), Some(&l.key));
+        assert_eq!(refusal_code(plain.0, &plain.1).as_deref(), Some("tls_required"));
+    }
+
+    #[test]
+    fn https_refusals_ask_for_a_new_link() {
+        assert_eq!(refusal_code(495, r#"{"error":"cert_mismatch"}"#).as_deref(), Some("cert_mismatch"));
+        assert_eq!(refusal_code(400, r#"{"ok":false,"error":"tls_required"}"#).as_deref(), Some("tls_required"));
+        assert_eq!(refusal_code(400, r#"{"ok":false,"errors":["bad body"]}"#), None);
+        assert!(key_problem_message("tls_required", "Office").contains("https://"));
+        assert!(key_problem_message("cert_mismatch", "Office").starts_with("Office's certificate"));
+    }
+
     #[test]
     fn remote_target_sends_the_key_and_reports_refusals() {
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -1086,7 +1143,7 @@ mod tests {
             _ => (404, "Not Found", "", "{}".to_string()),
         });
         let handle = spawn_worker("http://127.0.0.1:1".into(), None, Some("no daemon".into()));
-        handle.tx.send(Command::SetTarget(Target { base: srv.base_url.clone(), key: Some("KEY1".into()) })).unwrap();
+        handle.tx.send(Command::SetTarget(Target { base: srv.base_url.clone(), key: Some("KEY1".into()), fp: None })).unwrap();
         match recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Remote { .. })) {
             WorkerEvent::Remote { role, problem } => assert_eq!((role, problem.as_deref()), (None, Some("key_invalid"))),
             _ => unreachable!(),

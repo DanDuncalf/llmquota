@@ -81,6 +81,7 @@ pub enum SettingsAction {
     CopyText(String),
     ToggleShowLinks,
     SetLan(bool),
+    SetTls(bool),
     ResetKey(String),
 }
 
@@ -326,6 +327,10 @@ fn remote_access_section(ui: &mut egui::Ui, access: &serde_json::Value, show: bo
     let lan = access["lan"].as_bool().unwrap_or(false);
     if pane_check(ui, "Allow LAN connections", lan, false, "Let other devices on your network use this computer's links") {
         out = Some(SettingsAction::SetLan(!lan));
+    }
+    let tls = access["tls"].as_bool().unwrap_or(false);
+    if pane_check(ui, "Use HTTPS", tls, false, "Encrypt other devices' connections. This computer stays on plain HTTP; the links change, the keys don't") {
+        out = Some(SettingsAction::SetTls(!tls));
     }
     for (role, label) in [("read", "Read-only link"), ("admin", "Admin link")] {
         let link = access[role]["links"][0].as_str().unwrap_or("");

@@ -8,6 +8,7 @@
 
 #include <httplib.h>
 
+#include "core/https.hpp"
 #include "core/model.hpp"
 
 namespace lq {
@@ -15,12 +16,16 @@ namespace lq {
 LinkCheck check_link(const Link& link) {
     std::string host = link.host;
     if (host.starts_with('[')) host = host.substr(1, host.size() - 2);
-    httplib::Client cli(host, link.port);
+    if (link.https && !https_supported())
+        return {LinkCheck::Kind::Refused, "This build can't open https:// links (it was built without OpenSSL)."};
+    httplib::Client cli = open_client(host, link.port, link.https, link.fp);
     cli.set_connection_timeout(6, 0);
     cli.set_read_timeout(6, 0);
     cli.set_follow_location(false);
     cli.set_keep_alive(false);
     auto res = cli.Get("/api/access", httplib::Headers{{kKeyHeader, link.key}, {"Accept", "application/json"}});
+    if (pin_refused(res))
+        return {LinkCheck::Kind::Refused, "That server's certificate doesn't match this link. Get a new link from it."};
     if (!res)
         return {LinkCheck::Kind::Unreachable,
                 std::format("Can't reach {}. It may be off, or its LAN connections are off.", link.base_url())};
@@ -121,6 +126,7 @@ Server server_from_link(const UiPrefs& prefs, const std::optional<std::string>& 
     s.alias = a;
     s.url = base;
     s.key = link.key;
+    s.fp = link.fp;
     s.role = std::move(role);
     return s;
 }

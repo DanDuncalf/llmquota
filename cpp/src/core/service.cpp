@@ -91,7 +91,7 @@ BaseUrlResult validate_base_url(std::string_view raw_in) {
         port = static_cast<std::uint16_t>(value);
     }
     const std::string host_fmt = host.find(':') != std::string::npos ? "[" + host + "]" : host;
-    return BaseUrlResult{BaseUrl{"http://" + host_fmt + ":" + std::to_string(port), host, port}, {}};
+    return BaseUrlResult{BaseUrl{"http://" + host_fmt + ":" + std::to_string(port), host, port, false, std::nullopt}, {}};
 }
 
 std::optional<std::filesystem::path> find_daemon(std::optional<std::string_view> explicit_path,

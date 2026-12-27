@@ -7,6 +7,8 @@
 
 #include <httplib.h>
 
+#include "core/https.hpp"
+
 #include "core/link.hpp"
 
 namespace lq {
@@ -108,7 +110,7 @@ public:
 
 private:
     httplib::Client client(seconds read_timeout) const {
-        httplib::Client cli(base_.host, base_.port);
+        httplib::Client cli = open_client(base_.host, base_.port, base_.https, base_.fp);
         cli.set_connection_timeout(2, 0);
         cli.set_read_timeout(static_cast<time_t>(read_timeout.count()), 0);
         cli.set_write_timeout(5, 0);
@@ -118,6 +120,9 @@ private:
     }
 
     static HttpResult result(const httplib::Result& res) {
+        // A certificate other than the link's reads as a refusal (495, as
+        // nginx calls a certificate error), so the window asks for a new link.
+        if (pin_refused(res)) return {495, R"({"error":"cert_mismatch"})", std::nullopt};
         if (!res) return {};
         HttpResult r{res->status, res->body, std::nullopt};
         if (res->has_header("Retry-After")) r.retry_after = res->get_header_value("Retry-After");
@@ -202,7 +207,8 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_);
 
 // The error code in a remote server's refusal (401, 403 or 429).
 std::optional<std::string> refusal_code(int status, const std::string& body) {
-    if (status != 401 && status != 403 && status != 429) return std::nullopt;
+    const bool tls_required = status == 400 && body.find("tls_required") != std::string::npos;
+    if (status != 401 && status != 403 && status != 429 && status != 495 && !tls_required) return std::nullopt;
     const Json j = Json::parse(body, nullptr, false);
     if (j.is_object() && j.contains("error") && j["error"].is_string()) return j["error"].get<std::string>();
     return std::format("HTTP {}", status);
@@ -304,13 +310,18 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                             const HttpResult r = http.get("/api/access", kPollTimeout);
                             Json j = Json::parse(r.body, nullptr, false);
                             if (r.status == 200 && j.is_object()) alive = emit(ev::Access{std::move(j)});
-                        } else if constexpr (std::is_same_v<T, cmd::SetLan> || std::is_same_v<T, cmd::ResetKey>) {
+                        } else if constexpr (std::is_same_v<T, cmd::SetLan> || std::is_same_v<T, cmd::SetTls> ||
+                                             std::is_same_v<T, cmd::ResetKey>) {
                             std::optional<HttpResult> r;
                             std::string label, ok_msg;
                             if constexpr (std::is_same_v<T, cmd::SetLan>) {
                                 r = session.call("PUT", "/api/access", Json{{"lan", v.on}}.dump());
                                 label = "LAN connections";
                                 ok_msg = "LAN connections updated";
+                            } else if constexpr (std::is_same_v<T, cmd::SetTls>) {
+                                r = session.call("PUT", "/api/access", Json{{"tls", v.on}}.dump());
+                                label = "HTTPS";
+                                ok_msg = "HTTPS updated: share the new links";
                             } else {
                                 r = session.call("POST", "/api/access/reset", Json{{"key", v.role}}.dump());
                                 label = "key reset";

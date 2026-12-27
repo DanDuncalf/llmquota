@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,12 +16,13 @@ struct Server {
     std::string alias;
     std::string url;   // http://host:port
     std::string key;
+    std::optional<std::string> fp;  // an https:// server's certificate fingerprint
     std::string role;  // "read" or "admin", as the server last said
     std::vector<std::string> custom_order;
     std::vector<std::string> alerts_seen;
     std::string added_at;
 
-    std::string link() const { return url + "/#key=" + key; }
+    std::string link() const { return url + "/#key=" + key + (fp ? "&fp=" + *fp : std::string()); }
     bool operator==(const Server&) const = default;
 };
 

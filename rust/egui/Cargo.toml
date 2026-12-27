@@ -20,7 +20,8 @@ llmquota-platform = { path = "../platform" }
 eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-ureq = { version = "2.12", default-features = false }
+# tls: https:// links, pinned to the fingerprint in the link (llmquota_core::pin).
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
 url = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 png = "0.17"

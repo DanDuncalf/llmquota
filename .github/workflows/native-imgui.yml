@@ -30,6 +30,13 @@ jobs:
         run: cmake --build cpp/build --config Release --parallel
       - name: Unit tests
         run: ctest --test-dir cpp/build -C Release --output-on-failure
+      - name: Unit tests with HTTPS (OpenSSL)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y libssl-dev
+          cmake -S cpp -B cpp/build-https -DCMAKE_BUILD_TYPE=Release -DLLMQUOTA_IMGUI_APP=OFF -DLLMQUOTA_HTTPS=ON
+          cmake --build cpp/build-https --parallel
+          ctest --test-dir cpp/build-https --output-on-failure
       - uses: actions/upload-artifact@v4
         with:
           name: llmquota-imgui-${{ matrix.os }}

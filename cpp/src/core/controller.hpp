@@ -80,6 +80,7 @@ public:
     // This machine's remote access settings, asked for once while it is on screen.
     const Json* access();
     void set_lan(bool on) { link_.commands->push(cmd::SetLan{on}); }
+    void set_tls(bool on) { link_.commands->push(cmd::SetTls{on}); }
     void reset_key(std::string role) { link_.commands->push(cmd::ResetKey{std::move(role)}); }
     void retry() { link_.commands->push(cmd::RetryService{}); }
     // Shows new alerts; unset in tests.
@@ -106,7 +107,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> last_fetch_;
     std::string notice_;
     std::set<std::string> inflight_;
-    BaseUrl local_base_{"http://127.0.0.1:8787", "127.0.0.1", 8787};
+    BaseUrl local_base_{"http://127.0.0.1:8787", "127.0.0.1", 8787, false, std::nullopt};
     bool has_local_ = true;
     cmd::SetTarget target_{local_base_, std::nullopt};
     std::optional<std::string> role_;

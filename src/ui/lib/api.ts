@@ -177,6 +177,8 @@ export type AccessView =
       local: true;
       lan: boolean;
       tls: boolean;
+      /** The certificate's fingerprint while HTTPS is on. */
+      fp: string | null;
       port: number;
       addresses: string[];
       read: AccessKeyView;
@@ -195,6 +197,17 @@ export async function setLan(on: boolean): Promise<AccessView> {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ lan: on }),
+  });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as AccessView;
+}
+
+/** HTTPS for other devices (this computer only): the links change, the keys don't. */
+export async function setTls(on: boolean): Promise<AccessView> {
+  const r = await apiFetch('/api/access', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ tls: on }),
   });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as AccessView;

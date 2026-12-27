@@ -254,6 +254,8 @@ std::string key_problem_message(std::string_view code, std::string_view alias) {
     if (code == "key_required" || code == "key_invalid") return std::format("{} rejected this computer's key. It may have been reset.", alias);
     if (code == "lan_off") return std::format("{} has LAN connections turned off.", alias);
     if (code == "too_many_attempts") return "Too many wrong keys from this computer. Try again later.";
+    if (code == "tls_required") return std::string(alias) + " now uses HTTPS. Paste its new https:// link.";
+    if (code == "cert_mismatch") return std::string(alias) + "'s certificate doesn't match the link this computer has. Paste its new link.";
     return std::format("{} refused this computer ({}).", alias, code);
 }
 

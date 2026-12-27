@@ -13,6 +13,8 @@ jiff = "0.2"
 getrandom = "0.2"
 sha2 = "0.10"
 subtle = "2.6"
+# Pinned TLS for https:// links (the certificate fingerprint in the link).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [features]
 # Test seam: PARITY_CLOCK_FILE drives the clock (parity harness only).

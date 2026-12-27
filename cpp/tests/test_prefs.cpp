@@ -53,7 +53,7 @@ TEST_CASE("prefs: servers round-trip; order and alerts follow the active server"
     const fs::path path = fs::temp_directory_path() / ("llmquota-imgui-servers-" + std::to_string(stamp)) / kPrefsFileName;
     UiPrefs p;
     p.custom_order = {"a"};
-    p.servers.push_back(Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", "read", {}, {}, ""});
+    p.servers.push_back(Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", std::nullopt, "read", {}, {}, ""});
     CHECK(p.active_alias() == "This computer");
     p.active_server = "s-1";
     CHECK(p.active_alias() == "Office");

@@ -307,6 +307,10 @@ std::optional<SettingsAction> remote_access_section(const Json& access, bool sho
     const bool lan = access.value("lan", false);
     if (pane_check("Allow LAN connections", lan, false, "Let other devices on your network use this computer's links"))
         out = act::SetLan{!lan};
+    const bool tls = access.value("tls", false);
+    if (pane_check("Use HTTPS", tls, false,
+                   "Encrypt other devices' connections. This computer stays on plain HTTP; the links change, the keys don't"))
+        out = act::SetTls{!tls};
     const auto link_of = [&](const char* role) -> std::string {
         if (!access.contains(role) || !access[role].is_object()) return {};
         const Json& links = access[role].value("links", Json::array());

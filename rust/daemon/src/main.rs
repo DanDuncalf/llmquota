@@ -279,7 +279,8 @@ fn main() -> ExitCode {
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
     let lan = llmquota_server::lan::Lan::load(&layout.data, port);
-    let daemon = rt.spawn(run_daemon(host.clone(), port, layout.clone(), args.mock, lan.clone(), quit.clone(), stop.clone()));
+    let tls = llmquota_server::tls::Tls::load(&layout.data);
+    let daemon = rt.spawn(run_daemon(host.clone(), port, layout.clone(), args.mock, (lan.clone(), tls.clone()), quit.clone(), stop.clone()));
 
     let want_tray = !args.no_tray && std::env::var("LLMQUOTA_NO_TRAY").map_or(true, |v| v != "1");
     if want_tray {
@@ -299,11 +300,16 @@ fn main() -> ExitCode {
                 }),
                 read_link: Box::new({
                     let lan = lan.clone();
+                    let tls = tls.clone();
                     let data = layout.data.clone();
                     move || {
-                        let url = lan.network_url()?;
+                        let mut url = lan.network_url()?;
+                        let fp = tls.fingerprint().map(|fp| format!("&fp={fp}")).unwrap_or_default();
+                        if !fp.is_empty() {
+                            url = url.replacen("http://", "https://", 1);
+                        }
                         let keys = llmquota_core::access::Keys::load_or_create(&data, &|k| std::env::var(k).ok()).ok()?;
-                        let mut link = llmquota_core::link::Link::parse(&format!("{url}#key={}", keys.read.key)).ok()?;
+                        let mut link = llmquota_core::link::Link::parse(&format!("{url}#key={}{fp}", keys.read.key)).ok()?;
                         link.name = llmquota_server::lan::hostname();
                         Some(link.format())
                     }
@@ -328,13 +334,15 @@ fn main() -> ExitCode {
 
 /// The server and the scraper loop until a signal, the tray's Quit or
 /// `llmquota stop`; sets `stop` on the way out so the tray closes too.
-async fn run_daemon(host: String, port: u16, layout: paths::Layout, mock_flag: bool, lan: Arc<llmquota_server::lan::Lan>, quit: Arc<tokio::sync::Notify>, stop: Arc<AtomicBool>) -> u8 {
-    let code = serve_and_scrape(host, port, layout, mock_flag, lan, quit).await;
+type Remote = (Arc<llmquota_server::lan::Lan>, Arc<llmquota_server::tls::Tls>);
+
+async fn run_daemon(host: String, port: u16, layout: paths::Layout, mock_flag: bool, remote: Remote, quit: Arc<tokio::sync::Notify>, stop: Arc<AtomicBool>) -> u8 {
+    let code = serve_and_scrape(host, port, layout, mock_flag, remote, quit).await;
     stop.store(true, Ordering::SeqCst);
     code
 }
 
-async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_flag: bool, lan: Arc<llmquota_server::lan::Lan>, quit: Arc<tokio::sync::Notify>) -> u8 {
+async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_flag: bool, (lan, tls): Remote, quit: Arc<tokio::sync::Notify>) -> u8 {
     let listener = match tokio::net::TcpListener::bind((host.as_str(), port)).await {
         Ok(l) => l,
         Err(e) => {
@@ -365,7 +373,10 @@ async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_f
             _ = quit.notified() => {}
         }
     };
-    let served = llmquota_server::serve_with_lan(listener, cfg, lan, shutdown).await;
+    if tls.is_enabled() {
+        println!("[{}] llmquotad: HTTPS on for other devices (this machine stays on plain HTTP)", stamp());
+    }
+    let served = llmquota_server::serve_with(listener, cfg, lan, tls, shutdown).await;
     scraper.abort();
     let _ = scraper.await;
     match served {

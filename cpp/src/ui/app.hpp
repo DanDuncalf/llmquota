@@ -71,7 +71,7 @@ private:
     };
     struct Confirm {
         std::string title, body, yes;
-        bool reset = false;  // reset `arg`'s key, else remove server `arg`
+        enum class Kind { ResetKey, RemoveServer, SetTls } kind = Kind::RemoveServer;  // on `arg`
         std::string arg;
         bool opened = false;
     };

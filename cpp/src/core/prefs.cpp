@@ -104,8 +104,9 @@ UiPrefs load_prefs(const std::filesystem::path& path) {
     if (auto it = j.find("servers"); it != j.end() && it->is_array()) {
         for (const auto& v : *it) {
             if (!v.is_object()) continue;
-            Server sv{str(v, "id"), str(v, "alias"), str(v, "url"), str(v, "key"), str(v, "role"),
+            Server sv{str(v, "id"), str(v, "alias"), str(v, "url"), str(v, "key"), std::nullopt, str(v, "role"),
                       strings(v, "custom_order"), strings(v, "alerts_seen"), str(v, "added_at")};
+            if (const std::string fp = str(v, "fp"); !fp.empty()) sv.fp = fp;
             if (!sv.id.empty() && !sv.url.empty()) p.servers.push_back(std::move(sv));
         }
     }
@@ -128,9 +129,12 @@ void save_prefs(const std::filesystem::path& path, const UiPrefs& prefs) {
     if (prefs.cards_width > 0.0f) jm["cards_width"] = prefs.cards_width;
     if (prefs.cards_height > 0.0f) jm["cards_height"] = prefs.cards_height;
     jm["servers"] = nlohmann::json::array();
-    for (const auto& sv : prefs.servers)
-        jm["servers"].push_back({{"id", sv.id}, {"alias", sv.alias}, {"url", sv.url}, {"key", sv.key}, {"role", sv.role},
-                                 {"custom_order", sv.custom_order}, {"alerts_seen", sv.alerts_seen}, {"added_at", sv.added_at}});
+    for (const auto& sv : prefs.servers) {
+        nlohmann::json js = {{"id", sv.id}, {"alias", sv.alias}, {"url", sv.url}, {"key", sv.key}, {"role", sv.role},
+                             {"custom_order", sv.custom_order}, {"alerts_seen", sv.alerts_seen}, {"added_at", sv.added_at}};
+        if (sv.fp) js["fp"] = *sv.fp;
+        jm["servers"].push_back(std::move(js));
+    }
     jm["active_server"] = prefs.active_server;
     jm["local_alias"] = prefs.local_alias;
     jm["alerts_seen"] = prefs.alerts_seen;

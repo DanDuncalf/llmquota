@@ -19,6 +19,8 @@ struct BaseUrl {
     std::string url;   // normalized: http://host:port, no trailing slash
     std::string host;  // 127.0.0.1, localhost or ::1 (no brackets)
     std::uint16_t port = 8787;
+    bool https = false;              // a remote server reached over HTTPS
+    std::optional<std::string> fp;   // its certificate's fingerprint, from its link
 };
 
 struct BaseUrlResult {

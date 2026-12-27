@@ -82,7 +82,7 @@ TEST_CASE("controller: servers switch the worker, a read-only link never writes,
     app.init_servers(BaseUrl{"http://127.0.0.1:8787", "127.0.0.1", 8787}, true);
     CHECK(link.commands->drain().empty());  // this computer: nothing to switch
 
-    app.save_server(Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", "read", {}, {}, ""});
+    app.save_server(Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", std::nullopt, "read", {}, {}, ""});
     auto cmds = link.commands->drain();
     REQUIRE(cmds.size() == 1);
     const auto* t = std::get_if<cmd::SetTarget>(&cmds[0]);

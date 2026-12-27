@@ -1,5 +1,6 @@
 #include "core/logos.hpp"
 
+#include "core/https.hpp"
 #include "core/link.hpp"
 
 #include <cstring>
@@ -75,7 +76,7 @@ std::optional<Logo> LogoFetcher::take(const std::string& card_id) {
     if (it == shared_->entries.end()) {
         shared_->entries.emplace(card_id, std::pair{State::Pending, Logo{}});
         std::thread([shared = shared_, base = base_, key = key_, card_id] {
-            httplib::Client cli(base.host, base.port);
+            httplib::Client cli = open_client(base.host, base.port, base.https, base.fp);
             cli.set_connection_timeout(2, 0);
             cli.set_read_timeout(20, 0);
             cli.set_follow_location(false);

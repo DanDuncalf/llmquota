@@ -53,6 +53,9 @@ struct SetTarget {
     std::optional<std::string> key;
 };
 struct FetchAccess {};  // this machine's GET /api/access
+struct SetTls {  // HTTPS for other devices (this machine only)
+    bool on;
+};
 struct SetLan {
     bool on = false;
 };
@@ -61,7 +64,7 @@ struct ResetKey {
 };
 }  // namespace cmd
 using Command = std::variant<cmd::FetchNow, cmd::RefreshCard, cmd::RetryService, cmd::PutSettings, cmd::SetCardShown,
-                             cmd::SetTarget, cmd::FetchAccess, cmd::SetLan, cmd::ResetKey>;
+                             cmd::SetTarget, cmd::FetchAccess, cmd::SetLan, cmd::SetTls, cmd::ResetKey>;
 
 namespace ev {
 struct Status {

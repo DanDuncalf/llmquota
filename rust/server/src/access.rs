@@ -120,6 +120,10 @@ pub fn lan_off(h: &HeaderMap) -> Resp {
     err(h, 403, "lan_off", "LAN connections are off on this llmquota server")
 }
 
+pub fn tls_required(h: &HeaderMap) -> Resp {
+    err(h, 400, "tls_required", "This llmquota server uses HTTPS: open its https:// link.")
+}
+
 pub fn read_only(h: &HeaderMap) -> Resp {
     err(h, 403, "read_only", "This link can only read. Use the server's admin link to change settings.")
 }
@@ -194,9 +198,14 @@ impl App {
 
     fn links(&self, key: &str) -> Vec<String> {
         let name = crate::lan::hostname();
+        // With HTTPS on, the links carry the certificate's fingerprint.
+        let (scheme, fp) = match self.tls.fingerprint() {
+            Some(fp) => ("https", format!("&fp={fp}")),
+            None => ("http", String::new()),
+        };
         addresses(self.cfg.port)
             .into_iter()
-            .filter_map(|a| link::Link::parse(&format!("http://{a}/#key={key}")).ok())
+            .filter_map(|a| link::Link::parse(&format!("{scheme}://{a}/#key={key}{fp}")).ok())
             .map(|mut l| {
                 l.name = name.clone();
                 l.format()
@@ -216,7 +225,8 @@ impl App {
             "ok": true,
             "local": true,
             "lan": self.lan.is_enabled(),
-            "tls": false,
+            "tls": self.tls.is_enabled(),
+            "fp": self.tls.fingerprint(),
             "port": self.cfg.port,
             "addresses": addresses(self.cfg.port),
             "read": one(&keys.read),
@@ -225,13 +235,19 @@ impl App {
         express::json(h, 200, json::stringify(&v))
     }
 
-    /// `PUT /api/access` `{ "lan": bool }` (local, behind the write guards).
+    /// `PUT /api/access` `{ "lan": bool, "tls": bool }` (local, behind the write guards).
     pub(crate) fn access_put(&self, h: &HeaderMap, body: &Value) -> Resp {
         let Some(obj) = body.as_object() else {
             return express::json(h, 400, r#"{"ok":false,"errors":["body must be an object"]}"#.into());
         };
-        if obj.keys().any(|k| k != "lan") || obj.get("lan").is_some_and(|v| !v.is_boolean()) {
-            return express::json(h, 400, r#"{"ok":false,"errors":["only \"lan\": true or false can be set"]}"#.into());
+        if obj.iter().any(|(k, v)| !matches!(k.as_str(), "lan" | "tls") || !v.is_boolean()) {
+            return express::json(h, 400, r#"{"ok":false,"errors":["only \"lan\" and \"tls\": true or false can be set"]}"#.into());
+        }
+        if let Some(on) = obj.get("tls").and_then(Value::as_bool) {
+            if let Err(e) = self.tls.set_enabled(on) {
+                return express::json(h, 500, json::stringify(&json!({ "ok": false, "errors": [format!("cannot turn HTTPS {}: {e}", if on { "on" } else { "off" })] })));
+            }
+            println!("[server] remote: HTTPS {}", if on { "on" } else { "off" });
         }
         if let Some(on) = obj.get("lan").and_then(Value::as_bool) {
             if let Err(e) = self.lan.set_enabled(on) {

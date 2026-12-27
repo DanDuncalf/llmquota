@@ -25,6 +25,7 @@ fn main() -> ExitCode {
         Some("query") => query::run(&args[1..]),
         Some("stop") => stop::run(),
         Some("key") => key::run(&args[1..]),
+        Some("tls") => key::tls(&args[1..]),
         Some("autostart") => autostart::run(args.get(1).map(String::as_str)),
         Some("shadow") => shadow::run(&args[1..]),
         Some("migrate") => migrate::run(&args[1..]),

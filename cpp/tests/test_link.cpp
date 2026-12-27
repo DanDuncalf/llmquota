@@ -1,9 +1,11 @@
 #include <doctest.h>
 
+#include <cstdlib>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
 #include "core/link.hpp"
+#include "core/https.hpp"
 #include "core/servers.hpp"
 
 using namespace lq;
@@ -62,7 +64,7 @@ TEST_CASE("public and local hosts for the unencrypted warning") {
 
 TEST_CASE("a saved server keeps its id and alias when its link changes") {
     lq::UiPrefs p;
-    p.servers.push_back(lq::Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", "read", {"a"}, {}, "x"});
+    p.servers.push_back(lq::Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", std::nullopt, "read", {"a"}, {}, "x"});
     const auto l = lq::parse_link("http://192.168.0.99:8787/#key=7QZ7K9M2D4X8V1R6T0N5B2C7HF&name=Den").link;
     REQUIRE(l);
     const lq::Server same = lq::server_from_link(p, std::nullopt, "  ", *l, "admin");
@@ -77,4 +79,22 @@ TEST_CASE("a saved server keeps its id and alias when its link changes") {
     CHECK(fresh.id.starts_with("s-"));
     CHECK(fresh.alias == "Den");
     CHECK_FALSE(fresh.added_at.empty());
+}
+
+// Against a running llmquotad with HTTPS on (LQ_HTTPS_TEST_LINK = its
+// read-only https:// link), in a build with -DLLMQUOTA_HTTPS=ON.
+TEST_CASE("https links: the pinned certificate is accepted and any other refused") {
+    const char* raw = std::getenv("LQ_HTTPS_TEST_LINK");
+    if (!lq::https_supported() || !raw) return;
+    auto l = lq::parse_link(raw).link;
+    REQUIRE(l);
+    REQUIRE(l->https);
+    const lq::LinkCheck ok = lq::check_link(*l);
+    CHECK(ok.kind == lq::LinkCheck::Kind::Ok);
+    CHECK(ok.text == "read");
+    lq::Link wrong = *l;
+    wrong.fp = std::string(lq::kFpLen, 'A');
+    const lq::LinkCheck bad = lq::check_link(wrong);
+    CHECK(bad.kind == lq::LinkCheck::Kind::Refused);
+    CHECK(bad.text.find("certificate") != std::string::npos);
 }
