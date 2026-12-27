@@ -1,9 +1,9 @@
 // =============================================================================
-// Shared "next pick" + availability predicates for the API/agent surfaces
+// Shared "next pick" + availability predicates for the web UI
 // =============================================================================
-// The server (JSON summary), the text renderer and the agent layer all answer
-// "which window should I route to next?". They must agree, so the selection and
-// the "no usable window" test live here once.
+// The web UI's recommendations mirror the Rust server/agent answers
+// (rust/core/src/rules.rs, rust/core/src/agent.rs), so the selection and the
+// "no usable window" test live here once.
 // =============================================================================
 
 import { pickTopRecommendation } from './status.js';

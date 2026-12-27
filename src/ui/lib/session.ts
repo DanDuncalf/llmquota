@@ -2,7 +2,7 @@
 // Write-token session for the dashboard UI
 // =============================================================================
 // Mutating API routes require a per-install bearer token (see
-// src/server/auth.ts). The UI learns it from GET /api/session, which answers
+// rust/server/src/lib.rs and rust/server/src/writes.rs). The UI learns it from GET /api/session, which answers
 // without a token but only to a same-origin loopback page: no CORS headers are
 // sent, and the server's hostGuard rejects DNS-rebinding Hosts. In dev the
 // request goes through the Vite proxy, so it stays same-origin there too.

@@ -1,9 +1,8 @@
 // =============================================================================
 // Shared human number formatting
 // =============================================================================
-// Compact token counts, percentages, money and catalog labels. The text report,
-// the agent CLI and the UI all render the same numbers, so the formatting lives
-// here once.
+// Compact token counts, percentages, money and catalog labels. The Rust text
+// report and agent CLI mirror these formats; the web UI formats them here once.
 
 /** Compact token counts: 1234 → 1.2k, 1_234_567 → 1.23M. */
 export function fmtTokens(n: number | undefined): string {
