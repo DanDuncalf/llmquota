@@ -49,8 +49,8 @@ The binaries are not signed yet:
 **Open in Browser**, **Open Desktop App**, **Allow LAN Connections**, **Copy
 Read-only Link**, **Remote Access…**, **Launch at Login** and **Quit**.
 Copy Read-only Link copies this computer's read-only link (greyed while LAN
-is off). Remote Access… opens the dashboard's Settings at its Remote access
-section, where the admin link, HTTPS and both key resets sit next to their
+is off). Remote Access… opens the dashboard's Remote access dialog,
+where the admin link, HTTPS and both key resets sit next to their
 warnings. Launch at Login writes the
 "LLM Quota Dashboard" logon task (Windows, restarted up to 3 times if it
 crashes), the `com.llmquota.daemon` LaunchAgent (macOS) or
@@ -85,11 +85,11 @@ key sits after `#`, which a browser never sends: opened in a browser, the
 page moves it into the browser's storage, clears it from the address bar and
 sends it in the `X-LLMQuota-Key` header. Some browsers may still remember the
 typed address in their autocomplete. Pasted into the egui or C++ client's
-**Add server…**, it adds a server.
+Settings → **Servers…** → **Add server…**, it adds a server.
 
-To see both links: the Remote access section of Settings (in either desktop
-client while it shows This computer, or in the web page opened on this
-computer), or `llmquota key show`.
+To see both links: Settings → **Remote access…** (in either desktop client
+while it shows This computer, or in the web page opened on this computer), or
+`llmquota key show`.
 
 Resetting a key (Settings, or `llmquota key reset read|admin`) disconnects
 every device using its link until you give it the new one; the other key and
@@ -122,7 +122,7 @@ a home network, but anyone watching the same Wi-Fi could read a key. Never
 port-forward llmquotad to the internet; use Tailscale, WireGuard or an SSH
 tunnel to reach it from outside.
 
-Turn HTTPS on with **Use HTTPS** in the Remote access section (it asks
+Turn HTTPS on with **Use HTTPS** in the Remote access dialog (it asks
 first), or `llmquota tls on`. llmquotad makes a self-signed ECDSA P-256
 certificate once in `<data>/tls/` and keeps it until that folder is deleted.
 Links then start with `https://` and carry the certificate's fingerprint

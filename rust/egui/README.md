@@ -142,7 +142,7 @@ Environment variables:
 Security: `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or
 `[::1]` (no userinfo, no path). Redirects and environment HTTP proxies are
 disabled in the client so the write token cannot be forwarded off loopback.
-Other servers are added in Settings → **Add server…** from their links and
+Other servers are added in Settings → **Servers…** → **Add server…** from their links and
 reached with their own access key in `X-LLMQuota-Key` (never the write
 token); an `https://` server's certificate is pinned to the fingerprint in its
 link ([remote access](../../docs/rust.md#lan-mode-and-remote-access)).

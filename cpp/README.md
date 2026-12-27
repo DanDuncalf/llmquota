@@ -131,7 +131,7 @@ tests on Windows, macOS and Linux and uploads the executables.
 ```
 
 `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or `[::1]`.
-Other servers are added in Settings → **Add server…** from their links.
+Other servers are added in Settings → **Servers…** → **Add server…** from their links.
 
 ## Layout
 
