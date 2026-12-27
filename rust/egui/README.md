@@ -142,6 +142,10 @@ Environment variables:
 Security: `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or
 `[::1]` (no userinfo, no path). Redirects and environment HTTP proxies are
 disabled in the client so the write token cannot be forwarded off loopback.
+Other servers are added in Settings → **Add server…** from their links and
+reached with their own access key in `X-LLMQuota-Key` (never the write
+token); an `https://` server's certificate is pinned to the fingerprint in its
+link ([remote access](../../docs/rust.md#lan-mode-and-remote-access)).
 
 ## Scope limits
 
@@ -149,9 +153,6 @@ disabled in the client so the write token cannot be forwarded off loopback.
   toggling is supported in the native UI (`Cards` view and card `☰` menu).
   Creating cards, editing billing dates, or deleting user cards still uses
   the web UI at `http://127.0.0.1:8787` or JSON files under `data/cards/`.
-- **OS desktop toast notifications**: the `System notification` (`alerts.toast`)
-  setting can be toggled from the global `☰` menu, but the native client does
-  not emit OS desktop notifications itself.
 - **Background refresh cadence**: the native client polls the full
   `/api/quota-state?format=json` snapshot every 15 s rather than running
   independent per-card client timers; per-card refresh rates configure the
@@ -159,7 +160,8 @@ disabled in the client so the write token cannot be forwarded off loopback.
 
 ## Code conventions for contributors
 
-- The native client talks only to the loopback HTTP API (`client.rs`, `app.rs`);
+- The native client talks only to the llmquota HTTP API (`client.rs`, `app.rs`):
+  this computer's on loopback, or an added server's with its access key;
   it never reads or writes `data/state.json` directly and never re-scrapes
   providers itself.
 - Two separate UI codebases coexist by design: the React web UI (`src/ui/`)

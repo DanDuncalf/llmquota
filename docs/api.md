@@ -7,22 +7,55 @@ index, see [`../README.md`](../README.md).
 
 ## Security model
 
-Local tool, no login: the adversary is a malicious web page in your browser,
-so the API layers defenses instead of accounts.
+Local tool, no login: on this computer the adversary is a malicious web page
+in your browser, so the API layers defenses instead of accounts.
 
 - **No CORS headers** — cross-origin pages can't read any response (SOP).
-- **Host guard** — any request whose `Host` is not this server (i.e. a
-  DNS-rebinding attack) gets 403 before routing.
+- **Host guard** — a request from this computer whose `Host` is not this
+  server (i.e. a DNS-rebinding attack) gets 403 before routing.
 - **Writes need a token** — `PUT`/`POST`/`DELETE` routes require
   `Authorization: Bearer <token>` with the per-install token in
   `data/api-token` (created on first server boot). The dashboard UI fetches it
   from `GET /api/session`; same-origin loopback pages only. Mutations also
   reject a non-loopback `Origin` header.
-- **Reads are open** — `GET` routes need no token, so `curl` and the agent
-  layer (GET-only; its refresh is a local scrape, not an API call) keep
-  working.
+- **Reads are open on this computer** — `GET` routes need no token, so `curl`
+  and the agent layer keep working.
 - `POST /api/cards/:id/refresh` is additionally rate-limited (10 s per card,
   30/min overall → HTTP 429 with `Retry-After`).
+
+### Other devices (LAN mode)
+
+A request is from this computer when its peer is a loopback address and it
+carries no `Forwarded`, `X-Forwarded-For` or `Via` header. Anything else is
+another device:
+
+- While LAN mode is off, every answer is `403 lan_off`.
+- The page and its static files need no key (they hold no data).
+- Every `/api/*` call needs `X-LLMQuota-Key: <key>`. A valid key replaces the
+  Host guard. Keys are never accepted in a URL path or query.
+- **Read-only key**: `GET` only. **Admin key**: also `PUT /api/settings`,
+  `POST /api/cards/:id/refresh` and `PUT /api/cards/:id` for an existing card,
+  with no write token, behind the same-origin `Origin` check.
+- Never from another device, whatever the key: `GET /api/session`, a new card,
+  `DELETE /api/cards/:id`, `PUT /api/access`, `POST /api/access/reset`
+  (`403 owner_only`).
+- Ten wrong keys from one address in a minute block it (`429
+  too_many_attempts` with `Retry-After`, 60 s doubling to 15 min); a valid key
+  always passes.
+- With HTTPS on, plain HTTP from another device gets `400 tls_required`.
+
+Refusals have the body
+`{ "ok": false, "error": "<code>", "errors": ["<message>"], "server": "llmquota", "api": 1 }`:
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 401 | `key_required` | no `X-LLMQuota-Key` |
+| 401 | `key_invalid` | not this server's key (it may have been reset) |
+| 403 | `lan_off` | LAN mode is off on this server |
+| 403 | `read_only` | a write with the read-only key |
+| 403 | `owner_only` | only on the server's own machine |
+| 429 | `too_many_attempts` | too many wrong keys from this address |
+| 400 | `tls_required` | HTTPS is on: use the `https://` link |
 
 ## Query it from the terminal (curl)
 
@@ -53,7 +86,10 @@ ANSI color.
 | Endpoint | Returns |
 |---|---|
 | `GET /` | the dashboard UI (built `dist-ui/`; `npm run ui:build` refreshes it) |
-| `GET /api/session` | `{ token }` — the per-install write token for the UI |
+| `GET /api/session` | `{ token }` — the per-install write token for the UI (this computer only) |
+| `GET /api/access` | this computer: `{ local: true, lan, tls, fp, port, addresses, read: { key, created_at, env, links }, admin: {…} }`; another device: `{ local: false, role }` (`read` or `admin`) |
+| `PUT /api/access` | `{ lan?: bool, tls?: bool }`; returns the same as `GET`; this computer only, **token** |
+| `POST /api/access/reset` | `{ key: "read" \| "admin" }`: a new key, the old one stops at once (409 when it is set by the environment); this computer only, **token** |
 | `GET /api/summary` | text report (grouped by risk, ends with the recommended next window) |
 | `GET /api/quota-state` | `{ state, summary, cards, card_errors, pulse_settings, alerts }` (text when requested); `?provider=<id>` returns only that card's `state` slice (summary still covers the full snapshot) |
 | `GET /api/health` | `ok`, snapshot timestamp, bucket/provider/model/card counts, `card_errors`, `orphan_providers`, `cards_without_data`, `cards_hidden`, `card_dirs` |
@@ -61,7 +97,7 @@ ANSI color.
 | `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated; **token**) |
 | `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`); **token** |
 | `POST /api/cards/:id/refresh` | force-scrape one card (`force: true`, bypassing per-scraper freshness caches such as Claude's 5-minute cache while still honoring provider rate-limit backoffs), merge its buckets into `state.json`; returns `{ ok, buckets, cached, message?, errors }`; also resets smart-quiet for that card; **token**, rate-limited |
-| `GET /api/cards/:id/logo` | the card's site logo as a PNG (Google's favicon service for its `website`, else `url`, host; cached in memory a day, misses ten minutes), for the native clients, which have no TLS stack or ICO decoder; 404 `{ ok: false, errors }` when there is none |
+| `GET /api/cards/:id/logo` | the card's site logo as a PNG (Google's favicon service for its `website`, else `url`, host; cached in memory a day, misses ten minutes), for the native clients, which have no ICO decoder; 404 `{ ok: false, errors }` when there is none |
 | `GET /api/settings` | `{ settings: { refresh_seconds, view_seconds, smart_quiet, cards, card_views, alerts, account_aliases }, schedule }` |
 | `PUT /api/settings` | patch `refresh_seconds`, `view_seconds`, `smart_quiet`, `cards` (`{ id: seconds \| null }`), `card_views` (`{ id: view_seconds \| null }`; `view_seconds` is 300–86400), `account_aliases` (`{ id: { account: alias \| null } }`, account `""` for a card with none, alias up to 40 characters, trimmed; null or blank clears) and/or `alerts` (`{ enabled?, used_pct_threshold? (1–100), notify_unavailable?, toast?, cards: { id: % \| null } }` — per-card alert threshold, null clears to global); **token** |
 

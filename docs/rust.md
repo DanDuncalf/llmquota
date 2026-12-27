@@ -37,7 +37,7 @@ The binaries are not signed yet:
 
 | | Location |
 |---|---|
-| Data (`state.json`, `settings.json`, `api-token`, `cards/`, logs) | `--data-dir`, else `LLMQUOTA_DATA`, else a `data/` folder next to the binaries (portable mode), else `<checkout>/data` when run from a checkout, else `%LOCALAPPDATA%\llmquota`, `~/Library/Application Support/llmquota` or `~/.local/share/llmquota` |
+| Data (`state.json`, `settings.json`, `api-token`, `access-key.json`, `endpoint.json`, `tls/`, `cards/`, logs) | `--data-dir`, else `LLMQUOTA_DATA`, else a `data/` folder next to the binaries (portable mode), else `<checkout>/data` when run from a checkout, else `%LOCALAPPDATA%\llmquota`, `~/Library/Application Support/llmquota` or `~/.local/share/llmquota` |
 | Secrets | `<data>/.env` (in a checkout: `<checkout>/.env`). On macOS the daemon reads only this file and launchd's environment, not `~/.zshrc` |
 | Dashboard and shipped cards | Embedded in `llmquotad`; an installed copy unpacks them to `<data>/app/<version>/` |
 | Log | `<data>/llmquotad.log` (one day per file, the previous day in `.old`) |
@@ -47,7 +47,11 @@ The binaries are not signed yet:
 ## Tray menu
 
 **Open in Browser**, **Open Desktop App**, **Allow LAN Connections**, **Copy
-Network URL**, **Launch at Login** and **Quit**. Launch at Login writes the
+Read-only Link**, **Remote Access…**, **Launch at Login** and **Quit**.
+Copy Read-only Link copies this computer's read-only link (greyed while LAN
+is off). Remote Access… opens the dashboard's Settings at its Remote access
+section, where the admin link, HTTPS and both key resets sit next to their
+warnings. Launch at Login writes the
 "LLM Quota Dashboard" logon task (Windows, restarted up to 3 times if it
 crashes), the `com.llmquota.daemon` LaunchAgent (macOS) or
 `~/.config/autostart/llmquota.desktop` (Linux); the check mark reads the OS
@@ -55,13 +59,80 @@ entry itself. `llmquota autostart on|off|status` does the same from a
 terminal. Quit and `llmquota stop` exit cleanly, so the restart policy leaves
 the daemon stopped.
 
-## LAN mode
+## LAN mode and remote access
 
-Off on every install. When on, other devices on your network can open the
-dashboard at the **Copy Network URL** address, read-only: they cannot see
-the write token, change settings or refresh a card. Turning it off closes
-the network listener at once; the machine itself keeps its access. The
-switch is saved in `<data>/lan.json`; `LLMQUOTA_LAN=1` or `0` overrides it.
+Off on every install. When on, other devices on your network can use this
+computer's llmquota, each with a key. Requests from this computer never need
+one. Turning it off closes the network listeners at once; the machine itself
+keeps its access. The switch is saved in `<data>/lan.json`; `LLMQUOTA_LAN=1`
+or `0` overrides it.
+
+### Keys and links
+
+On its first start llmquotad makes two keys (128-bit, Crockford base32) in
+`<data>/access-key.json` (0600):
+
+- **Read-only**: the device can look, nothing else.
+- **Admin**: the device can also change refresh rates, alert settings, card
+  aliases, card links and which cards show. Faster refresh rates make more
+  requests to your providers and can run into their rate limits, so share it
+  only with devices you control. Adding or deleting cards, the keys, LAN and
+  HTTPS stay on this computer.
+
+Each key is shared as one link, for example
+`http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&name=office`. The
+key sits after `#`, which a browser never sends: opened in a browser, the
+page moves it into the browser's storage, clears it from the address bar and
+sends it in the `X-LLMQuota-Key` header. Some browsers may still remember the
+typed address in their autocomplete. Pasted into the egui or C++ client's
+**Add server…**, it adds a server.
+
+To see both links: the Remote access section of Settings (in either desktop
+client while it shows This computer, or in the web page opened on this
+computer), or `llmquota key show`.
+
+Resetting a key (Settings, or `llmquota key reset read|admin`) disconnects
+every device using its link until you give it the new one; the other key and
+this computer keep working. `LLMQUOTA_ACCESS_KEY` and `LLMQUOTA_ADMIN_KEY` set
+the keys for headless installs (they can't be reset from the UI then).
+
+Ten wrong keys from one address in a minute block it for 60 seconds, doubling
+up to 15 minutes; a valid key always gets through.
+
+### Several servers in the desktop clients
+
+The egui and C++ clients keep a list of servers in their own prefs file
+(`native-egui-ui.json`, `native-imgui-ui.json`): This computer, then each server
+added from its link, under an alias. With two or more, a switcher sits beside
+the title; one server shows at a time, never a combined view. The prefs file
+holds only each server's address and llmquota key, never a provider key:
+provider keys stay in the server's `.env`. A refused key shows a banner with
+**Paste new link** and **Retry**. A client installed without llmquotad beside
+it lists only added servers.
+
+New alerts become system notifications on every connected client (web page,
+egui and C++), titled with the server's alias; each client remembers which
+alerts it has shown per server. Browsers show notifications only on a secure
+page, so a browser on another device gets them only with HTTPS on.
+
+### HTTPS (optional)
+
+With HTTPS off, keys and quota data cross your network in plain text: fine on
+a home network, but anyone watching the same Wi-Fi could read a key. Never
+port-forward llmquotad to the internet; use Tailscale, WireGuard or an SSH
+tunnel to reach it from outside.
+
+Turn HTTPS on with **Use HTTPS** in the Remote access section (it asks
+first), or `llmquota tls on`. llmquotad makes a self-signed ECDSA P-256
+certificate once in `<data>/tls/` and keeps it until that folder is deleted.
+Links then start with `https://` and carry the certificate's fingerprint
+(`&fp=...`); the desktop clients accept exactly that certificate and refuse
+any other. A browser shows a certificate warning once per device, which you
+accept. This computer stays on plain HTTP; another device using an old
+`http://` link is told to paste the new one. The keys don't change. The
+switch is saved in `<data>/tls.json`; `LLMQUOTA_TLS=1` or `0` overrides it.
+The C++ client opens `https://` links only when built with
+`-DLLMQUOTA_HTTPS=ON` (see `cpp/README.md`).
 
 ## Switching over from the Node service
 

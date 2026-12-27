@@ -3,7 +3,8 @@
 `llmquota-imgui` is the C++ sibling of `llmquota-egui`: the same dashboard,
 drawn with Dear ImGui on GLFW and OpenGL 3, with no browser, WebView or HTML.
 It talks to `llmquotad` over the same loopback JSON API and starts it when
-the API is offline. It mirrors `rust/egui` module for module; the egui
+the API is offline, and can also show other machines' llmquotad, added from
+a link with a key ([remote access](../docs/rust.md#lan-mode-and-remote-access)). It mirrors `rust/egui` module for module; the egui
 README's feature list and scope limits apply here too.
 
 ## What it does
@@ -76,7 +77,11 @@ fields as egui's `native-egui-ui.json`: `custom_order`, `sort_mode`,
 `layout` (`list` or `cards`), `theme` (`system`, `light` or `dark`),
 `hide_unavailable`, `on_top` (`list`, `always` or `off`) and the window sizes
 `list_width`, `cards_width` and `cards_height` (points). Unknown values fall
-back to `list`, `system` and `list`.
+back to `list`, `system` and `list`. The server list is in the same file:
+`servers` (each `id`, `alias`, `url`, `key`, `fp` for an https:// server,
+`role`, its own `custom_order` and `alerts_seen`), `active_server`,
+`local_alias` and `alerts_seen`. It holds llmquota access keys only, never a
+provider key, and is written with owner-only permissions.
 
 ## Build and test
 
@@ -106,7 +111,16 @@ sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev
 ```
 
 `-DLLMQUOTA_IMGUI_APP=OFF` builds only the core library and its tests (no
-OpenGL or windowing libraries needed). The `native-imgui` workflow builds and
+OpenGL or windowing libraries needed).
+
+`-DLLMQUOTA_HTTPS=ON` lets the client open `https://` server links (a server
+with HTTPS on). It needs OpenSSL 3 (`libssl-dev` on Linux, Homebrew
+`openssl@3` with `-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)` on macOS, an
+OpenSSL 3 install on Windows, whose DLLs must then sit beside the
+executable). It is off by default, so the default build needs no OpenSSL;
+without it the Add server dialog says it can't open `https://` links. The
+certificate is pinned to the fingerprint in the link (`src/core/https.cpp`),
+so no certificate authority is involved. The `native-imgui` workflow builds and
 tests on Windows, macOS and Linux and uploads the executables.
 
 ## Run
@@ -117,6 +131,7 @@ tests on Windows, macOS and Linux and uploads the executables.
 ```
 
 `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or `[::1]`.
+Other servers are added in Settings → **Add server…** from their links.
 
 ## Layout
 

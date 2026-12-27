@@ -22,7 +22,9 @@ Product overview and user-facing install: [`README.md`](README.md).
   Vite into the committed `dist-ui/`, also shown by the `llmquota-app`
   webview in `rust/viewer`), the egui client (`rust/egui/`, mirror rules in
   `rust/egui/README.md`) and the C++ Dear ImGui client (`cpp/`). The native
-  clients start `llmquotad --launch` when the API is down.
+  clients start `llmquotad --launch` when the API is down, and can also show
+  other machines' llmquotad, added from a link with a key (remote access:
+  `docs/rust.md#lan-mode-and-remote-access`).
 - Node is only for the web UI: `src/ui/` plus the shared TypeScript it
   imports (`src/lib/`, `src/cards/`, `src/types/quota.ts`, `src/version.ts`).
   `package.json` `version` is the single version source (`rust/core/build.rs`
@@ -59,6 +61,11 @@ Product overview and user-facing install: [`README.md`](README.md).
    `docs/setup.md#secrets` before committing. Persist user/runtime state in plain
    files under the data folder (or `CARD_DIRS`), never the Windows registry or OS
    stores (the logon task and LaunchAgent are the OS's own autostart entries).
+   **Provider keys stay on the server**: no client (web page, egui, C++) ever
+   holds or receives one; a client's prefs hold only an llmquota server's
+   address and its access key. Never put an access key in a URL path or query
+   (only after `#` in a link, and in the `X-LLMQuota-Key` header), and never
+   serve `/api/session`, keys or key resets to another device.
 4. **Card registry rules.** `config/cards/<id>.json` shipped files are read-only
    for runtime edits — API/UI writes always land in the last `CARD_DIRS` entry
    (`<data>/cards/`), creating an override; `DELETE` refuses shipped cards (hide with
@@ -177,10 +184,10 @@ never patch two summaries separately.
 | Card JSON fields/defaults, overlay dirs, `shown`, `optional` windows and placeholder reconciliation, renewal vs `billing`, starter counts, UI Cards view | `docs/cards.md` |
 | Status panels and `summarizeState`, Waste Risk table, `info_only`/`reset_unknown`/`isSuppressedWindow` and shared ranking/pick rules, sort formulas, pulse/refresh UI behavior | `docs/dashboard.md` |
 | CLI flags/output contract, JSON fields, resolution order/freshness, query coding rules, `agent.md` env vars | `docs/agent.md` (user-facing skill mirror: `skills/llmquota/SKILL.md`) |
-| HTTP endpoints, auth/CORS/host guards, rate limits, derived alert firing contract, per-card refresh merge | `docs/api.md` |
+| HTTP endpoints, auth/CORS/host guards, remote keys and roles and their error codes, rate limits, derived alert firing contract, per-card refresh merge | `docs/api.md` |
 | Project layout, data flow, how to extend (cards, scrapers, `SOURCES`, windows, billing), cross-provider scraper conventions | `docs/architecture.md` |
 | Token log source formats/locations, incremental `UsageTracker` rules, attribution, pulse grid/storage internals, model catalog sources | `docs/usage.md` |
 | Commands, verification matrix, release/tag/push runbook, running at login and restart/ops, Vite polling troubleshooting | `docs/operations.md` |
-| Install from a release, tray menu, data folder layout, LAN mode, building from source, switching over from Node | `docs/rust.md` |
+| Install from a release, tray menu, data folder layout, LAN mode and remote access (keys, links, several servers, HTTPS), building from source, switching over from Node | `docs/rust.md` |
 | Parity goldens: what they pin, how to check and re-record | `rust/parity/README.md` |
 | Native Rust client features, loopback security, `bin/` build/run, scope limits and Rust-side mirror conventions | `rust/egui/README.md` |

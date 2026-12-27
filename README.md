@@ -197,18 +197,26 @@ llmquotad
  │                         local CLI logs (token usage)
  │        └──► <data>/state.json
  ├─ HTTP server 127.0.0.1:8787 ── /api/* + the embedded web UI (dist-ui/)
- └─ tray icon ── Open in Browser · Open Desktop App · Allow LAN · Launch at Login · Quit
+ └─ tray icon ── Open in Browser · Open Desktop App · Allow LAN · Copy Read-only Link ·
+                  Remote Access… · Launch at Login · Quit
 
 clients:  browser · llmquota-app (webview) · llmquota-egui · llmquota-imgui (C++) · llmquota CLI
 ```
 
 The Rust workspace in [`rust/`](rust/) holds the crates: `core` (state,
 cards, settings, the shared quota rules), `scrapers` (27 providers, catalogs,
-the token tracker), `server` (the HTTP API and the read-only LAN mode),
+the token tracker), `server` (the HTTP API, LAN mode with read-only and admin keys, optional HTTPS),
 `daemon`, `cli`, `platform` (tray, autostart, launching), `viewer`, `egui` and
 `parity`. The web UI is React and TypeScript in [`src/ui/`](src/ui/), built by
 Vite into the committed [`dist-ui/`](dist-ui/). The C++ client lives in
 [`cpp/`](cpp/). [`docs/architecture.md`](docs/architecture.md) has the details.
+
+Other devices can use this computer's llmquota with a link that carries a key
+(`http://192.168.0.99:8787/#key=…`): a read-only key to look, an admin key to
+also change rates, alerts and cards. Open the link in a browser, or add it as
+a server in the egui or C++ client, which can switch between several servers.
+Provider keys never leave the server's `.env`. HTTPS is optional and off by
+default. See [Remote access](docs/rust.md#lan-mode-and-remote-access).
 
 Each window gets a **Waste Risk Score**: `(100 − used%) / hours until reset`; the
 highest becomes `recommended_next`
@@ -227,7 +235,7 @@ highest becomes `recommended_next`
 | [`docs/api.md`](docs/api.md) | HTTP API and the `curl` text report |
 | [`docs/operations.md`](docs/operations.md) | Commands, running at login, verification, native `bin/` build, release runbook |
 | [`docs/architecture.md`](docs/architecture.md) | Data flow, module layout, state contract, adding scrapers |
-| [`docs/rust.md`](docs/rust.md) | Install, tray, LAN mode, data folder, building from source, switching over from the Node version |
+| [`docs/rust.md`](docs/rust.md) | Install, tray, LAN mode and remote access (keys, links, several servers, HTTPS), data folder, building from source, switching over from the Node version |
 | [`rust/egui/README.md`](rust/egui/README.md) | Native Rust/egui desktop client: build, run, scope |
 | [`cpp/README.md`](cpp/README.md) | Native C++ (Dear ImGui) desktop client: build, run, layout |
 | [`rust/parity/README.md`](rust/parity/README.md) | The parity suite: goldens that pin every endpoint, scrape and CLI answer |
