@@ -123,9 +123,12 @@ the box loses focus; the pane stays open, and its Refresh, Hide, Edit and
 Delete buttons sit at the bottom. The **Settings** (gear) button in the toolbar holds the
 global defaults: *Global refresh*, *Global graph view* and the *Smart quiet*
 toggle, using the same radio-section interface as the card menus, next to the
-card order, the theme and *Hide unavailable cards*. In the Settings menu, a
-value set as Custom or hand-edited into `settings.json` (e.g. 15s or 30s) is
-shown as a checked `(settings.json)` row instead of leaving nothing selected.
+card order, the theme and *Hide unavailable cards*. Refresh, graph view and
+*Alert at used %* each end with **Custom…**, which opens a number box with the
+same limits as the card pane (refresh 10 to 300 seconds, graph 5 to 1440
+minutes, alert 1 to 100 %); it applies on Enter or when the box loses focus.
+A value that is none of the presets, typed there or hand-edited into
+`settings.json`, shows as a checked *Custom (value)* row.
 
 The graph range is stored the same way (`view_seconds`, default **15 min**,
 any whole number of seconds from 300 to 86,400) with per-card overrides
@@ -420,6 +423,14 @@ Every Tailwind palette is routed through CSS variables
 (`tailwind.config.js`); `html.light` swaps each shade for its mirror
 (100 ↔ 900, 300 ↔ 700), so the same classes draw both themes.
 
-The layout, theme and hide choice persist in `localStorage`
+**Always on top** (Settings → *Always on top*, desktop windows only):
+**In the small list** (default) keeps the window above other windows while it
+shows the compact list, **Always** in both views, **Off** never. In a browser
+tab the section is hidden, since a page cannot float its tab; inside
+`llmquota-app` the page tells the window through wry's IPC bridge
+(`on_top:1` / `on_top:0`). egui and the C++ client keep the same choice in
+their prefs file (`on_top`: `list`, `always` or `off`).
+
+The layout, theme, hide and always-on-top choices persist in `localStorage`
 (`quota-dashboard.layout.v1`, `quota-dashboard.theme.v1`,
-`quota-dashboard.hide-unavailable.v1`).
+`quota-dashboard.hide-unavailable.v1`, `quota-dashboard.on-top.v1`).

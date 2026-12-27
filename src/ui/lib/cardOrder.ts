@@ -145,3 +145,12 @@ export const loadHideUnavailable = (): boolean =>
   loadChoice(HIDE_UNAVAILABLE_KEY, ['on', 'off'] as const, 'off') === 'on';
 export const saveHideUnavailable = (hide: boolean): void =>
   saveChoice(HIDE_UNAVAILABLE_KEY, hide ? 'on' : 'off');
+
+/** Always on top (desktop viewer only): in the small list (default), always or off. */
+export type OnTopPref = 'list' | 'always' | 'off';
+export const ON_TOP_KEY = 'quota-dashboard.on-top.v1';
+export const loadOnTop = (): OnTopPref => loadChoice(ON_TOP_KEY, ['list', 'always', 'off'] as const, 'list');
+export const saveOnTop = (pref: OnTopPref): void => saveChoice(ON_TOP_KEY, pref);
+/** Whether the window should float above others right now. */
+export const onTopNow = (pref: OnTopPref, layout: DashboardLayout): boolean =>
+  pref === 'always' || (pref === 'list' && layout === 'list');

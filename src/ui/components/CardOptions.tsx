@@ -46,7 +46,7 @@ export interface CardOptionsProps {
 }
 
 /** Limits for a typed value, in the unit the box shows. */
-interface Custom {
+export interface Custom {
   unit: string;
   min: number;
   max: number;
@@ -55,21 +55,21 @@ interface Custom {
   toStored: (shown: number) => number;
 }
 
-const REFRESH_CUSTOM: Custom = {
+export const REFRESH_CUSTOM: Custom = {
   unit: 'seconds',
   min: PULSE_REFRESH_MIN,
   max: PULSE_REFRESH_MAX,
   toShown: (s) => s,
   toStored: (s) => s,
 };
-const VIEW_CUSTOM: Custom = {
+export const VIEW_CUSTOM: Custom = {
   unit: 'minutes',
   min: PULSE_VIEW_MIN / 60,
   max: PULSE_VIEW_MAX / 60,
   toShown: (s) => Math.round(s / 60),
   toStored: (m) => m * 60,
 };
-const ALERT_CUSTOM: Custom = {
+export const ALERT_CUSTOM: Custom = {
   unit: '% used',
   min: 1,
   max: 100,
@@ -161,6 +161,7 @@ function ChoiceField({
             disabled={busy}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onFocus={(e) => e.target.select()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') apply();
             }}
@@ -174,6 +175,81 @@ function ChoiceField({
       )}
       {note && <span className="mt-0.5 block text-[10px] text-zinc-600">{note}</span>}
     </label>
+  );
+}
+
+/**
+ * A Custom… row for a menu of radio options (the Settings menu): checked when
+ * the stored value is none of the presets; pressing it opens a number box
+ * that applies on Enter or when it loses focus. The menu stays open.
+ */
+export function CustomMenuRow({
+  className,
+  busy,
+  value,
+  presets,
+  format,
+  custom,
+  onChange,
+}: {
+  /** Row classes for the checked or unchecked state. */
+  className: (active: boolean) => string;
+  busy: boolean;
+  value: number;
+  presets: readonly number[];
+  format: (v: number) => string;
+  custom: Custom;
+  onChange: (v: number) => void;
+}) {
+  const active = !presets.includes(value);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(String(custom.toShown(value)));
+  useEffect(() => setText(String(custom.toShown(value))), [value, custom]);
+  const shown = Number(text);
+  const valid = text.trim() !== '' && Number.isInteger(shown) && shown >= custom.min && shown <= custom.max;
+  const apply = () => {
+    if (valid && custom.toStored(shown) !== value) onChange(custom.toStored(shown));
+  };
+  return (
+    <>
+      <button
+        role="menuitemradio"
+        aria-checked={active}
+        aria-expanded={open}
+        className={className(active)}
+        disabled={busy}
+        title={`Type any value from ${custom.min} to ${custom.max} ${custom.unit}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{active ? `Custom (${format(value)})` : 'Custom…'}</span>
+        {active && <span aria-hidden>✓</span>}
+      </button>
+      {open && (
+        <span className="flex items-center gap-1.5 px-3 pb-1.5 pt-0.5">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={custom.min}
+            max={custom.max}
+            step={1}
+            autoFocus
+            className={`${fieldCls} w-20 ${text && !valid ? '!border-red-500' : ''}`}
+            disabled={busy}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onFocus={(e) => e.target.select()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') apply();
+            }}
+            onBlur={apply}
+            aria-label={custom.unit}
+          />
+          <span className={`text-[11px] ${text && !valid ? 'text-red-400' : 'text-zinc-500'}`}>
+            {custom.unit} ({custom.min}–{custom.max})
+          </span>
+        </span>
+      )}
+    </>
   );
 }
 

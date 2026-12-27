@@ -124,8 +124,25 @@ fn main() {
     drop(lock);
 }
 
+/// Messages the page sends through `window.ipc.postMessage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UserEvent {
+    /// The dashboard's Always on top setting, for the view it shows now.
+    OnTop(bool),
+}
+
+/// The page's message, if it is one the viewer knows (anything else is ignored).
+fn parse_ipc(body: &str) -> Option<UserEvent> {
+    match body {
+        "on_top:1" => Some(UserEvent::OnTop(true)),
+        "on_top:0" => Some(UserEvent::OnTop(false)),
+        _ => None,
+    }
+}
+
 fn run_window(content: Content, state_path: &PathBuf, focus_path: &Path) {
-    let event_loop = EventLoopBuilder::new().build();
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+    let proxy = event_loop.create_proxy();
     let mut state = load_state(state_path);
     let mut builder = WindowBuilder::new().with_title(TITLE).with_inner_size(LogicalSize::new(state.width, state.height)).with_maximized(state.maximized);
     if state.x.is_finite() && state.y.is_finite() {
@@ -145,6 +162,11 @@ fn run_window(content: Content, state_path: &PathBuf, focus_path: &Path) {
         Content::Url(url) => wry::WebViewBuilder::new().with_url(url),
         Content::Error(msg) => wry::WebViewBuilder::new().with_html(error_page(msg)),
     };
+    let wb = wb.with_ipc_handler(move |req| {
+        if let Some(ev) = parse_ipc(req.body()) {
+            let _ = proxy.send_event(ev);
+        }
+    });
     #[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "android")))]
     let built = {
         use tao::platform::unix::WindowExtUnix;
@@ -191,6 +213,7 @@ fn run_window(content: Content, state_path: &PathBuf, focus_path: &Path) {
                     state.height = size.height;
                 }
             }
+            Event::UserEvent(UserEvent::OnTop(on)) => window.set_always_on_top(on),
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                 save_state(&state_path, &state);
                 *cf = ControlFlow::Exit;
@@ -216,6 +239,14 @@ mod tests {
         std::fs::write(&p, r#"{"x":0,"y":0,"width":10,"height":10,"maximized":false}"#).unwrap();
         assert_eq!(load_state(&p).width, 440.0);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_the_known_page_messages_count() {
+        assert_eq!(parse_ipc("on_top:1"), Some(UserEvent::OnTop(true)));
+        assert_eq!(parse_ipc("on_top:0"), Some(UserEvent::OnTop(false)));
+        assert_eq!(parse_ipc("on_top:2"), None);
+        assert_eq!(parse_ipc("open:https://example.com"), None);
     }
 
     #[test]

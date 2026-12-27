@@ -28,6 +28,7 @@ import { ProviderCard } from './ProviderCard.js';
 import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
 import { CompactList } from './CompactList.js';
+import { ALERT_CUSTOM, CustomMenuRow, REFRESH_CUSTOM, VIEW_CUSTOM } from './CardOptions.js';
 import type { CardAliasInfo } from './CardOptions.js';
 import type { CompactRowData } from './CompactList.js';
 import { CardList } from './CardList.js';
@@ -75,14 +76,17 @@ import {
   loadCardOrder,
   loadDashboardLayout,
   loadHideUnavailable,
+  loadOnTop,
   loadSortMode,
   moveKey,
   saveCardOrder,
   saveDashboardLayout,
+  onTopNow,
   saveHideUnavailable,
+  saveOnTop,
   saveSortMode,
 } from '../lib/cardOrder.js';
-import type { DashboardLayout, SortMode } from '../lib/cardOrder.js';
+import type { DashboardLayout, OnTopPref, SortMode } from '../lib/cardOrder.js';
 import { THEME_OPTIONS, useTheme } from '../lib/theme.js';
 import type { ThemePref } from '../lib/theme.js';
 
@@ -184,6 +188,7 @@ export function Dashboard() {
   const [customOrder, setCustomOrder] = useState<string[]>(loadCardOrder);
   const [layout, setLayout] = useState<DashboardLayout>(loadDashboardLayout);
   const [hideUnavailable, setHideUnavailable] = useState<boolean>(loadHideUnavailable);
+  const [onTop, setOnTop] = useState<OnTopPref>(loadOnTop);
   const [theme, setTheme] = useTheme();
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
@@ -556,6 +561,17 @@ export function Dashboard() {
     saveHideUnavailable(hide);
   }, []);
 
+  const handleOnTop = useCallback((pref: OnTopPref) => {
+    setOnTop(pref);
+    saveOnTop(pref);
+  }, []);
+
+  // The desktop viewer (llmquota-app) keeps its window above others per the
+  // Always on top setting; a browser tab has no such bridge and ignores it.
+  useEffect(() => {
+    viewerIpc()?.postMessage(`on_top:${onTopNow(onTop, layout) ? 1 : 0}`);
+  }, [onTop, layout]);
+
   const handleSortChange = useCallback((mode: SortMode) => {
     setSortMode(mode);
     saveSortMode(mode);
@@ -709,6 +725,8 @@ export function Dashboard() {
             onThemeChange={setTheme}
             hideUnavailable={hideUnavailable}
             onHideUnavailableChange={handleHideUnavailable}
+            onTop={viewerIpc() ? onTop : undefined}
+            onOnTopChange={handleOnTop}
             onReload={() => void handleFullRefresh()}
             lastFetch={state.lastFetch}
             generatedAt={state.data?.state.generated_at}
@@ -903,6 +921,18 @@ function sortGroups(
 // -----------------------------------------------------------------------------
 /** Header ☰ menu: the global refresh rate, graph range and smart-quiet toggle.
  *  Same radio-section interface as the card menus, minus the per-card bits. */
+const ON_TOP_OPTIONS: Array<{ value: OnTopPref; label: string; title: string }> = [
+  { value: 'list', label: 'In the small list', title: 'Keep the window above others while it shows the compact list' },
+  { value: 'always', label: 'Always', title: 'Keep the window above others in every view' },
+  { value: 'off', label: 'Off', title: 'A normal window' },
+];
+
+/** The desktop viewer's message bridge (wry's window.ipc), absent in a browser. */
+function viewerIpc(): { postMessage: (msg: string) => void } | undefined {
+  const ipc = (window as unknown as { ipc?: { postMessage?: unknown } }).ipc;
+  return ipc && typeof ipc.postMessage === 'function' ? (ipc as { postMessage: (m: string) => void }) : undefined;
+}
+
 function SettingsMenu({
   sortMode,
   onSortChange,
@@ -911,6 +941,8 @@ function SettingsMenu({
   onThemeChange,
   hideUnavailable,
   onHideUnavailableChange,
+  onTop,
+  onOnTopChange,
   onReload,
   lastFetch,
   generatedAt,
@@ -932,6 +964,9 @@ function SettingsMenu({
   onThemeChange: (theme: ThemePref) => void;
   hideUnavailable: boolean;
   onHideUnavailableChange: (hide: boolean) => void;
+  /** Absent outside the desktop viewer, where it cannot work. */
+  onTop?: OnTopPref;
+  onOnTopChange: (pref: OnTopPref) => void;
   onReload: () => void;
   lastFetch: Date | null;
   generatedAt: string | undefined;
@@ -950,17 +985,6 @@ function SettingsMenu({
     'block w-full text-left px-3 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
   const optionCls = (active: boolean) =>
     `${itemCls} flex items-center justify-between gap-3 ${active ? 'text-emerald-300' : ''}`;
-  const refreshCustom = !(PULSE_REFRESH_OPTIONS as readonly number[]).includes(refreshSeconds)
-    ? refreshSeconds
-    : null;
-  const viewCustom = !(PULSE_VIEW_OPTIONS as readonly number[]).includes(viewSeconds)
-    ? viewSeconds
-    : null;
-  const thresholdCustom = !(
-    ALERT_THRESHOLD_OPTIONS as readonly number[]
-  ).includes(alerts.used_pct_threshold)
-    ? alerts.used_pct_threshold
-    : null;
   const sectionCls = 'px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-500';
 
   return (
@@ -1030,21 +1054,30 @@ function SettingsMenu({
                 </button>
               );
             })}
+            {onTop && (
+              <>
+                <div className="my-1 border-t border-surface-700/60" />
+                <div className={sectionCls}>Always on top</div>
+                {ON_TOP_OPTIONS.map(({ value, label, title }) => {
+                  const active = onTop === value;
+                  return (
+                    <button
+                      key={value}
+                      role="menuitemradio"
+                      aria-checked={active}
+                      className={optionCls(active)}
+                      title={title}
+                      onClick={run(() => onOnTopChange(value))}
+                    >
+                      <span>{label}</span>
+                      {active && <span aria-hidden>✓</span>}
+                    </button>
+                  );
+                })}
+              </>
+            )}
             <div className="my-1 border-t border-surface-700/60" />
             <div className={sectionCls}>Global refresh</div>
-            {refreshCustom != null && (
-              <button
-                role="menuitemradio"
-                aria-checked
-                className={optionCls(true)}
-                disabled={busy}
-                title="Refresh rate set in data/settings.json"
-                onClick={run(() => onRefreshChange(refreshCustom))}
-              >
-                <span>{formatPulseRefresh(refreshCustom)} (settings.json)</span>
-                <span aria-hidden>✓</span>
-              </button>
-            )}
             {PULSE_REFRESH_OPTIONS.map((seconds) => {
               const active = refreshSeconds === seconds;
               return (
@@ -1061,21 +1094,17 @@ function SettingsMenu({
                 </button>
               );
             })}
+            <CustomMenuRow
+              className={optionCls}
+              busy={busy}
+              value={refreshSeconds}
+              presets={PULSE_REFRESH_OPTIONS}
+              format={formatPulseRefresh}
+              custom={REFRESH_CUSTOM}
+              onChange={onRefreshChange}
+            />
             <div className="my-1 border-t border-surface-700/60" />
             <div className={sectionCls}>Global graph view</div>
-            {viewCustom != null && (
-              <button
-                role="menuitemradio"
-                aria-checked
-                className={optionCls(true)}
-                disabled={busy}
-                title="Graph view set in data/settings.json"
-                onClick={run(() => onViewChange(viewCustom))}
-              >
-                <span>{formatPulseView(viewCustom)} (settings.json)</span>
-                <span aria-hidden>✓</span>
-              </button>
-            )}
             {PULSE_VIEW_OPTIONS.map((seconds) => {
               const active = viewSeconds === seconds;
               return (
@@ -1092,6 +1121,15 @@ function SettingsMenu({
                 </button>
               );
             })}
+            <CustomMenuRow
+              className={optionCls}
+              busy={busy}
+              value={viewSeconds}
+              presets={PULSE_VIEW_OPTIONS}
+              format={formatPulseView}
+              custom={VIEW_CUSTOM}
+              onChange={onViewChange}
+            />
             <div className="my-1 border-t border-surface-700/60" />
             <button
               role="menuitemcheckbox"
@@ -1117,19 +1155,6 @@ function SettingsMenu({
               {alerts.enabled && <span aria-hidden>✓</span>}
             </button>
             <div className={sectionCls}>Alert at used %</div>
-            {thresholdCustom != null && (
-              <button
-                role="menuitemradio"
-                aria-checked
-                className={optionCls(true)}
-                disabled={busy}
-                title="Alert threshold set in data/settings.json"
-                onClick={run(() => onAlertsChange({ used_pct_threshold: thresholdCustom }))}
-              >
-                <span>{thresholdCustom}% (settings.json)</span>
-                <span aria-hidden>✓</span>
-              </button>
-            )}
             {ALERT_THRESHOLD_OPTIONS.map((pct) => {
               const active = alerts.used_pct_threshold === pct;
               return (
@@ -1146,6 +1171,15 @@ function SettingsMenu({
                 </button>
               );
             })}
+            <CustomMenuRow
+              className={optionCls}
+              busy={busy}
+              value={alerts.used_pct_threshold}
+              presets={ALERT_THRESHOLD_OPTIONS}
+              format={(p) => `${p}%`}
+              custom={ALERT_CUSTOM}
+              onChange={(pct) => onAlertsChange({ used_pct_threshold: pct })}
+            />
             <button
               role="menuitemcheckbox"
               aria-checked={alerts.notify_unavailable}
