@@ -1,11 +1,15 @@
+use llmquota_egui::palette;
+use crate::settings_menu::SettingsAction;
 use crate::{pulse_widget, settings_menu, theme};
+use llmquota_egui::compact;
+use llmquota_egui::logos::LogoFetcher;
 use eframe::egui;
 use llmquota_egui::client::{Command, WorkerEvent, WorkerHandle};
 use llmquota_egui::model::{
-    build_card_shown_body, build_groups, display_of, fmt_pct, has_plan_buckets, lead_bucket,
-    move_key, now_epoch, resolve_renewal, sort_groups, status_meta, today_naive_date, Bucket,
+    build_card_shown_body, build_groups, display_of, has_plan_buckets, lead_bucket,
+    move_key, now_epoch, resolve_renewal, sort_groups, today_naive_date, Bucket,
     CardGroup, CardSpec, DashboardResponse, ProviderModels, PulseSettingsView, SortMode,
-    StatusKind, UsagePulseProvider,
+    UsagePulseProvider,
 };
 use llmquota_egui::prefs::{self, UiPrefs};
 use llmquota_egui::provider_card::{self, CardView};
@@ -28,54 +32,6 @@ pub enum CardStateTone {
     Good,
 }
 
-const SORT_MODES_ALL: [SortMode; 5] = [
-    SortMode::Alpha,
-    SortMode::Availability,
-    SortMode::Underutilized,
-    SortMode::Expiring,
-    SortMode::Custom,
-];
-const SORT_MODES_NO_CUSTOM: [SortMode; 4] = [
-    SortMode::Alpha,
-    SortMode::Availability,
-    SortMode::Underutilized,
-    SortMode::Expiring,
-];
-
-pub fn available_sort_modes(has_custom_order: bool) -> &'static [SortMode] {
-    if has_custom_order {
-        &SORT_MODES_ALL
-    } else {
-        &SORT_MODES_NO_CUSTOM
-    }
-}
-
-pub fn sort_mode_label(mode: SortMode) -> &'static str {
-    match mode {
-        SortMode::Alpha => "A→Z",
-        SortMode::Availability => "⚡ Most available",
-        SortMode::Underutilized => "📉 Most underutilized",
-        SortMode::Expiring => "⏳ Use it or lose it",
-        SortMode::Custom => "✋ Custom order",
-    }
-}
-
-pub fn sort_mode_title(mode: SortMode) -> &'static str {
-    match mode {
-        SortMode::Alpha => "A→Z — alphabetical by provider label",
-        SortMode::Availability => {
-            "Most available — highest remaining % on the plan's highest-level window, then metered balance, then unavailable"
-        }
-        SortMode::Underutilized => {
-            "Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable"
-        }
-        SortMode::Expiring => {
-            "Use it or lose it — least window time left with ≥10% free still to use first (highest % of window clock elapsed), then metered, then low-headroom/unknown-reset, then unavailable"
-        }
-        SortMode::Custom => "Your drag-and-drop order",
-    }
-}
-
 pub fn column_count(avail_w: f32) -> usize {
     if !avail_w.is_finite() || avail_w <= 0.0 {
         return 1;
@@ -91,26 +47,6 @@ pub fn grid_column_count(avail_w: f32, compact: bool) -> usize {
         ((avail_w + 12.0) / 222.0).floor().max(1.0) as usize
     } else {
         column_count(avail_w)
-    }
-}
-
-pub fn status_panel_columns(avail_w: f32) -> usize {
-    if !avail_w.is_finite() || avail_w < 640.0 {
-        2
-    } else if avail_w >= 1460.0 {
-        7
-    } else {
-        4
-    }
-}
-
-pub fn legend_column_count(avail_w: f32) -> usize {
-    if !avail_w.is_finite() || avail_w < 580.0 {
-        1
-    } else if avail_w >= 980.0 {
-        5
-    } else {
-        2
     }
 }
 
@@ -402,6 +338,25 @@ pub fn orphan_provider_ids(cards: &[CardSpec], buckets: &[Bucket]) -> Vec<String
     ids.into_iter().collect()
 }
 
+/// Where the hover card goes: beside the row when it fits, else under (or
+/// over) it, inside the window.
+pub fn hover_card_pos(anchor: egui::Rect, size: egui::Vec2, screen: egui::Rect) -> egui::Pos2 {
+    let m = 8.0;
+    let (x, y) = if anchor.right() + m + size.x <= screen.right() - m {
+        (anchor.right() + m, anchor.top() - m)
+    } else if anchor.left() - m - size.x >= screen.left() + m {
+        (anchor.left() - m - size.x, anchor.top() - m)
+    } else if anchor.bottom() + 4.0 + size.y <= screen.bottom() - m {
+        (screen.right() - m - size.x, anchor.bottom() + 4.0)
+    } else {
+        (screen.right() - m - size.x, anchor.top() - 4.0 - size.y)
+    };
+    egui::pos2(
+        x.clamp(screen.left() + m, (screen.right() - m - size.x).max(screen.left() + m)),
+        y.clamp(screen.top() + m, (screen.bottom() - m - size.y).max(screen.top() + m)),
+    )
+}
+
 pub struct LlmQuotaApp {
     handle: WorkerHandle,
     prefs_path: Option<PathBuf>,
@@ -421,10 +376,18 @@ pub struct LlmQuotaApp {
     drag_key: Option<String>,
     card_rects: HashMap<String, egui::Rect>,
     version_label: String,
+    logos: LogoFetcher,
+    logo_tex: HashMap<String, egui::TextureHandle>,
+    /// The compact-list row whose full card is showing, and the row's rect.
+    hover: Option<(String, egui::Rect)>,
+    hover_left_at: Option<Instant>,
+    hover_card_rect: Option<egui::Rect>,
+    /// The theme last applied (None until the first frame).
+    light: Option<bool>,
 }
 
 impl LlmQuotaApp {
-    pub fn new(handle: WorkerHandle, prefs_path: Option<PathBuf>) -> Self {
+    pub fn new(handle: WorkerHandle, prefs_path: Option<PathBuf>, base_url: String) -> Self {
         let prefs = prefs_path.as_deref().map(prefs::load).unwrap_or_default();
         Self {
             handle,
@@ -445,6 +408,12 @@ impl LlmQuotaApp {
             drag_key: None,
             card_rects: HashMap::new(),
             version_label: app_version_label(),
+            logos: LogoFetcher::new(base_url),
+            logo_tex: HashMap::new(),
+            hover: None,
+            hover_left_at: None,
+            hover_card_rect: None,
+            light: None,
         }
     }
 
@@ -496,7 +465,13 @@ impl LlmQuotaApp {
             &d.cards,
             now_epoch(),
         );
-        self.groups = groups;
+        // Cards with no usable window sit at the bottom, or leave if asked.
+        let (live, dead): (Vec<CardGroup>, Vec<CardGroup>) =
+            groups.into_iter().partition(|g| !compact::fully_unavailable(g));
+        self.groups = live;
+        if !self.prefs.hide_unavailable {
+            self.groups.extend(dead);
+        }
     }
 
     fn set_sort_mode(&mut self, mode: SortMode) {
@@ -505,11 +480,6 @@ impl LlmQuotaApp {
             self.save_prefs();
             self.rebuild_groups();
         }
-    }
-
-    fn toggle_density(&mut self) {
-        self.prefs.compact = !self.prefs.compact;
-        self.save_prefs();
     }
 
     fn drain_events(&mut self) {
@@ -544,25 +514,18 @@ impl LlmQuotaApp {
         }
     }
 
-    fn draw_header(&mut self, ui: &mut egui::Ui, content_w: f32) {
+    fn draw_header(&mut self, ui: &mut egui::Ui, _content_w: f32) {
         let mut next_view: Option<View> = None;
-        let mut next_sort: Option<SortMode> = None;
-        let mut do_refresh = false;
-        let mut do_density = false;
-        let mut menu_cmd: Option<Command> = None;
+        let mut toggle_layout = false;
+        let mut action: Option<SettingsAction> = None;
 
         let card_count = self.snapshot.as_ref().map(|d| d.cards.len()).unwrap_or(0);
-        let default_refresh_seconds = self
-            .snapshot
-            .as_ref()
-            .and_then(|d| d.pulse_settings.as_ref())
-            .map(|p| p.settings.refresh_seconds)
-            .unwrap_or(20);
         let source = self
             .snapshot
             .as_ref()
             .map(|d| d.state.source.as_str())
-            .filter(|s| !s.is_empty());
+            .filter(|s| !s.is_empty())
+            .unwrap_or("");
         let generated_at = self
             .snapshot
             .as_ref()
@@ -572,269 +535,431 @@ impl LlmQuotaApp {
             self.last_fetch_at
                 .map(|t| t.elapsed().as_secs().min(i64::MAX as u64) as i64),
         );
-        let state_str = time_since_rfc3339(generated_at, now_epoch());
+        let mut footer = vec![format!(
+            "LLMQuota {} · {}",
+            self.version_label,
+            if source == "mock" { "mock data" } else { "live data" }
+        )];
+        footer.push(match time_since_rfc3339(generated_at, now_epoch()) {
+            Some(st) => format!("fetched {fetched_str} · state {st}"),
+            None => format!("fetched {fetched_str}"),
+        });
+        let default_pulse = PulseSettingsView::default();
+        let list = self.prefs.list_layout();
 
-        let draw_left = |ui: &mut egui::Ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(10.0, 6.0);
-                let logo_frame = egui::Frame::default()
-                    .corner_radius(egui::CornerRadius::same(8))
-                    .inner_margin(egui::Margin::symmetric(6, 4))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            let (icon_rect, _) = ui.allocate_exact_size(
-                                egui::vec2(28.0, 28.0),
-                                egui::Sense::hover(),
-                            );
-                            theme::draw_threadbull_logo(ui, icon_rect);
-                            ui.vertical(|ui| {
-                                ui.spacing_mut().item_spacing.y = 0.0;
-                                ui.label(
-                                    egui::RichText::new("LLMQuota")
-                                        .font(theme::semibold_font(20.0))
-                                        .color(theme::ZINC_100),
-                                );
-                                ui.label(
-                                    egui::RichText::new("by Threadbull")
-                                        .font(theme::semibold_font(12.0))
-                                        .color(theme::ZINC_400),
-                                );
-                            });
-                        });
-                    });
-                let logo_resp = ui
-                    .interact(
-                        logo_frame.response.rect,
-                        ui.id().with("threadbull_logo"),
-                        egui::Sense::click(),
-                    )
-                    .on_hover_text("Threadbull — threadbull.com");
-                if logo_resp.hovered() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                }
-                if logo_resp.clicked() {
-                    let _ = open_url_detached("https://threadbull.com");
-                }
-
-                theme::draw_pill_chip(
-                    ui,
-                    &self.version_label,
-                    egui::Color32::TRANSPARENT,
-                    theme::SURFACE_600,
-                    theme::ZINC_400,
-                    theme::mono_font(10.0),
-                    Some("Dashboard version"),
-                );
-
-                if let Some(src) = source {
-                    if src == "mock" {
-                        theme::draw_pill_chip(
-                            ui,
-                            "🧪 mock data",
-                            egui::Color32::from_rgba_unmultiplied(0x3F, 0x3F, 0x46, 102),
-                            egui::Color32::from_rgba_unmultiplied(0x52, 0x52, 0x5B, 128),
-                            theme::ZINC_300,
-                            egui::FontId::proportional(12.0),
-                            Some("Mock data — no provider was scraped for this snapshot"),
-                        );
-                    } else {
-                        theme::draw_pill_chip(
-                            ui,
-                            "● live",
-                            egui::Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 38),
-                            egui::Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 102),
-                            theme::EMERALD_300,
-                            egui::FontId::proportional(12.0),
-                            Some("Live data scraped from the provider APIs"),
-                        );
-                    }
-                }
-            });
-            ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new(
-                    "One card per subscription · cards are JSON specifications · drag a card to set your own order",
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (icon_rect, icon_resp) =
+                ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
+            theme::draw_threadbull_logo(ui, icon_rect);
+            let title = ui.add(
+                egui::Label::new(
+                    egui::RichText::new("LLMQuota")
+                        .font(theme::semibold_font(14.0))
+                        .color(theme::ZINC_100()),
                 )
-                .size(14.0)
-                .color(theme::ZINC_400),
+                .sense(egui::Sense::click()),
             );
-        };
+            let logo_hovered = icon_resp.hovered() || title.hovered();
+            if logo_hovered {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if icon_resp.clicked() || title.clicked() {
+                let _ = open_url_detached("https://threadbull.com");
+            }
+            title.on_hover_text("LLMQuota by Threadbull — threadbull.com");
 
-        let draw_right = |ui: &mut egui::Ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                if theme::web_text_button(
-                    ui,
-                    &format!("Cards ({card_count})"),
-                    self.view == View::Cards,
-                    true,
-                    6,
-                    egui::vec2(12.0, 6.0),
-                    "Card registry — show or hide card specs",
-                )
-                .clicked()
-                {
-                    next_view = Some(View::Cards);
-                }
-                if theme::web_text_button(
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if self.view == View::Dashboard {
+                    if theme::web_text_button(
+                        ui,
+                        "Cards",
+                        false,
+                        true,
+                        6,
+                        egui::vec2(10.0, 5.0),
+                        &format!("Card registry ({card_count}) — show or hide card specs"),
+                    )
+                    .clicked()
+                    {
+                        next_view = Some(View::Cards);
+                    }
+                } else if theme::web_text_button(
                     ui,
                     "Dashboard",
-                    self.view == View::Dashboard,
+                    false,
                     true,
                     6,
-                    egui::vec2(12.0, 6.0),
-                    "Dashboard — every card and its quota windows",
+                    egui::vec2(10.0, 5.0),
+                    "Back to the dashboard",
                 )
                 .clicked()
                 {
                     next_view = Some(View::Dashboard);
                 }
-            });
 
-            if self.view == View::Dashboard {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
+                let pulse_view = self
+                    .snapshot
+                    .as_ref()
+                    .and_then(|d| d.pulse_settings.as_ref())
+                    .unwrap_or(&default_pulse);
+                let local = settings_menu::LocalSettings {
+                    sort_mode: &self.prefs.sort_mode,
+                    has_custom_order: !self.prefs.custom_order.is_empty(),
+                    hide_unavailable: self.prefs.hide_unavailable,
+                    theme: &self.prefs.theme,
+                    footer,
+                };
+                action = settings_menu::settings_menu(ui, pulse_view, self.settings_pending, &local);
 
-                    let default_pulse = PulseSettingsView::default();
-                    let pulse_view = self
-                        .snapshot
-                        .as_ref()
-                        .and_then(|d| d.pulse_settings.as_ref())
-                        .unwrap_or(&default_pulse);
-                    if let Some(cmd) =
-                        settings_menu::global_menu(ui, pulse_view, self.settings_pending)
-                    {
-                        menu_cmd = Some(cmd);
-                    }
-
-                    let density_tip = if self.prefs.compact {
-                        "Comfortable cards — larger cards, 4 per row"
-                    } else {
-                        "Compact cards — narrow cards, more per row"
-                    };
-                    if theme::web_icon_button(
-                        ui,
-                        self.prefs.compact,
-                        true,
-                        density_tip,
-                        |painter, rect, col| {
-                            theme::draw_density_icon(painter, rect, self.prefs.compact, col);
-                        },
-                    )
+                if self.view == View::Dashboard {
+                    let tip = if list { "Show the full cards" } else { "Back to the compact list" };
+                    if theme::web_icon_button(ui, false, true, tip, |painter, rect, col| {
+                        theme::draw_layout_icon(painter, rect, list, col);
+                    })
                     .clicked()
                     {
-                        do_density = true;
+                        toggle_layout = true;
                     }
-
-                    let current_mode = SortMode::from_str_lossy(&self.prefs.sort_mode);
-                    let combo_resp = egui::ComboBox::from_id_salt("sort_mode_combo")
-                        .selected_text(
-                            egui::RichText::new(sort_mode_label(current_mode))
-                                .size(12.0)
-                                .color(theme::ZINC_200),
-                        )
-                        .show_ui(ui, |ui| {
-                            for &mode in available_sort_modes(!self.prefs.custom_order.is_empty()) {
-                                let selected = mode == current_mode;
-                                if ui
-                                    .selectable_label(selected, sort_mode_label(mode))
-                                    .on_hover_text(sort_mode_title(mode))
-                                    .clicked()
-                                {
-                                    next_sort = Some(mode);
-                                }
-                            }
-                        });
-                    combo_resp
-                        .response
-                        .on_hover_text(sort_mode_title(current_mode));
-
-                    let refresh_tip = if self.refreshing {
-                        "Refreshing…"
-                    } else {
-                        "Refresh now — reload quota state from the daemon"
-                    };
-                    if theme::web_icon_button(
-                        ui,
-                        false,
-                        !self.refreshing,
-                        refresh_tip,
-                        theme::draw_refresh_icon,
-                    )
-                    .clicked()
-                    {
-                        do_refresh = true;
-                    }
-                });
-            }
-
-            let time_tip = format!(
-                "Each card auto-refreshes on its own schedule (global default {default_refresh_seconds}s; override per card in its ☰ menu, or change the global defaults in the ☰ next to it)"
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(
-                    egui::RichText::new(fetched_str)
-                        .font(theme::mono_font(12.0))
-                        .color(theme::ZINC_300),
-                )
-                .on_hover_text(&time_tip);
-                ui.label(egui::RichText::new("fetched:").size(12.0).color(theme::ZINC_500))
-                    .on_hover_text(&time_tip);
+                }
             });
-            if let Some(st) = state_str {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.label(
-                        egui::RichText::new(st)
-                            .font(theme::mono_font(12.0))
-                            .color(theme::ZINC_400),
-                    )
-                    .on_hover_text(&time_tip);
-                    ui.label(egui::RichText::new("state:").size(12.0).color(theme::ZINC_500))
-                        .on_hover_text(&time_tip);
-                });
-            }
-        };
-
-        if content_w >= 760.0 {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_max_width((content_w - 300.0).max(260.0));
-                    draw_left(ui);
-                });
-                ui.allocate_ui_with_layout(
-                    egui::vec2(ui.available_width().max(260.0), 0.0),
-                    egui::Layout::top_down(egui::Align::Max),
-                    |ui| draw_right(ui),
-                );
-            });
-        } else {
-            ui.vertical(|ui| {
-                draw_left(ui);
-                ui.add_space(10.0);
-                draw_right(ui);
-            });
-        }
+        });
 
         if let Some(v) = next_view {
             self.view = v;
             if v != View::Dashboard {
                 self.drag_key = None;
             }
+            self.hover = None;
         }
-        if let Some(mode) = next_sort {
-            self.set_sort_mode(mode);
+        if toggle_layout {
+            self.prefs.layout = if list { "cards" } else { "list" }.to_string();
+            self.hover = None;
+            self.save_prefs();
         }
-        if do_density {
-            self.toggle_density();
+        match action {
+            Some(SettingsAction::Server(cmd)) => {
+                self.send_command(cmd);
+            }
+            Some(SettingsAction::Sort(mode)) => self.set_sort_mode(SortMode::from_str_lossy(&mode)),
+            Some(SettingsAction::HideUnavailable(hide)) => {
+                self.prefs.hide_unavailable = hide;
+                self.save_prefs();
+                self.rebuild_groups();
+            }
+            Some(SettingsAction::Theme(t)) => {
+                self.prefs.theme = t;
+                self.save_prefs();
+            }
+            Some(SettingsAction::Reload) if self.send_command(Command::FetchNow) => {
+                self.refreshing = true;
+            }
+            Some(SettingsAction::Reload) => {}
+            None => {}
         }
-        if do_refresh && self.send_command(Command::FetchNow) {
-            self.refreshing = true;
+    }
+
+    /// Follow the Theme setting (System asks the OS through egui).
+    fn apply_theme(&mut self, ctx: &egui::Context) {
+        let light = match self.prefs.theme.as_str() {
+            "light" => true,
+            "dark" => false,
+            _ => ctx.system_theme() == Some(egui::Theme::Light),
+        };
+        if self.light != Some(light) {
+            self.light = Some(light);
+            theme::apply_visuals(ctx, light);
         }
-        if let Some(cmd) = menu_cmd {
+    }
+
+    /// The card's logo texture, once the daemon has sent it.
+    fn logo_texture(&mut self, ctx: &egui::Context, card_id: &str) -> Option<egui::TextureHandle> {
+        if let Some(t) = self.logo_tex.get(card_id) {
+            return Some(t.clone());
+        }
+        let logo = self.logos.take(card_id)?;
+        let image = egui::ColorImage::from_rgba_unmultiplied([logo.width, logo.height], &logo.rgba);
+        let tex = ctx.load_texture(format!("logo-{card_id}"), image, egui::TextureOptions::LINEAR);
+        self.logo_tex.insert(card_id.to_string(), tex.clone());
+        Some(tex)
+    }
+
+    fn draw_empty_state(&self, ui: &mut egui::Ui, content_w: f32) {
+        if self.ready && self.snapshot.is_some() {
+            theme::card_frame(false).show(ui, |ui| {
+                ui.set_width((content_w - 32.0).max(160.0));
+                ui.vertical_centered(|ui| {
+                    ui.add_space(16.0);
+                    ui.label(
+                        egui::RichText::new("No buckets in state.")
+                            .font(theme::semibold_font(14.0))
+                            .color(theme::ZINC_300()),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new("Wait for the next scraper tick, or open Cards to show hidden cards.")
+                            .size(12.0)
+                            .color(theme::ZINC_500()),
+                    );
+                    ui.add_space(16.0);
+                });
+            });
+        }
+    }
+
+    /// The compact list: one row per card, the full card on hover.
+    fn draw_compact_list(&mut self, ui: &mut egui::Ui, content_w: f32) {
+        ui.add_space(8.0);
+        if self.groups.is_empty() {
+            self.hover = None;
+            self.draw_empty_state(ui, content_w);
+            return;
+        }
+        // Textures first (needs &mut self), then draw from the snapshot.
+        let ctx = ui.ctx().clone();
+        let logos: Vec<Option<egui::TextureHandle>> = self
+            .groups
+            .clone()
+            .iter()
+            .map(|g| self.logo_texture(&ctx, &g.provider))
+            .collect();
+        let Some(d) = self.snapshot.as_ref() else {
+            return;
+        };
+        let spec_by_id: HashMap<&str, &CardSpec> = d.cards.iter().map(|c| (c.id.as_str(), c)).collect();
+        let models_by_key: HashMap<String, &ProviderModels> = d
+            .state
+            .provider_models
+            .iter()
+            .map(|pm| (pulse_key(&pm.provider, pm.account.as_deref()), pm))
+            .collect();
+        let pulse_by_key: HashMap<String, &UsagePulseProvider> = d
+            .state
+            .usage_pulse
+            .as_ref()
+            .map(|up| up.providers.iter().map(|p| (pulse_key(&p.provider, p.account.as_deref()), p)).collect())
+            .unwrap_or_default();
+        let top = d.summary.top_recommendation.as_ref();
+        let default_pulse = PulseSettingsView::default();
+        let pulse_view_settings = d.pulse_settings.as_ref().unwrap_or(&default_pulse);
+        let empty_labels: HashMap<String, String> = HashMap::new();
+        let now = now_epoch();
+        let pointer = ui.input(|i| i.pointer.hover_pos());
+
+        const ROW_H: f32 = 32.0;
+        const SPARK_W: f32 = 72.0;
+        let mut row_hit: Option<(String, egui::Rect)> = None;
+        let mut over_spark = false;
+
+        egui::Frame::default()
+            .fill(theme::SURFACE_850())
+            .stroke(theme::card_border_stroke())
+            .corner_radius(egui::CornerRadius::same(8))
+            .show(ui, |ui| {
+                ui.set_width(content_w);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for (i, g) in self.groups.iter().enumerate() {
+                    let spec = spec_by_id.get(g.provider.as_str()).copied();
+                    let key = pulse_key(&g.provider, g.account.as_deref());
+                    let summary = compact::row_summary(spec, g, now);
+                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(content_w, ROW_H), egui::Sense::click());
+                    let painter = ui.painter_at(rect);
+                    let highlighted = self.hover.as_ref().is_some_and(|(k, _)| k == &g.key);
+                    if highlighted {
+                        painter.rect_filled(rect, egui::CornerRadius::ZERO, theme::SURFACE_800());
+                    }
+                    if i > 0 {
+                        painter.hline(rect.x_range(), rect.top(), egui::Stroke::new(1.0_f32, theme::SURFACE_700()));
+                    }
+                    let fade = |c: egui::Color32| if summary.unavailable { c.gamma_multiply(0.6) } else { c };
+
+                    // Logo (or a letter tile).
+                    let logo_rect = egui::Rect::from_center_size(
+                        egui::pos2(rect.left() + 18.0, rect.center().y),
+                        egui::vec2(16.0, 16.0),
+                    );
+                    let label = spec.map(|s| s.label.as_str()).filter(|l| !l.is_empty()).unwrap_or(g.sort_label.as_str());
+                    match &logos[i] {
+                        Some(tex) => {
+                            painter.image(
+                                tex.id(),
+                                logo_rect,
+                                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                fade(egui::Color32::WHITE),
+                            );
+                        }
+                        None => {
+                            painter.rect_filled(logo_rect, egui::CornerRadius::same(4), fade(theme::SURFACE_600()));
+                            painter.text(
+                                logo_rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                label.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default(),
+                                theme::semibold_font(9.0),
+                                fade(theme::ZINC_200()),
+                            );
+                        }
+                    }
+
+                    // Values, right to left.
+                    let mut x = rect.right() - 10.0;
+                    let cy = rect.center().y;
+                    let values_left_min = rect.right() - 10.0 - 104.0;
+                    if summary.values.is_empty() {
+                        let text = if summary.unavailable { "unavailable" } else { "—" };
+                        let r = painter.text(egui::pos2(x, cy), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(11.0), theme::ZINC_500());
+                        x = r.left();
+                    }
+                    let mut titles = Vec::new();
+                    for v in summary.values.iter().rev() {
+                        let col = match v.tone {
+                            compact::RowTone::Normal => theme::ZINC_100(),
+                            compact::RowTone::Warn => theme::AMBER_300(),
+                            compact::RowTone::Danger => palette::rgb(0xF8, 0x71, 0x71),
+                            compact::RowTone::Money => theme::BLUE_300(),
+                        };
+                        let r = painter.text(egui::pos2(x, cy), egui::Align2::RIGHT_CENTER, &v.text, theme::mono_font(12.0), fade(col));
+                        x = r.left() - 2.0;
+                        if !v.tag.is_empty() {
+                            let r = painter.text(egui::pos2(x, cy + 1.0), egui::Align2::RIGHT_CENTER, &v.tag, theme::mono_font(10.0), theme::ZINC_500());
+                            x = r.left();
+                        }
+                        x -= 8.0;
+                        titles.push(v.title.clone());
+                    }
+                    let values_left = x.min(values_left_min);
+
+                    // Sparkline, then the name in what is left.
+                    let spark_rect = egui::Rect::from_center_size(
+                        egui::pos2(values_left - 4.0 - SPARK_W / 2.0, cy),
+                        egui::vec2(SPARK_W, 20.0),
+                    );
+                    if let Some(p) = pulse_by_key.get(&key) {
+                        let (view_seconds, refresh_note) = pulse_view_and_note(&g.provider, d.pulse_settings.as_ref());
+                        let pv = select_pulse_view(p, view_seconds);
+                        let labels = models_by_key.get(&key).map(|m| &m.catalog_labels).unwrap_or(&empty_labels);
+                        let mut child = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(spark_rect)
+                                .layout(egui::Layout::left_to_right(egui::Align::Center))
+                                .id_salt(("spark", &g.key)),
+                        );
+                        pulse_widget::draw_sparkline(&mut child, &pv, &refresh_note, labels);
+                    }
+                    let name_left = logo_rect.right() + 8.0;
+                    let name_rect = egui::Rect::from_min_max(
+                        egui::pos2(name_left, rect.top()),
+                        egui::pos2((spark_rect.left() - 6.0).max(name_left), rect.bottom()),
+                    );
+                    let np = ui.painter_at(name_rect);
+                    let r = np.text(egui::pos2(name_left, cy), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(12.0), fade(theme::ZINC_200()));
+                    let mut nx = r.right();
+                    if let Some(a) = g.account.as_deref().filter(|a| !a.is_empty()) {
+                        let r = np.text(egui::pos2(nx, cy), egui::Align2::LEFT_CENTER, format!(" · {a}"), egui::FontId::proportional(12.0), theme::ZINC_500());
+                        nx = r.right();
+                    }
+                    if g.all_buckets.iter().any(|b| llmquota_egui::model::is_next_pick(b, top)) {
+                        np.text(egui::pos2(nx + 4.0, cy), egui::Align2::LEFT_CENTER, "★", egui::FontId::proportional(10.0), theme::AMBER_300());
+                    }
+
+                    let in_spark = pointer.is_some_and(|p| spark_rect.contains(p));
+                    if resp.hovered() || resp.clicked() {
+                        if in_spark {
+                            over_spark = true;
+                        } else {
+                            row_hit = Some((g.key.clone(), rect));
+                        }
+                    }
+                    if !titles.is_empty() && resp.hovered() && !in_spark && pointer.is_some_and(|p| p.x >= values_left) {
+                        titles.reverse();
+                        resp.on_hover_text(titles.join("\n"));
+                    }
+                }
+            });
+
+        // Hover card: open on a row, stay while the pointer is on the card or
+        // a menu it opened; close shortly after leaving both.
+        let on_card = self.hover_card_rect.is_some_and(|r| pointer.is_some_and(|p| r.contains(p)));
+        let menu_open = ui.memory(|m| m.any_popup_open());
+        if let Some(hit) = row_hit {
+            self.hover = Some(hit);
+            self.hover_left_at = None;
+        } else if over_spark || (!on_card && !menu_open) {
+            if self.hover.is_some() {
+                let left = *self.hover_left_at.get_or_insert_with(Instant::now);
+                if over_spark || left.elapsed() > Duration::from_millis(180) {
+                    self.hover = None;
+                    self.hover_left_at = None;
+                }
+                ui.ctx().request_repaint_after(Duration::from_millis(50));
+            }
+        } else {
+            self.hover_left_at = None;
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.hover = None;
+        }
+
+        let mut pending_cmds: Vec<Command> = Vec::new();
+        self.hover_card_rect = None;
+        if let Some((hkey, anchor)) = self.hover.clone() {
+            if let Some(g) = self.groups.iter().find(|g| g.key == hkey) {
+                let spec = spec_by_id.get(g.provider.as_str()).copied();
+                let key = pulse_key(&g.provider, g.account.as_deref());
+                let models = models_by_key.get(&key).copied();
+                let screen = ui.ctx().screen_rect();
+                let card_w = 264.0_f32.min(screen.width() - 16.0);
+                let card_h = estimate_card_height(g, spec, models, true, card_w, self.catalog_open.contains(&g.key))
+                    .min(screen.height() - 16.0);
+                let pos = hover_card_pos(anchor, egui::vec2(card_w, card_h), screen);
+                let mut cat_open = self.catalog_open.contains(&g.key);
+                let busy = self.inflight.contains(&g.provider) || self.settings_pending;
+                let pulse_view = pulse_by_key.get(&key).map(|p| {
+                    let (view_seconds, _) = pulse_view_and_note(&g.provider, d.pulse_settings.as_ref());
+                    select_pulse_view(p, view_seconds)
+                });
+                let (_, refresh_note) = pulse_view_and_note(&g.provider, d.pulse_settings.as_ref());
+                let labels = models.map(|m| &m.catalog_labels);
+                let area = egui::Area::new(egui::Id::new("compact_hover_card"))
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(pos)
+                    .show(ui.ctx(), |ui| {
+                        provider_card::draw_card(
+                            ui,
+                            CardView {
+                                group: g,
+                                spec,
+                                top,
+                                models,
+                                compact: true,
+                                width: card_w,
+                                height: card_h,
+                                dragging: false,
+                                drop_target: false,
+                            },
+                            &mut cat_open,
+                            |ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                if let Some(pv) = &pulse_view {
+                                    ui.push_id("pulse", |ui| {
+                                        pulse_widget::draw_sparkline(ui, pv, &refresh_note, labels.unwrap_or(&empty_labels));
+                                    });
+                                }
+                                if let Some(cmd) = settings_menu::card_menu(ui, &g.provider, spec, pulse_view_settings, busy) {
+                                    pending_cmds.push(cmd);
+                                }
+                            },
+                        );
+                    });
+                self.hover_card_rect = Some(area.response.rect);
+                if cat_open {
+                    self.catalog_open.insert(g.key.clone());
+                } else {
+                    self.catalog_open.remove(&g.key);
+                }
+            }
+        }
+        for cmd in pending_cmds {
             self.send_command(cmd);
         }
     }
@@ -846,10 +971,10 @@ impl LlmQuotaApp {
         if !self.ready {
             ui.add_space(12.0);
             egui::Frame::default()
-                .fill(egui::Color32::from_rgba_unmultiplied(0xEF, 0x44, 0x44, 26))
+                .fill(palette::rgba(0xEF, 0x44, 0x44, 26))
                 .stroke(egui::Stroke::new(
                     1.0_f32,
-                    egui::Color32::from_rgba_unmultiplied(0xEF, 0x44, 0x44, 102),
+                    palette::rgba(0xEF, 0x44, 0x44, 102),
                 ))
                 .corner_radius(egui::CornerRadius::same(12))
                 .inner_margin(egui::Margin::same(12))
@@ -859,7 +984,7 @@ impl LlmQuotaApp {
                         ui.label(
                             egui::RichText::new(self.status_text.as_str())
                                 .font(theme::semibold_font(13.0))
-                                .color(theme::RED_300),
+                                .color(theme::RED_300()),
                         );
                         if theme::web_text_button(
                             ui,
@@ -882,7 +1007,7 @@ impl LlmQuotaApp {
                                 "Waiting for LLMQuota data. If the service is not running, it is being started automatically (first scrape can take 30-60s).",
                             )
                             .size(12.0)
-                            .color(theme::ZINC_400),
+                            .color(theme::ZINC_400()),
                         );
                     }
                 });
@@ -896,7 +1021,7 @@ impl LlmQuotaApp {
                     ui.label(
                         egui::RichText::new(self.notice.as_str())
                             .font(theme::mono_font(11.0))
-                            .color(theme::ZINC_300),
+                            .color(theme::ZINC_300()),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::web_text_button(
@@ -925,182 +1050,6 @@ impl LlmQuotaApp {
         }
     }
 
-    fn draw_status_panels(&self, ui: &mut egui::Ui, content_w: f32) {
-        let Some(d) = &self.snapshot else {
-            return;
-        };
-        let s = &d.summary;
-        let spec_by_id: HashMap<&str, &CardSpec> =
-            d.cards.iter().map(|c| (c.id.as_str(), c)).collect();
-
-        let panels: [(&str, usize, &[String], egui::Color32); 7] = [
-            (
-                "Available",
-                s.available.providers.len(),
-                &s.available.providers,
-                theme::ZINC_100,
-            ),
-            (
-                "Paid backup",
-                s.backup.providers.len(),
-                &s.backup.providers,
-                theme::SKY_300,
-            ),
-            (
-                "Critical",
-                s.critical.count.max(0) as usize,
-                &s.critical.providers,
-                theme::AMBER_300,
-            ),
-            (
-                "High",
-                s.high.count.max(0) as usize,
-                &s.high.providers,
-                theme::ORANGE_300,
-            ),
-            (
-                "Cooldown",
-                s.exhausted.count.max(0) as usize,
-                &s.exhausted.providers,
-                theme::RED_300,
-            ),
-            (
-                "Unavailable",
-                s.unavailable.count.max(0) as usize,
-                &s.unavailable.providers,
-                theme::ZINC_400,
-            ),
-            (
-                "Metered",
-                s.metered.count.max(0) as usize,
-                &s.metered.providers,
-                theme::BLUE_300,
-            ),
-        ];
-
-        ui.add_space(16.0);
-        let cols = status_panel_columns(content_w);
-        let gap = 8.0_f32;
-        let col_w = ((content_w - gap * (cols as f32 - 1.0)) / cols as f32).max(130.0);
-        let inner_w = (col_w - 24.0).max(100.0);
-
-        egui::Grid::new("status_stats_grid")
-            .num_columns(cols)
-            .min_col_width(col_w)
-            .max_col_width(col_w)
-            .spacing([gap, gap])
-            .show(ui, |ui| {
-                for (i, &(label, count, providers, accent)) in panels.iter().enumerate() {
-                    let resp = theme::panel_card_frame().show(ui, |ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(inner_w);
-                            ui.set_min_height(72.0);
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    egui::RichText::new(label.to_uppercase())
-                                        .size(10.0)
-                                        .color(theme::ZINC_500),
-                                );
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.label(
-                                            egui::RichText::new(count.to_string())
-                                                .font(theme::mono_semibold_font(18.0))
-                                                .color(accent),
-                                        );
-                                    },
-                                );
-                            });
-                            ui.add_space(6.0);
-                            if providers.is_empty() {
-                                ui.label(
-                                    egui::RichText::new("none")
-                                        .size(11.0)
-                                        .color(theme::ZINC_600),
-                                );
-                            } else {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-                                    for p in providers {
-                                        let spec = spec_by_id.get(p.as_str()).copied();
-                                        let chip_label = spec
-                                            .filter(|c| !c.label.is_empty())
-                                            .map(|c| c.label.as_str())
-                                            .unwrap_or(p.as_str());
-                                        let palette = spec
-                                            .map(|c| c.palette.as_str())
-                                            .unwrap_or("zinc");
-                                        let url = spec.and_then(|c| c.url.as_deref());
-                                        let notes = spec.and_then(|c| c.notes.as_deref());
-                                        theme::draw_provider_chip(
-                                            ui, chip_label, palette, url, notes, true,
-                                        );
-                                    }
-                                });
-                            }
-                        });
-                    });
-                    resp.response.on_hover_text(format!(
-                        "{label}: {}",
-                        plural_word(count, "provider")
-                    ));
-                    if (i + 1) % cols == 0 {
-                        ui.end_row();
-                    }
-                }
-            });
-    }
-
-    fn draw_next_pick(&self, ui: &mut egui::Ui, content_w: f32) {
-        let Some(d) = &self.snapshot else {
-            return;
-        };
-        let Some(top) = &d.summary.top_recommendation else {
-            return;
-        };
-        let provider_label = d
-            .cards
-            .iter()
-            .find(|c| c.id == top.provider)
-            .filter(|c| !c.label.is_empty())
-            .map(|c| c.label.as_str())
-            .unwrap_or(top.provider.as_str());
-        let model_label = if top.display_name.is_empty() {
-            top.model_id.as_str()
-        } else {
-            top.display_name.as_str()
-        };
-
-        ui.add_space(8.0);
-        let resp = theme::panel_card_frame().show(ui, |ui| {
-            ui.set_width((content_w - 24.0).max(200.0));
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
-                ui.label(
-                    egui::RichText::new("NEXT PICK")
-                        .size(10.0)
-                        .color(theme::ZINC_500),
-                );
-                ui.label(
-                    egui::RichText::new(format!("★ {model_label}"))
-                        .font(theme::semibold_font(14.0))
-                        .color(theme::EMERALD_300),
-                );
-                let tail = if top.tier_type != "metered" {
-                    let free = (100.0 - top.capacity.used_pct).max(0.0);
-                    format!("{provider_label} · {} free", fmt_pct(free, 1))
-                } else {
-                    provider_label.to_string()
-                };
-                ui.label(egui::RichText::new(tail).size(11.0).color(theme::ZINC_500));
-            });
-        });
-        resp.response.on_hover_text(
-            "The model the router would pick right now (lowest priority with at least 10% headroom in every cap)",
-        );
-    }
-
     fn draw_dashboard_cards(&mut self, ui: &mut egui::Ui, content_w: f32) {
         ui.add_space(24.0);
         if self.groups.is_empty() {
@@ -1114,7 +1063,7 @@ impl LlmQuotaApp {
                         ui.label(
                             egui::RichText::new("No buckets in state.")
                                 .font(theme::semibold_font(14.0))
-                                .color(theme::ZINC_300),
+                                .color(theme::ZINC_300()),
                         );
                         ui.add_space(4.0);
                         ui.label(
@@ -1122,7 +1071,7 @@ impl LlmQuotaApp {
                                 "Wait for the next scraper tick, run npm run reset-state, or switch to Cards to show hidden cards.",
                             )
                             .size(12.0)
-                            .color(theme::ZINC_500),
+                            .color(theme::ZINC_500()),
                         );
                         ui.add_space(24.0);
                     });
@@ -1151,9 +1100,9 @@ impl LlmQuotaApp {
         let mut stopped_drag = false;
         let mut new_rects: HashMap<String, egui::Rect> = HashMap::with_capacity(self.groups.len());
 
-        let cols = grid_column_count(content_w, self.prefs.compact);
-        let gap = if self.prefs.compact { 12.0 } else { 16.0 };
-        let min_card_w = if self.prefs.compact { 210.0 } else { 280.0 };
+        let cols = grid_column_count(content_w, true);
+        let gap = 12.0;
+        let min_card_w = 210.0;
         let card_w = ((content_w - gap * (cols as f32 - 1.0)) / cols as f32).max(min_card_w);
 
         if let Some(d) = self.snapshot.as_ref() {
@@ -1194,7 +1143,7 @@ impl LlmQuotaApp {
                                 g,
                                 spec,
                                 models,
-                                self.prefs.compact,
+                                true,
                                 card_w,
                                 self.catalog_open.contains(&g.key),
                             )
@@ -1231,7 +1180,7 @@ impl LlmQuotaApp {
                                 spec,
                                 top,
                                 models,
-                                compact: self.prefs.compact,
+                                compact: true,
                                 width: card_w,
                                 height: row_h,
                                 dragging: is_dragging,
@@ -1313,85 +1262,6 @@ impl LlmQuotaApp {
         }
     }
 
-    fn draw_legend(&self, ui: &mut egui::Ui, content_w: f32) {
-        let Some(d) = &self.snapshot else {
-            return;
-        };
-        let default_refresh = d
-            .pulse_settings
-            .as_ref()
-            .map(|p| p.settings.refresh_seconds)
-            .unwrap_or(20);
-        let legend_items: [(StatusKind, egui::Color32); 5] = [
-            (StatusKind::Critical, theme::AMBER_300),
-            (StatusKind::Moderate, theme::EMERALD_300),
-            (StatusKind::Cooldown, theme::RED_300),
-            (StatusKind::Metered, theme::BLUE_300),
-            (StatusKind::Unavailable, theme::ZINC_400),
-        ];
-
-        ui.add_space(32.0);
-        ui.separator();
-        ui.add_space(16.0);
-        ui.label(
-            egui::RichText::new("STATUS LEGEND")
-                .size(12.0)
-                .color(theme::ZINC_500),
-        );
-        ui.add_space(10.0);
-
-        let cols = legend_column_count(content_w);
-        let gap = 12.0_f32;
-        let col_w = ((content_w - gap * (cols as f32 - 1.0)) / cols as f32).max(160.0);
-        let inner_w = (col_w - 24.0).max(136.0);
-
-        egui::Grid::new("legend_grid")
-            .num_columns(cols)
-            .min_col_width(col_w)
-            .max_col_width(col_w)
-            .spacing([gap, gap])
-            .show(ui, |ui| {
-                for (i, &(kind, tone)) in legend_items.iter().enumerate() {
-                    let meta = status_meta(kind);
-                    let resp = theme::panel_card_frame().show(ui, |ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(inner_w);
-                            ui.set_min_height(56.0);
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = 10.0;
-                                ui.label(egui::RichText::new(meta.emoji).size(18.0));
-                                ui.vertical(|ui| {
-                                    ui.label(
-                                        egui::RichText::new(meta.label)
-                                            .font(theme::semibold_font(14.0))
-                                            .color(tone),
-                                    );
-                                    ui.label(
-                                        egui::RichText::new(meta.description)
-                                            .size(12.0)
-                                            .color(theme::ZINC_500),
-                                    );
-                                });
-                            });
-                        });
-                    });
-                    resp.response.on_hover_text(meta.description);
-                    if (i + 1) % cols == 0 {
-                        ui.end_row();
-                    }
-                }
-            });
-
-        ui.add_space(16.0);
-        ui.label(
-            egui::RichText::new(format!(
-                "Per-card auto-refresh (default {default_refresh}s) · routed to lowest routing_priority · token usage read from local CLI logs (Claude Code, Codex, Kimi Code, Qwen)"
-            ))
-            .size(11.0)
-            .color(theme::ZINC_600),
-        );
-    }
-
     fn draw_cards_view(&mut self, ui: &mut egui::Ui, content_w: f32) {
         let mut toggle_req: Option<(String, serde_json::Value)> = None;
 
@@ -1417,7 +1287,7 @@ impl LlmQuotaApp {
                     ui.label(
                         egui::RichText::new("Cards")
                             .font(theme::semibold_font(18.0))
-                            .color(theme::ZINC_100),
+                            .color(theme::ZINC_100()),
                     );
                     ui.label(
                         egui::RichText::new(format!(
@@ -1425,7 +1295,7 @@ impl LlmQuotaApp {
                             plural_word(d.cards.len(), "card")
                         ))
                         .size(11.0)
-                        .color(theme::ZINC_500),
+                        .color(theme::ZINC_500()),
                     );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1454,7 +1324,7 @@ impl LlmQuotaApp {
                         )
                         .italics()
                         .size(11.0)
-                        .color(theme::ZINC_500),
+                        .color(theme::ZINC_500()),
                     );
                 } else if visible.is_empty() {
                     ui.label(
@@ -1464,7 +1334,7 @@ impl LlmQuotaApp {
                         ))
                         .italics()
                         .size(11.0)
-                        .color(theme::ZINC_500),
+                        .color(theme::ZINC_500()),
                     );
                 } else {
                     egui::Grid::new("cards_registry_grid")
@@ -1475,7 +1345,7 @@ impl LlmQuotaApp {
                                 ui.label(
                                     egui::RichText::new(hdr)
                                         .size(10.0)
-                                        .color(theme::ZINC_500),
+                                        .color(theme::ZINC_500()),
                                 );
                             }
                             ui.end_row();
@@ -1504,7 +1374,7 @@ impl LlmQuotaApp {
                                         ui.label(
                                             egui::RichText::new(co)
                                                 .size(11.0)
-                                                .color(theme::ZINC_500),
+                                                .color(theme::ZINC_500()),
                                         );
                                     }
                                 });
@@ -1512,7 +1382,7 @@ impl LlmQuotaApp {
                                 ui.label(
                                     egui::RichText::new(card.id.as_str())
                                         .font(theme::mono_font(11.0))
-                                        .color(theme::ZINC_400),
+                                        .color(theme::ZINC_400()),
                                 );
 
                                 let win_str = if card.windows.is_empty() {
@@ -1523,14 +1393,14 @@ impl LlmQuotaApp {
                                 ui.label(
                                     egui::RichText::new(win_str)
                                         .size(11.0)
-                                        .color(theme::ZINC_400),
+                                        .color(theme::ZINC_400()),
                                 );
 
                                 let src = card.source.as_deref().unwrap_or("shipped");
                                 let src_col = if src == "shipped" {
-                                    theme::SKY_300
+                                    theme::SKY_300()
                                 } else {
-                                    theme::AMBER_300
+                                    theme::AMBER_300()
                                 };
                                 ui.label(
                                     egui::RichText::new(src.to_uppercase())
@@ -1544,9 +1414,9 @@ impl LlmQuotaApp {
                                     .unwrap_or(&[]);
                                 let (state_txt, tone) = card_state_label(card, card_buckets);
                                 let state_col = match tone {
-                                    CardStateTone::Good => theme::EMERALD_300,
+                                    CardStateTone::Good => theme::EMERALD_300(),
                                     CardStateTone::Muted | CardStateTone::ItalicMuted => {
-                                        theme::ZINC_500
+                                        theme::ZINC_500()
                                     }
                                 };
                                 let mut rt =
@@ -1563,27 +1433,27 @@ impl LlmQuotaApp {
                                 let (btn_text, bg, border, fg, tip) = if card.shown {
                                     (
                                         "Hide",
-                                        theme::SURFACE_800,
-                                        theme::SURFACE_700,
-                                        theme::ZINC_300,
+                                        theme::SURFACE_800(),
+                                        theme::SURFACE_700(),
+                                        theme::ZINC_300(),
                                         "Hide this card from the dashboard (stays in this list)",
                                     )
                                 } else {
                                     (
                                         "Show",
-                                        egui::Color32::from_rgba_unmultiplied(
-                                            theme::EMERALD_500.r(),
-                                            theme::EMERALD_500.g(),
-                                            theme::EMERALD_500.b(),
+                                        palette::rgba(
+                                            theme::EMERALD_500().r(),
+                                            theme::EMERALD_500().g(),
+                                            theme::EMERALD_500().b(),
                                             26,
                                         ),
-                                        egui::Color32::from_rgba_unmultiplied(
-                                            theme::EMERALD_500.r(),
-                                            theme::EMERALD_500.g(),
-                                            theme::EMERALD_500.b(),
+                                        palette::rgba(
+                                            theme::EMERALD_500().r(),
+                                            theme::EMERALD_500().g(),
+                                            theme::EMERALD_500().b(),
                                             102,
                                         ),
-                                        theme::EMERALD_300,
+                                        theme::EMERALD_300(),
                                         "Show this card on the dashboard",
                                     )
                                 };
@@ -1623,7 +1493,7 @@ impl LlmQuotaApp {
                     ui.label(
                         egui::RichText::new("PROVIDERS WITH DATA BUT NO CARD")
                             .size(10.0)
-                            .color(theme::ZINC_500),
+                            .color(theme::ZINC_500()),
                     );
                     ui.add_space(4.0);
                     ui.label(
@@ -1631,7 +1501,7 @@ impl LlmQuotaApp {
                             "These buckets still render with a generic card. Create a card to give them a label, palette, console link and declared windows.",
                         )
                         .size(11.0)
-                        .color(theme::ZINC_500),
+                        .color(theme::ZINC_500()),
                     );
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
@@ -1649,7 +1519,7 @@ impl LlmQuotaApp {
                     "Cards are read from config/cards/ (shipped) and data/cards/ (yours); later wins. Changes apply without a restart or UI rebuild.",
                 )
                 .size(10.0)
-                .color(theme::ZINC_600),
+                .color(theme::ZINC_600()),
             );
         } else {
             theme::panel_card_frame().show(ui, |ui| {
@@ -1657,7 +1527,7 @@ impl LlmQuotaApp {
                 ui.label(
                     egui::RichText::new("Waiting for quota state before listing cards...")
                         .size(12.0)
-                        .color(theme::ZINC_400),
+                        .color(theme::ZINC_400()),
                 );
             });
         }
@@ -1671,25 +1541,27 @@ impl LlmQuotaApp {
 impl eframe::App for LlmQuotaApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events();
+        self.apply_theme(ctx);
         ctx.request_repaint_after(Duration::from_millis(500));
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::default().fill(theme::SURFACE_950))
+            .frame(egui::Frame::default().fill(theme::SURFACE_950()))
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         let full_w = ui.available_width();
-                        let min_pad = if full_w >= 328.0 { 24.0 } else { 8.0 };
+                        let list = self.view == View::Dashboard && self.prefs.list_layout();
+                        let min_pad = if list { 8.0 } else if full_w >= 328.0 { 16.0 } else { 8.0 };
                         let avail_inner = (full_w - min_pad * 2.0).max(160.0);
-                        let content_w = if self.prefs.compact {
-                            avail_inner
-                        } else {
-                            avail_inner.min(1500.0)
+                        let content_w = match self.view {
+                            View::Cards => avail_inner.min(1500.0),
+                            View::Dashboard if list => avail_inner.min(440.0),
+                            View::Dashboard => avail_inner,
                         };
                         let side_pad = ((full_w - content_w) * 0.5).max(min_pad);
 
-                        ui.add_space(24.0);
+                        ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.add_space(side_pad);
                             ui.vertical(|ui| {
@@ -1698,16 +1570,12 @@ impl eframe::App for LlmQuotaApp {
                                 self.draw_feedback(ui, content_w);
                                 match self.view {
                                     View::Cards => self.draw_cards_view(ui, content_w),
-                                    View::Dashboard => {
-                                        self.draw_status_panels(ui, content_w);
-                                        self.draw_next_pick(ui, content_w);
-                                        self.draw_dashboard_cards(ui, content_w);
-                                        self.draw_legend(ui, content_w);
-                                    }
+                                    View::Dashboard if list => self.draw_compact_list(ui, content_w),
+                                    View::Dashboard => self.draw_dashboard_cards(ui, content_w),
                                 }
                             });
                         });
-                        ui.add_space(24.0);
+                        ui.add_space(12.0);
                     });
             });
     }
@@ -1764,18 +1632,18 @@ mod tests {
     }
 
     #[test]
-    fn grid_status_and_legend_column_counts() {
+    fn grid_column_counts_and_hover_card_placement() {
         assert_eq!(grid_column_count(1312.0, false), 3);
         assert_eq!(grid_column_count(1312.0, true), 5);
         assert_eq!(grid_column_count(200.0, true), 1);
 
-        assert_eq!(status_panel_columns(500.0), 2);
-        assert_eq!(status_panel_columns(1200.0), 4);
-        assert_eq!(status_panel_columns(1500.0), 7);
-
-        assert_eq!(legend_column_count(400.0), 1);
-        assert_eq!(legend_column_count(700.0), 2);
-        assert_eq!(legend_column_count(1200.0), 5);
+        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1200.0, 800.0));
+        let row = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(400.0, 32.0));
+        let size = egui::vec2(264.0, 300.0);
+        assert_eq!(hover_card_pos(row, size, screen), egui::pos2(508.0, 92.0), "beside the row");
+        let narrow = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(440.0, 800.0));
+        let row = egui::Rect::from_min_size(egui::pos2(8.0, 100.0), egui::vec2(424.0, 32.0));
+        assert_eq!(hover_card_pos(row, size, narrow), egui::pos2(168.0, 136.0), "under the row");
     }
 
     #[test]
@@ -1849,8 +1717,6 @@ mod tests {
 
         let orphans = orphan_provider_ids(&[card], &[b_ok, mk_bucket("zeta", false), mk_bucket("alpha", false)]);
         assert_eq!(orphans, vec!["alpha", "zeta"]);
-        assert_eq!(available_sort_modes(false).len(), 4);
-        assert_eq!(available_sort_modes(true).len(), 5);
     }
 
     #[test]
@@ -1929,7 +1795,7 @@ mod tests {
 
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let (ev_tx, ev_rx) = mpsc::channel();
-        let mut app = LlmQuotaApp::new(WorkerHandle { tx: cmd_tx, rx: ev_rx }, None);
+        let mut app = LlmQuotaApp::new(WorkerHandle { tx: cmd_tx, rx: ev_rx }, None, "http://127.0.0.1:1".into());
 
         // Pending/offline Status unlocks refreshing even when status text repeats.
         app.refreshing = true;

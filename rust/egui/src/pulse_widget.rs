@@ -1,3 +1,4 @@
+use llmquota_egui::palette;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontFamily, FontId, Id, Key, Layout, Margin, Order,
     Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, WidgetInfo, WidgetType,
@@ -27,16 +28,46 @@ const AXIS_LEFT: f32 = 32.0;
 const CHART_W: f32 = SVG_W - AXIS_LEFT - 2.0;
 const CHART_BOTTOM: f32 = CHART_TOP + CHART_H;
 
-const SURFACE_800: Color32 = Color32::from_rgb(0x1B, 0x1F, 0x25);
-const SURFACE_600: Color32 = Color32::from_rgb(0x3A, 0x40, 0x49);
-const GRID_800: Color32 = Color32::from_rgb(0x27, 0x27, 0x2A);
-const AXIS_700: Color32 = Color32::from_rgb(0x3F, 0x3F, 0x46);
-const TICK_600: Color32 = Color32::from_rgb(0x52, 0x52, 0x5B);
-const ZINC_200: Color32 = Color32::from_rgb(0xE4, 0xE4, 0xE7);
-const ZINC_300: Color32 = Color32::from_rgb(0xD4, 0xD4, 0xD8);
-const ZINC_400: Color32 = Color32::from_rgb(0xA1, 0xA1, 0xAA);
-const ZINC_500: Color32 = Color32::from_rgb(0x71, 0x71, 0x7A);
-const ZINC_600: Color32 = Color32::from_rgb(0x52, 0x52, 0x5B);
+#[allow(non_snake_case)]
+fn SURFACE_800() -> Color32 {
+    palette::rgb(0x1B, 0x1F, 0x25)
+}
+#[allow(non_snake_case)]
+fn SURFACE_600() -> Color32 {
+    palette::rgb(0x3A, 0x40, 0x49)
+}
+#[allow(non_snake_case)]
+fn GRID_800() -> Color32 {
+    palette::rgb(0x27, 0x27, 0x2A)
+}
+#[allow(non_snake_case)]
+fn AXIS_700() -> Color32 {
+    palette::rgb(0x3F, 0x3F, 0x46)
+}
+#[allow(non_snake_case)]
+fn TICK_600() -> Color32 {
+    palette::rgb(0x52, 0x52, 0x5B)
+}
+#[allow(non_snake_case)]
+fn ZINC_200() -> Color32 {
+    palette::rgb(0xE4, 0xE4, 0xE7)
+}
+#[allow(non_snake_case)]
+fn ZINC_300() -> Color32 {
+    palette::rgb(0xD4, 0xD4, 0xD8)
+}
+#[allow(non_snake_case)]
+fn ZINC_400() -> Color32 {
+    palette::rgb(0xA1, 0xA1, 0xAA)
+}
+#[allow(non_snake_case)]
+fn ZINC_500() -> Color32 {
+    palette::rgb(0x71, 0x71, 0x7A)
+}
+#[allow(non_snake_case)]
+fn ZINC_600() -> Color32 {
+    palette::rgb(0x52, 0x52, 0x5B)
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct HoverState {
@@ -121,7 +152,7 @@ fn paint_stacked_bars(painter: &egui::Painter, rect: Rect, view: &PulseView, gap
             painter.rect_filled(
                 Rect::from_min_max(Pos2::new(x, seg_top), Pos2::new(x + bar_w, y)),
                 CornerRadius::ZERO,
-                Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                palette::rgb(rgb[0], rgb[1], rgb[2]),
             );
             y = seg_top;
         }
@@ -204,7 +235,7 @@ pub fn draw_sparkline(
             painter.rect_stroke(
                 rect,
                 CornerRadius::same(2),
-                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(0x71, 0x71, 0x7A, 153)),
+                Stroke::new(1.0_f32, palette::rgba(0x71, 0x71, 0x7A, 153)),
                 StrokeKind::Outside,
             );
         }
@@ -250,8 +281,8 @@ pub fn draw_sparkline(
             .interactable(true)
             .show(ui.ctx(), |ui| {
                 egui::Frame::default()
-                    .fill(SURFACE_800)
-                    .stroke(Stroke::new(1.0_f32, SURFACE_600))
+                    .fill(SURFACE_800())
+                    .stroke(Stroke::new(1.0_f32, SURFACE_600()))
                     .corner_radius(CornerRadius::same(8))
                     .inner_margin(Margin::same(POPUP_INNER_PAD))
                     .shadow(ui.style().visuals.popup_shadow)
@@ -297,19 +328,19 @@ fn draw_popup_contents(
         ui.label(
             egui::RichText::new(format!("Tokens / s · last {span_label}"))
                 .size(10.0)
-                .color(ZINC_400),
+                .color(ZINC_400()),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let mut job = LayoutJob::default();
-            append_span(&mut job, "peak ", 10.0, FontFamily::Proportional, ZINC_500);
+            append_span(&mut job, "peak ", 10.0, FontFamily::Proportional, ZINC_500());
             append_span(
                 &mut job,
                 &fmt_rate(view.peak_tok_per_sec),
                 10.0,
                 FontFamily::Monospace,
-                ZINC_300,
+                ZINC_300(),
             );
-            append_span(&mut job, " · √ split", 10.0, FontFamily::Proportional, ZINC_600);
+            append_span(&mut job, " · √ split", 10.0, FontFamily::Proportional, ZINC_600());
             ui.label(job).on_hover_text(
                 "Bar height is total tokens/s on a linear scale to the peak bucket; each bar splits by square-root weight so small output/uncached bands stay visible.",
             );
@@ -331,11 +362,11 @@ fn draw_popup_contents(
                     ui.painter().rect_filled(
                         swatch,
                         CornerRadius::same(2),
-                        Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                        palette::rgb(rgb[0], rgb[1], rgb[2]),
                     );
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(*label).size(10.0).color(ZINC_400),
+                            egui::RichText::new(*label).size(10.0).color(ZINC_400()),
                         )
                         .truncate(),
                     );
@@ -354,8 +385,8 @@ fn draw_popup_contents(
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.add_space(12.0);
                     let mut job = LayoutJob::default();
-                    append_span(&mut job, &fmt_tokens(part), 10.0, FontFamily::Monospace, ZINC_200);
-                    append_span(&mut job, &format!(" {pct}%"), 10.0, FontFamily::Proportional, ZINC_600);
+                    append_span(&mut job, &fmt_tokens(part), 10.0, FontFamily::Monospace, ZINC_200());
+                    append_span(&mut job, &format!(" {pct}%"), 10.0, FontFamily::Proportional, ZINC_600());
                     ui.label(job);
                 });
             }
@@ -366,15 +397,15 @@ fn draw_popup_contents(
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         let mut left = LayoutJob::default();
-        append_span(&mut left, "now ", 10.0, FontFamily::Proportional, ZINC_500);
+        append_span(&mut left, "now ", 10.0, FontFamily::Proportional, ZINC_500());
         append_span(
             &mut left,
             &fmt_rate(view.now_tok_per_sec),
             10.0,
             FontFamily::Monospace,
-            ZINC_300,
+            ZINC_300(),
         );
-        append_span(&mut left, " tok/s", 10.0, FontFamily::Proportional, ZINC_500);
+        append_span(&mut left, " tok/s", 10.0, FontFamily::Proportional, ZINC_500());
         ui.label(left);
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -384,14 +415,14 @@ fn draw_popup_contents(
                 &format!("{span_short} total "),
                 10.0,
                 FontFamily::Proportional,
-                ZINC_500,
+                ZINC_500(),
             );
             append_span(
                 &mut right,
                 &fmt_tokens(view.totals.total),
                 10.0,
                 FontFamily::Monospace,
-                ZINC_300,
+                ZINC_300(),
             );
             ui.label(right);
         });
@@ -399,7 +430,7 @@ fn draw_popup_contents(
 
     if !refresh_note.is_empty() {
         ui.add_space(4.0);
-        ui.label(egui::RichText::new(refresh_note).size(10.0).color(ZINC_600));
+        ui.label(egui::RichText::new(refresh_note).size(10.0).color(ZINC_600()));
     }
 
     let models = top_models(view);
@@ -411,7 +442,7 @@ fn draw_popup_contents(
                 Pos2::new(div_rect.left(), div_rect.top()),
                 Pos2::new(div_rect.right(), div_rect.top()),
             ],
-            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(0x23, 0x27, 0x2E, 153)),
+            Stroke::new(1.0_f32, palette::rgba(0x23, 0x27, 0x2E, 153)),
         );
         ui.add_space(8.0);
 
@@ -430,13 +461,13 @@ fn draw_popup_contents(
                         egui::RichText::new(rate_txt)
                             .size(10.0)
                             .family(FontFamily::Monospace)
-                            .color(ZINC_300),
+                            .color(ZINC_300()),
                     );
                     ui.add_space(8.0);
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.add(
                             egui::Label::new(
-                                egui::RichText::new(label).size(10.0).color(ZINC_400),
+                                egui::RichText::new(label).size(10.0).color(ZINC_400()),
                             )
                             .truncate(),
                         )
@@ -469,19 +500,19 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
             if frac > 0.0 {
                 painter.line_segment(
                     [Pos2::new(ox + AXIS_LEFT, y), Pos2::new(ox + AXIS_LEFT + CHART_W, y)],
-                    Stroke::new(0.75_f32, GRID_800),
+                    Stroke::new(0.75_f32, GRID_800()),
                 );
             }
             painter.line_segment(
                 [Pos2::new(ox + AXIS_LEFT - 3.0, y), Pos2::new(ox + AXIS_LEFT, y)],
-                Stroke::new(0.75_f32, TICK_600),
+                Stroke::new(0.75_f32, TICK_600()),
             );
             painter.text(
                 Pos2::new(ox + AXIS_LEFT - 5.0, y),
                 Align2::RIGHT_CENTER,
                 fmt_axis_tick(view.peak_tok_per_sec * (frac as f64), view.peak_tok_per_sec),
                 FontId::proportional(7.5),
-                ZINC_400,
+                ZINC_400(),
             );
         }
         painter.text(
@@ -489,7 +520,7 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
             Align2::LEFT_CENTER,
             "tok/s",
             FontId::proportional(7.0),
-            ZINC_500,
+            ZINC_500(),
         );
     }
 
@@ -498,12 +529,12 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
         if t.frac > 0.0 && t.frac < 1.0 {
             painter.line_segment(
                 [Pos2::new(x, oy + CHART_TOP), Pos2::new(x, oy + CHART_BOTTOM)],
-                Stroke::new(0.75_f32, GRID_800),
+                Stroke::new(0.75_f32, GRID_800()),
             );
         }
         painter.line_segment(
             [Pos2::new(x, oy + CHART_BOTTOM), Pos2::new(x, oy + CHART_BOTTOM + 2.0)],
-            Stroke::new(0.75_f32, TICK_600),
+            Stroke::new(0.75_f32, TICK_600()),
         );
         let anchor = match t.anchor {
             XTickAnchor::Start => Align2::LEFT_BOTTOM,
@@ -515,7 +546,7 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
             anchor,
             t.label,
             FontId::proportional(8.0),
-            ZINC_500,
+            ZINC_500(),
         );
     }
 
@@ -526,7 +557,7 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
             Pos2::new(ox + AXIS_LEFT, oy + CHART_BOTTOM),
             Pos2::new(ox + AXIS_LEFT + CHART_W, oy + CHART_BOTTOM),
         ],
-        Stroke::new(0.75_f32, AXIS_700),
+        Stroke::new(0.75_f32, AXIS_700()),
     );
 }
 

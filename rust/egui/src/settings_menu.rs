@@ -1,3 +1,4 @@
+use llmquota_egui::palette;
 use eframe::egui;
 use llmquota_egui::client::Command;
 use llmquota_egui::model::{build_card_shown_body, CardSpec, PulseSettingsView};
@@ -15,34 +16,96 @@ const TRIGGER_GAP: f32 = 4.0;
 const TICK_COLUMN_PAD: f32 = 28.0;
 const TEXT_RIGHT_PAD: f32 = 12.0;
 
-const SURFACE_800: egui::Color32 = egui::Color32::from_rgb(0x1B, 0x1F, 0x25);
-const SURFACE_700: egui::Color32 = egui::Color32::from_rgb(0x23, 0x27, 0x2E);
-const SURFACE_600: egui::Color32 = egui::Color32::from_rgb(0x3A, 0x40, 0x49);
-const ZINC_100: egui::Color32 = egui::Color32::from_rgb(0xF4, 0xF4, 0xF5);
-const ZINC_200: egui::Color32 = egui::Color32::from_rgb(0xE4, 0xE4, 0xE7);
-const ZINC_300: egui::Color32 = egui::Color32::from_rgb(0xD4, 0xD4, 0xD8);
-const ZINC_500: egui::Color32 = egui::Color32::from_rgb(0x71, 0x71, 0x7A);
-const ZINC_600: egui::Color32 = egui::Color32::from_rgb(0x52, 0x52, 0x5B);
-const EMERALD_300: egui::Color32 = egui::Color32::from_rgb(0x6E, 0xE7, 0xB7);
+#[allow(non_snake_case)]
+fn SURFACE_800() -> egui::Color32 {
+    palette::rgb(0x1B, 0x1F, 0x25)
+}
+#[allow(non_snake_case)]
+fn SURFACE_700() -> egui::Color32 {
+    palette::rgb(0x23, 0x27, 0x2E)
+}
+#[allow(non_snake_case)]
+fn SURFACE_600() -> egui::Color32 {
+    palette::rgb(0x3A, 0x40, 0x49)
+}
+#[allow(non_snake_case)]
+fn ZINC_100() -> egui::Color32 {
+    palette::rgb(0xF4, 0xF4, 0xF5)
+}
+#[allow(non_snake_case)]
+fn ZINC_200() -> egui::Color32 {
+    palette::rgb(0xE4, 0xE4, 0xE7)
+}
+#[allow(non_snake_case)]
+fn ZINC_300() -> egui::Color32 {
+    palette::rgb(0xD4, 0xD4, 0xD8)
+}
+#[allow(non_snake_case)]
+fn ZINC_500() -> egui::Color32 {
+    palette::rgb(0x71, 0x71, 0x7A)
+}
+#[allow(non_snake_case)]
+fn ZINC_600() -> egui::Color32 {
+    palette::rgb(0x52, 0x52, 0x5B)
+}
+#[allow(non_snake_case)]
+fn EMERALD_300() -> egui::Color32 {
+    palette::rgb(0x6E, 0xE7, 0xB7)
+}
 
-pub fn global_menu(ui: &mut egui::Ui, pulse: &PulseSettingsView, busy: bool) -> Option<Command> {
+/// What the Settings menu asked for: a server write, or a local choice.
+#[derive(Debug)]
+pub enum SettingsAction {
+    Server(Command),
+    Sort(String),
+    HideUnavailable(bool),
+    Theme(String),
+    Reload,
+}
+
+/// The local (per-client) choices the Settings menu shows.
+pub struct LocalSettings<'a> {
+    pub sort_mode: &'a str,
+    pub has_custom_order: bool,
+    pub hide_unavailable: bool,
+    pub theme: &'a str,
+    /// Version, data source and fetch age, shown at the bottom.
+    pub footer: Vec<String>,
+}
+
+const SORT_OPTIONS: [(&str, &str, &str); 5] = [
+    ("alpha", "A→Z", "A→Z — alphabetical by provider label"),
+    ("availability", "Most available", "Most available — highest remaining % on the plan's highest-level window, then metered balance, then unavailable"),
+    ("underutilized", "Most underutilized", "Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable"),
+    ("expiring", "Use it or lose it", "Use it or lose it — least window time left with ≥10% free still to use first, then metered, then low-headroom/unknown-reset, then unavailable"),
+    ("custom", "Custom order", "Your drag-and-drop order"),
+];
+const THEME_OPTIONS: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("dark", "Dark")];
+
+/// The toolbar's Settings (gear) button and its menu.
+pub fn settings_menu(
+    ui: &mut egui::Ui,
+    pulse: &PulseSettingsView,
+    busy: bool,
+    local: &LocalSettings<'_>,
+) -> Option<SettingsAction> {
     let sense = if busy { egui::Sense::hover() } else { egui::Sense::click() };
-    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), sense);
+    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(30.0, 28.0), sense);
     // Derive popup ID from the trigger widget so each menu instance stays independent.
     let popup_id = resp.id.with("popup");
     let open = ui.memory(|m| m.is_popup_open(popup_id));
 
     if ui.is_rect_visible(rect) {
         let hovered = resp.hovered() && !busy;
-        let bg = if hovered || open { SURFACE_700 } else { SURFACE_800 };
+        let bg = if hovered || open { SURFACE_700() } else { SURFACE_800() };
         let fg = if busy {
-            ZINC_500.gamma_multiply(0.4)
+            ZINC_500().gamma_multiply(0.4)
         } else if hovered || open {
-            ZINC_100
+            ZINC_100()
         } else {
-            ZINC_300
+            ZINC_300()
         };
-        let border = if busy { SURFACE_700.gamma_multiply(0.4) } else { SURFACE_700 };
+        let border = if busy { SURFACE_700().gamma_multiply(0.4) } else { SURFACE_700() };
         ui.painter().rect_filled(rect, egui::CornerRadius::same(6), bg);
         ui.painter().rect_stroke(
             rect,
@@ -50,13 +113,7 @@ pub fn global_menu(ui: &mut egui::Ui, pulse: &PulseSettingsView, busy: bool) -> 
             egui::Stroke::new(1.0_f32, border),
             egui::StrokeKind::Inside,
         );
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            if busy { "…" } else { "☰" },
-            egui::FontId::proportional(14.0),
-            fg,
-        );
+        draw_gear(ui.painter(), rect.center(), fg);
     }
 
     if resp.hovered() && !busy {
@@ -65,14 +122,44 @@ pub fn global_menu(ui: &mut egui::Ui, pulse: &PulseSettingsView, busy: bool) -> 
     if resp.clicked() && !busy {
         ui.memory_mut(|m| m.toggle_popup(popup_id));
     }
-    resp = resp.on_hover_text("Global refresh rate, graph view and smart quiet");
+    resp = resp.on_hover_text("Settings: order, theme, refresh, graph view and alerts");
 
     let settings = &pulse.settings;
     let alerts = &settings.alerts;
 
     show_menu_popup(ui, popup_id, &resp, |ui| {
         let mut cmd: Option<Command> = None;
+        let mut action: Option<SettingsAction> = None;
 
+        menu_section(ui, "ORDER");
+        for (mode, label, title) in SORT_OPTIONS {
+            if mode == "custom" && !local.has_custom_order {
+                continue;
+            }
+            if menu_option(ui, label, local.sort_mode == mode, true, false, Some(title)) {
+                action = Some(SettingsAction::Sort(mode.to_string()));
+            }
+        }
+        if menu_option(
+            ui,
+            "Hide unavailable cards",
+            local.hide_unavailable,
+            true,
+            false,
+            Some("Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"),
+        ) {
+            action = Some(SettingsAction::HideUnavailable(!local.hide_unavailable));
+        }
+
+        menu_divider(ui);
+        menu_section(ui, "THEME");
+        for (value, label) in THEME_OPTIONS {
+            if menu_option(ui, label, local.theme == value, true, false, None) {
+                action = Some(SettingsAction::Theme(value.to_string()));
+            }
+        }
+
+        menu_divider(ui);
         menu_section(ui, "GLOBAL REFRESH");
         if let Some(custom) = custom_option(settings.refresh_seconds, &PULSE_REFRESH_OPTIONS) {
             let label = format!("{} (settings.json)", format_pulse_refresh(custom));
@@ -167,8 +254,34 @@ pub fn global_menu(ui: &mut egui::Ui, pulse: &PulseSettingsView, busy: bool) -> 
             cmd = Some(Command::PutSettings(json!({ "alerts": { "toast": !alerts.toast } })));
         }
 
-        cmd
+        menu_divider(ui);
+        if menu_option(
+            ui,
+            "Reload data",
+            false,
+            false,
+            false,
+            Some("Reload quota state from the daemon — use a card's menu → Refresh to re-poll a provider"),
+        ) {
+            action = Some(SettingsAction::Reload);
+        }
+        for line in &local.footer {
+            menu_footer(ui, line);
+        }
+
+        action.or(cmd.map(SettingsAction::Server))
     })
+}
+
+/// A small gear: a ring with eight teeth.
+fn draw_gear(painter: &egui::Painter, c: egui::Pos2, col: egui::Color32) {
+    let stroke = egui::Stroke::new(1.6_f32, col);
+    painter.circle_stroke(c, 3.2, stroke);
+    for i in 0..8 {
+        let a = i as f32 * std::f32::consts::FRAC_PI_4;
+        let d = egui::vec2(a.cos(), a.sin());
+        painter.line_segment([c + d * 4.8, c + d * 6.6], egui::Stroke::new(2.0_f32, col));
+    }
 }
 
 pub fn card_menu(
@@ -186,15 +299,15 @@ pub fn card_menu(
 
     if ui.is_rect_visible(rect) {
         let hovered = resp.hovered() && !busy;
-        let bg = if hovered || open { SURFACE_700 } else { egui::Color32::TRANSPARENT };
+        let bg = if hovered || open { SURFACE_700() } else { egui::Color32::TRANSPARENT };
         let fg = if busy {
-            ZINC_500.gamma_multiply(0.4)
+            ZINC_500().gamma_multiply(0.4)
         } else if hovered || open {
-            ZINC_200
+            ZINC_200()
         } else {
-            ZINC_500
+            ZINC_500()
         };
-        let border = if busy { SURFACE_700.gamma_multiply(0.4) } else { SURFACE_700 };
+        let border = if busy { SURFACE_700().gamma_multiply(0.4) } else { SURFACE_700() };
         ui.painter().rect_filled(rect, egui::CornerRadius::same(4), bg);
         ui.painter().rect_stroke(
             rect,
@@ -398,12 +511,12 @@ fn compute_popup_placement(
     }
 }
 
-fn show_menu_popup(
+fn show_menu_popup<T>(
     ui: &mut egui::Ui,
     popup_id: egui::Id,
     trigger_resp: &egui::Response,
-    add_contents: impl FnOnce(&mut egui::Ui) -> Option<Command>,
-) -> Option<Command> {
+    add_contents: impl FnOnce(&mut egui::Ui) -> Option<T>,
+) -> Option<T> {
     if !ui.memory(|m| m.is_popup_open(popup_id)) {
         return None;
     }
@@ -412,15 +525,15 @@ fn show_menu_popup(
     let prev_height = ui.ctx().data_mut(|d| d.get_temp::<f32>(height_id));
     let placement = compute_popup_placement(trigger_resp.rect, screen_rect, prev_height);
 
-    let mut cmd: Option<Command> = None;
+    let mut cmd: Option<T> = None;
     let area_resp = egui::Area::new(popup_id)
         .order(egui::Order::Foreground)
         .fixed_pos(placement.pos)
         .interactable(true)
         .show(ui.ctx(), |ui| {
             egui::Frame::default()
-                .fill(SURFACE_800)
-                .stroke(egui::Stroke::new(1.0_f32, SURFACE_600))
+                .fill(SURFACE_800())
+                .stroke(egui::Stroke::new(1.0_f32, SURFACE_600()))
                 .corner_radius(egui::CornerRadius::same(6))
                 .inner_margin(egui::Margin::symmetric(0, 4))
                 .shadow(ui.style().visuals.popup_shadow)
@@ -519,14 +632,14 @@ fn menu_option(
 
     if ui.is_rect_visible(rect) {
         if hovered {
-            ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, SURFACE_700);
+            ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, SURFACE_700());
         }
         let mut fg = if active {
-            EMERALD_300
+            EMERALD_300()
         } else if hovered {
-            ZINC_100
+            ZINC_100()
         } else {
-            ZINC_300
+            ZINC_300()
         };
         if disabled {
             fg = fg.gamma_multiply(0.4);
@@ -535,7 +648,7 @@ fn menu_option(
         let right_pad = if show_check { TICK_COLUMN_PAD } else { TEXT_RIGHT_PAD };
         paint_row_text(ui, rect, label, font.clone(), fg, right_pad);
         if active && show_check {
-            let check_fg = if disabled { EMERALD_300.gamma_multiply(0.4) } else { EMERALD_300 };
+            let check_fg = if disabled { EMERALD_300().gamma_multiply(0.4) } else { EMERALD_300() };
             ui.painter().text(
                 egui::pos2(rect.right() - TEXT_RIGHT_PAD, rect.center().y),
                 egui::Align2::RIGHT_CENTER,
@@ -563,7 +676,7 @@ fn menu_section(ui: &mut egui::Ui, title: &str) {
             rect,
             title,
             egui::FontId::proportional(10.0),
-            ZINC_500,
+            ZINC_500(),
             TEXT_RIGHT_PAD,
         );
     }
@@ -576,7 +689,7 @@ fn menu_divider(ui: &mut egui::Ui) {
         ui.painter().hline(
             rect.left()..=rect.right(),
             rect.center().y,
-            egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(0x23, 0x27, 0x2E, 153)),
+            egui::Stroke::new(1.0_f32, palette::rgba(0x23, 0x27, 0x2E, 153)),
         );
     }
     ui.add_space(4.0);
@@ -590,7 +703,7 @@ fn menu_footer(ui: &mut egui::Ui, text: &str) {
             rect,
             text,
             egui::FontId::proportional(10.0),
-            ZINC_600,
+            ZINC_600(),
             TEXT_RIGHT_PAD,
         );
     }

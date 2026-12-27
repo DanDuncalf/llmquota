@@ -1,5 +1,8 @@
 pub mod client;
+pub mod compact;
+pub mod logos;
 pub mod model;
+pub mod palette;
 pub mod prefs;
 pub mod provider_card;
 pub mod pulse;

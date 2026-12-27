@@ -18,16 +18,24 @@ ImGui client.
   needed. `llmquotad` is found next to this executable (`bin/`, a release
   zip and `rust/target/<profile>/` all hold both), or at `--daemon <path>` /
   `LLMQUOTAD`.
-- Renders a dark web-parity dashboard:
-  - Header with Threadbull logo link, version/live/mock badges,
-    `Dashboard | Cards (N)` view switcher, manual **Refresh**, sort selector
-    (`A→Z`, `Most available`, `Most underutilized`, `Use it or lose it`, and
-    `Custom order` once arranged), comfortable/compact density toggle, and
-    global `☰` settings menu.
-  - 7 `StatusStat` summary panels (`Available`, `Paid backup`, `Critical`,
-    `High`, `Cooldown`, `Unavailable`, `Metered`), `NEXT PICK` banner, and
-    `Status legend` footer.
-  - Equal-height-per-row provider cards (one per `(provider, account)`) with
+- Renders the web dashboard's layout, in System, Light or Dark theme:
+  - One-line toolbar: Threadbull logo link, the list/cards **expand** button,
+    **Settings** (gear: order `A→Z` / `Most available` / `Most
+    underutilized` / `Use it or lose it` / `Custom order`, Hide unavailable
+    cards, Theme, global refresh, graph view, smart quiet and alerts, Reload
+    data, version and fetch age) and **Cards**, which the Cards view swaps
+    for **Dashboard**.
+  - The compact list (default): one row per card with the provider's logo
+    (`GET /api/cards/{id}/logo`, decoded with the `png` crate; a letter tile
+    when there is none), name (`★` on the next pick), pulse sparkline with its
+    chart popup, and the 5h + weekly/monthly used % or the metered headline
+    (`src/compact.rs`, mirroring `src/ui/lib/compactRow.ts`; amber from 70%,
+    red from 90%). Hovering a row shows the full card beside it, or under it in
+    a narrow window. Cards with no usable window sit at the bottom, greyed.
+  - Themes: every color is a dark-theme Tailwind shade; `src/palette.rs` swaps
+    each for its mirror shade in the light theme (the web UI's
+    `tailwind.config.js` rule), and egui's own visuals follow.
+  - The card grid (expand): equal-height-per-row narrow cards (one per `(provider, account)`) with
     bounded scrolling body, left status accent stripe, `★ NEXT` golden ring,
     lead status chip, renewal dates, banked reset credits, gradient capacity
     bars with elapsed-clock needles, live countdowns (`reset unknown` honored),
@@ -40,7 +48,7 @@ ImGui client.
   - Drag-and-drop card reordering from the `⠿` handle or header whitespace,
     with grab/grabbing cursor, source dimming, emerald drop-target ring, and
     custom order persistence.
-  - Global and per-card `☰` menus (`PUT /api/settings`, `POST /api/cards/{id}/refresh`,
+  - Settings and per-card `☰` menus (`PUT /api/settings`, `POST /api/cards/{id}/refresh`,
     and `PUT /api/cards/{id}` hide/show) plus the `Cards` registry view with
     search filter and reversible `Show` / `Hide` controls. All writes fetch
     a Bearer token lazily from `GET /api/session`, send no `Origin` header,
@@ -53,7 +61,8 @@ ImGui client.
   the daemon's own rule (`llmquota_core::paths`; in a checkout that is
   `<repo_root>/data/`, as before; `llmquotad --print-data-dir` shows it;
   gitignored, written
-  atomically). Persists `custom_order`, `sort_mode`, and `compact` density across
+  atomically). Persists `custom_order`, `sort_mode`, `layout` (`list` or
+  `cards`), `theme` (`system`, `light`, `dark`) and `hide_unavailable` across
   restarts (falling back to `alpha` if `sort_mode` is `custom` with an empty
   `custom_order`).
 

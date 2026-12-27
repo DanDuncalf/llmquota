@@ -1,0 +1,360 @@
+//! Light and dark themes for the native client, the web UI's way: everything
+//! is drawn with the dark theme's Tailwind colors, and in the light theme
+//! `tone` swaps each one for its mirror shade (100 <-> 900, 300 <-> 700, the
+//! brand surfaces for light greys), keeping alpha. Colors that are not
+//! Tailwind shades (the pulse stacks, black) pass through unchanged.
+//! The table is generated from tailwindcss/colors, like tailwind.config.js.
+
+use eframe::egui::Color32;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static LIGHT: AtomicBool = AtomicBool::new(false);
+
+/// Switch every later `tone` call to the light (true) or dark theme.
+pub fn set_light(light: bool) {
+    LIGHT.store(light, Ordering::Relaxed);
+}
+
+pub fn is_light() -> bool {
+    LIGHT.load(Ordering::Relaxed)
+}
+
+/// (dark rgb, light rgb), sorted by the dark value.
+const MIRROR: &[(u32, u32)] = &[
+    (0x020617, 0xF8FAFC),
+    (0x022C22, 0xECFDF5),
+    (0x0284C7, 0x38BDF8),
+    (0x030712, 0xF9FAFB),
+    (0x0369A1, 0x7DD3FC),
+    (0x042F2E, 0xF0FDFA),
+    (0x047857, 0x6EE7B7),
+    (0x052E16, 0xF0FDF4),
+    (0x059669, 0x34D399),
+    (0x064E3B, 0xD1FAE5),
+    (0x065F46, 0xA7F3D0),
+    (0x06B6D4, 0x06B6D4),
+    (0x075985, 0xBAE6FD),
+    (0x082F49, 0xF0F9FF),
+    (0x083344, 0xECFEFF),
+    (0x0891B2, 0x22D3EE),
+    (0x09090B, 0xFAFAFA),
+    (0x0A0A0A, 0xFAFAFA),
+    (0x0A0C0E, 0xECEEF1),
+    (0x0C0A09, 0xFAFAF9),
+    (0x0C4A6E, 0xE0F2FE),
+    (0x0D9488, 0x2DD4BF),
+    (0x0E1013, 0xF3F4F6),
+    (0x0E7490, 0x67E8F9),
+    (0x0EA5E9, 0x0EA5E9),
+    (0x0F172A, 0xF1F5F9),
+    (0x0F766E, 0x5EEAD4),
+    (0x10B981, 0x10B981),
+    (0x111827, 0xF3F4F6),
+    (0x115E59, 0x99F6E4),
+    (0x134E4A, 0xCCFBF1),
+    (0x14532D, 0xDCFCE7),
+    (0x14B8A6, 0x14B8A6),
+    (0x15181D, 0xFFFFFF),
+    (0x155E75, 0xA5F3FC),
+    (0x15803D, 0x86EFAC),
+    (0x164E63, 0xCFFAFE),
+    (0x166534, 0xBBF7D0),
+    (0x16A34A, 0x4ADE80),
+    (0x171717, 0xF5F5F5),
+    (0x172554, 0xEFF6FF),
+    (0x18181B, 0xF4F4F5),
+    (0x1A2E05, 0xF7FEE7),
+    (0x1B1F25, 0xF5F6F8),
+    (0x1C1917, 0xF5F5F4),
+    (0x1D4ED8, 0x93C5FD),
+    (0x1E1B4B, 0xEEF2FF),
+    (0x1E293B, 0xE2E8F0),
+    (0x1E3A8A, 0xDBEAFE),
+    (0x1E40AF, 0xBFDBFE),
+    (0x1F2937, 0xE5E7EB),
+    (0x22C55E, 0x22C55E),
+    (0x22D3EE, 0x0891B2),
+    (0x23272E, 0xE3E6EA),
+    (0x2563EB, 0x60A5FA),
+    (0x262626, 0xE5E5E5),
+    (0x27272A, 0xE4E4E7),
+    (0x292524, 0xE7E5E4),
+    (0x2DD4BF, 0x0D9488),
+    (0x2E1065, 0xF5F3FF),
+    (0x312E81, 0xE0E7FF),
+    (0x334155, 0xCBD5E1),
+    (0x34D399, 0x059669),
+    (0x365314, 0xECFCCB),
+    (0x3730A3, 0xC7D2FE),
+    (0x374151, 0xD1D5DB),
+    (0x38BDF8, 0x0284C7),
+    (0x3A4049, 0xC9CED5),
+    (0x3B0764, 0xFAF5FF),
+    (0x3B82F6, 0x3B82F6),
+    (0x3F3F46, 0xD4D4D8),
+    (0x3F6212, 0xD9F99D),
+    (0x404040, 0xD4D4D4),
+    (0x422006, 0xFEFCE8),
+    (0x431407, 0xFFF7ED),
+    (0x4338CA, 0xA5B4FC),
+    (0x44403C, 0xD6D3D1),
+    (0x450A0A, 0xFEF2F2),
+    (0x451A03, 0xFFFBEB),
+    (0x475569, 0x94A3B8),
+    (0x4A044E, 0xFDF4FF),
+    (0x4ADE80, 0x16A34A),
+    (0x4B5563, 0x9CA3AF),
+    (0x4C0519, 0xFFF1F2),
+    (0x4C1D95, 0xEDE9FE),
+    (0x4D7C0F, 0xBEF264),
+    (0x4F46E5, 0x818CF8),
+    (0x500724, 0xFDF2F8),
+    (0x525252, 0xA3A3A3),
+    (0x52525B, 0xA1A1AA),
+    (0x57534E, 0xA8A29E),
+    (0x581C87, 0xF3E8FF),
+    (0x5B21B6, 0xDDD6FE),
+    (0x5EEAD4, 0x0F766E),
+    (0x60A5FA, 0x2563EB),
+    (0x6366F1, 0x6366F1),
+    (0x64748B, 0x64748B),
+    (0x65A30D, 0xA3E635),
+    (0x67E8F9, 0x0E7490),
+    (0x6B21A8, 0xE9D5FF),
+    (0x6B7280, 0x6B7280),
+    (0x6D28D9, 0xC4B5FD),
+    (0x6EE7B7, 0x047857),
+    (0x701A75, 0xFAE8FF),
+    (0x713F12, 0xFEF9C3),
+    (0x71717A, 0x71717A),
+    (0x737373, 0x737373),
+    (0x78350F, 0xFEF3C7),
+    (0x78716C, 0x78716C),
+    (0x7C2D12, 0xFFEDD5),
+    (0x7C3AED, 0xA78BFA),
+    (0x7DD3FC, 0x0369A1),
+    (0x7E22CE, 0xD8B4FE),
+    (0x7F1D1D, 0xFEE2E2),
+    (0x818CF8, 0x4F46E5),
+    (0x831843, 0xFCE7F3),
+    (0x84CC16, 0x84CC16),
+    (0x854D0E, 0xFEF08A),
+    (0x86198F, 0xF5D0FE),
+    (0x86EFAC, 0x15803D),
+    (0x881337, 0xFFE4E6),
+    (0x8B5CF6, 0x8B5CF6),
+    (0x92400E, 0xFDE68A),
+    (0x9333EA, 0xC084FC),
+    (0x93C5FD, 0x1D4ED8),
+    (0x94A3B8, 0x475569),
+    (0x991B1B, 0xFECACA),
+    (0x99F6E4, 0x115E59),
+    (0x9A3412, 0xFED7AA),
+    (0x9CA3AF, 0x4B5563),
+    (0x9D174D, 0xFBCFE8),
+    (0x9F1239, 0xFECDD3),
+    (0xA16207, 0xFDE047),
+    (0xA1A1AA, 0x52525B),
+    (0xA21CAF, 0xF0ABFC),
+    (0xA3A3A3, 0x525252),
+    (0xA3E635, 0x65A30D),
+    (0xA5B4FC, 0x4338CA),
+    (0xA5F3FC, 0x155E75),
+    (0xA78BFA, 0x7C3AED),
+    (0xA7F3D0, 0x065F46),
+    (0xA855F7, 0xA855F7),
+    (0xA8A29E, 0x57534E),
+    (0xB45309, 0xFCD34D),
+    (0xB91C1C, 0xFCA5A5),
+    (0xBAE6FD, 0x075985),
+    (0xBBF7D0, 0x166534),
+    (0xBE123C, 0xFDA4AF),
+    (0xBE185D, 0xF9A8D4),
+    (0xBEF264, 0x4D7C0F),
+    (0xBFDBFE, 0x1E40AF),
+    (0xC026D3, 0xE879F9),
+    (0xC084FC, 0x9333EA),
+    (0xC2410C, 0xFDBA74),
+    (0xC4B5FD, 0x6D28D9),
+    (0xC7D2FE, 0x3730A3),
+    (0xCA8A04, 0xFACC15),
+    (0xCBD5E1, 0x334155),
+    (0xCCFBF1, 0x134E4A),
+    (0xCFFAFE, 0x164E63),
+    (0xD1D5DB, 0x374151),
+    (0xD1FAE5, 0x064E3B),
+    (0xD4D4D4, 0x404040),
+    (0xD4D4D8, 0x3F3F46),
+    (0xD6D3D1, 0x44403C),
+    (0xD8B4FE, 0x7E22CE),
+    (0xD946EF, 0xD946EF),
+    (0xD97706, 0xFBBF24),
+    (0xD9F99D, 0x3F6212),
+    (0xDB2777, 0xF472B6),
+    (0xDBEAFE, 0x1E3A8A),
+    (0xDC2626, 0xF87171),
+    (0xDCFCE7, 0x14532D),
+    (0xDDD6FE, 0x5B21B6),
+    (0xE0E7FF, 0x312E81),
+    (0xE0F2FE, 0x0C4A6E),
+    (0xE11D48, 0xFB7185),
+    (0xE2E8F0, 0x1E293B),
+    (0xE4E4E7, 0x27272A),
+    (0xE5E5E5, 0x262626),
+    (0xE5E7EB, 0x1F2937),
+    (0xE7E5E4, 0x292524),
+    (0xE879F9, 0xC026D3),
+    (0xE9D5FF, 0x6B21A8),
+    (0xEA580C, 0xFB923C),
+    (0xEAB308, 0xEAB308),
+    (0xEC4899, 0xEC4899),
+    (0xECFCCB, 0x365314),
+    (0xECFDF5, 0x022C22),
+    (0xECFEFF, 0x083344),
+    (0xEDE9FE, 0x4C1D95),
+    (0xEEF2FF, 0x1E1B4B),
+    (0xEF4444, 0xEF4444),
+    (0xEFF6FF, 0x172554),
+    (0xF0ABFC, 0xA21CAF),
+    (0xF0F9FF, 0x082F49),
+    (0xF0FDF4, 0x052E16),
+    (0xF0FDFA, 0x042F2E),
+    (0xF1F5F9, 0x0F172A),
+    (0xF3E8FF, 0x581C87),
+    (0xF3F4F6, 0x111827),
+    (0xF43F5E, 0xF43F5E),
+    (0xF472B6, 0xDB2777),
+    (0xF4F4F5, 0x18181B),
+    (0xF59E0B, 0xF59E0B),
+    (0xF5D0FE, 0x86198F),
+    (0xF5F3FF, 0x2E1065),
+    (0xF5F5F4, 0x1C1917),
+    (0xF5F5F5, 0x171717),
+    (0xF7FEE7, 0x1A2E05),
+    (0xF87171, 0xDC2626),
+    (0xF8FAFC, 0x020617),
+    (0xF97316, 0xF97316),
+    (0xF9A8D4, 0xBE185D),
+    (0xF9FAFB, 0x030712),
+    (0xFACC15, 0xCA8A04),
+    (0xFAE8FF, 0x701A75),
+    (0xFAF5FF, 0x3B0764),
+    (0xFAFAF9, 0x0C0A09),
+    (0xFAFAFA, 0x09090B),
+    (0xFB7185, 0xE11D48),
+    (0xFB923C, 0xEA580C),
+    (0xFBBF24, 0xD97706),
+    (0xFBCFE8, 0x9D174D),
+    (0xFCA5A5, 0xB91C1C),
+    (0xFCD34D, 0xB45309),
+    (0xFCE7F3, 0x831843),
+    (0xFDA4AF, 0xBE123C),
+    (0xFDBA74, 0xC2410C),
+    (0xFDE047, 0xA16207),
+    (0xFDE68A, 0x92400E),
+    (0xFDF2F8, 0x500724),
+    (0xFDF4FF, 0x4A044E),
+    (0xFECACA, 0x991B1B),
+    (0xFECDD3, 0x9F1239),
+    (0xFED7AA, 0x9A3412),
+    (0xFEE2E2, 0x7F1D1D),
+    (0xFEF08A, 0x854D0E),
+    (0xFEF2F2, 0x450A0A),
+    (0xFEF3C7, 0x78350F),
+    (0xFEF9C3, 0x713F12),
+    (0xFEFCE8, 0x422006),
+    (0xFFE4E6, 0x881337),
+    (0xFFEDD5, 0x7C2D12),
+    (0xFFF1F2, 0x4C0519),
+    (0xFFF7ED, 0x431407),
+    (0xFFFBEB, 0x451A03),
+    (0xFFFFFF, 0x18181B),
+];
+
+fn mirror_key(key: u32) -> Option<u32> {
+    MIRROR.binary_search_by_key(&key, |&(d, _)| d).ok().map(|i| MIRROR[i].1)
+}
+
+/// The light twin of an rgb triple (unchanged when it is no Tailwind shade).
+pub fn mirror_rgb(r: u8, g: u8, b: u8) -> (u8, u8, u8) {
+    let key = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+    mirror_key(key).map_or((r, g, b), |l| ((l >> 16) as u8, (l >> 8) as u8, l as u8))
+}
+
+/// The light theme's twin of a dark-theme color (alpha kept). A translucent
+/// color has lost a little precision to premultiplied alpha, so it matches
+/// the nearest table entry within 3 per channel.
+pub fn mirror(c: Color32) -> Color32 {
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    let (lr, lg, lb) = mirror_rgb(r, g, b);
+    if (lr, lg, lb) != (r, g, b) || a == 255 {
+        return Color32::from_rgba_unmultiplied(lr, lg, lb, a);
+    }
+    let near = |d: u32| {
+        let ch = |shift: u32, v: u8| ((d >> shift) as u8).abs_diff(v) <= 3;
+        ch(16, r) && ch(8, g) && ch(0, b)
+    };
+    match MIRROR.iter().find(|&&(d, _)| near(d)) {
+        Some(&(_, l)) => Color32::from_rgba_unmultiplied((l >> 16) as u8, (l >> 8) as u8, l as u8, a),
+        None => c,
+    }
+}
+
+/// `c` in the current theme.
+pub fn tone(c: Color32) -> Color32 {
+    if is_light() {
+        mirror(c)
+    } else {
+        c
+    }
+}
+
+/// `Color32::from_rgb` in the current theme.
+pub fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    if is_light() {
+        let (r, g, b) = mirror_rgb(r, g, b);
+        Color32::from_rgb(r, g, b)
+    } else {
+        Color32::from_rgb(r, g, b)
+    }
+}
+
+/// `Color32::from_rgba_unmultiplied` in the current theme.
+pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
+    if is_light() {
+        let (r, g, b) = mirror_rgb(r, g, b);
+        Color32::from_rgba_unmultiplied(r, g, b, a)
+    } else {
+        Color32::from_rgba_unmultiplied(r, g, b, a)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mirror_swaps_shades_and_keeps_alpha() {
+        let zinc_100 = Color32::from_rgb(0xF4, 0xF4, 0xF5);
+        assert_eq!(mirror(zinc_100), Color32::from_rgb(0x18, 0x18, 0x1B));
+        let tint = Color32::from_rgba_unmultiplied(0xFC, 0xA5, 0xA5, 64); // red-300 / 25%
+        let [r, g, b, a] = mirror(tint).to_srgba_unmultiplied();
+        assert!(r.abs_diff(0xB9) <= 3 && g.abs_diff(0x1C) <= 3 && b.abs_diff(0x1C) <= 3 && a == 64);
+        assert_eq!(mirror_rgb(0xFC, 0xA5, 0xA5), (0xB9, 0x1C, 0x1C));
+        let orange = Color32::from_rgb(0xE6, 0x9F, 0x00); // pulse stack, not Tailwind
+        assert_eq!(mirror(orange), orange);
+        assert!(MIRROR.windows(2).all(|w| w[0].0 < w[1].0));
+    }
+
+    #[test]
+    fn tone_follows_the_switch() {
+        let white = Color32::WHITE;
+        set_light(false);
+        assert_eq!(tone(white), white);
+        set_light(true);
+        assert_eq!(tone(white), Color32::from_rgb(0x18, 0x18, 0x1B));
+        let [r, g, b, _] = rgba(0x23, 0x27, 0x2E, 153).to_srgba_unmultiplied();
+        assert!(r.abs_diff(0xE3) <= 2 && g.abs_diff(0xE6) <= 2 && b.abs_diff(0xEA) <= 2, "{r} {g} {b}");
+        set_light(false);
+    }
+}

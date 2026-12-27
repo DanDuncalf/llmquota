@@ -8,7 +8,12 @@ use std::path::Path;
 pub struct UiPrefs {
     pub custom_order: Vec<String>,
     pub sort_mode: String,
-    pub compact: bool,
+    /// "list" (the compact list, default) or "cards" (the grid of narrow cards).
+    pub layout: String,
+    /// "system" (default), "light" or "dark".
+    pub theme: String,
+    /// Leave cards with no usable window out of the dashboard.
+    pub hide_unavailable: bool,
 }
 
 impl Default for UiPrefs {
@@ -16,9 +21,21 @@ impl Default for UiPrefs {
         Self {
             custom_order: Vec::new(),
             sort_mode: "alpha".to_string(),
-            compact: false,
+            layout: "list".to_string(),
+            theme: "system".to_string(),
+            hide_unavailable: false,
         }
     }
+}
+
+impl UiPrefs {
+    pub fn list_layout(&self) -> bool {
+        self.layout != "cards"
+    }
+}
+
+fn normalize_choice(value: &str, allowed: &[&str]) -> String {
+    if allowed.contains(&value) { value } else { allowed[0] }.to_string()
 }
 
 fn normalize_sort_mode(mode: &str, has_custom_order: bool) -> String {
@@ -37,6 +54,8 @@ pub fn load(path: &Path) -> UiPrefs {
         return UiPrefs::default();
     };
     prefs.sort_mode = normalize_sort_mode(&prefs.sort_mode, !prefs.custom_order.is_empty());
+    prefs.layout = normalize_choice(&prefs.layout, &["list", "cards"]);
+    prefs.theme = normalize_choice(&prefs.theme, &["system", "light", "dark"]);
     prefs
 }
 
@@ -84,7 +103,9 @@ mod tests {
         let saved = UiPrefs {
             custom_order: vec!["claude:".into(), "openai:".into()],
             sort_mode: "custom".into(),
-            compact: true,
+            layout: "cards".into(),
+            theme: "light".into(),
+            hide_unavailable: true,
         };
         save(&path, &saved).expect("save succeeds");
         assert_eq!(load(&path), saved);
@@ -95,11 +116,17 @@ mod tests {
         let empty_custom = UiPrefs {
             custom_order: Vec::new(),
             sort_mode: "custom".into(),
-            compact: false,
+            ..UiPrefs::default()
         };
         save(&path, &empty_custom).expect("save empty custom");
         let loaded = load(&path);
         assert_eq!(loaded.sort_mode, "alpha");
+
+        // Older files (the `compact` density flag) and unknown values load as defaults.
+        fs::write(&path, r#"{"compact":true,"layout":"wide","theme":"blue"}"#).expect("write old");
+        let old = load(&path);
+        assert!(old.list_layout());
+        assert_eq!(old.theme, "system");
 
         let _ = fs::remove_dir_all(&dir);
     }

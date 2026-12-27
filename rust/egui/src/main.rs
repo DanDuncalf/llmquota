@@ -106,9 +106,9 @@ fn main() -> eframe::Result<()> {
     // Preferences live in the daemon's data folder, resolved the same way
     // (in a checkout that is <repo>/data, where they were before).
     let prefs_path = Some(llmquota_core::paths::Layout::current().data.join("native-egui-ui.json"));
-    let handle = spawn_worker(base_url, daemon, daemon_error);
+    let handle = spawn_worker(base_url.clone(), daemon, daemon_error);
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_inner_size([1360.0, 900.0]),
+        viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]),
         ..Default::default()
     };
     let res = eframe::run_native(
@@ -116,7 +116,7 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             theme::setup_fonts_and_theme(&cc.egui_ctx);
-            Ok(Box::new(app::LlmQuotaApp::new(handle, prefs_path)))
+            Ok(Box::new(app::LlmQuotaApp::new(handle, prefs_path, base_url)))
         }),
     );
     if res.is_err() {

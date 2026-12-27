@@ -1,3 +1,4 @@
+use crate::palette;
 use crate::model::{
     band_fill_stops, bar_elapsed_pct, catalog_source_label, countdown_kind, describe_window,
     display_of, fmt_pct, fmt_tokens, format_credits, format_hms, format_usd, has_plan_buckets,
@@ -15,27 +16,63 @@ use eframe::egui::{
 };
 use std::collections::{BTreeMap, HashSet};
 
-const SURFACE_850: Color32 = Color32::from_rgb(0x15, 0x18, 0x1D);
+#[allow(non_snake_case)]
+fn SURFACE_850() -> Color32 {
+    palette::rgb(0x15, 0x18, 0x1D)
+}
 const SURFACE_700_60: [u8; 4] = [0x23, 0x27, 0x2E, 153];
 const SURFACE_700_50: [u8; 4] = [0x23, 0x27, 0x2E, 128];
 const SURFACE_700_40: [u8; 4] = [0x23, 0x27, 0x2E, 102];
 
-const ZINC_100: Color32 = Color32::from_rgb(0xF4, 0xF4, 0xF5);
-const ZINC_200: Color32 = Color32::from_rgb(0xE4, 0xE4, 0xE7);
-const ZINC_300: Color32 = Color32::from_rgb(0xD4, 0xD4, 0xD8);
-const ZINC_400: Color32 = Color32::from_rgb(0xA1, 0xA1, 0xAA);
-const ZINC_500: Color32 = Color32::from_rgb(0x71, 0x71, 0x7A);
-const ZINC_600: Color32 = Color32::from_rgb(0x52, 0x52, 0x5B);
+#[allow(non_snake_case)]
+fn ZINC_100() -> Color32 {
+    palette::rgb(0xF4, 0xF4, 0xF5)
+}
+#[allow(non_snake_case)]
+fn ZINC_200() -> Color32 {
+    palette::rgb(0xE4, 0xE4, 0xE7)
+}
+#[allow(non_snake_case)]
+fn ZINC_300() -> Color32 {
+    palette::rgb(0xD4, 0xD4, 0xD8)
+}
+#[allow(non_snake_case)]
+fn ZINC_400() -> Color32 {
+    palette::rgb(0xA1, 0xA1, 0xAA)
+}
+#[allow(non_snake_case)]
+fn ZINC_500() -> Color32 {
+    palette::rgb(0x71, 0x71, 0x7A)
+}
+#[allow(non_snake_case)]
+fn ZINC_600() -> Color32 {
+    palette::rgb(0x52, 0x52, 0x5B)
+}
 const ZINC_600_80: [u8; 4] = [0x52, 0x52, 0x5B, 204];
-const ZINC_700: Color32 = Color32::from_rgb(0x3F, 0x3F, 0x46);
+#[allow(non_snake_case)]
+fn ZINC_700() -> Color32 {
+    palette::rgb(0x3F, 0x3F, 0x46)
+}
 
-const AMBER_200: Color32 = Color32::from_rgb(0xFD, 0xE6, 0x8A);
-const AMBER_300: Color32 = Color32::from_rgb(0xFC, 0xD3, 0x4D);
+#[allow(non_snake_case)]
+fn AMBER_200() -> Color32 {
+    palette::rgb(0xFD, 0xE6, 0x8A)
+}
+#[allow(non_snake_case)]
+fn AMBER_300() -> Color32 {
+    palette::rgb(0xFC, 0xD3, 0x4D)
+}
 const AMBER_300_80: [u8; 4] = [0xFC, 0xD3, 0x4D, 204];
 const AMBER_400_70: [u8; 4] = [0xFB, 0xBF, 0x24, 179];
-const EMERALD_300: Color32 = Color32::from_rgb(0x6E, 0xE7, 0xB7);
+#[allow(non_snake_case)]
+fn EMERALD_300() -> Color32 {
+    palette::rgb(0x6E, 0xE7, 0xB7)
+}
 const EMERALD_400_70: [u8; 4] = [0x34, 0xD3, 0x99, 179];
-const BLUE_300: Color32 = Color32::from_rgb(0x93, 0xC5, 0xFD);
+#[allow(non_snake_case)]
+fn BLUE_300() -> Color32 {
+    palette::rgb(0x93, 0xC5, 0xFD)
+}
 
 const FOOTER_HEIGHT: f32 = 26.0;
 
@@ -60,16 +97,16 @@ enum MeteredHeadline {
 }
 
 fn c3(rgb: [u8; 3]) -> Color32 {
-    Color32::from_rgb(rgb[0], rgb[1], rgb[2])
+    palette::rgb(rgb[0], rgb[1], rgb[2])
 }
 
 fn c4([r, g, b, alpha]: [u8; 4]) -> Color32 {
-    SURFACE_850.lerp_to_gamma(Color32::from_rgb(r, g, b), f32::from(alpha) / 255.0)
+    SURFACE_850().lerp_to_gamma(palette::rgb(r, g, b), f32::from(alpha) / 255.0)
 }
 
 fn scale_rgb(rgb: [u8; 3], factor: f32) -> Color32 {
     let scale = |v: u8| ((v as f32 * factor).round().clamp(0.0, 255.0)) as u8;
-    Color32::from_rgb(scale(rgb[0]), scale(rgb[1]), scale(rgb[2]))
+    palette::rgb(scale(rgb[0]), scale(rgb[1]), scale(rgb[2]))
 }
 
 fn non_empty(opt: Option<&str>) -> Option<&str> {
@@ -313,7 +350,7 @@ fn draw_provider_chip(ui: &mut Ui, view: &CardView<'_>) -> Rect {
                     let [r, g, b] = style.text_rgb;
                     let arrow_rt = RichText::new("↗")
                         .size(11.0)
-                        .color(Color32::from_rgba_unmultiplied(r, g, b, 153));
+                        .color(palette::rgba(r, g, b, 153));
                     let arrow_w = text_width(ui, "↗", egui::FontId::proportional(11.0));
                     let label_max_w = (ui.available_width() - arrow_w - 4.0).max(0.0);
                     if label_max_w >= 6.0 {
@@ -377,7 +414,7 @@ fn draw_renewal_line(ui: &mut Ui, r: &ResolvedRenewal, today: NaiveDate) {
             egui::Label::new(
                 RichText::new("⟳")
                     .size(10.0)
-                    .color(if urgent { AMBER_300 } else { ZINC_600 }),
+                    .color(if urgent { AMBER_300() } else { ZINC_600() }),
             )
             .selectable(false),
         );
@@ -385,7 +422,7 @@ fn draw_renewal_line(ui: &mut Ui, r: &ResolvedRenewal, today: NaiveDate) {
             egui::Label::new(
                 RichText::new(if ends { "ends" } else { "renews" })
                     .size(10.0)
-                    .color(ZINC_500),
+                    .color(ZINC_500()),
             )
             .selectable(false),
         );
@@ -393,13 +430,13 @@ fn draw_renewal_line(ui: &mut Ui, r: &ResolvedRenewal, today: NaiveDate) {
             egui::Label::new(
                 RichText::new(format!("{tilde}{date_short}"))
                     .size(10.0)
-                    .color(if urgent { AMBER_200 } else { ZINC_300 }),
+                    .color(if urgent { AMBER_200() } else { ZINC_300() }),
             )
             .selectable(false),
         );
         if let Some(cycle) = non_empty(r.cycle.as_deref()) {
             ui.add(
-                egui::Label::new(RichText::new(format!("· {cycle}")).size(10.0).color(ZINC_600))
+                egui::Label::new(RichText::new(format!("· {cycle}")).size(10.0).color(ZINC_600()))
                     .selectable(false),
             );
         }
@@ -407,7 +444,7 @@ fn draw_renewal_line(ui: &mut Ui, r: &ResolvedRenewal, today: NaiveDate) {
             egui::Label::new(
                 RichText::new(format!("· {rel}"))
                     .size(10.0)
-                    .color(if urgent { c4(AMBER_300_80) } else { ZINC_600 }),
+                    .color(if urgent { c4(AMBER_300_80) } else { ZINC_600() }),
             )
             .selectable(false),
         );
@@ -471,7 +508,7 @@ fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detai
                 let t0 = (5.0 / fill_w).clamp(0.0, 1.0);
                 let t1 = ((fill_w - right_trim) / fill_w).clamp(0.0, 1.0);
                 let lerp = |t: f32| {
-                    Color32::from_rgb(
+                    palette::rgb(
                         (c0.r() as f32 + (c1.r() as f32 - c0.r() as f32) * t).round() as u8,
                         (c0.g() as f32 + (c1.g() as f32 - c0.g() as f32) * t).round() as u8,
                         (c0.b() as f32 + (c1.b() as f32 - c0.b() as f32) * t).round() as u8,
@@ -516,7 +553,7 @@ fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detai
         let mx = (track_rect.left() + track_rect.width() * (el as f32 / 100.0))
             .clamp(track_rect.left(), track_rect.right());
         let mc = c3(marker_color(pct));
-        let shadow = Color32::from_rgba_unmultiplied(0, 0, 0, 200);
+        let shadow = palette::rgba(0, 0, 0, 200);
 
         let hit_rect = Rect::from_min_max(
             Pos2::new(mx - 5.0, track_rect.top() - 6.0),
@@ -588,7 +625,7 @@ fn draw_caption(ui: &mut Ui, caption: Option<&str>, compact: bool) {
         return;
     };
     ui.add_space(2.0);
-    let label = egui::Label::new(RichText::new(cap).size(10.0).color(ZINC_500)).selectable(false);
+    let label = egui::Label::new(RichText::new(cap).size(10.0).color(ZINC_500())).selectable(false);
     let resp = if compact {
         ui.add(label)
     } else {
@@ -616,7 +653,7 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                 |ui| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(val_txt.as_str()).font(num_font).color(BLUE_300),
+                            RichText::new(val_txt.as_str()).font(num_font).color(BLUE_300()),
                         )
                         .selectable(false),
                     );
@@ -624,7 +661,7 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                 |ui, _| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new("PREPAID CREDITS").size(10.0).color(ZINC_500),
+                            RichText::new("PREPAID CREDITS").size(10.0).color(ZINC_500()),
                         )
                         .selectable(false),
                     );
@@ -637,7 +674,7 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                     .map(|p| format!("spent {p}"))
                     .unwrap_or_else(|| "spent".into());
                 ui.add(
-                    egui::Label::new(RichText::new(period).size(11.0).color(ZINC_500))
+                    egui::Label::new(RichText::new(period).size(11.0).color(ZINC_500()))
                         .selectable(false),
                 );
                 ui.add(
@@ -645,14 +682,14 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                         RichText::new(format!(" · {}", format_usd(s_usd)))
                             .size(11.0)
                             .monospace()
-                            .color(ZINC_300),
+                            .color(ZINC_300()),
                     )
                     .selectable(false),
                 );
                 if let Some(cap) = non_empty(caption) {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(format!(" · {cap}")).size(11.0).color(ZINC_600),
+                            RichText::new(format!(" · {cap}")).size(11.0).color(ZINC_600()),
                         )
                         .selectable(false),
                     );
@@ -675,14 +712,14 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                     |ui| {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(val_txt.as_str()).font(num_font).color(BLUE_300),
+                                RichText::new(val_txt.as_str()).font(num_font).color(BLUE_300()),
                             )
                             .selectable(false),
                         );
                     },
                     |ui, _| {
                         ui.add(
-                            egui::Label::new(RichText::new("CREDITS").size(10.0).color(ZINC_500))
+                            egui::Label::new(RichText::new("CREDITS").size(10.0).color(ZINC_500()))
                                 .selectable(false),
                         );
                     },
@@ -702,14 +739,14 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                     |ui| {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(val_txt.as_str()).font(num_font).color(BLUE_300),
+                                RichText::new(val_txt.as_str()).font(num_font).color(BLUE_300()),
                             )
                             .selectable(false),
                         );
                     },
                     |ui, _| {
                         ui.add(
-                            egui::Label::new(RichText::new(tag).size(10.0).color(ZINC_500))
+                            egui::Label::new(RichText::new(tag).size(10.0).color(ZINC_500()))
                                 .selectable(false),
                         );
                     },
@@ -721,7 +758,7 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                     .or_else(|| non_empty(b.notes.as_deref()))
                     .unwrap_or("—");
                 ui.add(
-                    egui::Label::new(RichText::new(text).size(11.0).color(ZINC_400))
+                    egui::Label::new(RichText::new(text).size(11.0).color(ZINC_400()))
                         .selectable(false),
                 );
             }
@@ -750,13 +787,13 @@ fn draw_percent_body(
 
     let reset_unknown = b.capacity.reset_unknown.unwrap_or(false);
     let (hms_txt, c_col, reset_tip) = if reset_unknown {
-        (String::new(), ZINC_500, None)
+        (String::new(), ZINC_500(), None)
     } else {
         let rem = reset_seconds(&b.capacity, now_secs);
         let col = match countdown_kind(rem) {
-            crate::model::CountdownKind::Expired => ZINC_500,
-            crate::model::CountdownKind::Urgent => AMBER_300,
-            crate::model::CountdownKind::Normal => ZINC_300,
+            crate::model::CountdownKind::Expired => ZINC_500(),
+            crate::model::CountdownKind::Urgent => AMBER_300(),
+            crate::model::CountdownKind::Normal => ZINC_300(),
         };
         let tip = non_empty(b.capacity.resets_at.as_deref())
             .and_then(|iso| chrono::DateTime::parse_from_rfc3339(iso).ok())
@@ -779,12 +816,12 @@ fn draw_percent_body(
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.add(
                 egui::Label::new(
-                    RichText::new(pct_txt.as_str()).font(num_font).color(ZINC_100),
+                    RichText::new(pct_txt.as_str()).font(num_font).color(ZINC_100()),
                 )
                 .selectable(false),
             );
             ui.add(
-                egui::Label::new(RichText::new(" % used").size(11.0).color(ZINC_500))
+                egui::Label::new(RichText::new(" % used").size(11.0).color(ZINC_500()))
                     .selectable(false),
             );
         },
@@ -792,13 +829,13 @@ fn draw_percent_body(
             ui.spacing_mut().item_spacing.x = 3.0;
             if reset_unknown {
                 ui.add(
-                    egui::Label::new(RichText::new("reset unknown").size(11.0).color(ZINC_500))
+                    egui::Label::new(RichText::new("reset unknown").size(11.0).color(ZINC_500()))
                         .selectable(false),
                 );
             } else {
                 let draw_resets = |ui: &mut Ui| {
                     ui.add(
-                        egui::Label::new(RichText::new("resets").size(11.0).color(ZINC_500))
+                        egui::Label::new(RichText::new("resets").size(11.0).color(ZINC_500()))
                             .selectable(false),
                     );
                 };
@@ -871,7 +908,7 @@ fn draw_window_row(
             Align::Center,
             |ui| {
                 ui.add(
-                    egui::Label::new(RichText::new(label).size(12.0).color(ZINC_200))
+                    egui::Label::new(RichText::new(label).size(12.0).color(ZINC_200()))
                         .truncate()
                         .selectable(false),
                 )
@@ -883,14 +920,14 @@ fn draw_window_row(
                 let draw_next = |ui: &mut Ui| {
                     draw_chip_box(
                         ui,
-                        Color32::from_rgba_unmultiplied(0xFB, 0xBF, 0x24, 51),
-                        Color32::from_rgba_unmultiplied(0xFB, 0xBF, 0x24, 128),
+                        palette::rgba(0xFB, 0xBF, 0x24, 51),
+                        palette::rgba(0xFB, 0xBF, 0x24, 128),
                         Margin::symmetric(6, 1),
                         Sense::hover(),
                         |ui| {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new("★ NEXT").size(10.5).color(AMBER_200),
+                                    RichText::new("★ NEXT").size(10.5).color(AMBER_200()),
                                 )
                                 .selectable(false),
                             );
@@ -919,7 +956,7 @@ fn draw_window_row(
                     RichText::new(unavailable_reason(b))
                         .size(11.0)
                         .italics()
-                        .color(ZINC_500),
+                        .color(ZINC_500()),
                 )
                 .selectable(false),
             );
@@ -936,7 +973,7 @@ fn draw_window_row(
                     .to_string(),
             };
             ui.add(
-                egui::Label::new(RichText::new(text).size(11.0).color(ZINC_300)).selectable(false),
+                egui::Label::new(RichText::new(text).size(11.0).color(ZINC_300())).selectable(false),
             );
         } else {
             match display_of(spec, b) {
@@ -944,7 +981,7 @@ fn draw_window_row(
                 "note" => {
                     let text = non_empty(b.notes.as_deref()).or(caption).unwrap_or("—");
                     ui.add(
-                        egui::Label::new(RichText::new(text).size(11.0).color(ZINC_400))
+                        egui::Label::new(RichText::new(text).size(11.0).color(ZINC_400()))
                             .selectable(false),
                     );
                 }
@@ -982,7 +1019,7 @@ fn draw_metered_line(
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.add(
-                egui::Label::new(RichText::new(label).size(12.0).color(ZINC_200)).selectable(false),
+                egui::Label::new(RichText::new(label).size(12.0).color(ZINC_200())).selectable(false),
             )
             .on_hover_cursor(CursorIcon::Help)
             .on_hover_text(format!("{label} — {detail}"));
@@ -991,7 +1028,7 @@ fn draw_metered_line(
                 let reason = unavailable_reason(b);
                 ui.add(
                     egui::Label::new(
-                        RichText::new(reason).size(11.0).italics().color(ZINC_500),
+                        RichText::new(reason).size(11.0).italics().color(ZINC_500()),
                     )
                     .truncate()
                     .selectable(false),
@@ -1008,19 +1045,19 @@ fn draw_metered_line(
             };
             if let Some((val, unit)) = stat {
                 ui.add(
-                    egui::Label::new(RichText::new(val).font(stat_font).color(BLUE_300))
+                    egui::Label::new(RichText::new(val).font(stat_font).color(BLUE_300()))
                         .selectable(false),
                 );
                 if let Some(u) = unit {
                     ui.add(
-                        egui::Label::new(RichText::new(u).size(9.0).color(ZINC_500))
+                        egui::Label::new(RichText::new(u).size(9.0).color(ZINC_500()))
                             .selectable(false),
                     );
                 }
                 if let Some(cap) = caption {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(format!("· {cap}")).size(10.0).color(ZINC_500),
+                            RichText::new(format!("· {cap}")).size(10.0).color(ZINC_500()),
                         )
                         .truncate()
                         .selectable(false),
@@ -1030,7 +1067,7 @@ fn draw_metered_line(
             } else {
                 let text = caption.or_else(|| non_empty(b.notes.as_deref())).unwrap_or("—");
                 ui.add(
-                    egui::Label::new(RichText::new(text).size(11.0).color(ZINC_400))
+                    egui::Label::new(RichText::new(text).size(11.0).color(ZINC_400()))
                         .truncate()
                         .selectable(false),
                 );
@@ -1063,7 +1100,7 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
         |ui| {
             ui.add(
                 egui::Label::new(
-                    RichText::new("USAGE LIMIT RESETS").size(10.0).color(ZINC_500),
+                    RichText::new("USAGE LIMIT RESETS").size(10.0).color(ZINC_500()),
                 )
                 .selectable(false),
             );
@@ -1071,14 +1108,14 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
         |ui, _| {
             draw_chip_box(
                 ui,
-                Color32::from_rgba_unmultiplied(0xFB, 0xBF, 0x24, 26),
-                Color32::from_rgba_unmultiplied(0xFB, 0xBF, 0x24, 77),
+                palette::rgba(0xFB, 0xBF, 0x24, 26),
+                palette::rgba(0xFB, 0xBF, 0x24, 77),
                 Margin::symmetric(6, 1),
                 Sense::hover(),
                 |ui| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(chip_txt.as_str()).size(10.0).color(AMBER_200),
+                            RichText::new(chip_txt.as_str()).size(10.0).color(AMBER_200()),
                         )
                         .selectable(false),
                     );
@@ -1143,7 +1180,7 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
             Align::Center,
             |ui| {
                 ui.add(
-                    egui::Label::new(RichText::new(title).size(11.0).color(ZINC_300))
+                    egui::Label::new(RichText::new(title).size(11.0).color(ZINC_300()))
                         .truncate()
                         .selectable(false),
                 )
@@ -1155,7 +1192,7 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
                     ExpiryDisplay::None => {
                         ui.add(
                             egui::Label::new(
-                                RichText::new("expires no expiry").size(11.0).color(ZINC_500),
+                                RichText::new("expires no expiry").size(11.0).color(ZINC_500()),
                             )
                             .selectable(false),
                         )
@@ -1163,7 +1200,7 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
                     }
                     ExpiryDisplay::Raw(s) => {
                         ui.add(
-                            egui::Label::new(RichText::new(s.as_str()).size(11.0).color(ZINC_500))
+                            egui::Label::new(RichText::new(s.as_str()).size(11.0).color(ZINC_500()))
                                 .selectable(false),
                         );
                     }
@@ -1178,7 +1215,7 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
                                 egui::Label::new(
                                     RichText::new(rem_str.as_str())
                                         .size(11.0)
-                                        .color(if *urgent { AMBER_300 } else { ZINC_500 }),
+                                        .color(if *urgent { AMBER_300() } else { ZINC_500() }),
                                 )
                                 .selectable(false),
                             )
@@ -1187,7 +1224,7 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
                         let draw_date = |ui: &mut Ui| {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(date_str.as_str()).size(11.0).color(ZINC_300),
+                                    RichText::new(date_str.as_str()).size(11.0).color(ZINC_300()),
                                 )
                                 .selectable(false),
                             )
@@ -1196,7 +1233,7 @@ fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDa
                         let draw_prefix = |ui: &mut Ui| {
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new("expires ").size(11.0).color(ZINC_500),
+                                    RichText::new("expires ").size(11.0).color(ZINC_500()),
                                 )
                                 .selectable(false),
                             )
@@ -1241,12 +1278,12 @@ fn draw_usage_table(
         Align::Center,
         |ui| {
             ui.add(
-                egui::Label::new(RichText::new("TOKEN USAGE").size(10.0).color(ZINC_500))
+                egui::Label::new(RichText::new("TOKEN USAGE").size(10.0).color(ZINC_500()))
                     .selectable(false),
             );
         },
         |ui, wrapped| {
-            let lbl = egui::Label::new(RichText::new(sub_txt.as_str()).size(10.0).color(ZINC_600))
+            let lbl = egui::Label::new(RichText::new(sub_txt.as_str()).size(10.0).color(ZINC_600()))
                 .selectable(false);
             if wrapped {
                 ui.add(lbl.truncate());
@@ -1270,7 +1307,7 @@ fn draw_usage_table(
             msg.push_str(&format!(" · {note}"));
         }
         let resp = ui.add(
-            egui::Label::new(RichText::new(msg).size(11.0).italics().color(ZINC_500))
+            egui::Label::new(RichText::new(msg).size(11.0).italics().color(ZINC_500()))
                 .truncate()
                 .selectable(false),
         );
@@ -1354,10 +1391,10 @@ fn draw_usage_table(
             ui,
             "MODEL",
             None,
-            ZINC_500,
-            ("1H", Some("Tokens used in the last hour".into()), ZINC_500),
-            ("5H", Some("Tokens used in the last 5 hours".into()), ZINC_500),
-            ("24H", Some("Tokens used in the last 24 hours".into()), ZINC_500),
+            ZINC_500(),
+            ("1H", Some("Tokens used in the last hour".into()), ZINC_500()),
+            ("5H", Some("Tokens used in the last 5 hours".into()), ZINC_500()),
+            ("24H", Some("Tokens used in the last 24 hours".into()), ZINC_500()),
             true,
         );
 
@@ -1370,10 +1407,10 @@ fn draw_usage_table(
                 ui,
                 &label,
                 Some(&u.model),
-                ZINC_300,
-                (&t1, Some(tally_title(&u.windows.h1)), ZINC_400),
-                (&t5, Some(tally_title(&u.windows.h5)), ZINC_300),
-                (&t24, Some(tally_title(&u.windows.h24)), ZINC_200),
+                ZINC_300(),
+                (&t1, Some(tally_title(&u.windows.h1)), ZINC_400()),
+                (&t5, Some(tally_title(&u.windows.h5)), ZINC_300()),
+                (&t24, Some(tally_title(&u.windows.h24)), ZINC_200()),
                 false,
             );
         }
@@ -1393,7 +1430,7 @@ fn draw_usage_table(
                 egui::Label::new(
                     RichText::new(format!("monthly {}: ", monthly.period))
                         .size(11.0)
-                        .color(ZINC_500),
+                        .color(ZINC_500()),
                 )
                 .selectable(false),
             );
@@ -1402,7 +1439,7 @@ fn draw_usage_table(
                     RichText::new(fmt_tokens(monthly.total_tokens))
                         .size(11.0)
                         .monospace()
-                        .color(ZINC_200),
+                        .color(ZINC_200()),
                 )
                 .selectable(false),
             );
@@ -1411,7 +1448,7 @@ fn draw_usage_table(
                     egui::Label::new(
                         RichText::new(format!(" · {}", top_models.join(", ")))
                             .size(11.0)
-                            .color(ZINC_500),
+                            .color(ZINC_500()),
                     )
                     .selectable(false),
                 );
@@ -1439,7 +1476,7 @@ fn draw_usage_table(
         );
         let toggle_resp = ui
             .add(
-                egui::Label::new(RichText::new(toggle_txt).size(11.0).color(ZINC_500))
+                egui::Label::new(RichText::new(toggle_txt).size(11.0).color(ZINC_500()))
                     .selectable(false)
                     .sense(Sense::click()),
             )
@@ -1463,15 +1500,15 @@ fn draw_usage_table(
                     let used = used_keys.contains(&model_key(m));
                     let (bg, border, text) = if used {
                         (
-                            Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 38),
-                            Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 102),
-                            EMERALD_300,
+                            palette::rgba(0x10, 0xB9, 0x81, 38),
+                            palette::rgba(0x10, 0xB9, 0x81, 102),
+                            EMERALD_300(),
                         )
                     } else {
                         (
-                            Color32::from_rgba_unmultiplied(0x3F, 0x3F, 0x46, 77),
-                            Color32::from_rgba_unmultiplied(0x52, 0x52, 0x5B, 102),
-                            ZINC_400,
+                            palette::rgba(0x3F, 0x3F, 0x46, 77),
+                            palette::rgba(0x52, 0x52, 0x5B, 102),
+                            ZINC_400(),
                         )
                     };
                     let chip_resp = draw_chip_box(
@@ -1513,7 +1550,7 @@ fn draw_usage_table(
         if let Some(note) = non_empty(models.note.as_deref()) {
             ui.add_space(6.0);
             ui.add(
-                egui::Label::new(RichText::new(note).size(10.0).color(ZINC_600))
+                egui::Label::new(RichText::new(note).size(10.0).color(ZINC_600()))
                     .selectable(false),
             );
         }
@@ -1608,7 +1645,7 @@ fn draw_footer(ui: &mut Ui, rect: Rect, view: &CardView<'_>) -> Vec<Rect> {
                 egui::Label::new(
                     RichText::new(company_name)
                         .size(10.0)
-                        .color(if prev_hover { ZINC_300 } else { ZINC_600 }),
+                        .color(if prev_hover { ZINC_300() } else { ZINC_600() }),
                 )
                 .truncate()
                 .selectable(false)
@@ -1623,7 +1660,7 @@ fn draw_footer(ui: &mut Ui, rect: Rect, view: &CardView<'_>) -> Vec<Rect> {
         }
     } else {
         let comp_resp = left_ui.add(
-            egui::Label::new(RichText::new(company_name).size(10.0).color(ZINC_600))
+            egui::Label::new(RichText::new(company_name).size(10.0).color(ZINC_600()))
                 .truncate()
                 .selectable(false),
         );
@@ -1646,7 +1683,7 @@ fn draw_footer(ui: &mut Ui, rect: Rect, view: &CardView<'_>) -> Vec<Rect> {
                 egui::Label::new(
                     RichText::new("open console ↗")
                         .size(10.0)
-                        .color(if prev_hover { ZINC_100 } else { ZINC_400 }),
+                        .color(if prev_hover { ZINC_100() } else { ZINC_400() }),
                 )
                 .selectable(false)
                 .sense(Sense::click()),
@@ -1660,7 +1697,7 @@ fn draw_footer(ui: &mut Ui, rect: Rect, view: &CardView<'_>) -> Vec<Rect> {
         }
     } else {
         right_ui.add(
-            egui::Label::new(RichText::new("no console url").size(10.0).color(ZINC_700))
+            egui::Label::new(RichText::new("no console url").size(10.0).color(ZINC_700()))
                 .selectable(false),
         );
     }
@@ -1699,7 +1736,7 @@ pub fn draw_card(
         // Card surface + clipped left accent stripe + next/drop ring
         card_ui
             .painter()
-            .rect_filled(card_rect, CornerRadius::same(12), SURFACE_850);
+            .rect_filled(card_rect, CornerRadius::same(12), SURFACE_850());
 
         let accent_rgb = lead_status
             .map(|s| s.accent_rgb)
@@ -1785,7 +1822,7 @@ pub fn draw_card(
             header_rect.min,
             Pos2::new((header_rect.left() + 14.0).min(header_rect.right()), header_rect.bottom()),
         );
-        let handle_color = if prev_drag_hover || view.dragging { ZINC_300 } else { ZINC_600 };
+        let handle_color = if prev_drag_hover || view.dragging { ZINC_300() } else { ZINC_600() };
         for x in [-2.0, 2.0] {
             for y in [-4.0, 0.0, 4.0] {
                 body_ui.painter().circle_filled(handle_rect.center() + egui::vec2(x, y), 1.15, handle_color);
@@ -1892,7 +1929,7 @@ pub fn draw_card(
                 if let Some(acct) = non_empty(view.group.account.as_deref()) {
                     ui.add_space(4.0);
                     ui.add(
-                        egui::Label::new(RichText::new(acct).size(10.0).color(ZINC_400))
+                        egui::Label::new(RichText::new(acct).size(10.0).color(ZINC_400()))
                             .truncate()
                             .selectable(false),
                     )
@@ -1908,7 +1945,7 @@ pub fn draw_card(
                         egui::Label::new(
                             RichText::new("⟳ renewal date not set")
                                 .size(10.0)
-                                .color(ZINC_600),
+                                .color(ZINC_600()),
                         )
                         .selectable(false),
                     )
@@ -1924,7 +1961,7 @@ pub fn draw_card(
                     };
                     ui.add(
                         egui::Label::new(
-                            RichText::new(msg).size(11.0).italics().color(ZINC_500),
+                            RichText::new(msg).size(11.0).italics().color(ZINC_500()),
                         )
                         .selectable(false),
                     );
