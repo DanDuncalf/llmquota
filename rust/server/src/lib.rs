@@ -33,15 +33,15 @@ pub struct Config {
 }
 
 impl Config {
-    /// `API_HOST`, `API_PORT`, `LLMQUOTA_ROOT`, `LLMQUOTA_DATA` (M1 layout).
+    /// `API_HOST` and `API_PORT`, with root and data from `core::paths`
+    /// (`LLMQUOTA_ROOT` and `LLMQUOTA_DATA` first, as the parity suite sets).
     pub fn from_env() -> Config {
-        let root = std::env::var_os("LLMQUOTA_ROOT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        let data = std::env::var_os("LLMQUOTA_DATA").map(PathBuf::from).unwrap_or_else(|| root.join("data"));
+        let layout = llmquota_core::paths::Layout::current();
         Config {
             host: std::env::var("API_HOST").unwrap_or_else(|_| "127.0.0.1".into()),
-            port: std::env::var("API_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8787),
-            root,
-            data,
+            port: std::env::var("API_PORT").ok().and_then(|p| p.trim().parse().ok()).unwrap_or(8787),
+            root: layout.root,
+            data: layout.data,
         }
     }
 }
