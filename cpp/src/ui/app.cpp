@@ -56,6 +56,7 @@ void App::draw() {
     {
         RightEdge edge(x0 + content_w);
         header(content_w);
+        server_banner(content_w);
         feedback(content_w);
         if (c_.view == View::Cards)
             cards_view(content_w);
@@ -65,6 +66,7 @@ void App::draw() {
             card_grid(content_w);
     }
     ImGui::EndGroup();
+    dialogs();
     vspace(12);
     float bottom = ImGui::GetCursorScreenPos().y;
     // An open pane (Settings) may reach below the list: the window grows for it.
@@ -95,12 +97,15 @@ void App::header(float content_w) {
     tooltip("LLMQuota by Threadbull \xE2\x80\x94 threadbull.com");
     draw_threadbull_logo(dl, ImRect(ImVec2(start.x, start.y + 5), ImVec2(start.x + 18, start.y + 23)), motion.loop, motion.wave);
     draw_text(dl, ImVec2(start.x + 24, start.y + (row_h - title.y) / 2), "LLMQuota", 14.0f, col::zinc100, Face::Bold);
+    // Which server is on screen, with two or more.
+    const float switch_w = switcher(ImVec2(start.x + logo_sz.x + 2, start.y));
     // The one update time on screen: when the scraper last wrote state.json.
     if (auto age = d ? time_since_rfc3339(d->state.generated_at, now_epoch()) : std::nullopt) {
         const std::string upd = "updated " + *age;
         const ImVec2 us = text_size(upd, 10.0f);
-        const ImVec2 up(start.x + logo_sz.x + 2, start.y + (row_h - us.y) / 2 + 1);
-        draw_text(dl, up, upd, 10.0f, col::zinc500);
+        const ImVec2 up(start.x + logo_sz.x + 2 + switch_w, start.y + (row_h - us.y) / 2 + 1);
+        // Left out where it would run under the buttons on the right.
+        if (up.x + us.x < start.x + content_w - 112.0f) draw_text(dl, up, upd, 10.0f, col::zinc500);
         request_frame_after(1.0);
     }
 
@@ -129,15 +134,17 @@ void App::header(float content_w) {
         footer.push_back(std::format("fetched {} \xC2\xB7 state {}", fetched, *st));
     else
         footer.push_back("fetched " + fetched);
-    const LocalSettings local{c_.prefs().sort_mode, !c_.prefs().custom_order.empty(), c_.prefs().hide_unavailable,
-                              c_.prefs().theme, c_.prefs().on_top, std::move(footer)};
-    if (auto action = settings_menu(pulse, c_.settings_pending(), local)) {
+    const LocalSettings local{c_.prefs().sort_mode, !c_.prefs().order().empty(), c_.prefs().hide_unavailable,
+                              c_.prefs().theme, c_.prefs().on_top, std::move(footer), c_.server_rows(), c_.access(),
+                              show_links_};
+    if (auto action = settings_menu(pulse, c_.settings_pending() || c_.read_only(), local)) {
         if (auto* cmd = std::get_if<Command>(&*action)) c_.send(std::move(*cmd));
         else if (auto* sort = std::get_if<act::Sort>(&*action)) c_.set_sort_mode(sort_mode_from(sort->mode));
         else if (auto* hide = std::get_if<act::HideUnavailable>(&*action)) c_.set_hide_unavailable(hide->hide);
         else if (auto* theme = std::get_if<act::Theme>(&*action)) c_.set_theme(theme->theme);
         else if (auto* top = std::get_if<act::OnTop>(&*action)) c_.set_on_top(top->on_top);
         else if (std::holds_alternative<act::Reload>(*action)) c_.send(cmd::FetchNow{});
+        else server_action(std::move(*action));
     }
 
     if (c_.view == View::Dashboard) {
@@ -167,8 +174,13 @@ void App::apply_theme() {
 }
 
 ImTextureData* App::logo_texture(const std::string& card_id) {
-    if (auto it = logo_tex_.find(card_id); it != logo_tex_.end()) return it->second.get();
-    auto logo = logos_.take(card_id);
+    // Textures are kept per server: a switch back shows them again.
+    const std::string server = c_.prefs().active_server;
+    const std::string tex_key = server + "\n" + card_id;
+    if (auto it = logo_tex_.find(tex_key); it != logo_tex_.end()) return it->second.get();
+    auto fetcher = logos_.find(server);
+    if (fetcher == logos_.end()) fetcher = logos_.emplace(server, LogoFetcher(c_.target_base(), c_.target_key())).first;
+    auto logo = fetcher->second.take(card_id);
     if (!logo) return nullptr;
     auto tex = std::make_unique<ImTextureData>();
     tex->Create(ImTextureFormat_RGBA32, logo->width, logo->height);
@@ -176,7 +188,7 @@ ImTextureData* App::logo_texture(const std::string& card_id) {
     tex->UseColors = true;
     tex->SetStatus(ImTextureStatus_WantCreate);
     ImGui::RegisterUserTexture(tex.get());
-    return logo_tex_.emplace(card_id, std::move(tex)).first->second.get();
+    return logo_tex_.emplace(tex_key, std::move(tex)).first->second.get();
 }
 
 void App::empty_state(float content_w) {

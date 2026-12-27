@@ -73,3 +73,50 @@ TEST_CASE("controller: sorting and drag-and-drop order") {
     app.set_hide_unavailable(false);
     CHECK(keys().back() == "orphan:");
 }
+
+TEST_CASE("controller: servers switch the worker, a read-only link never writes, alerts notify once") {
+    WorkerLink link;
+    Controller app(link, std::nullopt);
+    std::vector<std::string> shown;
+    app.notifier = [&](const std::string& t) { shown.push_back(t); };
+    app.init_servers(BaseUrl{"http://127.0.0.1:8787", "127.0.0.1", 8787}, true);
+    CHECK(link.commands->drain().empty());  // this computer: nothing to switch
+
+    app.save_server(Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", "read", {}, {}, ""});
+    auto cmds = link.commands->drain();
+    REQUIRE(cmds.size() == 1);
+    const auto* t = std::get_if<cmd::SetTarget>(&cmds[0]);
+    REQUIRE(t);
+    CHECK(t->base.host == "192.168.0.99");
+    CHECK(t->key == std::optional<std::string>("3QZ7K9M2D4X8V1R6T0N5B2C7HF"));
+    CHECK(app.prefs().active_alias() == "Office");
+    CHECK(app.read_only());
+    CHECK_FALSE(app.send(cmd::PutSettings{Json{{"refresh_seconds", 60}}}));
+    CHECK(app.notice().starts_with("Read-only link: change this on Office"));
+    CHECK(app.access() == nullptr);  // remote access settings are this computer's only
+
+    link.events->push(ev::Remote{std::nullopt, std::string("key_invalid")});
+    app.drain_events();
+    CHECK(app.remote_problem() == std::optional<std::string>("key_invalid"));
+    CHECK(app.server_rows()[1].state == ServerRow::State::KeyProblem);
+    link.events->push(ev::Remote{std::string("admin"), std::nullopt});
+    link.events->push(ev::Snapshot{std::make_shared<const DashboardResponse>(*parse_dashboard(test::kFixture))});
+    app.drain_events();
+    CHECK_FALSE(app.read_only());
+    CHECK(app.prefs().servers[0].role == "admin");
+    CHECK_FALSE(app.remote_problem());
+    const auto alerts = app.snapshot()->alerts.size();
+    CHECK(shown.size() == alerts);
+    if (!shown.empty()) CHECK(shown[0].starts_with("Office: "));
+    link.events->push(ev::Snapshot{std::make_shared<const DashboardResponse>(*parse_dashboard(test::kFixture))});
+    app.drain_events();
+    CHECK(shown.size() == alerts);  // the same alerts don't notify twice
+
+    app.remove_server("s-1");
+    cmds = link.commands->drain();
+    REQUIRE_FALSE(cmds.empty());
+    const auto* back = std::get_if<cmd::SetTarget>(&cmds.back());
+    REQUIRE(back);
+    CHECK_FALSE(back->key);
+    CHECK(app.server_rows().size() == 1);
+}

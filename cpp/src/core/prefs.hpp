@@ -8,6 +8,22 @@
 
 namespace lq {
 
+// A remote llmquota server, added from its link. Holds only that server's
+// own access key, never a provider key.
+struct Server {
+    std::string id;
+    std::string alias;
+    std::string url;   // http://host:port
+    std::string key;
+    std::string role;  // "read" or "admin", as the server last said
+    std::vector<std::string> custom_order;
+    std::vector<std::string> alerts_seen;
+    std::string added_at;
+
+    std::string link() const { return url + "/#key=" + key; }
+    bool operator==(const Server&) const = default;
+};
+
 struct UiPrefs {
     std::vector<std::string> custom_order;
     std::string sort_mode = "alpha";
@@ -18,6 +34,21 @@ struct UiPrefs {
     // Window sizes in points, 0 = the default: the small list's width (its
     // height follows the list), and the full cards' width and height.
     float list_width = 0.0f, cards_width = 0.0f, cards_height = 0.0f;
+    // Remote servers in list order. This computer's server is not listed: it
+    // is always first, keeps custom_order above and needs no key.
+    std::vector<Server> servers;
+    std::string active_server;  // a Server::id, or "" for this computer
+    std::string local_alias;    // "" means "This computer"
+    std::vector<std::string> alerts_seen;  // this computer's, only active ones
+
+    const Server* active() const;
+    Server* active();
+    std::string local_name() const { return local_alias.empty() ? "This computer" : local_alias; }
+    std::string active_alias() const { return active() ? active()->alias : local_name(); }
+    const std::vector<std::string>& order() const { return active() ? active()->custom_order : custom_order; }
+    void set_order(std::vector<std::string> order);
+    // The new alerts among `ids`; only the active ones are remembered.
+    std::vector<std::string> take_new_alerts(const std::vector<std::string>& ids);
 
     bool list_layout() const { return layout != "cards"; }
     bool on_top_now() const { return on_top == "always" || (on_top == "list" && list_layout()); }

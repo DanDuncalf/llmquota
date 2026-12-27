@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -17,6 +18,16 @@
 namespace lq {
 
 enum class View { Dashboard, Cards };
+
+// One row of the server list: this computer (id "") and each added server.
+struct ServerRow {
+    std::string id;
+    std::string alias;
+    std::string address;
+    std::string badge;  // "Admin", "Read-only" or ""
+    bool active = false;
+    enum class State { Idle, Connecting, Connected, KeyProblem } state = State::Idle;
+};
 
 class Controller {
 public:
@@ -50,6 +61,29 @@ public:
     std::optional<std::int64_t> seconds_since_fetch() const;
     const std::string& notice() const { return notice_; }
     void dismiss_notice() { notice_.clear(); }
+    void set_notice(std::string n) { notice_ = std::move(n); }
+
+    // Several servers. `local_base` is this computer's API; `has_local` is
+    // false on a client-only install (no llmquotad beside the client).
+    void init_servers(BaseUrl local_base, bool has_local);
+    void switch_server(const std::string& id);  // "" for this computer
+    void save_server(Server s);                 // add or replace, then show it
+    void remove_server(const std::string& id);
+    std::vector<ServerRow> server_rows() const;
+    bool has_local() const { return has_local_; }
+    // The server on screen: its API and, for a remote one, its key.
+    const BaseUrl& target_base() const { return target_.base; }
+    const std::optional<std::string>& target_key() const { return target_.key; }
+    bool read_only() const { return role_ == "read"; }
+    const std::optional<std::string>& role() const { return role_; }
+    const std::optional<std::string>& remote_problem() const { return remote_problem_; }
+    // This machine's remote access settings, asked for once while it is on screen.
+    const Json* access();
+    void set_lan(bool on) { link_.commands->push(cmd::SetLan{on}); }
+    void reset_key(std::string role) { link_.commands->push(cmd::ResetKey{std::move(role)}); }
+    void retry() { link_.commands->push(cmd::RetryService{}); }
+    // Shows new alerts; unset in tests.
+    std::function<void(const std::string&)> notifier;
 
     View view = View::Dashboard;
     std::string card_filter;
@@ -57,6 +91,8 @@ public:
 
 private:
     void save();
+    void retarget();
+    void notify_alerts();
 
     WorkerLink link_;
     std::optional<std::filesystem::path> prefs_path_;
@@ -70,6 +106,13 @@ private:
     std::optional<std::chrono::steady_clock::time_point> last_fetch_;
     std::string notice_;
     std::set<std::string> inflight_;
+    BaseUrl local_base_{"http://127.0.0.1:8787", "127.0.0.1", 8787};
+    bool has_local_ = true;
+    cmd::SetTarget target_{local_base_, std::nullopt};
+    std::optional<std::string> role_;
+    std::optional<std::string> remote_problem_;
+    std::optional<Json> access_;
+    bool access_asked_ = false;
 };
 
 }  // namespace lq

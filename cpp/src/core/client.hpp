@@ -46,8 +46,22 @@ struct SetCardShown {
     std::string card_id;
     Json body;
 };
+// Talk to another server from now on. A key means a remote server: it rides
+// on every request as X-LLMQuota-Key, and that server is never started here.
+struct SetTarget {
+    BaseUrl base;
+    std::optional<std::string> key;
+};
+struct FetchAccess {};  // this machine's GET /api/access
+struct SetLan {
+    bool on = false;
+};
+struct ResetKey {
+    std::string role;  // "read" or "admin"
+};
 }  // namespace cmd
-using Command = std::variant<cmd::FetchNow, cmd::RefreshCard, cmd::RetryService, cmd::PutSettings, cmd::SetCardShown>;
+using Command = std::variant<cmd::FetchNow, cmd::RefreshCard, cmd::RetryService, cmd::PutSettings, cmd::SetCardShown,
+                             cmd::SetTarget, cmd::FetchAccess, cmd::SetLan, cmd::ResetKey>;
 
 namespace ev {
 struct Status {
@@ -61,8 +75,17 @@ struct ActionDone {
     std::optional<std::string> card_id;  // nullopt: a settings write
     std::string message;
 };
+// A remote server's answer about the key: the role it grants, or its
+// refusal code (key_invalid, lan_off, too_many_attempts, ...).
+struct Remote {
+    std::optional<std::string> role;
+    std::optional<std::string> problem;
+};
+struct Access {
+    Json data;  // GET /api/access on this machine
+};
 }  // namespace ev
-using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone>;
+using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone, ev::Remote, ev::Access>;
 
 // Both ends of the worker's queues; the UI holds one, the worker another.
 struct WorkerLink {

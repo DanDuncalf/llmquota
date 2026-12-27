@@ -8,6 +8,7 @@
 
 #include "core/layout.hpp"
 #include "core/pulse.hpp"
+#include "core/servers.hpp"
 #include "core/settings.hpp"
 #include "ui/fonts.hpp"
 #include "ui/widgets.hpp"
@@ -245,6 +246,114 @@ std::optional<std::string> theme_row(std::string_view current) {
 
 void set_popups_grow_window(bool grow) { g_popups_grow_window = grow; }
 
+Color server_dot(ServerRow::State s) {
+    switch (s) {
+        case ServerRow::State::Connected: return col::emerald400;
+        case ServerRow::State::Connecting: return col::amber400;
+        case ServerRow::State::KeyProblem: return col::red500;
+        case ServerRow::State::Idle: break;
+    }
+    return col::zinc600;
+}
+
+namespace {
+
+// SERVERS: this computer and each added server; a click shows that server.
+std::optional<SettingsAction> servers_section(const std::vector<ServerRow>& rows) {
+    std::optional<SettingsAction> out;
+    label("SERVERS");
+    for (const ServerRow& row : rows) {
+        ImGui::PushID(row.id.empty() ? "local" : row.id.c_str());
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(10, 20));
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + 4, p.y + 10), 3.5f, server_dot(row.state).u32());
+        ImGui::SameLine(0, 4);
+        const float right = row.id.empty() ? 0.0f : 26.0f;
+        const float badge_w = row.badge.empty() ? 0.0f : text_size(row.badge, 10.0f).x + 8.0f;
+        const float w = std::max(kPaneWidth - 24.0f - 14.0f - right - badge_w, 40.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, (row.active ? col::zinc100 : col::zinc300).vec4());
+        if (ImGui::Selectable(row.alias.c_str(), row.active, 0, ImVec2(w, 20)) && !row.active)
+            out = act::SwitchServer{row.id};
+        ImGui::PopStyleColor();
+        tooltip(row.address.empty() ? std::string("This computer's llmquota") : row.address);
+        if (!row.badge.empty()) {
+            ImGui::SameLine(0, 6);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4);
+            text(row.badge, 10.0f, row.badge == "Admin" ? col::amber400 : col::zinc500);
+        }
+        if (!row.id.empty()) {
+            ImGui::SameLine(kPaneWidth - 12.0f - 22.0f);
+            if (ImGui::SmallButton("\xE2\x80\xA6")) ImGui::OpenPopup("server_menu");
+            tooltip("Edit, copy the link or remove");
+            if (ImGui::BeginPopup("server_menu")) {
+                if (ImGui::MenuItem("Edit alias or link\xE2\x80\xA6")) out = act::EditServer{row.id};
+                if (ImGui::MenuItem("Copy link")) out = act::CopyServerLink{row.id};
+                if (ImGui::MenuItem("Remove\xE2\x80\xA6")) out = act::RemoveServer{row.id};
+                ImGui::EndPopup();
+            }
+        }
+        ImGui::PopID();
+    }
+    vspace(3.0f);
+    if (ImGui::SmallButton("Add server\xE2\x80\xA6")) out = act::AddServer{};
+    tooltip("Add another llmquota server from the link it gives you");
+    return out;
+}
+
+// REMOTE ACCESS (this computer only): the LAN switch, both links, both resets.
+std::optional<SettingsAction> remote_access_section(const Json& access, bool show) {
+    std::optional<SettingsAction> out;
+    label("REMOTE ACCESS");
+    const bool lan = access.value("lan", false);
+    if (pane_check("Allow LAN connections", lan, false, "Let other devices on your network use this computer's links"))
+        out = act::SetLan{!lan};
+    const auto link_of = [&](const char* role) -> std::string {
+        if (!access.contains(role) || !access[role].is_object()) return {};
+        const Json& links = access[role].value("links", Json::array());
+        return links.is_array() && !links.empty() && links[0].is_string() ? links[0].get<std::string>() : std::string();
+    };
+    for (const auto& [role, name] : {std::pair{"read", "Read-only link"}, std::pair{"admin", "Admin link"}}) {
+        ImGui::PushID(role);
+        const std::string link = link_of(role);
+        vspace(4.0f);
+        text(name, 12.0f, col::zinc300);
+        if (!link.empty()) {
+            ImGui::SameLine(kPaneWidth - 12.0f - 86.0f);
+            if (ImGui::SmallButton(show ? "Hide" : "Show")) out = act::ToggleShowLinks{};
+            tooltip("Show the link");
+            ImGui::SameLine(0, 6);
+            if (ImGui::SmallButton("Copy")) out = act::CopyText{link};
+            tooltip("Copy the link to paste into another device");
+        }
+        if (link.empty())
+            text("No network address found", 10.0f, col::zinc500);
+        else if (show)
+            text_wrapped(link, 10.0f, col::zinc400, Face::Mono);
+        if (std::string_view(role) == "admin") text_wrapped(kAdminWarning, 10.0f, col::amber400);
+        ImGui::PopID();
+    }
+    if (!lan) text_wrapped("LAN connections are off, so other devices can't use these links yet.", 10.0f, col::zinc500);
+    vspace(4.0f);
+    bool first = true;
+    for (const auto& [role, name] : {std::pair{"read", "Reset read-only key\xE2\x80\xA6"}, std::pair{"admin", "Reset admin key\xE2\x80\xA6"}}) {
+        if (!first) ImGui::SameLine(0, 6);
+        first = false;
+        const bool env = access.contains(role) && access[role].is_object() && access[role].value("env", false);
+        ImGui::BeginDisabled(env);
+        ImGui::PushStyleColor(ImGuiCol_Text, col::red300.vec4());
+        if (ImGui::SmallButton(name)) out = act::ResetKey{role};
+        ImGui::PopStyleColor();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", env ? "Set by the environment on this computer, so it can't be reset here"
+                                        : "Make a new key: devices using the old link are disconnected");
+    }
+    vspace(6.0f);
+    return out;
+}
+
+}  // namespace
+
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local) {
     ImGui::PushID("settings_menu");
     const bool open = ImGui::IsPopupOpen("menu");
@@ -263,6 +372,9 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         const AlertSettings& a = s.alerts;
         push_pane_style();
 
+        if (auto sa = servers_section(local.servers)) action = std::move(*sa);
+        if (local.access)
+            if (auto ra = remote_access_section(*local.access, local.show_links)) action = std::move(*ra);
         if (auto t = theme_row(local.theme)) action = act::Theme{*t};
 
         {

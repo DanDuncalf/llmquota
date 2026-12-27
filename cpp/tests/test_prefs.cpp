@@ -46,3 +46,30 @@ TEST_CASE("prefs: always on top is on in the small list by default") {
     off.on_top = "off";
     CHECK_FALSE(off.on_top_now());
 }
+
+TEST_CASE("prefs: servers round-trip; order and alerts follow the active server") {
+    namespace fs = std::filesystem;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path path = fs::temp_directory_path() / ("llmquota-imgui-servers-" + std::to_string(stamp)) / kPrefsFileName;
+    UiPrefs p;
+    p.custom_order = {"a"};
+    p.servers.push_back(Server{"s-1", "Office", "http://192.168.0.99:8787", "3QZ7K9M2D4X8V1R6T0N5B2C7HF", "read", {}, {}, ""});
+    CHECK(p.active_alias() == "This computer");
+    p.active_server = "s-1";
+    CHECK(p.active_alias() == "Office");
+    CHECK(p.order().empty());
+    p.set_order({"b"});
+    CHECK(p.custom_order == std::vector<std::string>{"a"});
+    CHECK(p.take_new_alerts({"x", "y"}) == std::vector<std::string>{"x", "y"});
+    CHECK(p.take_new_alerts({"y", "z"}) == std::vector<std::string>{"z"});
+    CHECK(p.servers[0].alerts_seen == std::vector<std::string>{"y", "z"});
+    save_prefs(path, p);
+    CHECK(load_prefs(path) == p);
+#ifndef _WIN32
+    CHECK((fs::status(path).permissions() & fs::perms::group_all) == fs::perms::none);
+#endif
+    p.active_server = "gone";
+    save_prefs(path, p);
+    CHECK(load_prefs(path).active_server.empty());
+    fs::remove_all(path.parent_path());
+}

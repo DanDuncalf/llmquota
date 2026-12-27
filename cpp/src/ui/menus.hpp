@@ -10,7 +10,9 @@
 #include <vector>
 
 #include "core/client.hpp"
+#include "core/controller.hpp"
 #include "core/model.hpp"
+#include "ui/theme.hpp"
 
 namespace lq::ui {
 
@@ -22,6 +24,9 @@ struct LocalSettings {
     std::string theme;
     std::string on_top;  // "list", "always" or "off"
     std::vector<std::string> footer;  // version, data source, fetch age
+    std::vector<ServerRow> servers;   // SERVERS: this computer, then each added server
+    const Json* access = nullptr;     // this machine's GET /api/access, while it is on screen
+    bool show_links = false;
 };
 namespace act {
 struct Sort {
@@ -37,8 +42,37 @@ struct OnTop {
     std::string on_top;
 };
 struct Reload {};
+struct SwitchServer {
+    std::string id;  // "" for this computer
+};
+struct AddServer {};
+struct EditServer {
+    std::string id;
+};
+struct RemoveServer {
+    std::string id;
+};
+struct CopyServerLink {
+    std::string id;
+};
+struct CopyText {
+    std::string text;
+};
+struct ToggleShowLinks {};
+struct SetLan {
+    bool on;
+};
+struct ResetKey {
+    std::string role;  // "read" or "admin"
+};
 }  // namespace act
-using SettingsAction = std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::OnTop, act::Reload>;
+using SettingsAction =
+    std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
+                 act::AddServer, act::EditServer, act::RemoveServer, act::CopyServerLink, act::CopyText,
+                 act::ToggleShowLinks, act::SetLan, act::ResetKey>;
+
+// The dot beside a server: green connected, amber connecting, red key problem, grey idle.
+Color server_dot(ServerRow::State s);
 
 // Panes open at full height and the window grows to fit them (the small list,
 // the hover card's own window).

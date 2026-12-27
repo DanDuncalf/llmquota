@@ -7,6 +7,8 @@
 
 #include <httplib.h>
 
+#include "core/link.hpp"
+
 namespace lq {
 
 PollOutcome classify_quota_response(int status, std::string_view body) {
@@ -80,15 +82,26 @@ class Http {
 public:
     explicit Http(const BaseUrl& base) : base_(base) {}
 
+    void retarget(const BaseUrl& base, std::optional<std::string> key) {
+        base_ = base;
+        key_ = std::move(key);
+    }
+    const std::optional<std::string>& key() const { return key_; }
+    const BaseUrl& base() const { return base_; }
+
     HttpResult get(const std::string& path, seconds read_timeout) const {
         auto cli = client(read_timeout);
-        return result(cli.Get(path, httplib::Headers{{"Accept", "application/json"}}));
+        httplib::Headers headers{{"Accept", "application/json"}};
+        if (key_) headers.emplace(kKeyHeader, *key_);
+        return result(cli.Get(path, headers));
     }
 
+    // A remote server takes its key instead of the local write token.
     HttpResult send(std::string_view method, const std::string& path, const std::string& token, const std::string& body,
                     seconds read_timeout) const {
         auto cli = client(read_timeout);
-        const httplib::Headers headers{{"Authorization", "Bearer " + token}, {"Accept", "application/json"}};
+        const httplib::Headers headers = key_ ? httplib::Headers{{kKeyHeader, *key_}, {"Accept", "application/json"}}
+                                              : httplib::Headers{{"Authorization", "Bearer " + token}, {"Accept", "application/json"}};
         return result(method == "PUT" ? cli.Put(path, headers, body, "application/json")
                                       : cli.Post(path, headers, body, "application/json"));
     }
@@ -112,6 +125,7 @@ private:
     }
 
     BaseUrl base_;
+    std::optional<std::string> key_;
 };
 
 constexpr seconds kPollTimeout{15};
@@ -121,8 +135,11 @@ class Session {
 public:
     explicit Session(const Http& http) : http_(http) {}
 
+    void reset() { token_.reset(); }
+
     // Authorized write; on 401 fetch a fresh token once and retry once.
     std::optional<HttpResult> call(std::string_view method, const std::string& path, const std::string& body) {
+        if (http_.key()) return http_.send(method, path, "", body, kWriteTimeout);
         if (!token_) token_ = fetch_token();
         if (!token_) return std::nullopt;
         HttpResult r = http_.send(method, path, *token_, body, kWriteTimeout);
@@ -182,6 +199,14 @@ std::pair<bool, std::string> set_card_shown(Session& s, const std::string& id, c
 
 namespace {
 void run_worker(const WorkerConfig& config_, const WorkerLink& link_);
+
+// The error code in a remote server's refusal (401, 403 or 429).
+std::optional<std::string> refusal_code(int status, const std::string& body) {
+    if (status != 401 && status != 403 && status != 429) return std::nullopt;
+    const Json j = Json::parse(body, nullptr, false);
+    if (j.is_object() && j.contains("error") && j["error"].is_string()) return j["error"].get<std::string>();
+    return std::format("HTTP {}", status);
+}
 }  // namespace
 
 struct Worker::Shared {
@@ -212,8 +237,9 @@ void Worker::stop(std::chrono::milliseconds grace) {
 
 namespace {
 void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
-    const Http http(config_.base);
+    Http http(config_.base);
     Session session(http);
+    bool role_known = false;
     std::optional<std::uint64_t> last_spawn_ms, first_spawn_ms;
     std::optional<std::string> last_status;
     std::vector<ev::ActionDone> pending_actions;
@@ -266,6 +292,35 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                             } else {
                                 alive = emit(ev::ActionDone{std::nullopt, std::move(msg)});
                             }
+                        } else if constexpr (std::is_same_v<T, cmd::SetTarget>) {
+                            http.retarget(v.base, v.key);
+                            session.reset();
+                            role_known = false;
+                            last_spawn_ms.reset();
+                            first_spawn_ms.reset();
+                            last_status.reset();
+                            next_poll = Clock::now();
+                        } else if constexpr (std::is_same_v<T, cmd::FetchAccess>) {
+                            const HttpResult r = http.get("/api/access", kPollTimeout);
+                            Json j = Json::parse(r.body, nullptr, false);
+                            if (r.status == 200 && j.is_object()) alive = emit(ev::Access{std::move(j)});
+                        } else if constexpr (std::is_same_v<T, cmd::SetLan> || std::is_same_v<T, cmd::ResetKey>) {
+                            std::optional<HttpResult> r;
+                            std::string label, ok_msg;
+                            if constexpr (std::is_same_v<T, cmd::SetLan>) {
+                                r = session.call("PUT", "/api/access", Json{{"lan", v.on}}.dump());
+                                label = "LAN connections";
+                                ok_msg = "LAN connections updated";
+                            } else {
+                                r = session.call("POST", "/api/access/reset", Json{{"key", v.role}}.dump());
+                                label = "key reset";
+                                ok_msg = "Key reset: share the new link";
+                            }
+                            std::string msg = r ? format_write_result(label, ok_msg, r->status, r->retry_after) : label + ": " + kNoToken;
+                            const HttpResult a = http.get("/api/access", kPollTimeout);
+                            Json j = Json::parse(a.body, nullptr, false);
+                            if (a.status == 200 && j.is_object()) emit(ev::Access{std::move(j)});
+                            alive = emit(ev::ActionDone{std::nullopt, std::move(msg)});
                         } else if constexpr (std::is_same_v<T, cmd::SetCardShown>) {
                             auto [ok, msg] = set_card_shown(session, v.card_id, v.body);
                             if (ok) {
@@ -283,6 +338,24 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
         if (Clock::now() < next_poll) continue;
 
         const HttpResult res = http.get("/api/quota-state?format=json", kPollTimeout);
+        if (http.key()) {
+            if (auto problem = refusal_code(res.status, res.body)) {
+                role_known = false;
+                if (!emit(ev::Remote{std::nullopt, problem})) return;
+                if (!send_status(key_problem_message(*problem, "The server"), false)) return;
+                // Don't hammer a server that refuses this key: retry in 5 minutes or on Retry.
+                next_poll = Clock::now() + minutes(5);
+                continue;
+            }
+            if (res.status == 200 && !role_known) {
+                const HttpResult a = http.get("/api/access", kPollTimeout);
+                const Json j = Json::parse(a.body, nullptr, false);
+                std::optional<std::string> role;
+                if (a.status == 200 && j.is_object() && j.contains("role") && j["role"].is_string()) role = j["role"].get<std::string>();
+                role_known = true;
+                if (!emit(ev::Remote{role, std::nullopt})) return;
+            }
+        }
         PollOutcome outcome = classify_quota_response(res.status, res.body);
         seconds delay{2};
         switch (outcome.kind) {
@@ -290,7 +363,7 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                 last_spawn_ms.reset();
                 first_spawn_ms.reset();
                 if (!emit(ev::Snapshot{std::make_shared<const DashboardResponse>(std::move(*outcome.data))})) return;
-                if (!send_status(std::format("Connected ({})", config_.base.url), true)) return;
+                if (!send_status(std::format("Connected ({})", http.base().url), true)) return;
                 delay = seconds(15);
                 break;
             case PollKind::StatePending:
@@ -303,6 +376,9 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                     text = "API returned an unreadable quota snapshot - retrying";
                 } else if (res.status != 0) {
                     text = std::format("API responded HTTP {} - retrying", res.status);
+                } else if (http.key()) {
+                    // A remote server is never started from here.
+                    text = std::format("Can't reach {}. It may be off, or its LAN connections are off.", http.base().url);
                 } else if (should_spawn(false, last_spawn_ms, now_ms())) {
                     if (config_.daemon) {
                         const auto now = now_ms();
@@ -322,9 +398,9 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                     text = std::format(
                         "Service did not answer on :{} after 45s - check llmquotad.log in the data folder (port may "
                         "be occupied)",
-                        config_.base.port);
+                        http.base().port);
                 } else {
-                    text = std::format("Waiting for llmquota API on {} ...", config_.base.url);
+                    text = std::format("Waiting for llmquota API on {} ...", http.base().url);
                 }
                 if (!send_status(std::move(text), false)) return;
                 delay = seconds(2);

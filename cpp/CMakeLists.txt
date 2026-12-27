@@ -43,6 +43,9 @@ add_library(llmquota_core STATIC
   src/core/controller.cpp
   src/core/compact.cpp
   src/core/logos.cpp
+  src/core/link.cpp
+  src/core/servers.cpp
+  src/core/notify.cpp
 )
 target_include_directories(llmquota_core PUBLIC src)
 target_compile_definitions(llmquota_core PUBLIC LLMQUOTA_VERSION="${LQ_VERSION}")
@@ -67,6 +70,7 @@ if(LLMQUOTA_IMGUI_APP)
     src/ui/pulse_widget.cpp
     src/ui/card.cpp
     src/ui/app.cpp
+    src/ui/servers_ui.cpp
     ${LQ_FONT_SOURCES}
   )
   target_link_libraries(llmquota-imgui PRIVATE llmquota_core lq_imgui)
@@ -100,7 +104,10 @@ if(LLMQUOTA_IMGUI_TESTS)
     tests/test_controller.cpp
     tests/test_compact.cpp
     tests/test_logos.cpp
+    tests/test_link.cpp
   )
   target_link_libraries(llmquota-imgui-tests PRIVATE llmquota_core lq_doctest)
+  # The link table shared with the Rust parser.
+  target_compile_definitions(llmquota-imgui-tests PRIVATE LQ_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../rust/vectors")
   add_test(NAME unit COMMAND llmquota-imgui-tests)
 endif()

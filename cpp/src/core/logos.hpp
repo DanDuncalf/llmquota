@@ -26,7 +26,8 @@ std::optional<Logo> decode_png(std::string_view bytes);
 
 class LogoFetcher {
 public:
-    explicit LogoFetcher(BaseUrl base);
+    // `key` is a remote server's access key, sent with each request.
+    explicit LogoFetcher(BaseUrl base, std::optional<std::string> key = std::nullopt);
     // The decoded logo, once, the first time it is ready (the caller keeps
     // the texture). Starts the request on first use; nullopt while pending,
     // after it was taken, or when the card has no logo.
@@ -39,6 +40,7 @@ private:
         std::map<std::string, std::pair<State, Logo>> entries;
     };
     BaseUrl base_;
+    std::optional<std::string> key_;
     std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
 };
 

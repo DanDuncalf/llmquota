@@ -2,6 +2,7 @@
 // hover), the grid of narrow cards and the Cards registry view.
 #pragma once
 
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -14,6 +15,8 @@
 #include "core/controller.hpp"
 #include "core/logo.hpp"
 #include "core/logos.hpp"
+#include "core/servers.hpp"
+#include "ui/menus.hpp"
 
 namespace lq::ui {
 
@@ -29,8 +32,10 @@ struct OverlayRequest {
 
 class App {
 public:
-    App(Controller& controller, BaseUrl base) : c_(controller), logos_(std::move(base)) {}
+    explicit App(Controller& controller) : c_(controller) {}
     void draw();  // one frame, filling the main viewport
+    // "LLMQuota", or "LLMQuota · Office" while a remote server is on screen.
+    std::string window_title() const;
 
     // The small list: the window takes the list's height.
     bool small() const { return c_.view == View::Dashboard && c_.prefs().list_layout(); }
@@ -50,9 +55,32 @@ private:
     void card_grid(float content_w);
     void cards_view(float content_w);
     ImTextureData* logo_texture(const std::string& card_id);
+    // Several servers (servers_ui.cpp).
+    void server_action(SettingsAction a);
+    void server_banner(float content_w);
+    float switcher(ImVec2 pos);  // beside the title, with 2+ servers; returns its width
+    void dialogs();
+
+    // The Add or Edit server dialog.
+    struct ServerDialog {
+        std::optional<std::string> editing;  // the server's id, or nothing to add one
+        std::string alias, link;
+        std::optional<std::future<LinkCheck>> pending;
+        std::optional<LinkCheck> result;
+        bool opened = false;
+    };
+    struct Confirm {
+        std::string title, body, yes;
+        bool reset = false;  // reset `arg`'s key, else remove server `arg`
+        std::string arg;
+        bool opened = false;
+    };
 
     Controller& c_;
-    LogoFetcher logos_;
+    std::map<std::string, LogoFetcher> logos_;  // by server id ("" for this computer)
+    std::optional<ServerDialog> dialog_;
+    std::optional<Confirm> confirm_;
+    bool show_links_ = false;
     std::map<std::string, std::unique_ptr<ImTextureData>> logo_tex_;
     std::map<std::string, float> natural_heights_;  // card key -> height its content wants
     std::map<std::string, ImRect> card_rects_;      // last frame, for the drop target

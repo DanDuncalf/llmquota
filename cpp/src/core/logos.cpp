@@ -1,5 +1,7 @@
 #include "core/logos.hpp"
 
+#include "core/link.hpp"
+
 #include <cstring>
 #include <thread>
 
@@ -65,21 +67,23 @@ std::string encode_segment(std::string_view s) {
 }
 }  // namespace
 
-LogoFetcher::LogoFetcher(BaseUrl base) : base_(std::move(base)) {}
+LogoFetcher::LogoFetcher(BaseUrl base, std::optional<std::string> key) : base_(std::move(base)), key_(std::move(key)) {}
 
 std::optional<Logo> LogoFetcher::take(const std::string& card_id) {
     std::lock_guard lock(shared_->mu);
     auto it = shared_->entries.find(card_id);
     if (it == shared_->entries.end()) {
         shared_->entries.emplace(card_id, std::pair{State::Pending, Logo{}});
-        std::thread([shared = shared_, base = base_, card_id] {
+        std::thread([shared = shared_, base = base_, key = key_, card_id] {
             httplib::Client cli(base.host, base.port);
             cli.set_connection_timeout(2, 0);
             cli.set_read_timeout(20, 0);
             cli.set_follow_location(false);
             cli.set_keep_alive(false);
             std::optional<Logo> logo;
-            if (auto res = cli.Get("/api/cards/" + encode_segment(card_id) + "/logo"); res && res->status == 200)
+            httplib::Headers headers;
+            if (key) headers.emplace(kKeyHeader, *key);
+            if (auto res = cli.Get("/api/cards/" + encode_segment(card_id) + "/logo", headers); res && res->status == 200)
                 logo = decode_png(res->body);
             std::lock_guard l(shared->mu);
             shared->entries[card_id] = logo ? std::pair{State::Ready, std::move(*logo)} : std::pair{State::Missing, Logo{}};

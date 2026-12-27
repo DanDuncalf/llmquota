@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "core/compact.hpp"
+#include "core/link.hpp"
 
 namespace lq {
 
@@ -13,6 +14,12 @@ Controller::Controller(WorkerLink link, std::optional<std::filesystem::path> pre
 }
 
 bool Controller::send(Command c) {
+    const bool write = std::holds_alternative<cmd::RefreshCard>(c) || std::holds_alternative<cmd::SetCardShown>(c) ||
+                       std::holds_alternative<cmd::PutSettings>(c);
+    if (write && read_only()) {
+        notice_ = "Read-only link: change this on " + prefs_.active_alias() + ", or add its admin link";
+        return false;
+    }
     std::optional<std::string> track;
     if (auto* r = std::get_if<cmd::RefreshCard>(&c)) track = r->card_id;
     if (auto* s = std::get_if<cmd::SetCardShown>(&c)) track = s->card_id;
@@ -40,8 +47,22 @@ void Controller::drain_events() {
             snapshot_ = std::move(snap->data);
             ready_ = true;
             refreshing_ = false;
+            remote_problem_.reset();
+            if (!access_) access_asked_ = false;  // ask again now that the daemon answers
             last_fetch_ = std::chrono::steady_clock::now();
             rebuild_groups();
+            notify_alerts();
+        } else if (auto* rem = std::get_if<ev::Remote>(&e)) {
+            remote_problem_ = rem->problem;
+            if (rem->role) {
+                role_ = rem->role;
+                if (Server* sv = prefs_.active(); sv && sv->role != *rem->role) {
+                    sv->role = *rem->role;
+                    save();
+                }
+            }
+        } else if (auto* acc = std::get_if<ev::Access>(&e)) {
+            access_ = std::move(acc->data);
         } else if (auto* done = std::get_if<ev::ActionDone>(&e)) {
             if (done->card_id)
                 inflight_.erase(*done->card_id);
@@ -67,7 +88,7 @@ void Controller::rebuild_groups() {
         return;
     }
     groups_ = build_groups(snapshot_->cards, snapshot_->state.buckets);
-    sort_groups(groups_, sort_mode(), prefs_.custom_order, snapshot_->cards, now_epoch());
+    sort_groups(groups_, sort_mode(), prefs_.order(), snapshot_->cards, now_epoch());
     // Cards with no usable window sit at the bottom, or leave if asked.
     auto dead = std::stable_partition(groups_.begin(), groups_.end(), [](const CardGroup& g) { return !fully_unavailable(g); });
     if (prefs_.hide_unavailable) groups_.erase(dead, groups_.end());
@@ -118,10 +139,109 @@ void Controller::move_card(const std::string& source, const std::string& target)
     for (const CardGroup& g : groups_) keys.push_back(g.key);
     auto next = move_key(keys, source, target);
     if (!next) return;
-    prefs_.custom_order = std::move(*next);
+    prefs_.set_order(std::move(*next));
     prefs_.sort_mode = std::string(sort_mode_str(SortMode::Custom));
     save();
     rebuild_groups();
+}
+
+void Controller::init_servers(BaseUrl local_base, bool has_local) {
+    local_base_ = std::move(local_base);
+    target_ = cmd::SetTarget{local_base_, std::nullopt};
+    has_local_ = has_local;
+    if (!has_local_ && !prefs_.active() && !prefs_.servers.empty()) prefs_.active_server = prefs_.servers.front().id;
+    if (prefs_.active())
+        retarget();
+    else if (!has_local_)
+        status_text_ = "No llmquota server yet: add one from its link in Settings.";
+}
+
+void Controller::retarget() {
+    cmd::SetTarget t{local_base_, std::nullopt};
+    if (const Server* sv = prefs_.active()) {
+        if (auto l = parse_link(sv->link()).link) {
+            std::string host = l->host;
+            if (host.starts_with('[')) host = host.substr(1, host.size() - 2);
+            t = cmd::SetTarget{BaseUrl{l->base_url(), host, l->port}, l->key};
+        }
+    }
+    snapshot_.reset();
+    groups_.clear();
+    role_.reset();
+    if (const Server* sv = prefs_.active(); sv && !sv->role.empty()) role_ = sv->role;
+    remote_problem_.reset();
+    ready_ = false;
+    inflight_.clear();
+    settings_pending_ = false;
+    status_text_ = "Connecting to " + prefs_.active_alias() + " ...";
+    target_ = t;
+    link_.commands->push(std::move(t));
+}
+
+void Controller::switch_server(const std::string& id) {
+    prefs_.active_server = id;
+    if (!prefs_.active()) prefs_.active_server.clear();
+    save();
+    retarget();
+}
+
+void Controller::save_server(Server s) {
+    const std::string id = s.id;
+    auto it = std::find_if(prefs_.servers.begin(), prefs_.servers.end(), [&](const Server& x) { return x.id == id; });
+    if (it != prefs_.servers.end())
+        *it = std::move(s);
+    else
+        prefs_.servers.push_back(std::move(s));
+    switch_server(id);
+}
+
+void Controller::remove_server(const std::string& id) {
+    const bool was_active = prefs_.active_server == id;
+    std::erase_if(prefs_.servers, [&](const Server& x) { return x.id == id; });
+    if (was_active)
+        switch_server(has_local_ || prefs_.servers.empty() ? std::string() : prefs_.servers.front().id);
+    else
+        save();
+}
+
+std::vector<ServerRow> Controller::server_rows() const {
+    auto state = [&](bool active) {
+        if (!active) return ServerRow::State::Idle;
+        if (remote_problem_) return ServerRow::State::KeyProblem;
+        return ready_ ? ServerRow::State::Connected : ServerRow::State::Connecting;
+    };
+    std::vector<ServerRow> rows;
+    if (has_local_) rows.push_back({"", prefs_.local_name(), "", "", !prefs_.active(), state(!prefs_.active())});
+    for (const Server& sv : prefs_.servers) {
+        const bool active = prefs_.active_server == sv.id;
+        std::string addr = sv.url.starts_with("http://") ? sv.url.substr(7) : sv.url;
+        rows.push_back({sv.id, sv.alias, addr, sv.role == "admin" ? "Admin" : sv.role == "read" ? "Read-only" : "", active, state(active)});
+    }
+    return rows;
+}
+
+const Json* Controller::access() {
+    if (prefs_.active() || !has_local_) return nullptr;
+    if (!access_asked_) {
+        access_asked_ = true;
+        link_.commands->push(cmd::FetchAccess{});
+    }
+    return access_ ? &*access_ : nullptr;
+}
+
+void Controller::notify_alerts() {
+    if (!snapshot_) return;
+    std::vector<std::string> ids;
+    for (const auto& a : snapshot_->alerts) ids.push_back(a.id);
+    const UiPrefs before = prefs_;
+    const auto fresh = prefs_.take_new_alerts(ids);
+    if (!(prefs_ == before)) save();
+    bool toast = true;
+    if (snapshot_->pulse_settings) toast = snapshot_->pulse_settings->settings.alerts.enabled && snapshot_->pulse_settings->settings.alerts.toast;
+    if (!toast || !notifier) return;
+    for (const auto& id : fresh)
+        for (const auto& a : snapshot_->alerts)
+            if (a.id == id) notifier(prefs_.active_alias() + ": " + a.message);
 }
 
 std::optional<std::int64_t> Controller::seconds_since_fetch() const {

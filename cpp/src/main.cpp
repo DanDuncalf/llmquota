@@ -16,6 +16,7 @@
 
 #include "core/client.hpp"
 #include "core/controller.hpp"
+#include "core/notify.hpp"
 #include "core/prefs.hpp"
 #include "core/service.hpp"
 #include "ui/app.hpp"
@@ -250,7 +251,11 @@ int main(int argc, char** argv) {
         lq::WorkerLink link;
         lq::Worker worker(lq::WorkerConfig{*base.value, daemon, daemon_error, [] { glfwPostEmptyEvent(); }}, link);
         lq::Controller controller(link, prefs_path);
-        lq::ui::App app(controller, *base.value);
+        // A client-only install (no llmquotad beside it) lists only added servers.
+        controller.init_servers(*base.value, daemon.has_value());
+        controller.notifier = [](const std::string& text) { lq::notify(text); };
+        lq::ui::App app(controller);
+        std::string title = "LLMQuota";
         int floating = -1;  // the GLFW_FLOATING value last set
         std::optional<bool> was_small;  // the view the window was last sized for
         int locked_h = -1;              // the small list's height, held fixed
@@ -270,6 +275,11 @@ int main(int argc, char** argv) {
             if (const int want = controller.prefs().on_top_now() ? 1 : 0; want != floating) {
                 glfwSetWindowAttrib(window, GLFW_FLOATING, want ? GLFW_TRUE : GLFW_FALSE);
                 floating = want;
+            }
+            // The title names the server on screen.
+            if (std::string want = app.window_title(); want != title) {
+                glfwSetWindowTitle(window, want.c_str());
+                title = std::move(want);
             }
             // Sleep until input, a worker event or the next timed redraw.
             glfwWaitEventsTimeout(lq::ui::take_frame_request(0.5));

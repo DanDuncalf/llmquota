@@ -1,5 +1,6 @@
 #include "core/prefs.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -21,6 +22,44 @@ std::string normalize_sort_mode(const std::string& mode, bool has_custom_order) 
     if (mode == "alpha" || mode == "availability" || mode == "underutilized" || mode == "expiring") return mode;
     if (mode == "custom" && has_custom_order) return mode;
     return "alpha";
+}
+}  // namespace
+
+const Server* UiPrefs::active() const {
+    if (active_server.empty()) return nullptr;
+    for (const auto& s : servers)
+        if (s.id == active_server) return &s;
+    return nullptr;
+}
+
+Server* UiPrefs::active() { return const_cast<Server*>(static_cast<const UiPrefs*>(this)->active()); }
+
+void UiPrefs::set_order(std::vector<std::string> order) {
+    if (Server* s = active()) s->custom_order = std::move(order);
+    else custom_order = std::move(order);
+}
+
+std::vector<std::string> UiPrefs::take_new_alerts(const std::vector<std::string>& ids) {
+    std::vector<std::string>& seen = active() ? active()->alerts_seen : alerts_seen;
+    std::vector<std::string> fresh;
+    for (const auto& id : ids)
+        if (std::find(seen.begin(), seen.end(), id) == seen.end()) fresh.push_back(id);
+    seen = ids;
+    return fresh;
+}
+
+namespace {
+std::vector<std::string> strings(const nlohmann::json& j, const char* key) {
+    std::vector<std::string> out;
+    if (auto it = j.find(key); it != j.end() && it->is_array())
+        for (const auto& v : *it)
+            if (v.is_string()) out.push_back(v.get<std::string>());
+    return out;
+}
+
+std::string str(const nlohmann::json& j, const char* key) {
+    auto it = j.find(key);
+    return it != j.end() && it->is_string() ? it->get<std::string>() : std::string();
 }
 }  // namespace
 
@@ -62,6 +101,18 @@ UiPrefs load_prefs(const std::filesystem::path& path) {
     size("list_width", p.list_width);
     size("cards_width", p.cards_width);
     size("cards_height", p.cards_height);
+    if (auto it = j.find("servers"); it != j.end() && it->is_array()) {
+        for (const auto& v : *it) {
+            if (!v.is_object()) continue;
+            Server sv{str(v, "id"), str(v, "alias"), str(v, "url"), str(v, "key"), str(v, "role"),
+                      strings(v, "custom_order"), strings(v, "alerts_seen"), str(v, "added_at")};
+            if (!sv.id.empty() && !sv.url.empty()) p.servers.push_back(std::move(sv));
+        }
+    }
+    p.active_server = str(j, "active_server");
+    if (!p.active()) p.active_server.clear();
+    p.local_alias = str(j, "local_alias");
+    p.alerts_seen = strings(j, "alerts_seen");
     p.sort_mode = normalize_sort_mode(p.sort_mode, !p.custom_order.empty());
     return p;
 }
@@ -76,12 +127,22 @@ void save_prefs(const std::filesystem::path& path, const UiPrefs& prefs) {
     if (prefs.list_width > 0.0f) jm["list_width"] = prefs.list_width;
     if (prefs.cards_width > 0.0f) jm["cards_width"] = prefs.cards_width;
     if (prefs.cards_height > 0.0f) jm["cards_height"] = prefs.cards_height;
+    jm["servers"] = nlohmann::json::array();
+    for (const auto& sv : prefs.servers)
+        jm["servers"].push_back({{"id", sv.id}, {"alias", sv.alias}, {"url", sv.url}, {"key", sv.key}, {"role", sv.role},
+                                 {"custom_order", sv.custom_order}, {"alerts_seen", sv.alerts_seen}, {"added_at", sv.added_at}});
+    jm["active_server"] = prefs.active_server;
+    jm["local_alias"] = prefs.local_alias;
+    jm["alerts_seen"] = prefs.alerts_seen;
     const fs::path tmp = path.parent_path() / ("." + path.filename().string() + ".tmp." + std::to_string(LQ_GETPID()));
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
         out << j.dump(2);
         if (!out) throw fs::filesystem_error("could not write", tmp, std::make_error_code(std::errc::io_error));
     }
+    // It holds remote servers' keys: this user only.
+    std::error_code perm_ec;
+    fs::permissions(tmp, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, perm_ec);
     std::error_code ec;
     fs::rename(tmp, path, ec);
     if (ec) {
