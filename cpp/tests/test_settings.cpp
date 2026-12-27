@@ -49,3 +49,19 @@ TEST_CASE("popup placement: right-anchored, flips up, stays in the viewport") {
     CHECK(p.y >= kViewportMargin);
     CHECK(p.max_scroll_height + kMenuFrameMarginY <= 168.0f);
 }
+
+TEST_CASE("alias patches and custom values") {
+    CHECK(card_alias_patch("gemini", std::string("you@example.com"), std::string("Work")) ==
+          Json::parse(R"({"account_aliases":{"gemini":{"you@example.com":"Work"}}})"));
+    CHECK(card_alias_patch("deepseek", std::nullopt, std::string("  ")) ==
+          Json::parse(R"({"account_aliases":{"deepseek":{"":null}}})"));
+    CHECK(parse_custom("45", kRefreshCustom) == 45);
+    CHECK_FALSE(parse_custom("9", kRefreshCustom));
+    CHECK_FALSE(parse_custom("301", kRefreshCustom));
+    CHECK(parse_custom(" 90 ", kViewCustom) == 5400);
+    CHECK(parse_custom("1440", kViewCustom) == 86'400);
+    CHECK_FALSE(parse_custom("4", kViewCustom));
+    CHECK(parse_custom("100", kAlertCustom) == 100);
+    CHECK_FALSE(parse_custom("0", kAlertCustom));
+    CHECK_FALSE(parse_custom("7.5", kAlertCustom));
+}

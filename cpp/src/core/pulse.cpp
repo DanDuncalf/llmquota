@@ -17,9 +17,9 @@ std::string pulse_key(std::string_view provider, const std::optional<std::string
 }
 
 std::string format_pulse_view(std::int64_t s) {
-    if (s < 3600) return std::format("{} min", std::llround(static_cast<double>(s) / 60.0));
+    if (s < 3600 || s % 3600 != 0) return std::format("{} min", std::llround(static_cast<double>(s) / 60.0));
     if (s == 3600) return "1 hour";
-    return std::format("{} hours", std::llround(static_cast<double>(s) / 3600.0));
+    return std::format("{} hours", s / 3600);
 }
 
 std::string format_pulse_span(std::int64_t s) {
@@ -31,15 +31,6 @@ std::string format_pulse_refresh(std::int64_t s) {
     if (s < 60) return std::format("{}s", s);
     if (s % 60 == 0) return std::format("{} min", s / 60);
     return std::format("{:.1f} min", static_cast<double>(s) / 60.0);
-}
-
-PulseRange pulse_range_for(std::int64_t view_seconds) {
-    switch (view_seconds) {
-        case 3600: return {3'600'000, 60'000, 60};
-        case 28'800: return {28'800'000, 480'000, 60};
-        case 86'400: return {86'400'000, 1'440'000, 60};
-        default: return {900'000, kPulseBucketMs, kPulseBuckets};
-    }
 }
 
 PulseView build_pulse_view(const std::vector<UsagePulseModel>& models, std::uint64_t bucket_ms, std::size_t bucket_count) {
@@ -85,17 +76,41 @@ PulseView build_pulse_view(const std::vector<UsagePulseModel>& models, std::uint
     return view;
 }
 
+// pulseFrame (src/lib/pulse.ts): a preset uses its own grid; any other length
+// takes the shortest stored grid that covers it and keeps its newest buckets.
 PulseView select_pulse_view(const UsagePulseProvider& pulse, std::int64_t view_seconds) {
-    const PulseRange r = pulse_range_for(view_seconds);
-    PulseView view;
+    static constexpr PulseRange kRanges[] = {
+        {900'000, kPulseBucketMs, kPulseBuckets}, {3'600'000, 60'000, 60}, {28'800'000, 480'000, 60}, {86'400'000, 1'440'000, 60}};
+    const std::uint64_t wanted = static_cast<std::uint64_t>(std::clamp(view_seconds, kPulseViewMin, kPulseViewMax)) * 1000;
+    PulseRange r = kRanges[3];
+    for (const auto& c : kRanges)
+        if (c.range_ms >= wanted) {
+            r = c;
+            break;
+        }
+    static const std::vector<UsagePulseModel> kNone;
+    const std::vector<UsagePulseModel>* models = &kNone;
+    std::uint64_t bucket_ms = r.bucket_ms;
     if (r.range_ms == 900'000) {
-        view = build_pulse_view(pulse.models, kPulseBucketMs, kPulseBuckets);
+        models = &pulse.models;
     } else if (auto it = std::ranges::find(pulse.views, r.range_ms, &UsagePulseView::range_ms); it != pulse.views.end()) {
-        view = build_pulse_view(it->models, it->bucket_ms > 0 ? it->bucket_ms : r.bucket_ms, r.buckets);
-    } else {
-        view = build_pulse_view({}, r.bucket_ms, r.buckets);
+        models = &it->models;
+        if (it->bucket_ms > 0) bucket_ms = it->bucket_ms;
     }
-    view.range_seconds = std::max<std::int64_t>(static_cast<std::int64_t>(r.range_ms / 1000), 1);
+    const std::size_t keep = std::clamp<std::size_t>(
+        static_cast<std::size_t>(std::llround(static_cast<double>(wanted) / static_cast<double>(bucket_ms))), 1, r.buckets);
+    PulseView view;
+    if (keep == r.buckets) {
+        view = build_pulse_view(*models, bucket_ms, r.buckets);
+    } else {
+        auto tail = [keep](const std::vector<double>& xs) {
+            return std::vector<double>(xs.end() - static_cast<std::ptrdiff_t>(std::min(keep, xs.size())), xs.end());
+        };
+        std::vector<UsagePulseModel> cropped;
+        for (const auto& m : *models) cropped.push_back({m.model, tail(m.cached), tail(m.output), tail(m.uncached)});
+        view = build_pulse_view(cropped, bucket_ms, keep);
+    }
+    view.range_seconds = std::max<std::int64_t>(static_cast<std::int64_t>(keep * bucket_ms / 1000), 1);
     return view;
 }
 

@@ -42,6 +42,25 @@ Json card_alert_patch(std::string_view provider, std::optional<std::int64_t> thr
     return {{"alerts", {{"cards", {{std::string(provider), value_or_null(threshold)}}}}}};
 }
 
+Json card_alias_patch(std::string_view provider, const std::optional<std::string>& account,
+                      const std::optional<std::string>& alias) {
+    const bool blank = !alias || alias->find_first_not_of(" \t") == std::string::npos;
+    return {{"account_aliases", {{std::string(provider), {{account.value_or(""), blank ? Json(nullptr) : Json(*alias)}}}}}};
+}
+
+std::optional<std::int64_t> parse_custom(std::string_view text, const CustomLimits& limits) {
+    while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
+    while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
+    if (text.empty() || text.size() > 9) return std::nullopt;
+    std::int64_t v = 0;
+    for (char c : text) {
+        if (c < '0' || c > '9') return std::nullopt;
+        v = v * 10 + (c - '0');
+    }
+    if (v < limits.min || v > limits.max) return std::nullopt;
+    return v * limits.per_unit;
+}
+
 PopupPlacement compute_popup_placement(Rect trigger, Rect screen, std::optional<float> known_height) {
     PopupPlacement p;
     const float avail_w = std::max(screen.width() - kViewportMargin * 2.0f, 1.0f);

@@ -55,6 +55,9 @@ MeteredHeadline metered_headline(const Capacity& cap);
 std::vector<const UsageResetCredit*> reset_credits_of(const std::vector<Bucket>& buckets);
 std::string_view short_model_id(std::string_view id);
 std::optional<std::string> days_ago_label(std::string_view iso, std::int64_t now_secs);
+// The age of a card's oldest reading when it is cached or 5+ minutes old
+// (readingFreshness in src/lib/freshness.ts); nullopt for a fresh card.
+std::optional<std::string> stale_age(const std::vector<Bucket>& buckets, std::int64_t now_secs);
 std::string format_short_duration(std::int64_t secs);
 std::string_view unavailable_reason(const Bucket& b);
 

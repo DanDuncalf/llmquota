@@ -17,6 +17,10 @@ inline constexpr std::uint64_t kPulseBucketMs = 15'000;
 inline constexpr std::size_t kPulseBuckets = 60;
 inline constexpr std::array<std::int64_t, 4> kPulseViewOptions = {900, 3600, 28'800, 86'400};
 inline constexpr std::array<std::int64_t, 5> kPulseRefreshOptions = {10, 20, 60, 120, 300};
+// Custom graph views: 5 minutes to the 24 hours of history kept; refresh
+// rates the API accepts.
+inline constexpr std::int64_t kPulseViewMin = 300, kPulseViewMax = 86'400;
+inline constexpr std::int64_t kPulseRefreshMin = 10, kPulseRefreshMax = 300;
 
 struct PulseStackSpec {
     const char* key;
@@ -68,7 +72,6 @@ struct PulseRange {
     std::uint64_t range_ms, bucket_ms;
     std::size_t buckets;
 };
-PulseRange pulse_range_for(std::int64_t view_seconds);
 
 PulseView build_pulse_view(const std::vector<UsagePulseModel>& models, std::uint64_t bucket_ms, std::size_t bucket_count);
 PulseView select_pulse_view(const UsagePulseProvider& pulse, std::int64_t view_seconds);

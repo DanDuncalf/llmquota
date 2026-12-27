@@ -288,10 +288,9 @@ void draw_status_icon(ImDrawList* dl, StatusMeta::Icon icon, ImVec2 c, float siz
         case StatusMeta::Icon::Square:
             dl->AddRectFilled(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), accent.u32(), 1.0f);
             break;
-        case StatusMeta::Icon::Coin:
-            dl->AddCircleFilled(c, r, accent.with_alpha(110).u32());
-            dl->AddCircle(c, r, accent.u32(), 0, 1.2f);
-            dl->AddCircle(c, r * 0.5f, accent.u32(), 0, 1.0f);
+        case StatusMeta::Icon::Coin:  // a gold coin, as the web page and egui draw it
+            dl->AddCircleFilled(c, r, col::amber400.u32());
+            dl->AddCircle(c, r * 0.6f, Color{0, 0, 0, 90}.u32(), 0, 1.0f);
             break;
         case StatusMeta::Icon::Warning: {
             const ImVec2 a(c.x, c.y - r), b(c.x + r, c.y + r * 0.8f), d(c.x - r, c.y + r * 0.8f);

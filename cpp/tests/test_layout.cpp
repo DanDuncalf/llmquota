@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "core/dates.hpp"
 #include "core/layout.hpp"
 #include "fixture.hpp"
 
@@ -142,4 +143,19 @@ TEST_CASE("pulse popup hover grace and Esc") {
     const auto pos = clamp_pulse_popup_pos(Rect{320, 360, 392, 380}, Rect{0, 0, 400, 400});
     CHECK(pos.x == 400.0f - kPulsePopupWidth - 8.0f);
     CHECK(pos.y == 400.0f - kPulsePopupReserve);
+}
+
+TEST_CASE("stale age: only cached or 5+ minute old readings, oldest first") {
+    const std::int64_t now = *parse_rfc3339("2026-01-02T03:10:00Z");
+    Bucket fresh, old, cached, dead;
+    fresh.last_updated = "2026-01-02T03:09:30Z";
+    old.last_updated = "2026-01-02T03:02:00Z";
+    cached.last_updated = "2026-01-02T03:09:00Z";
+    cached.notes = "cached (5 min)";
+    dead.last_updated = "2026-01-01T00:00:00Z";
+    dead.unavailable = true;
+    CHECK_FALSE(stale_age({fresh}, now));
+    CHECK(stale_age({fresh, old}, now) == "8m ago");
+    CHECK(stale_age({fresh, cached}, now) == "cached \xC2\xB7 1m ago");
+    CHECK_FALSE(stale_age({fresh, dead}, now));
 }

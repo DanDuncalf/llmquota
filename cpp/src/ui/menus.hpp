@@ -1,6 +1,6 @@
 // The toolbar's Settings menu (order, hide unavailable, theme, global
-// refresh/graph/alert defaults, reload) and the per-card ☰ menu (refresh
-// now, hide, per-card overrides).
+// refresh/graph/alert defaults, reload) and the per-card ☰ pane (name,
+// per-card overrides with Custom values, refresh now, hide).
 #pragma once
 
 #include <optional>
@@ -37,7 +37,10 @@ struct Reload {};
 using SettingsAction = std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::Reload>;
 
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local);
-std::optional<Command> card_menu(std::string_view provider, const CardSpec* card, const PulseSettingsView& pulse,
-                                 bool busy);
+// The card's ☰ pane: the account's name (alias), Refresh rate, Graph view
+// and Alert at drop-down lists (Default, presets, Custom with limits) and the
+// card actions. Picks apply at once and leave the pane open.
+std::optional<Command> card_menu(std::string_view provider, const std::optional<std::string>& account,
+                                 const CardSpec* card, const PulseSettingsView& pulse, bool busy);
 
 }  // namespace lq::ui

@@ -105,3 +105,29 @@ TEST_CASE("top models: busiest four, busiest first") {
     for (const auto* m : top_models(view)) ids.push_back(m->model);
     CHECK(ids == std::vector<std::string>{"c", "e", "d", "f"});
 }
+
+TEST_CASE("custom graph views crop the next longer grid") {
+    auto series = [](std::size_t n) {
+        std::vector<double> v(n);
+        std::iota(v.begin(), v.end(), 1.0);
+        return v;
+    };
+    auto model = [&](std::size_t n) { return UsagePulseModel{"m", series(n), series(n), series(n)}; };
+    UsagePulseProvider p;
+    p.provider = "x";
+    p.models = {model(60)};
+    p.views = {UsagePulseView{28'800'000, 480'000, 0, {model(60)}}};
+    const auto five = select_pulse_view(p, 300);
+    CHECK(five.buckets.size() == 20);
+    CHECK(five.range_seconds == 300);
+    CHECK(five.buckets[0].output == 41.0);
+    const auto two_h = select_pulse_view(p, 7200);
+    CHECK(two_h.buckets.size() == 15);
+    CHECK(two_h.bucket_ms == 480'000);
+    CHECK(two_h.buckets[14].cached == 60.0);
+    CHECK(format_pulse_view(5400) == "90 min");
+    CHECK(format_pulse_view(7200) == "2 hours");
+    const auto half_day = select_pulse_view(p, 43'200);  // no 24-hour grid
+    CHECK(half_day.buckets.size() == 30);
+    CHECK(half_day.totals.total == 0.0);
+}

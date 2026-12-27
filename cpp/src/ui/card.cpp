@@ -54,7 +54,7 @@ void status_chip(const StatusMeta& st, std::optional<std::string_view> detail) {
 void next_chip() {
     text_chip("next", "\xE2\x98\x85 NEXT", 10.5f, col::amber400.with_alpha(51), col::amber400.with_alpha(128),
               col::amber200, Face::Regular, ImVec2(6, 1));
-    tooltip("Highest routing priority right now");
+    tooltip("Next pick: the window to use next");
 }
 
 void provider_header_chip(const CardView& v) {
@@ -109,7 +109,8 @@ void renewal_line(const ResolvedRenewal& r, Date today) {
     tooltip(tip);
 }
 
-void capacity_bar(double used_pct, std::optional<double> elapsed_pct, const std::string& detail) {
+void capacity_bar(double used_pct, std::optional<double> elapsed_pct, const std::string& detail,
+                  const std::pair<Rgb, Rgb>& stops) {
     const double pct = std::clamp(used_pct, 0.0, 100.0);
     const float w = std::max(avail_width(), 20.0f);
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -122,7 +123,7 @@ void capacity_bar(double used_pct, std::optional<double> elapsed_pct, const std:
     const float fill_w = std::min(track.GetWidth() * static_cast<float>(pct / 100.0), track.GetWidth());
     if (fill_w > 0.5f) {
         // CSS brightness(0.8) on the band's gradient.
-        const auto [s0, s1] = band_fill_stops(pct);
+        const auto& [s0, s1] = stops;
         const Color c0 = scale(s0, 0.8f), c1 = scale(s1, 0.8f);
         const float right = track.Min.x + fill_w;
         const float cap = std::min(fill_w, 5.0f);
@@ -147,7 +148,7 @@ void capacity_bar(double used_pct, std::optional<double> elapsed_pct, const std:
     if (elapsed_pct) {
         const double el = std::clamp(*elapsed_pct, 0.0, 100.0);
         const float mx = std::clamp(track.Min.x + track.GetWidth() * static_cast<float>(el / 100.0), track.Min.x, track.Max.x);
-        const Color mc = from(marker_color(pct));
+        const Color mc = from(marker_color_for(stops));
         const ImU32 shadow = IM_COL32(0, 0, 0, static_cast<int>(200 * ImGui::GetStyle().Alpha));
         dl->AddLine(ImVec2(mx, track.Min.y), ImVec2(mx, track.Max.y), shadow, 3.0f);
         dl->AddTriangleFilled(ImVec2(mx - 4, track.Min.y - 5), ImVec2(mx + 4, track.Min.y - 5), ImVec2(mx, track.Min.y + 1), shadow);
@@ -185,7 +186,7 @@ void big_value_row(const std::string& value, const char* tag, bool compact) {
 void currency_body(const Bucket& b, std::optional<std::string_view> caption, bool compact) {
     const auto bal = finite(b.capacity.balance_usd), spend = finite(b.capacity.spend_usd);
     if (bal && spend) {
-        big_value_row(format_usd(*bal), "PREPAID CREDITS", compact);
+        big_value_row(format_usd(*bal), "BALANCE", compact);
         vspace(4);
         const std::string period = b.capacity.spend_period_label && !b.capacity.spend_period_label->empty()
                                        ? "spent " + *b.capacity.spend_period_label
@@ -217,7 +218,10 @@ void currency_body(const Bucket& b, std::optional<std::string_view> caption, boo
 
 void percent_body(const CardSpec* spec, const Bucket& b, std::optional<std::string_view> caption, bool compact,
                   const std::string& detail, std::int64_t now) {
-    capacity_bar(b.capacity.used_pct, bar_elapsed_pct(spec, b, now), detail);
+    const StatusKind kind = status_kind(b);
+    std::string word(status_meta(kind).label);
+    std::ranges::transform(word, word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    capacity_bar(b.capacity.used_pct, bar_elapsed_pct(spec, b, now), word + " \xC2\xB7 " + detail, status_bar_stops(kind));
     vspace(compact ? 4.0f : 6.0f);
     const float num = compact ? 20.0f : 24.0f;
     const std::string pct = std::format("{:.1f}", b.capacity.used_pct);
@@ -254,35 +258,34 @@ void row_separator(float before, float after) {
     vspace(after);
 }
 
+// Status is said once, under the card name: a window shows its own status as
+// its bar color and in the hover text. A card's only balance row needs no
+// heading (`hide_label`).
 void window_row(const CardSpec* spec, const Bucket& b, const std::string& label, bool is_next, bool compact,
-                std::int64_t now, bool first) {
+                std::int64_t now, bool first, bool hide_label) {
     if (!first) row_separator(6, 9);
     const std::string detail = describe_window(spec, b);
     const auto caption = caption_of(spec, b);
     ImGui::PushID(b.model_id.c_str());
-    const StatusMeta st = status_meta(status_kind(b));
-    const ImVec2 left_sz = text_size(label, 12.0f);
-    float right_w = text_size(st.label, 11.5f).x + 12 + 4 + 16;
-    if (is_next) right_w += 6 + text_size("\xE2\x98\x85 NEXT", 10.5f).x + 12;
-    const float chip_h = text_size("A", 11.5f).y + 4;
-    split_row(ImVec2(std::min(left_sz.x, std::max(avail_width() - right_w - 8, 40.0f)), left_sz.y), ImVec2(right_w, chip_h),
-              VAlign::Center,
-              [&] {
-                  text_truncated(label, 12.0f, col::zinc200, std::max(avail_width() - right_w - 8, 40.0f));
-                  tooltip(label + " \xE2\x80\x94 " + detail);
-              },
-              [&](bool wrapped) {
-                  if (wrapped && is_next) {
-                      next_chip();
-                      ImGui::SameLine(0, 6);
-                  }
-                  status_chip(st, detail);
-                  if (!wrapped && is_next) {
-                      ImGui::SameLine(0, 6);
-                      next_chip();
-                  }
-              });
-    vspace(6);
+    std::string status_word(status_meta(status_kind(b)).label);
+    std::ranges::transform(status_word, status_word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (!hide_label) {
+        const ImVec2 left_sz = text_size(label, 12.0f);
+        const float right_w = is_next ? text_size("\xE2\x98\x85 NEXT", 10.5f).x + 12 : 0.0f;
+        const float chip_h = text_size("A", 11.5f).y + 4;
+        split_row(ImVec2(std::min(left_sz.x, std::max(avail_width() - right_w - 8, 40.0f)), left_sz.y), ImVec2(right_w, chip_h),
+                  VAlign::Center,
+                  [&] {
+                      text_truncated(label, 12.0f, col::zinc200, std::max(avail_width() - right_w - 8, 40.0f));
+                      tooltip(label + " \xE2\x80\x94 " + status_word + " \xE2\x80\x94 " + detail);
+                  },
+                  [&](bool) {
+                      if (is_next) next_chip();
+                  });
+    } else if (is_next) {
+        next_chip();
+    }
+    if (!hide_label || is_next) vspace(6);
     if (b.unavailable) {
         text_wrapped(unavailable_reason(b), 11.0f, col::zinc500);
     } else if (b.info_only) {
@@ -405,7 +408,9 @@ void reset_credits_section(const std::vector<const UsageResetCredit*>& credits, 
     }
 }
 
-void usage_table(const ProviderModels& m, bool compact, bool& catalog_open, std::int64_t now) {
+void usage_table(const ProviderModels& m, bool compact) {
+    // Nothing used in 24h and no monthly total: the section would only say so.
+    if (m.usage.empty() && !m.monthly) return;
     section_divider();
     const std::string sub = std::format("{} \xC2\xB7 {}", m.catalog.size() == 1 ? std::string("1 model") : std::format("{} models", m.catalog.size()),
                                         catalog_source_label(m.catalog_source));
@@ -419,12 +424,6 @@ void usage_table(const ProviderModels& m, bool compact, bool& catalog_open, std:
               });
     vspace(6);
     if (m.usage.empty()) {
-        std::string msg = "no usage in the last 24h";
-        if (m.last_activity)
-            if (auto ago = days_ago_label(*m.last_activity, now)) msg += " \xC2\xB7 logs last written " + *ago;
-        if (auto note = non_empty(m.note)) msg += " \xC2\xB7 " + std::string(*note);
-        text_truncated(msg, 11.0f, col::zinc500);
-        if (auto note = non_empty(m.note)) tooltip(*note);
     } else {
         const TableColumns cols = table_col_widths(avail_width(), compact);
         const float num_size = compact ? 10.0f : 11.0f;
@@ -462,8 +461,8 @@ void usage_table(const ProviderModels& m, bool compact, bool& catalog_open, std:
             {col::zinc500, col::zinc500, col::zinc500}, true);
         for (const ModelUsage& u : m.usage)
             row(catalog_label_for(m.catalog_labels, u.model), u.model, col::zinc300,
-                {{{fmt_tokens(u.h1.total), tally_title(u.h1)}, {fmt_tokens(u.h5.total), tally_title(u.h5)},
-                  {fmt_tokens(u.h24.total), tally_title(u.h24)}}},
+                {{{fmt_tokens_short(u.h1.total), tally_title(u.h1)}, {fmt_tokens_short(u.h5.total), tally_title(u.h5)},
+                  {fmt_tokens_short(u.h24.total), tally_title(u.h24)}}},
                 {col::zinc400, col::zinc300, col::zinc200}, false);
         ImGui::PopStyleVar();
     }
@@ -482,35 +481,6 @@ void usage_table(const ProviderModels& m, bool compact, bool& catalog_open, std:
         tooltip("Total tokens recorded in " + m.monthly->period);
     }
 
-    std::set<std::string> used;
-    for (const ModelUsage& u : m.usage) used.insert(model_key(u.model));
-    const auto no_traffic = std::ranges::count_if(m.catalog, [&](const std::string& id) { return !used.contains(model_key(id)); });
-    if (no_traffic > 0) {
-        vspace(6);
-        const std::string toggle = std::format("{} {} all {} models ({} no traffic)", catalog_open ? "\xE2\x96\xBE" : "\xE2\x96\xB8",
-                                               catalog_open ? "Hide" : "Show", m.catalog.size(), no_traffic);
-        const ImVec2 sz = text_size(toggle, 11.0f);
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        if (ImGui::InvisibleButton("##catalog", sz)) catalog_open = !catalog_open;
-        const bool hov = ImGui::IsItemHovered();
-        draw_text(ImGui::GetWindowDrawList(), p, toggle, 11.0f, hov ? col::zinc300 : col::zinc500);
-        hand_cursor();
-        tooltip(catalog_open ? "Hide the full model catalog" : "Show every model the provider offers");
-        if (catalog_open) {
-            vspace(4);
-            Flow flow(4.0f);
-            for (const std::string& id : m.catalog) {
-                const std::string label = catalog_label_for(m.catalog_labels, id);
-                const bool was_used = used.contains(model_key(id));
-                flow.next(text_size(label, 10.0f).x + 12.0f);
-                text_chip(id.c_str(), label, 10.0f, was_used ? col::emerald500.with_alpha(38) : col::zinc700.with_alpha(77),
-                          was_used ? col::emerald500.with_alpha(102) : col::zinc600.with_alpha(102),
-                          was_used ? col::emerald300 : col::zinc400, Face::Regular, ImVec2(6, 1));
-                const char* state = was_used ? "used in the last 24h" : "no traffic in the last 24h";
-                tooltip(label != id ? label + " \xC2\xB7 " + id + " \xC2\xB7 " + state : std::string(state));
-            }
-        }
-    }
     if (!m.usage.empty())
         if (auto note = non_empty(m.note)) {
             vspace(6);
@@ -599,7 +569,7 @@ void drag_source(const CardView& v) {
 std::unordered_map<ImGuiID, float> g_body_heights;  // last frame's body content height per card
 }  // namespace
 
-CardOutcome draw_card(const CardView& v, bool& catalog_open, const std::function<void()>& header_controls) {
+CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::function<void()>& header_controls) {
     CardOutcome out;
     const ImVec2 size(std::max(v.width, 1.0f), std::max(v.height, 1.0f));
     const float pad = v.compact ? 12.0f : 16.0f;
@@ -613,7 +583,6 @@ CardOutcome draw_card(const CardView& v, bool& catalog_open, const std::function
     if (v.dragging) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.4f);
 
     const Bucket* lead = lead_bucket(v.group.all_buckets);
-    const bool has_plans = has_plan_buckets(v.group.all_buckets);
     const bool any_next = std::ranges::any_of(v.group.all_buckets, [&](const Bucket& b) { return is_next_pick(b, v.top); });
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(card.Min, card.Max, col::surface850.u32(), 12.0f);
@@ -676,11 +645,23 @@ CardOutcome draw_card(const CardView& v, bool& catalog_open, const std::function
 
         const Date today = today_local();
         const std::int64_t now = now_epoch();
-        if (lead && has_plans) {
+        // One status chip, directly under the name (metered cards too), with
+        // the age of the oldest reading when it is stale.
+        if (lead) {
             vspace(6);
             status_chip(status_meta(status_kind(*lead)), std::nullopt);
+            if (auto age = stale_age(v.group.all_buckets, now)) {
+                ImGui::SameLine(0, 8);
+                text(*age, 10.0f, col::amber300);
+                tooltip("The newest reading on this card is this old");
+            }
         }
-        if (auto acct = non_empty(v.group.account)) {
+        const auto acct = non_empty(v.group.account);
+        if (v.alias) {
+            vspace(4);
+            text_truncated(*v.alias, 10.0f, col::zinc200, avail_width(), Face::Bold);
+            if (acct) tooltip(*acct);
+        } else if (acct) {
             vspace(4);
             text_truncated(*acct, 10.0f, col::zinc400);
             tooltip(*acct);
@@ -688,10 +669,6 @@ CardOutcome draw_card(const CardView& v, bool& catalog_open, const std::function
         if (auto r = resolve_renewal(v.group.all_buckets, v.spec && v.spec->billing ? &*v.spec->billing : nullptr, today)) {
             vspace(4);
             renewal_line(*r, today);
-        } else if (has_plans) {
-            vspace(4);
-            text("\xE2\x9F\xB3 renewal date not set", 10.0f, col::zinc600);
-            tooltip("Set the billing date in Cards \xE2\x86\x92 Edit");
         }
         vspace(12);
         if (v.group.rows.empty()) {
@@ -706,11 +683,12 @@ CardOutcome draw_card(const CardView& v, bool& catalog_open, const std::function
                 if (!b.info_only && has_non_currency && display_of(v.spec, b) == "currency")
                     metered_line(v.spec, b, v.group.rows[i].label, v.compact, i == 0);
                 else
-                    window_row(v.spec, b, v.group.rows[i].label, is_next_pick(b, v.top), v.compact, now, i == 0);
+                    window_row(v.spec, b, v.group.rows[i].label, is_next_pick(b, v.top), v.compact, now, i == 0,
+                               !has_non_currency && v.group.rows.size() == 1);
             }
         }
         if (auto credits = reset_credits_of(v.group.all_buckets); !credits.empty()) reset_credits_section(credits, today, now);
-        if (v.models) usage_table(*v.models, v.compact, catalog_open, now);
+        if (v.models) usage_table(*v.models, v.compact);
         ImGui::EndGroup();
         const float content_h = ImGui::GetItemRectSize().y;
         g_body_heights[bid] = content_h;

@@ -18,6 +18,7 @@ struct CardView {
     float width, height;
     bool dragging;     // this card is being dragged
     bool drop_target;  // another card is held over this one
+    std::optional<std::string> alias = std::nullopt;  // the account's display name
 };
 
 inline constexpr const char* kCardPayload = "LQ_CARD";

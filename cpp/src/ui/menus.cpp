@@ -1,11 +1,15 @@
 #include "ui/menus.hpp"
 
+#include <array>
+#include <cstdio>
 #include <format>
 #include <string>
+#include <unordered_map>
 
 #include "core/layout.hpp"
 #include "core/pulse.hpp"
 #include "core/settings.hpp"
+#include "ui/fonts.hpp"
 #include "ui/widgets.hpp"
 
 namespace lq::ui {
@@ -13,6 +17,7 @@ namespace lq::ui {
 namespace {
 constexpr float kTickColumnPad = 28.0f;
 constexpr float kTextRightPad = 12.0f;
+constexpr float kPaneWidth = 248.0f;
 
 // The trigger button: 30x28 (gear) in the toolbar, 24x22 (☰) on a card.
 bool trigger(ImVec2 size, bool busy, bool open, bool framed, std::string_view tip, ImRect& rect, bool gear = false) {
@@ -44,11 +49,12 @@ bool trigger(ImVec2 size, bool busy, bool open, bool framed, std::string_view ti
 
 // Opens the popup right-aligned to the trigger, flipping above it when
 // there is more room there.
-bool begin_menu_popup(const char* id, ImRect trigger_rect) {
+bool begin_menu_popup(const char* id, ImRect trigger_rect, float width = 0.0f) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const Rect screen{vp->WorkPos.x, vp->WorkPos.y, vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y};
     const Rect trig{trigger_rect.Min.x, trigger_rect.Min.y, trigger_rect.Max.x, trigger_rect.Max.y};
-    const PopupPlacement p = compute_popup_placement(trig, screen, std::nullopt);
+    PopupPlacement p = compute_popup_placement(trig, screen, std::nullopt);
+    if (width > 0.0f) p.width = std::min(width, screen.width() - kViewportMargin * 2.0f);
     const ImVec2 anchor(trigger_rect.Max.x, p.open_up ? trigger_rect.Min.y - kTriggerGap : trigger_rect.Max.y + kTriggerGap);
     ImGui::SetNextWindowPos(anchor, ImGuiCond_Always, ImVec2(1.0f, p.open_up ? 1.0f : 0.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(p.width, 0), ImVec2(p.width, p.max_scroll_height + kMenuFrameMarginY));
@@ -200,55 +206,186 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
     return action;
 }
 
-std::optional<Command> card_menu(std::string_view provider, const CardSpec* card, const PulseSettingsView& pulse,
-                                 bool busy) {
+namespace {
+// What a pane keeps between frames while it is open.
+struct PaneState {
+    bool alias_loaded = false;
+    std::array<char, 64> alias{};
+    std::array<bool, 3> custom_open{};
+    std::array<bool, 3> focus_custom{};  // a box just opened takes the keyboard
+    std::array<std::array<char, 12>, 3> custom{};
+};
+std::unordered_map<ImGuiID, PaneState> g_panes;
+
+void label(const char* s) {
+    vspace(8.0f);
+    text(s, 10.0f, col::zinc500);
+    vspace(2.0f);
+}
+
+// One drop-down list: Default, the presets, Custom. A pick returns the new
+// override (nullopt = Default); Custom opens a number box that applies on
+// Enter or when it loses focus.
+template <std::size_t N, class Fmt>
+std::optional<std::optional<std::int64_t>> choice(const char* id, const char* title, PaneState& st, std::size_t idx,
+                                                  const std::string& default_label, const std::array<std::int64_t, N>& presets,
+                                                  Fmt fmt, std::optional<std::int64_t> current, const CustomLimits& limits,
+                                                  bool busy) {
+    std::optional<std::optional<std::int64_t>> pick;
+    const bool is_custom = current && std::ranges::find(presets, *current) == presets.end();
+    if (is_custom && !st.custom_open[idx]) {
+        st.custom_open[idx] = true;
+        std::snprintf(st.custom[idx].data(), st.custom[idx].size(), "%lld", static_cast<long long>(*current / limits.per_unit));
+    }
+    const std::string shown = !current ? default_label : is_custom ? "Custom (" + fmt(*current) + ")" : fmt(*current);
+    label(title);
+    ImGui::PushID(id);
+    ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
+    ImGui::BeginDisabled(busy);
+    if (ImGui::BeginCombo("##list", shown.c_str())) {
+        if (ImGui::Selectable(default_label.c_str(), !current)) pick = std::optional<std::int64_t>{};
+        for (std::int64_t v : presets)
+            if (ImGui::Selectable(fmt(v).c_str(), current == v)) pick = std::optional<std::int64_t>{v};
+        if (ImGui::Selectable("Custom\xE2\x80\xA6", is_custom)) {
+            st.custom_open[idx] = true;
+            if (current) std::snprintf(st.custom[idx].data(), st.custom[idx].size(), "%lld", static_cast<long long>(*current / limits.per_unit));
+            else st.custom[idx][0] = '\0';
+            st.focus_custom[idx] = true;
+        }
+        ImGui::EndCombo();
+    }
+    if (pick) st.custom_open[idx] = false;
+    if (st.custom_open[idx]) {
+        vspace(4.0f);
+        const bool ok = st.custom[idx][0] == '\0' || parse_custom(st.custom[idx].data(), limits).has_value();
+        if (!ok) ImGui::PushStyleColor(ImGuiCol_Text, col::red500.vec4());
+        ImGui::SetNextItemWidth(64.0f);
+        if (st.focus_custom[idx]) {
+            ImGui::SetKeyboardFocusHere();
+            st.focus_custom[idx] = false;
+        }
+        const bool enter = ImGui::InputText("##custom", st.custom[idx].data(), st.custom[idx].size(),
+                                            ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool done = enter || ImGui::IsItemDeactivatedAfterEdit();
+        if (!ok) ImGui::PopStyleColor();
+        ImGui::SameLine(0, 6);
+        text(std::format("{} ({}\xE2\x80\x93{})", limits.unit, limits.min, limits.max), 10.5f, col::zinc500);
+        if (done)
+            if (auto v = parse_custom(st.custom[idx].data(), limits); v && v != current) pick = std::optional<std::int64_t>{*v};
+    }
+    ImGui::EndDisabled();
+    ImGui::PopID();
+    return pick;
+}
+}  // namespace
+
+std::optional<Command> card_menu(std::string_view provider, const std::optional<std::string>& account,
+                                 const CardSpec* card, const PulseSettingsView& pulse, bool busy) {
     const bool open = ImGui::IsPopupOpen("menu");
     ImRect r;
-    if (trigger(ImVec2(24, 22), busy, open, false, "Card actions", r)) ImGui::OpenPopup("menu");
+    const ImGuiID pane_id = ImGui::GetID("pane");
+    if (trigger(ImVec2(24, 22), busy, open, false, "Card options", r)) {
+        ImGui::OpenPopup("menu");
+        g_panes.erase(pane_id);
+    }
     std::optional<Command> cmd;
-    if (!begin_menu_popup("menu", r)) return cmd;
+    if (!begin_menu_popup("menu", r, kPaneWidth)) return cmd;
+    PaneState& st = g_panes[pane_id];
 
     const std::string id(provider);
     const CardRefreshState refresh = card_refresh_state(provider, pulse);
     const auto view_override = card_override(pulse.settings.card_views, provider);
     const auto alert_override = card_override(pulse.settings.alerts.cards, provider);
+    const std::string alias_now = pulse.settings.alias(provider, account).value_or("");
+    bool close = false;
 
-    if (option("\xE2\x86\xBB Refresh", false, false, busy, "Re-scrape this provider now")) cmd = cmd::RefreshCard{id};
-    auto hide_body = card ? build_card_shown_body(provider, *card, false) : std::nullopt;
-    if (option("Hide", false, false, busy || !hide_body,
-               hide_body ? "Hide this card from the dashboard (re-enable in the Cards tab)"
-                         : "No valid card spec available to hide"))
-        cmd = cmd::SetCardShown{id, std::move(*hide_body)};
+    ImGui::PushFont(font(Face::Regular), font_size(Face::Regular, 12.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 4));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, col::surface850.vec4());
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Border, col::surface600.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Button, col::surface850.vec4());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, col::surface800.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Header, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Text, col::zinc100.vec4());
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, col::zinc500.vec4());
+    ImGui::Indent(12.0f);
+    ImGui::PushItemWidth(-12.0f);
+    ImGui::BeginGroup();
+    {
+        label("NAME");
+        if (!st.alias_loaded) {
+            std::snprintf(st.alias.data(), st.alias.size(), "%s", alias_now.substr(0, 40).c_str());
+            st.alias_loaded = true;
+        }
+        const std::string hint = account ? *account : (card ? card->label : id);
+        ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
+        ImGui::BeginDisabled(busy);
+        const bool enter = ImGui::InputTextWithHint("##alias", hint.c_str(), st.alias.data(), 41, ImGuiInputTextFlags_EnterReturnsTrue);
+        if (enter || ImGui::IsItemDeactivatedAfterEdit()) {
+            std::string next(st.alias.data());
+            while (!next.empty() && next.back() == ' ') next.pop_back();
+            while (!next.empty() && next.front() == ' ') next.erase(next.begin());
+            if (next != alias_now)
+                cmd = cmd::PutSettings{card_alias_patch(provider, account, next.empty() ? std::nullopt : std::optional<std::string>(next))};
+        }
+        ImGui::EndDisabled();
+        tooltip("A short name shown in place of the account, like Work or Personal");
 
-    divider();
-    section(refresh.quiet ? "REFRESH RATE \xC2\xB7 QUIET" : "REFRESH RATE");
-    if (option(std::format("Default ({})", format_pulse_refresh(refresh.global)), !refresh.override_seconds, true, busy,
-               "Use the global default refresh rate"))
-        cmd = cmd::PutSettings{card_refresh_patch(provider, std::nullopt)};
-    numeric_options(cmd, refresh.override_seconds.value_or(0), refresh.override_seconds.has_value(), kPulseRefreshOptions,
-                    busy, format_pulse_refresh, [&](std::int64_t v) { return card_refresh_patch(provider, v); },
-                    "Refresh rate set in data/settings.json");
-    footer(refresh.quiet ? "Quiet \xE2\x86\x92 every " + format_pulse_refresh(refresh.effective)
-                         : "Every " + format_pulse_refresh(refresh.effective));
+        ImGui::PushItemWidth(kPaneWidth - 24.0f);
+        if (auto v = choice("refresh", refresh.quiet ? "REFRESH RATE \xC2\xB7 QUIET" : "REFRESH RATE", st, 0,
+                            std::format("Default ({})", format_pulse_refresh(refresh.global)), kPulseRefreshOptions,
+                            format_pulse_refresh, refresh.override_seconds, kRefreshCustom, busy))
+            cmd = cmd::PutSettings{card_refresh_patch(provider, *v)};
+        if (refresh.quiet) {
+            vspace(2.0f);
+            text("Quiet, so every " + format_pulse_refresh(refresh.effective) + " for now", 10.0f, col::zinc600);
+        }
+        if (auto v = choice("view", "GRAPH VIEW", st, 1, std::format("Default ({})", format_pulse_view(pulse.settings.view_seconds)),
+                            kPulseViewOptions, format_pulse_view, view_override, kViewCustom, busy))
+            cmd = cmd::PutSettings{card_view_patch(provider, *v)};
+        if (auto v = choice("alert", "ALERT AT", st, 2, std::format("Default ({}%)", pulse.settings.alerts.used_pct_threshold),
+                            kAlertThresholdOptions, pct_label, alert_override, kAlertCustom, busy))
+            cmd = cmd::PutSettings{card_alert_patch(provider, *v)};
+        ImGui::PopItemWidth();
 
-    divider();
-    section("GRAPH VIEW");
-    if (option(std::format("Default ({})", format_pulse_view(pulse.settings.view_seconds)), !view_override, true, busy,
-               "Use the global default graph range"))
-        cmd = cmd::PutSettings{card_view_patch(provider, std::nullopt)};
-    numeric_options(cmd, view_override.value_or(0), view_override.has_value(), kPulseViewOptions, busy, format_pulse_view,
-                    [&](std::int64_t v) { return card_view_patch(provider, v); }, "Graph view set in data/settings.json");
+        vspace(10.0f);
+        ImGui::BeginDisabled(busy);
+        if (ImGui::Button("\xE2\x86\xBB Refresh")) {
+            cmd = cmd::RefreshCard{id};
+            close = true;
+        }
+        tooltip("Re-scrape this provider now");
+        ImGui::SameLine(0, 6);
+        auto hide_body = card ? build_card_shown_body(provider, *card, false) : std::nullopt;
+        ImGui::BeginDisabled(!hide_body);
+        if (ImGui::Button("Hide") && hide_body) {
+            cmd = cmd::SetCardShown{id, std::move(*hide_body)};
+            close = true;
+        }
+        ImGui::EndDisabled();
+        tooltip(hide_body ? "Hide this card from the dashboard (re-enable in the Cards tab)" : "No valid card spec available to hide");
+        ImGui::EndDisabled();
+        vspace(8.0f);
+    }
+    ImGui::EndGroup();
+    ImGui::PopItemWidth();
+    ImGui::Unindent(12.0f);
+    ImGui::PopStyleColor(12);
+    ImGui::PopStyleVar(4);
+    ImGui::PopFont();
 
-    divider();
-    section("ALERT AT");
-    if (option(std::format("Default ({}%)", pulse.settings.alerts.used_pct_threshold), !alert_override, true, busy,
-               "Use the global alert threshold"))
-        cmd = cmd::PutSettings{card_alert_patch(provider, std::nullopt)};
-    numeric_options(cmd, alert_override.value_or(0), alert_override.has_value(), kAlertThresholdOptions, busy, pct_label,
-                    [&](std::int64_t v) { return card_alert_patch(provider, v); },
-                    "Alert threshold set in data/settings.json");
-
-    if (cmd) ImGui::CloseCurrentPopup();
+    if (close) {
+        ImGui::CloseCurrentPopup();
+        g_panes.erase(pane_id);
+    }
     end_menu_popup();
     return cmd;
 }

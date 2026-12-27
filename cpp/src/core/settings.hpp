@@ -30,6 +30,21 @@ std::optional<std::int64_t> card_override(const CardOverrides& map, std::string_
 Json card_refresh_patch(std::string_view provider, std::optional<std::int64_t> seconds);
 Json card_view_patch(std::string_view provider, std::optional<std::int64_t> seconds);
 Json card_alert_patch(std::string_view provider, std::optional<std::int64_t> threshold);
+// The account's alias ("" account for a card with none); nullopt or blank clears it.
+Json card_alias_patch(std::string_view provider, const std::optional<std::string>& account,
+                      const std::optional<std::string>& alias);
+
+// A Custom box's limits, in the unit it shows; `per_unit` converts to the
+// stored value (seconds or percent).
+struct CustomLimits {
+    const char* unit;
+    std::int64_t min, max, per_unit;
+};
+inline constexpr CustomLimits kRefreshCustom{"seconds", 10, 300, 1};
+inline constexpr CustomLimits kViewCustom{"minutes", 5, 1440, 60};
+inline constexpr CustomLimits kAlertCustom{"% used", 1, 100, 1};
+// The stored value a Custom box holds, if it is a whole number within its limits.
+std::optional<std::int64_t> parse_custom(std::string_view text, const CustomLimits& limits);
 
 struct Rect {
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;

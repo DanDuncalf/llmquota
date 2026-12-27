@@ -185,6 +185,11 @@ struct PulseSettings {
     bool smart_quiet = true;
     CardOverrides cards, card_views;
     AlertSettings alerts;
+    // Display names: card id -> account ("" for none) -> alias.
+    std::map<std::string, std::map<std::string, std::string>> account_aliases;
+
+    // The account's alias, if one is set and not blank.
+    std::optional<std::string> alias(std::string_view provider, const std::optional<std::string>& account) const;
 };
 
 struct PulseCardSchedule {
@@ -268,6 +273,10 @@ StatusMeta status_meta(StatusKind s);
 std::pair<Rgb, Rgb> band_fill_stops(double used_pct);
 Rgb bar_rgb(double used_pct);
 Rgb marker_color(double used_pct);
+// Capacity-bar stops for a window's status: the bar's color carries the status.
+std::pair<Rgb, Rgb> status_bar_stops(StatusKind s);
+// The elapsed marker for a bar drawn with these stops.
+Rgb marker_color_for(const std::pair<Rgb, Rgb>& stops);
 
 struct PaletteChipStyle {
     Rgba bg;
@@ -301,6 +310,8 @@ void sort_groups(std::vector<CardGroup>& groups, SortMode mode, const std::vecto
 std::string trim_num(double n);
 std::string format_usd(double n);
 std::string fmt_tokens(double n);
+// fmt_tokens with at most three significant digits ("170M", not "170.03M").
+std::string fmt_tokens_short(double n);
 std::string format_credits(double n);
 std::string fmt_pct(double n, int digits);
 std::string host_of(const std::optional<std::string>& url);

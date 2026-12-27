@@ -87,6 +87,14 @@ void App::header(float content_w) {
     tooltip("LLMQuota by Threadbull \xE2\x80\x94 threadbull.com");
     draw_threadbull_logo(dl, ImRect(ImVec2(start.x, start.y + 5), ImVec2(start.x + 18, start.y + 23)));
     draw_text(dl, ImVec2(start.x + 24, start.y + (row_h - title.y) / 2), "LLMQuota", 14.0f, col::zinc100, Face::Bold);
+    // The one update time on screen: when the scraper last wrote state.json.
+    if (auto age = d ? time_since_rfc3339(d->state.generated_at, now_epoch()) : std::nullopt) {
+        const std::string upd = "updated " + *age;
+        const ImVec2 us = text_size(upd, 10.0f);
+        const ImVec2 up(start.x + logo_sz.x + 2, start.y + (row_h - us.y) / 2 + 1);
+        draw_text(dl, up, upd, 10.0f, col::zinc500);
+        request_frame_after(1.0);
+    }
 
     // Right to left: Cards (or Dashboard), Settings, expand.
     const char* view_label = c_.view == View::Dashboard ? "Cards" : "Dashboard";
@@ -291,9 +299,10 @@ void App::compact_list(float content_w) {
             const ImVec2 ls = text_size(label, 12.0f);
             draw_text(dl, ImVec2(name_left, cy - ls.y / 2), label, 12.0f, fade(col::zinc200));
             float nx = name_left + ls.x;
-            if (g.account && !g.account->empty()) {
-                const std::string acct = " \xC2\xB7 " + *g.account;
-                draw_text(dl, ImVec2(nx, cy - ls.y / 2), acct, 12.0f, col::zinc500);
+            const auto alias = d->pulse_settings ? d->pulse_settings->settings.alias(g.provider, g.account) : std::nullopt;
+            if (alias || (g.account && !g.account->empty())) {
+                const std::string acct = " \xC2\xB7 " + (alias ? *alias : *g.account);
+                draw_text(dl, ImVec2(nx, cy - ls.y / 2), acct, 12.0f, alias ? col::zinc300 : col::zinc500);
                 nx += text_size(acct, 12.0f).x;
             }
             if (std::ranges::any_of(g.all_buckets, [&](const Bucket& b) { return is_next_pick(b, top); }))
@@ -361,14 +370,17 @@ void App::compact_list(float content_w) {
     ImGui::Begin("##hover_card", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    // Over the list, but under the card's own ☰ pane when that is open.
+    if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
     bool catalog_open = c_.catalog_open.contains(g.key);
     std::optional<Command> menu_cmd;
-    const CardOutcome out = draw_card(CardView{g, spec, top, pm, true, card_w, card_h, false, false}, catalog_open, [&] {
+    const CardOutcome out = draw_card(CardView{g, spec, top, pm, true, card_w, card_h, false, false,
+                                               pulse_settings.settings.alias(g.provider, g.account)},
+                                      catalog_open, [&] {
         if (pi != pulses.end())
             draw_sparkline(select_pulse_view(*pi->second, vn.view_seconds), vn.note, pm ? pm->catalog_labels : no_labels);
         if (pi != pulses.end() && select_pulse_view(*pi->second, vn.view_seconds).totals.total > 0.0) ImGui::SameLine();
-        menu_cmd = card_menu(g.provider, spec, pulse_settings, busy);
+        menu_cmd = card_menu(g.provider, g.account, spec, pulse_settings, busy);
     });
     ImGui::End();
     ImGui::PopStyleColor();
@@ -486,12 +498,14 @@ void App::card_grid(float content_w) {
             bool catalog_open = c_.catalog_open.contains(g.key);
             std::optional<Command> menu_cmd;
             const CardOutcome out = draw_card(
-                CardView{g, spec, top, pm, compact, card_w, row_h, dragging == g.key, hover_target == g.key}, catalog_open,
+                CardView{g, spec, top, pm, compact, card_w, row_h, dragging == g.key, hover_target == g.key,
+                         pulse_settings.settings.alias(g.provider, g.account)},
+                catalog_open,
                 [&] {
                     if (pi != pulses.end())
                         draw_sparkline(select_pulse_view(*pi->second, vn.view_seconds), vn.note, pm ? pm->catalog_labels : no_labels);
                     if (pi != pulses.end() && select_pulse_view(*pi->second, vn.view_seconds).totals.total > 0.0) ImGui::SameLine();
-                    menu_cmd = card_menu(g.provider, spec, pulse_settings, busy);
+                    menu_cmd = card_menu(g.provider, g.account, spec, pulse_settings, busy);
                 });
             if (catalog_open)
                 c_.catalog_open.insert(g.key);

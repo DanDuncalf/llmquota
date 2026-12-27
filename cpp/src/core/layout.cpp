@@ -185,6 +185,27 @@ std::optional<std::string> days_ago_label(std::string_view iso, std::int64_t now
     return std::format("{}d ago", std::max<std::int64_t>((now_secs - *ts) / 86'400, 0));
 }
 
+std::optional<std::string> stale_age(const std::vector<Bucket>& buckets, std::int64_t now_secs) {
+    std::optional<std::int64_t> worst;
+    bool worst_cached = false;
+    for (const Bucket& b : buckets) {
+        if (b.unavailable) continue;
+        const auto ts = parse_rfc3339(b.last_updated);
+        if (!ts) continue;
+        const bool cached = b.notes && b.notes->size() >= 6 && lower(b.notes->substr(0, 6)) == "cached";
+        if ((cached || now_secs - *ts >= 300) && (!worst || *ts < *worst)) {
+            worst = *ts;
+            worst_cached = cached;
+        }
+    }
+    if (!worst) return std::nullopt;
+    const std::int64_t secs = std::max<std::int64_t>(now_secs - *worst, 0);
+    std::string age = secs < 60     ? std::format("{}s ago", secs)
+                      : secs < 3600 ? std::format("{}m ago", secs / 60)
+                                    : std::format("{}h ago", secs / 3600);
+    return worst_cached ? "cached \xC2\xB7 " + age : age;
+}
+
 std::string format_short_duration(std::int64_t secs) {
     if (secs <= 0) return "0m";
     const auto d = secs / 86'400, h = (secs % 86'400) / 3'600, m = (secs % 3'600) / 60;

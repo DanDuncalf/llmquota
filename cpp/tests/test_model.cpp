@@ -334,3 +334,19 @@ TEST_CASE("card shown body keeps the full spec") {
     blank.label.clear();
     CHECK_FALSE(build_card_shown_body("x", blank, false));
 }
+
+TEST_CASE("short token counts, aliases and status bar colors") {
+    CHECK(fmt_tokens_short(170'030'000.0) == "170M");
+    CHECK(fmt_tokens_short(18'970'000.0) == "19.0M");
+    CHECK(fmt_tokens_short(1'210'000.0) == "1.21M");
+    CHECK(fmt_tokens_short(483'000.0) == fmt_tokens(483'000.0));
+    auto ps = parse_dashboard(R"({"state":{"generated_at":"2026-01-02T03:00:00Z","buckets":[]},"pulse_settings":{"settings":
+        {"account_aliases":{"gemini":{"you@example.com":"Work","x":5},"deepseek":{"":"  "}}},"schedule":{}}})");
+    REQUIRE(ps);
+    REQUIRE(ps->pulse_settings);
+    CHECK(ps->pulse_settings->settings.alias("gemini", std::string("you@example.com")) == "Work");
+    CHECK_FALSE(ps->pulse_settings->settings.alias("gemini", std::string("x")));
+    CHECK_FALSE(ps->pulse_settings->settings.alias("deepseek", std::nullopt));
+    CHECK(status_bar_stops(StatusKind::Cooldown).first == status_bar_stops(StatusKind::Cooldown).first);
+    CHECK(status_bar_stops(StatusKind::Metered) != status_bar_stops(StatusKind::Moderate));
+}

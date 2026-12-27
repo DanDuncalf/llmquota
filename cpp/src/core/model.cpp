@@ -258,6 +258,11 @@ PulseSettingsView parse_pulse_settings(const Json& j) {
     v.settings.alerts.notify_unavailable = boolean(a, "notify_unavailable", true);
     v.settings.alerts.toast = boolean(a, "toast", true);
     v.settings.alerts.cards = overrides(a, "cards");
+    for (const auto& [id, accounts] : object_or_empty(s, "account_aliases").items()) {
+        if (!accounts.is_object()) continue;
+        for (const auto& [account, alias] : accounts.items())
+            if (alias.is_string()) v.settings.account_aliases[id][account] = alias.get<std::string>();
+    }
     for (const auto& [k, sched] : object_or_empty(j, "schedule").items())
         v.schedule[k] = PulseCardSchedule{i64(sched, "configured_seconds"), i64(sched, "effective_seconds"),
                                           boolean(sched, "quiet")};
@@ -464,9 +469,26 @@ std::pair<Rgb, Rgb> band_fill_stops(double used_pct) {
 
 Rgb bar_rgb(double used_pct) { return band_fill_stops(used_pct).first; }
 
+std::pair<Rgb, Rgb> status_bar_stops(StatusKind s) {
+    switch (s) {
+        case StatusKind::Cooldown: return {hex3(0xdc2626), hex3(0xef4444)};
+        case StatusKind::Metered: return {hex3(0x2563eb), hex3(0x3b82f6)};
+        case StatusKind::Info: return {hex3(0x71717a), hex3(0xa1a1aa)};
+        case StatusKind::Critical: return {hex3(0xf59e0b), hex3(0xfbbf24)};
+        case StatusKind::High: return {hex3(0xf97316), hex3(0xfb923c)};
+        case StatusKind::Moderate: return {hex3(0x10b981), hex3(0x34d399)};
+        case StatusKind::Low: return {hex3(0x64748b), hex3(0x94a3b8)};
+        case StatusKind::Unavailable:
+        case StatusKind::None: break;
+    }
+    return {hex3(0x52525b), hex3(0x71717a)};
+}
+
 // The elapsed-clock needle: the band's average hue turned by 120 degrees.
-Rgb marker_color(double used_pct) {
-    auto [s0, s1] = band_fill_stops(used_pct);
+Rgb marker_color(double used_pct) { return marker_color_for(band_fill_stops(used_pct)); }
+
+Rgb marker_color_for(const std::pair<Rgb, Rgb>& stops) {
+    const auto& [s0, s1] = stops;
     const double hue = rgb_to_hue((s0[0] + s1[0]) / 2.0, (s0[1] + s1[1]) / 2.0, (s0[2] + s1[2]) / 2.0);
     return hsl_to_rgb(hue + 120.0, 1.0, 0.5);
 }
@@ -931,6 +953,24 @@ std::string fmt_tokens(double n) {
     if (n < 1'000'000.0) return n < 10'000.0 ? std::format("{:.1f}k", n / 1000.0) : std::format("{:.0f}k", n / 1000.0);
     if (n < 1'000'000'000.0) return std::format("{:.2f}M", n / 1'000'000.0);
     return std::format("{:.2f}B", n / 1'000'000'000.0);
+}
+
+std::string fmt_tokens_short(double n) {
+    if (!std::isfinite(n) || n < 1'000'000.0) return fmt_tokens(n);
+    const bool billions = n >= 1'000'000'000.0;
+    const double v = billions ? n / 1'000'000'000.0 : n / 1'000'000.0;
+    const char* unit = billions ? "B" : "M";
+    if (v >= 100.0) return std::format("{}{}", std::llround(v), unit);
+    if (v >= 10.0) return std::format("{:.1f}{}", v, unit);
+    return std::format("{:.2f}{}", v, unit);
+}
+
+std::optional<std::string> PulseSettings::alias(std::string_view provider, const std::optional<std::string>& account) const {
+    const auto it = account_aliases.find(std::string(provider));
+    if (it == account_aliases.end()) return std::nullopt;
+    const auto a = it->second.find(account.value_or(""));
+    if (a == it->second.end() || a->second.find_first_not_of(" \t\r\n") == std::string::npos) return std::nullopt;
+    return a->second;
 }
 
 std::string format_credits(double n) {

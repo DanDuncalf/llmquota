@@ -19,10 +19,21 @@ README's feature list and scope limits apply here too.
   Settings gear and `Cards`, or `Dashboard` inside Cards) over the compact
   list: one row per card with its provider logo, name, pulse sparkline (its
   chart popup still opens on hover) and two used percentages (5h plus weekly,
-  else monthly) or a balance. Hovering the rest of a row shows the whole card
-  beside or below it. The layout button swaps the list for the card grid with
+  else monthly) or a balance, with the account's alias in place of its email
+  when one is set. Hovering the rest of a row shows the whole card beside or
+  below it. A card says its status once, in one chip under the name (drawn
+  icons; a stale card adds its age), colors each window's bar by its status,
+  hides empty parts (no renewal date, idle token tables, the no-traffic model
+  link) and labels every prepaid dollar amount BALANCE. The title bar shows
+  one `updated` time. The layout button swaps the list for the card grid with
   drag-and-drop ordering and per-card `☰` menus. The Cards registry keeps its
   filter and Show/Hide. There are no status panels, next-pick banner or legend.
+- A card's `☰` opens a pane: a Name box (the account alias, saved as
+  `account_aliases` in the daemon's settings so every client shows it) and
+  Refresh rate, Graph view and Alert at drop-down lists, each with Default,
+  the presets and Custom (refresh 10–300 s, graph 5–1440 min, alert 1–100 %),
+  plus Refresh and Hide. Picks apply at once and keep the pane open. A custom
+  graph length crops the next longer pulse grid.
 - Settings holds the order, Hide unavailable cards, the theme (System, Light,
   Dark), global refresh, graph view, smart quiet, alerts and Reload data.
   System follows the Windows app theme (`AppsUseLightTheme`, checked every
