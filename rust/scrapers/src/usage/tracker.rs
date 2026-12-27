@@ -1,7 +1,6 @@
 //! The incremental local-transcript reader. Port of `UsageTracker` and the
-//! record parsers in src/scraper/usage/local-usage.ts. The pulse snapshot
-//! (`snapshot`/`buildUsagePulse`) arrives with the daemon's pulse scheduler (M6);
-//! `last_seen` is already kept for it.
+//! record parsers in src/scraper/usage/local-usage.ts. The tick reads its
+//! rollups; the pulse scheduler reads `snapshot` (`buildUsagePulse`).
 
 use super::local::{model_key, LocalUsage, UsageEvent};
 use crate::ctx::Ctx;

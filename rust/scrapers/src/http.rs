@@ -308,9 +308,20 @@ pub fn parse_retry_after(raw: Option<&str>, now_ms: i64) -> Option<i64> {
     Some(((at - now_ms) as f64 / 1000.0).ceil().max(0.0) as i64)
 }
 
+/// `NO_PROXY` plus loopback: llama.cpp and the local Ollama daemon must
+/// never be sent to a proxy (spec: proxy use is for provider calls only).
+fn no_proxy_list(user: Option<&str>) -> String {
+    let mut list = String::from("localhost,127.0.0.1,::1");
+    if let Some(u) = user.map(str::trim).filter(|u| !u.is_empty()) {
+        list.push(',');
+        list.push_str(u);
+    }
+    list
+}
+
 fn proxies(env: &HashMap<String, String>) -> Vec<reqwest::Proxy> {
     let get = |a: &str, b: &str| env.get(a).or_else(|| env.get(b)).filter(|v| !v.is_empty()).cloned();
-    let no = get("NO_PROXY", "no_proxy").and_then(|v| reqwest::NoProxy::from_string(&v));
+    let no = reqwest::NoProxy::from_string(&no_proxy_list(get("NO_PROXY", "no_proxy").as_deref()));
     let mut out = Vec::new();
     let mut add = |p: Result<reqwest::Proxy, reqwest::Error>| {
         if let Ok(p) = p {
@@ -346,5 +357,14 @@ mod tests {
         assert_eq!(js_slice("abc", 2), "ab");
         assert_eq!(js_slice("😀x", 2), "😀");
         assert_eq!(js_slice("😀x", 1), "");
+    }
+}
+
+#[cfg(test)]
+mod proxy_tests {
+    #[test]
+    fn loopback_never_goes_through_a_proxy() {
+        assert_eq!(super::no_proxy_list(None), "localhost,127.0.0.1,::1");
+        assert_eq!(super::no_proxy_list(Some(" corp.example ")), "localhost,127.0.0.1,::1,corp.example");
     }
 }
