@@ -2,7 +2,7 @@
 **Install (agent one-liner):**
 
 ```text
-Install https://github.com/DanDuncalf/llmquota (runtime-only: npm install --omit=dev — the UI ships prebuilt) and ensure it is part of this machine's startup sequence. Then launch it and show me the browser interface. Then install the bundled agent skill (skills/llmquota/) so agents can query it.
+Install https://github.com/DanDuncalf/llmquota: unzip the release for this OS into a folder that stays (or build it with `cargo build --release` in rust/, see docs/rust.md), run llmquotad, turn on Launch at Login from its tray menu (or run `llmquota autostart on`), then show me http://127.0.0.1:8787. Then install the bundled agent skill (skills/llmquota/) so agents can query it.
 ```
 
 **One fuel gauge for every LLM subscription. You can see it, and so can your agents.**
@@ -18,9 +18,10 @@ Local only; reuses the logins and CLI logs you already have.
 
 ## The dashboard
 
-`http://127.0.0.1:8787` — served by the API itself; leave the tab open, it
-updates itself. (Running from sources with `npm run dev` instead? The Vite dev
-UI is on `:5173`.)
+`http://127.0.0.1:8787` — served by `llmquotad` itself; leave the tab open, it
+updates itself. The tray icon's **Open Desktop App** shows the same page in its
+own window (`llmquota-app`), and two native clients draw it without a browser
+(`llmquota-egui` and the C++ `llmquota-imgui`).
 
 - **Compact list**: one small row per subscription with the provider's logo,
   its token sparkline and the 5h + weekly (or monthly) used %, or its balance;
@@ -42,15 +43,15 @@ UI is on `:5173`.)
 - **Per-card and global tuning.** Each card's **☰** sets refresh rate and graph
   time frame; the toolbar's **Settings** sets global refresh, global graph view and
   smart quiet (idle cards slow to 5-minute checks). Hand-edited
-  `data/settings.json` values still show as the checked option.
+  `settings.json` values (in the data folder) still show as the checked option.
 - Drag to reorder cards; the **Cards** tab switches on any of the 47 provider
   templates.
 
-Screenshots use the built-in demo data (`npm run dev:mock`).
+Screenshots use the built-in demo data (`llmquotad --mock`).
 
 ## CLI
 
-`npm run query -- [query] [flags]` (or put `llmquota.cmd` on PATH on Windows).
+`llmquota [query] [flags]` (put the folder with the binaries on `PATH`).
 Text by default; no query lists every active card.
 
 | Flag | Effect |
@@ -69,8 +70,8 @@ snapshot), `LLMQUOTA_API` (API base), `LLMQUOTA_AUTO_REFRESH=0` (never scrape
 automatically), `LLMQUOTA_MAX_AGE_SEC` (staleness threshold, default 300),
 `LLMQUOTA_REFRESH_TIMEOUT_MS` (one-shot scrape limit, default 90000).
 
-Example run with mock data (`npm run dev:mock` running, then
-`npm run query -- --list --sort underutilized`):
+Example run with mock data (`llmquotad --mock` running, then
+`llmquota --list --sort underutilized`):
 
 ```
 LLM utilization — snapshot 14s old
@@ -103,8 +104,7 @@ Abridged; mock values drift each run.
 
 ## Agents (CLI)
 
-Agents query the same snapshot through the `llmquota` CLI (`npm run query -- …`
-from the checkout, or `llmquota.cmd` on PATH):
+Agents query the same snapshot through the `llmquota` CLI:
 
 ```bash
 llmquota kimi                  # text — what an agent reads
@@ -124,51 +124,55 @@ dashboard stopped too. Tell your agent: "Before long tasks run `llmquota --list
 --sort available`; prefer `recommended_next`; use metered providers last." Use
 `--sort expiring` to spend capacity whose window is nearly over.
 
-The CLI needs nothing beyond the runtime install (`npm install --omit=dev`): it
-runs through `tsx`, a production dependency here, and the agent layer only reads
-from the dashboard — no token, no build tooling.
+The CLI is one small binary with no runtime to install; it only reads from the
+dashboard, so it needs no token.
 
 **Skill for agents:** [`skills/llmquota/SKILL.md`](skills/llmquota/SKILL.md) ships
 in this repo and is portable — copy it into any agent's skill folder and agents
 get the query patterns, output modes and routing guidance above, auto-loaded when
 quota questions come up.
 
-**Alerts** (toolbar Settings, stored in `data/settings.json`): alert when any
+**Alerts** (toolbar Settings, stored in `settings.json` in the data folder): alert when any
 window hits a used-% threshold (global default + per-card overrides in each card's
 ☰ menu) and when a provider becomes unavailable. New alerts land in the
-service log and as an optional system notification from the open
+daemon log (`llmquotad.log`) and as an optional system notification from the open
 dashboard tab (Web Notification API — allow the permission once; on Windows the
 browser routes it to the Action Center). The active set also rides along in
 the CLI JSON (`alerts[]`) and `/api/quota-state`.
 
 ## Install (2 minutes)
 
-Needs Node 18.17+ and git.
+**From a release:** unzip the archive for your OS into a folder you keep and
+run `llmquotad`. Its tray icon appears; choose **Launch at Login** to start it
+at every login, then **Open in Browser** or **Open Desktop App**. The binaries
+are not signed yet; [`docs/rust.md`](docs/rust.md#install-from-a-release)
+says how to get past SmartScreen and the macOS quarantine.
+
+**From source** (Rust stable; on Linux also WebKitGTK 4.1 and the X11/OpenGL
+development packages listed in [`docs/rust.md`](docs/rust.md#building-from-source)):
 
 ```bash
 git clone https://github.com/DanDuncalf/llmquota
-cd llmquota
-npm install --omit=dev       # runtime only — no build tooling; the UI ships prebuilt in dist-ui/
-cp .env.example .env         # optional: API keys for key-based providers
+cd llmquota/rust
+cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app
+./target/release/llmquotad
 ```
 
-Run it in the background and open <http://127.0.0.1:8787>:
-
-- **Windows:** `powershell -ExecutionPolicy Bypass -File scripts/register-startup-task.ps1`
-  (logon task; starts automatically from then on)
-- **macOS:** `scripts/run-service.sh` (or install
-  [`scripts/com.llmquota.dashboard.plist`](scripts/com.llmquota.dashboard.plist) per its header)
-- **Linux/WSL:** [`scripts/llmquota.service`](scripts/llmquota.service) (user systemd unit)
-
 Log into the CLIs you already use (`claude`, `codex login`, Kimi Code); run
-`npm run gemini-login -- you@example.com` once per Google account; add keys in
-`.env` for MiniMax, DeepSeek, DeepInfra. Per-provider details, macOS Keychain
-and WSL/Linux notes: [`docs/setup.md`](docs/setup.md).
+`llmquota gemini-login you@example.com` once per Google account; put keys for
+MiniMax, DeepSeek, DeepInfra and the other key-based providers in `.env` in the
+data folder (`llmquotad --print-data-dir` prints it; start from
+[`.env.example`](.env.example)). Per-provider details, macOS Keychain and
+WSL/Linux notes: [`docs/setup.md`](docs/setup.md).
 
-**Developing** (editing the UI or running checks): plain `npm install` to also
-get Vite, Tailwind and TypeScript, then `npm run dev` (hot-reload UI on
-`:5173`, API on `:8787`). Any `src/ui/**` change must ship with a rebuilt,
-committed bundle — `npm run ui:build` and commit `dist-ui/` in the same commit.
+Coming from the Node version? `llmquota migrate --from <old checkout>` moves
+your data, `.env` and logon task across ([`docs/rust.md`](docs/rust.md#switching-over-from-the-node-service)).
+
+**Developing the web UI** needs Node 18.17+: `npm install`, then `npm run ui`
+(Vite with hot reload on `:5173`, proxying `/api` to a running `llmquotad`).
+Any `src/ui/**` change must ship with a rebuilt, committed bundle:
+`npm run ui:build` and commit `dist-ui/` in the same commit, because
+`llmquotad` embeds it.
 
 ## Providers
 
@@ -184,12 +188,27 @@ is a JSON file in `config/cards/`; turn any card on in the Cards view
 
 ## How it works
 
+One per-user process, `llmquotad`, does everything; the other binaries are
+clients of it.
+
 ```
-scraper daemon (60s) ──► data/state.json ──► Express API :8787 ──► React UI (built dist-ui/)
-   ├─ provider quota APIs                                        └─► llmquota CLI
-   ├─ provider model catalogs
-   └─ local CLI logs (token usage)
+llmquotad
+ ├─ scraper loop (60 s) ── provider quota APIs, model catalogs,
+ │                         local CLI logs (token usage)
+ │        └──► <data>/state.json
+ ├─ HTTP server 127.0.0.1:8787 ── /api/* + the embedded web UI (dist-ui/)
+ └─ tray icon ── Open in Browser · Open Desktop App · Allow LAN · Launch at Login · Quit
+
+clients:  browser · llmquota-app (webview) · llmquota-egui · llmquota-imgui (C++) · llmquota CLI
 ```
+
+The Rust workspace in [`rust/`](rust/) holds the crates: `core` (state,
+cards, settings, the shared quota rules), `scrapers` (27 providers, catalogs,
+the token tracker), `server` (the HTTP API and the read-only LAN mode),
+`daemon`, `cli`, `platform` (tray, autostart, launching), `viewer`, `egui` and
+`parity`. The web UI is React and TypeScript in [`src/ui/`](src/ui/), built by
+Vite into the committed [`dist-ui/`](dist-ui/). The C++ client lives in
+[`cpp/`](cpp/). [`docs/architecture.md`](docs/architecture.md) has the details.
 
 Each window gets a **Waste Risk Score**: `(100 − used%) / hours until reset`; the
 highest becomes `recommended_next`
@@ -206,10 +225,12 @@ highest becomes `recommended_next`
 | [`docs/scraper-plan.md`](docs/scraper-plan.md) | Historical endpoint research backlog (reference only — open specific sections on demand) |
 | [`docs/usage.md`](docs/usage.md) | Where token usage and model catalogs come from, and their caveats |
 | [`docs/api.md`](docs/api.md) | HTTP API and the `curl` text report |
-| [`docs/operations.md`](docs/operations.md) | npm scripts, running as a service (systemd, launchd, cron, Windows logon task), verification, native `bin/` build |
+| [`docs/operations.md`](docs/operations.md) | Commands, running at login, verification, native `bin/` build, release runbook |
 | [`docs/architecture.md`](docs/architecture.md) | Data flow, module layout, state contract, adding scrapers |
-| [`docs/rust.md`](docs/rust.md) | The Rust daemon preview: install, tray, LAN mode, data folder, switching over from Node |
-| [`rust/egui/README.md`](rust/egui/README.md) | Native Rust/egui desktop client: build to `bin/` (`npm run native:build`), run, scope |
+| [`docs/rust.md`](docs/rust.md) | Install, tray, LAN mode, data folder, building from source, switching over from the Node version |
+| [`rust/egui/README.md`](rust/egui/README.md) | Native Rust/egui desktop client: build, run, scope |
+| [`cpp/README.md`](cpp/README.md) | Native C++ (Dear ImGui) desktop client: build, run, layout |
+| [`rust/parity/README.md`](rust/parity/README.md) | The parity suite: goldens that pin every endpoint, scrape and CLI answer |
 | [`AGENTS.md`](AGENTS.md) | Agent hub: universal invariants and role-based doc graph (coding agents start here and read only their role's docs) |
 
 ## Version history

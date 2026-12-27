@@ -14,7 +14,7 @@ Environment variables already present in your OS/user environment always win, so
 |---|---|---|---|---|
 | `anthropic` | Claude | OAuth or claude.ai session | `~/.claude/.credentials.json` or `CLAUDE_SESSION_KEY` | `api.anthropic.com/api/oauth/usage` · `claude.ai/api/organizations/{org}/usage` |
 | `openai` | ChatGPT | Codex session | `~/.codex/auth.json` (`codex login`) | `chatgpt.com/backend-api/wham/usage` |
-| `gemini` | Antigravity | Antigravity / Code Assist OAuth, one card per account | `~/.gemini-profiles/<slug>/.gemini/oauth_creds.json` (`npm run gemini-login`) | `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` + `…:retrieveUserQuotaSummary` (merged pools) |
+| `gemini` | Antigravity | Antigravity / Code Assist OAuth, one card per account | `~/.gemini-profiles/<slug>/.gemini/oauth_creds.json` (`llmquota gemini-login`) | `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` + `…:retrieveUserQuotaSummary` (merged pools) |
 | `moonshot` | Kimi | Kimi Code Plan + backup wallet | `KIMI_API_KEY` (`sk-kimi-…`) or the Kimi Code OAuth credential file (self-refreshed); optional `KIMI_WEB_TOKEN` web refresh token for the monthly total cap | `api.kimi.com/coding/v1/usages` · `www.kimi.ai/apiv2/.../GetSubscriptionStats` |
 | `minimax` | MiniMax | MiniMax coding plan | `MINIMAX_API_KEY` (`sk-cp-…`) | `api.minimax.io/v1/token_plan/remains` |
 | `deepinfra` | DeepInfra | API key (metered spend) | `DEEPINFRA_API_KEY` | `api.deepinfra.com/payment/usage` |
@@ -87,7 +87,8 @@ Claude card can break with one of these:
    The org UUID lives in `~/.claude.json` → `oauthAccount.organizationUuid`.
    If `claude auth logout` wiped it, it's also in
    `~/.claude/backups/.claude.json.backup.*`.
-3. Restart: `dashboard` (or `npm run dev`).
+3. Restart the daemon: `llmquota stop`, then `llmquotad --launch` (or Quit and
+   start it from the tray).
 
 **Backup balance row.** Purchased usage credits are read from
 `GET api.anthropic.com/api/oauth/organizations/{org}/prepaid/credits` (same
@@ -208,8 +209,8 @@ These are installed-app client credentials — not confidential like an API key,
 but kept out of the repo because GitHub's secret scanner blocks them.
 
 ```bash
-npm run gemini-login -- second@example.com
-npm run gemini-login -- you@example.com
+llmquota gemini-login second@example.com
+llmquota gemini-login you@example.com
 ```
 
 Each run opens a Google sign-in page and writes a profile in Gemini CLI's own
@@ -240,7 +241,7 @@ summary fetch fails when per-model rows already exist, the per-model rows are
 kept; summary-only remains the fallback for legacy Gemini CLI accounts.
 
 **Required User-Agent and model catalog.** Code Assist calls must send
-`ANTIGRAVITY_USER_AGENT` from `src/scraper/providers/gemini.ts` in the form
+`ANTIGRAVITY_USER_AGENT` from `rust/scrapers/src/providers/gemini.rs` in the form
 `antigravity/cli/<x.y.z>`: bare `antigravity` or versionless `antigravity/cli`
 returns a partial summary (only the 3p Claude/GPT group at 100%, missing Gemini
 weekly), and non-versioned UAs like `llmquota/...` get HTTP 403 (#3501). Never
@@ -271,7 +272,7 @@ the **consumer Gemini web app** compute limits shown at
 they never share quota data or credentials:
 
 - `gemini` (label *Antigravity*): Antigravity / Google Code Assist OAuth pools
-  (`~/.gemini-profiles/<slug>` from `npm run gemini-login`). On **2026-06-18**
+  (`~/.gemini-profiles/<slug>` from `llmquota gemini-login`). On **2026-06-18**
   Google stopped serving individual Google AI Pro/Ultra Gemini CLI / Code
   Assist OAuth (`retrieveUserQuota` 403 `SUBSCRIPTION_REQUIRED`,
   `loadCodeAssist` `UNSUPPORTED_CLIENT`), so that route cannot supply consumer
@@ -809,7 +810,7 @@ DeepInfra reports **monthly spend** from its billing API (not token usage; see
 drawn down when the monthly invoice posts). `deepinfra.com/dash` shows **credit
 minus un-invoiced usage**, so the scraper computes `credit - max(0, recent)`
 (clamped at $0) to match the site — keep that netting in
-`src/scraper/providers/deepinfra.ts` if the endpoint changes.
+`rust/scrapers/src/providers/deepinfra.rs` if the endpoint changes.
 
 ### Cards without a quota API
 
@@ -869,7 +870,7 @@ DEEPSEEK_API_KEY_2=sk-second     DEEPSEEK_API_LABEL_2=personal
 The label is optional (unlabeled extra accounts show as `key ····wxyz`, a
 non-secret fingerprint). The sequence stops at the first missing number, so
 keep them contiguous. It is implemented by `keyedAccounts()` in
-`src/scraper/providers/base.ts` (`keyAccountName()`/`accountModelSuffix()`),
+`rust/scrapers/src/base.rs` (`key_account_name`/`account_model_suffix`),
 which stamps `account` on every bucket; a single unlabeled account renders
 exactly as before (no account column). Used by DeepSeek, DeepInfra, MiniMax,
 OpenRouter, Z.ai (`ZAI_API_KEY`), Novita, Hyperbolic, Fireworks, Together,
@@ -1171,9 +1172,9 @@ card in the Cards view.
 
 ## Running under WSL2 (or plain Linux)
 
-Everything runs under WSL2/Linux with no code changes — `npm run typecheck`,
-`npm run cards:check`, `npm run ui:build`, `npm run scrape:mock`, the API
-endpoints and a real scrape all pass as-is.
+Everything runs under WSL2/Linux with no code changes — the Linux build of
+`llmquotad` and `llmquota`, `llmquota cards check`, `llmquota scrape --mock`,
+the API endpoints and a real scrape all work as-is.
 
 **The dual-home problem.** Your credentials live in the Windows home
 (`C:\Users\<name>\.claude`, `.codex`, …), but WSL has its own home and the
@@ -1190,8 +1191,8 @@ ln -s /mnt/c/Users/<name>/.kimi ~/.kimi
 ln -s /mnt/c/Users/<name>/.kimi-code ~/.kimi-code
 ```
 
-`.env` can be symlinked into the WSL checkout the same way if you want one
-copy. Prefer symlinks over the `*_PATH` env overrides: the local usage-log
+`.env` can be symlinked into the WSL data folder (`llmquotad --print-data-dir`)
+the same way if you want one copy. Prefer symlinks over the `*_PATH` env overrides: the local usage-log
 scan (`~/.claude/projects`, `~/.codex/sessions`, `~/.kimi-code/sessions`) has
 no env override, and symlinks cover it too.
 
@@ -1200,18 +1201,17 @@ no env override, and symlinks cover it too.
 - **One writer at a time.** Claude/Kimi token self-refresh writes back through
   `/mnt/c` and works — but never run the Windows daemon and a WSL instance at
   the same time. Two writers can clobber the same token files.
-- **Don't share `node_modules`.** esbuild ships platform-specific native
-  binaries. Run a fresh `npm ci` inside WSL in a Linux-native path (`~/…`),
-  never into `/mnt/c/…` or `/mnt/e/…` — an install there would replace the
-  Windows binaries.
+- **Don't share build folders.** Build or unzip the Linux binaries in a
+  Linux-native path (`~/…`), never into `/mnt/c/…` — the Windows and Linux
+  builds would overwrite each other in `rust/target` and `bin/`.
 - **WSL2 idle-shutdown kills `nohup`'d background processes** between separate
-  `wsl --` invocations. For a persistent service use the systemd user unit
-  ([`scripts/llmquota.service`](../scripts/llmquota.service)); WSL runs systemd
-  when `[boot] systemd=true` is set in `/etc/wsl.conf`.
-- **Killing the dev server by pattern:** `pkill -f "tsx watch src/server"`
-  from a `bash -c` wrapper matches the wrapper itself. Kill by PID, or use a
-  bracket pattern: `pkill -f "[t]sx watch src/server"`.
-- **Mock mode just works.** `npm run dev:mock` is zero-config; without
+  `wsl --` invocations. For a persistent service use a systemd user unit
+  running `llmquotad --no-tray` ([`operations.md#running-at-login`](operations.md#running-at-login));
+  WSL runs systemd when `[boot] systemd=true` is set in `/etc/wsl.conf`.
+- **Stopping it:** `llmquota stop` (it signals the pid in the daemon's lock
+  file), never `pkill` by pattern from a `bash -c` wrapper, which matches the
+  wrapper itself.
+- **Mock mode just works.** `llmquotad --mock` is zero-config; without
   credentials, real scrapes degrade gracefully to UNAVAILABLE cards by design.
 
 ## Secrets
@@ -1223,8 +1223,8 @@ no env override, and symlinks cover it too.
   `~/.gemini-profiles/*/.gemini/oauth_creds.json`, `~/.qwen/settings.json`,
   `~/.kimi*/credentials/kimi-code.json`). Treat these as read-only unless the
   task explicitly is about credential refresh.
-- Never commit `data/state.json`; it can contain account emails and usage data.
-- `npm run gemini-login` needs `ANTIGRAVITY_OAUTH_CLIENT_SECRET` (or
+- Never commit `state.json`; it can contain account emails and usage data.
+- `llmquota gemini-login` needs `ANTIGRAVITY_OAUTH_CLIENT_SECRET` (or
   `GEMINI_OAUTH_CLIENT_SECRET` with `--gemini`) in the environment or `.env`.
   Those installed-app client secrets are deliberately not in the repo because
   GitHub secret scanning blocks them — do not hardcode them back.

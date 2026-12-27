@@ -12,19 +12,14 @@ to the state file, and if the data is stale (>5 min) it can scrape fresh first.
 
 ## Run it
 
-From the LLMQuota checkout (the directory containing `package.json` and
-`src/agent/cli.ts`):
-
-```bash
-npm run query -- [query] [flags]
-```
-
-If the repo's launcher is on `PATH` (`llmquota.cmd` on Windows, `llmquota`
-elsewhere), the shorter form is equivalent:
+`llmquota` is a small binary that ships with LLMQuota, next to `llmquotad`.
+With that folder on `PATH`:
 
 ```bash
 llmquota [query] [flags]
 ```
+
+If it is not on `PATH`, run it by its full path (on Windows `llmquota.exe`).
 
 - **Text by default** — this is what agents should read.
 - **Scripts (Python, etc.) MUST pass `--json`** to get the machine-readable payload.
@@ -124,7 +119,7 @@ Each window (`five_hour`, `weekly`, …): `used_pct`, `remaining_pct`,
 ## Notes
 
 - **Freshness:** `--refresh` spawns a local one-shot scrape (writes only
-  `data/agent-state.json`, never the daemon's snapshot). Implicit refresh
+  `agent-state.json` in the data folder, never the daemon's snapshot). Implicit refresh
   happens only when stale and `LLMQUOTA_AUTO_REFRESH` is not `0`.
 - **Multi-account:** extra API-key accounts come from numbered env vars
   (`OPENROUTER_API_KEY_2` + `OPENROUTER_API_LABEL_2`, same for DEEPSEEK /

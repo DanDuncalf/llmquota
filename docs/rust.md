@@ -1,17 +1,17 @@
-# The Rust daemon (preview on `AwayFromTS`)
+# Installing and running llmquotad
 
-The Rust port replaces the Node service with one per-user daemon and three
-small clients. It answers every HTTP request byte for byte like the
-TypeScript server (checked by `rust/parity` against goldens recorded from
-it) and needs no Node, npm or runtime to run. The TypeScript code stays
-until the switch-over below is done.
+LLMQuota is one per-user daemon and a few small clients, all built from the
+Rust workspace in `rust/` (the C++ client from `cpp/`). It needs no Node, npm
+or other runtime to run. It replaced the original Node service, and answers
+every HTTP request byte for byte as that service did: `rust/parity` checks it
+against goldens recorded from the TypeScript code before it was removed.
 
 | Binary | What it is |
 |---|---|
 | `llmquotad` | The daemon: scrapers, the API and the dashboard on `http://127.0.0.1:8787/`, the tray icon and Launch at Login |
 | `llmquota-app` | Desktop viewer: starts the daemon if needed and shows the dashboard in a window |
 | `llmquota` | Console CLI: `query` (the agent CLI), `scrape --once`, `cards check`, `reset-state`, `gemini-login`, `autostart on\|off`, `stop`, `migrate`, `shadow` |
-| `llmquota-egui` | The native egui client, now a member of the same workspace (`rust/egui`); starts `llmquotad` with the viewer's launch code instead of Node |
+| `llmquota-egui` | The native egui client (`rust/egui`); starts `llmquotad` when the API is offline |
 | `llmquota-imgui` | The native C++ client (`cpp/`, Dear ImGui): the same dashboard as egui, built with CMake; starts `llmquotad --launch` when the API is offline |
 
 ## Install from a release
@@ -65,6 +65,10 @@ switch is saved in `<data>/lan.json`; `LLMQUOTA_LAN=1` or `0` overrides it.
 
 ## Switching over from the Node service
 
+This is for a machine still running the Node version from an older checkout
+(`master` before the Rust port, or a tag up to `v0.14.0`). That checkout keeps
+working on its own; this repository no longer contains its code.
+
 1. **Shadow run (48 hours recommended).** Keep the Node service running and
    start the Rust daemon beside it on another port with its own data folder:
 
@@ -87,7 +91,8 @@ switch is saved in `<data>/lan.json`; `LLMQUOTA_LAN=1` or `0` overrides it.
    since the two scrape at different moments. Stop the shadow copy with
    `LLMQUOTA_DATA=~/llmquota-shadow llmquota stop`.
 
-2. **Stop the Node service** (Windows: `scripts\stop-service.cmd`; macOS:
+2. **Stop the Node service** (Windows: `scripts\stop-service.cmd` in the old
+   checkout; macOS:
    `launchctl bootout gui/$(id -u)/com.llmquota.dashboard`; Linux:
    `systemctl --user stop llmquota`).
 
@@ -107,10 +112,11 @@ cd rust && cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app -p
 cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release && cmake --build cpp/build --config Release
 ```
 
-`npm run native:build` builds the C++ client when it finds CMake (on `PATH`,
-or the copy Visual Studio bundles on Windows) and skips it otherwise; see
-`cpp/README.md`.
+`npm run native:build` (`scripts/build-native.mjs`, the one build step that
+uses Node) runs both and builds the C++ client when it finds CMake (on `PATH`,
+or the copy Visual Studio bundles on Windows), skipping it otherwise; see
+`cpp/README.md`. Without Node, run the `cargo` and `cmake` lines yourself.
 
-Linux needs `libwebkit2gtk-4.1-dev` for the viewer and the usual X11, Wayland and OpenGL development packages for egui (see `rust/egui/README.md`). Rebuild the UI
-(`npm run ui:build`) before `cargo build` when the UI changes, because the
-daemon embeds `dist-ui/`. `rust/parity/README.md` explains the parity suite.
+Linux needs `libwebkit2gtk-4.1-dev` for the viewer and the usual X11, Wayland and OpenGL development packages for egui (see `rust/egui/README.md`). The daemon
+embeds the committed `dist-ui/`, so building it needs no Node; rebuild the UI
+(`npm run ui:build`) before `cargo build` only when you change `src/ui/`. `rust/parity/README.md` explains the parity suite.

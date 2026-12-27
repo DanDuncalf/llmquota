@@ -1,7 +1,8 @@
 name: rust-parity
 
-# Golden-mode parity: the Rust server against the committed TypeScript
-# goldens, on all three OSes, with no Node installed. See rust/parity/README.md.
+# Golden-mode parity: the Rust binaries against the committed goldens (first
+# recorded from the removed TypeScript code), on all three OSes, with no Node
+# installed. See rust/parity/README.md.
 on:
   workflow_dispatch:
   push:
@@ -53,7 +54,7 @@ jobs:
         env:
           LLMQUOTA_LAN: '1'
         run: cargo run -q -p llmquota-parity -- check --target rust:target/debug/llmquotad
-      - name: Scraper parity (replayed upstreams, recorded from the TS scraper)
+      - name: Scraper parity (replayed upstreams)
         shell: bash
         run: |
           cargo build -p llmquota-cli --features llmquota-cli/parity

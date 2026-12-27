@@ -84,7 +84,7 @@ two sources, and no third one — a cadence is never guessed:
 
 1. **Provider API.** When a provider's API returns a real charge/cycle date the
    scraper attaches `renewal: { at, cycle, auto_renew, source: "provider_api" }`
-   to one bucket (`src/scraper/providers/`): ChatGPT (`chatgpt.ts`,
+   to one bucket (`rust/scrapers/src/providers/`): ChatGPT (`chatgpt.rs`,
    `/backend-api/subscriptions`), Cursor unified plans (`cursor.ts`, monthly
    `billingCycleEnd`), Kiro (`kiro.ts`, `nextDateReset`), Trae Intl (`trae.ts`,
    pack `end_time`) and Windsurf legacy Route B (`windsurf.ts`, `planEnd`).
@@ -186,11 +186,11 @@ The HTTP endpoints behind this are listed in [`api.md`](api.md#card-api).
 ## Validate before committing
 
 ```bash
-npm run cards:check     # zod + duplicate window ids + state.json cross-check
+llmquota cards check    # schema + duplicate window ids + state.json cross-check
 ```
 
 Card JSON is validated with zod at load time, not by `tsc`. One bad file must
 never take the dashboard down: the loader reports `{file, message}` in
 `GET /api/cards` and `/api/health`, and keeps the previous good version of that
-card. A filename/id mismatch is also reported. Run `npm run cards:check` before
+card. A filename/id mismatch is also reported. Run `llmquota cards check` before
 committing.

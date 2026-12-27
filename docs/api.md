@@ -1,6 +1,7 @@
 # HTTP API
 
-The Express server on `:8787` serves the dashboard UI (built `dist-ui/`),
+`llmquotad`'s HTTP server on `:8787` (`rust/server`, a byte-compatible copy of
+the original Express server) serves the dashboard UI (built `dist-ui/`),
 the text report and the JSON API. For the product overview and documentation
 index, see [`../README.md`](../README.md).
 

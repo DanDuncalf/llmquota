@@ -17,7 +17,7 @@ and documentation index, see [`../README.md`](../README.md).
 ## Notes and caveats
 
 - **One incremental reader feeds both the tables and the graph.** A single
-  shared tracker (`src/scraper/usage/local-usage.ts`) does a baseline walk of
+  shared tracker (`rust/scrapers/src/usage/tracker.rs`) does a baseline walk of
   files touched in the last ~26h at process start (files >16 MB are tailed),
   then every poll reads **only the bytes appended since each file's stored
   offset** and discovers new files in recently-modified directories — a quiet
@@ -84,7 +84,7 @@ of these transcripts is not covered.
 Each card publishes its pulse on its own refresh cadence from
 `data/settings.json` (global default **20s**, per-card overrides in the card's
 ☰ menu, valid range 10s–5m; settings and validation live in
-`src/settings/pulseSettings.ts` and `src/lib/pulse.ts`). The daemon's pulse
+`rust/core/src/settings.rs`; the web UI's copy in `src/lib/pulse.ts`). The daemon's pulse
 scheduler checks every second which cards are due and publishes only those;
 `PULSE_RANGES` in `src/lib/pulse.ts` defines the 15 min / 1 h / 8 h / 24 h grids.
 A full quota tick must preserve the published `usage_pulse` map rather than
@@ -121,5 +121,5 @@ stamping and curated pool order specified in
 
 `usage.monthly` adds the DeepInfra monthly spend line; `usage.platform` adds the
 DeepSeek platform usage source. Log sources are mapped to cards through the
-registry (`src/scraper/usage/build.ts`), not hardcoded. To add one, see
+registry (`rust/scrapers/src/usage/build.rs`), not hardcoded. To add one, see
 [`architecture.md#extending`](architecture.md#extending).

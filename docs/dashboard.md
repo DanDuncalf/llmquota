@@ -8,7 +8,7 @@ For the product overview and documentation index, see [`../README.md`](../README
 ## 1. Status panels that name providers
 
 Both the JSON summary and the text renderer derive their groups from one place:
-`summarizeState()` in `src/server/summary.ts`. Hidden (`shown: false`) cards are
+`summarize` in `rust/core/src/rules.rs`. Hidden (`shown: false`) cards are
 excluded from the dashboard grid, scraper collection, mock generation, summary
 counts, text renderer and `cards_without_data` (they still appear in
 `GET /api/cards` and the Cards view).
@@ -247,8 +247,8 @@ Waste Score = (100 - used_pct) / max(1, hours_until_reset)
 
 Sorted by `routing_priority` ascending, `waste_score` descending; ★ NEXT is the
 top of that list, skipping exhausted windows and requiring **≥10% free in every
-cap kind** of the same account. The rules live in `classifyRisk()` in
-`src/scraper/calculator.ts`.
+cap kind** of the same account. The rules live in `classify_risk` in
+`rust/scrapers/src/calculator.rs`.
 
 `classifyRisk()` is per-window, so the scraper applies one more step before
 writing the snapshot: `gateBlockedPlanWindows()` in `src/lib/availability.ts`.
@@ -286,13 +286,14 @@ them locally:
   (`src/lib/windows.ts`) must also gate the API summary and text renderer so
   "Cooldown N" always matches the rows on screen. Never duplicate its
   condition inline.
-- **Shared predicates and rankings.** Agent layer, server and UI must all import
-  `providerAvailability`, `isSuppressedWindow`, `pickTopRecommendation` +
-  `nextPickEligible`, `accountHasHeadroom`, `rankAvailability` /
-  `compareAvailability`, `rankUtilization` / `compareUtilization` and
-  `rankExpiring` / `compareExpiring` from `src/lib/` (and `enrichBucket` /
-  `classifyRisk` from `calculator.ts`). Local copies in `src/agent/normalize.ts`
-  are how CLI and web drifted apart before.
+- **Shared predicates and rankings.** The server, scrapers and CLI use one Rust
+  copy (`rust/core/src/rules.rs`, the CLI rankings in `rust/core/src/agent.rs`,
+  `enrich` / `classify_risk` in `rust/scrapers/src/calculator.rs`); the web UI
+  uses one TypeScript copy (`providerAvailability`, `isSuppressedWindow`,
+  `pickTopRecommendation` + `nextPickEligible`, `accountHasHeadroom`,
+  `rankAvailability` / `compareAvailability`, `rankUtilization` /
+  `compareUtilization` and `rankExpiring` / `compareExpiring` in `src/lib/`).
+  Change both together: local copies are how CLI and web drifted apart before.
 - **Metered eligibility in `next_pick`.** On accounts with plan windows, a
   metered row is `next_pick`-eligible only via `usableBackup`
   (`capacity.backup_enabled === true` and funded); pure meter-only accounts keep
