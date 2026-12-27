@@ -3,6 +3,16 @@
 #include <algorithm>
 #include <cmath>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace lq::ui {
 
 ImU32 Color::u32() const {
@@ -75,6 +85,18 @@ void apply_style() {
     c[ImGuiCol_TextSelectedBg] = col::accent500.with_alpha(60).vec4();
     c[ImGuiCol_NavCursor] = col::accent500.vec4();
     c[ImGuiCol_DragDropTarget] = col::emerald400.vec4();
+}
+
+Highlight selection_highlight() {
+#ifdef _WIN32
+    auto sys = [](int index) {
+        const DWORD c = GetSysColor(index);
+        return Color{GetRValue(c), GetGValue(c), GetBValue(c), 255};
+    };
+    return {sys(COLOR_HIGHLIGHT), sys(COLOR_HIGHLIGHTTEXT)};
+#else
+    return {hex(0x0078D7), hex(0xFFFFFF)};
+#endif
 }
 
 }  // namespace lq::ui

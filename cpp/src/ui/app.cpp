@@ -153,10 +153,22 @@ void App::header(float content_w) {
                 ImGui::PushStyleColor(ImGuiCol_Border, col::surface700.vec4());
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
                 if (ImGui::BeginCombo("##sort", sort_mode_label(mode))) {
+                    // Like the web page's <select>: only the hovered row is
+                    // highlighted; the current choice already shows in the box.
+                    const Highlight hl = selection_highlight();
+                    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, hl.bg.vec4());
+                    ImGui::PushStyleColor(ImGuiCol_HeaderActive, hl.bg.vec4());
                     for (SortMode m : available_sort_modes(!c_.prefs().custom_order.empty())) {
-                        if (ImGui::Selectable(sort_mode_label(m), m == mode)) c_.set_sort_mode(m);
-                        tooltip(sort_mode_title(m));
+                        ImGui::PushID(static_cast<int>(m));
+                        const ImVec2 at = ImGui::GetCursorScreenPos();
+                        const bool clicked = ImGui::Selectable("##option", false, ImGuiSelectableFlags_None,
+                                                               ImVec2(0, ImGui::GetTextLineHeight()));
+                        const bool hovered = ImGui::IsItemHovered();
+                        draw_text(ImGui::GetWindowDrawList(), at, sort_mode_label(m), 12.0f, hovered ? hl.fg : col::zinc200);
+                        if (clicked) c_.set_sort_mode(m);
+                        ImGui::PopID();
                     }
+                    ImGui::PopStyleColor(2);
                     ImGui::EndCombo();
                 }
                 ImGui::PopStyleVar();

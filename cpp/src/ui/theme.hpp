@@ -61,4 +61,13 @@ inline constexpr Color black = hex(0x000000);
 
 void apply_style();
 
+// The hovered row of an open dropdown, as Chrome draws a <select>'s list:
+// the system selection color (Windows' Highlight / HighlightText), else
+// Windows' default blue on white.
+struct Highlight {
+    Color bg;
+    Color fg;
+};
+Highlight selection_highlight();
+
 }  // namespace lq::ui
