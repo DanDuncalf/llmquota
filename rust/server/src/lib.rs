@@ -8,6 +8,7 @@ mod routes;
 mod statics;
 mod refresh;
 mod writes;
+mod logo;
 
 use bytes::Bytes;
 use express::Resp;
@@ -152,6 +153,7 @@ impl App {
             Route::CardPut => self.card_put(headers, &id, body),
             Route::CardDelete => self.card_delete(headers, &id),
             Route::CardRefresh => self.card_refresh(headers, &id).await,
+            Route::CardLogo => self.card_logo(headers, &id).await,
             Route::Session => self.session(headers),
             Route::Health => self.health(headers),
             Route::Cards => self.cards(headers),

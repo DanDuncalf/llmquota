@@ -107,3 +107,41 @@ export function saveCardDensity(density: CardDensity): void {
     /* ignore */
   }
 }
+
+function loadChoice<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw && (allowed as readonly string[]).includes(raw)) return raw as T;
+  } catch {
+    /* ignore */
+  }
+  return fallback;
+}
+
+function saveChoice(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Dashboard layout.
+ *   list  — the compact list: one row per card, full card on hover (default)
+ *   cards — the grid of narrow cards
+ */
+export type DashboardLayout = 'list' | 'cards';
+export const DASHBOARD_LAYOUT_KEY = 'quota-dashboard.layout.v1';
+const LAYOUTS = ['list', 'cards'] as const;
+export const loadDashboardLayout = (): DashboardLayout =>
+  loadChoice(DASHBOARD_LAYOUT_KEY, LAYOUTS, 'list');
+export const saveDashboardLayout = (layout: DashboardLayout): void =>
+  saveChoice(DASHBOARD_LAYOUT_KEY, layout);
+
+/** Hide cards whose every window is unavailable (they sink to the bottom otherwise). */
+export const HIDE_UNAVAILABLE_KEY = 'quota-dashboard.hide-unavailable.v1';
+export const loadHideUnavailable = (): boolean =>
+  loadChoice(HIDE_UNAVAILABLE_KEY, ['on', 'off'] as const, 'off') === 'on';
+export const saveHideUnavailable = (hide: boolean): void =>
+  saveChoice(HIDE_UNAVAILABLE_KEY, hide ? 'on' : 'off');

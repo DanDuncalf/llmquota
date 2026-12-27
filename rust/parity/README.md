@@ -53,3 +53,6 @@ V8's `JSON.parse` messages appear in Express's 400 page.
 Fixtures come from `tools/build-fixtures.ts` (`npx tsx rust/parity/tools/build-fixtures.ts`),
 which is deterministic. After an intended TypeScript change, rebuild fixtures
 if needed, run `record`, and commit fixtures and goldens with the change.
+A UI rebuild (`npm run ui:build`) changes `dist-ui/`, so it needs
+`record --only http-surface`; that scenario requests the built bundles under
+the stable ids `<built css>` and `<built js>`.

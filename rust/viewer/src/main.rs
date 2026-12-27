@@ -29,7 +29,7 @@ struct WindowState {
 
 impl Default for WindowState {
     fn default() -> Self {
-        WindowState { x: f64::NAN, y: f64::NAN, width: 1280.0, height: 860.0, maximized: false }
+        WindowState { x: f64::NAN, y: f64::NAN, width: 440.0, height: 600.0, maximized: false }
     }
 }
 
@@ -209,12 +209,12 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("llmq-viewer-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("viewer.json");
-        assert_eq!(load_state(&p).width, 1280.0);
+        assert_eq!(load_state(&p).width, 440.0);
         let s = WindowState { x: 10.0, y: 20.0, width: 900.0, height: 700.0, maximized: true };
         save_state(&p, &s);
         assert_eq!(load_state(&p), s);
         std::fs::write(&p, r#"{"x":0,"y":0,"width":10,"height":10,"maximized":false}"#).unwrap();
-        assert_eq!(load_state(&p).width, 1280.0);
+        assert_eq!(load_state(&p).width, 440.0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

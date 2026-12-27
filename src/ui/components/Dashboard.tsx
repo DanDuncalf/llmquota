@@ -13,6 +13,7 @@
 // =============================================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   deleteCard,
   fetchHealth,
@@ -26,7 +27,8 @@ import type { PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
 import { ProviderCard } from './ProviderCard.js';
 import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
-import { ProviderChip } from './ProviderChip.js';
+import { CompactList } from './CompactList.js';
+import type { CompactRowData } from './CompactList.js';
 import { CardList } from './CardList.js';
 import { APP_TITLE, APP_VENDOR, APP_VERSION_LABEL } from '../../version.js';
 import type {
@@ -34,7 +36,6 @@ import type {
   NormalizedQuotaBucket,
   Provider,
   QuotaStateFile,
-  StatusGroup,
 } from '../../types/quota.js';
 import {
   formatPulseRefresh,
@@ -45,7 +46,6 @@ import {
   PULSE_VIEW_DEFAULT,
   PULSE_VIEW_OPTIONS,
 } from '../../lib/pulse.js';
-import { LABEL_CLS, statusMeta } from '../lib/meta.js';
 import { hiddenProviderIds, windowHours } from '../../lib/windows.js';
 import { ALERT_THRESHOLD_OPTIONS, diffAlertArrivals } from '../../lib/alerts.js';
 import {
@@ -55,6 +55,7 @@ import {
   saveSeenAlertIds,
 } from '../lib/notify.js';
 import { accountKey } from '../../lib/availability.js';
+import { isFullyUnavailable } from '../../lib/recommend.js';
 import { resetSeconds } from '../../lib/time.js';
 import {
   compareAvailability,
@@ -66,20 +67,23 @@ import {
   rankUtilization,
 } from '../../lib/utilization.js';
 import type { UtilizationWindow } from '../../lib/utilization.js';
-import { freePct, fmtPct } from '../../lib/format.js';
 import { specFor, specMap } from '../lib/specs.js';
 import type { CardLike } from '../lib/specs.js';
 import {
   cardKey,
-  loadCardDensity,
   loadCardOrder,
+  loadDashboardLayout,
+  loadHideUnavailable,
   loadSortMode,
   moveKey,
-  saveCardDensity,
   saveCardOrder,
+  saveDashboardLayout,
+  saveHideUnavailable,
   saveSortMode,
 } from '../lib/cardOrder.js';
-import type { CardDensity, SortMode } from '../lib/cardOrder.js';
+import type { DashboardLayout, SortMode } from '../lib/cardOrder.js';
+import { THEME_OPTIONS, useTheme } from '../lib/theme.js';
+import type { ThemePref } from '../lib/theme.js';
 
 const PULSE_SCHEDULER_MS = 1000;
 
@@ -177,7 +181,9 @@ export function Dashboard() {
     return saved === 'custom' && loadCardOrder().length === 0 ? 'alpha' : saved;
   });
   const [customOrder, setCustomOrder] = useState<string[]>(loadCardOrder);
-  const [density, setDensity] = useState<CardDensity>(loadCardDensity);
+  const [layout, setLayout] = useState<DashboardLayout>(loadDashboardLayout);
+  const [hideUnavailable, setHideUnavailable] = useState<boolean>(loadHideUnavailable);
+  const [theme, setTheme] = useTheme();
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   // Card hamburger menu: which provider a busy action is running for, and a
@@ -415,10 +421,14 @@ export function Dashboard() {
   }, [state.data, cards, specs]);
 
   // Apply the selected ordering to the grouped cards.
-  const ordered = useMemo(
-    () => sortGroups(grouped, sortMode, customOrder, specs),
-    [grouped, sortMode, customOrder, specs],
-  );
+  // Cards with no usable window sit at the bottom (or leave, if asked); a
+  // card still waiting for its first scrape keeps its place.
+  const ordered = useMemo(() => {
+    const sorted = sortGroups(grouped, sortMode, customOrder, specs);
+    const dead = (g: ProviderGroup) => !g.pending && isFullyUnavailable(g.buckets);
+    const live = sorted.filter((g) => !dead(g));
+    return hideUnavailable ? live : [...live, ...sorted.filter(dead)];
+  }, [grouped, sortMode, customOrder, specs, hideUnavailable]);
 
   const visibleProviders = useMemo(
     () => [...new Set(ordered.map((g) => g.provider))],
@@ -524,12 +534,17 @@ export function Dashboard() {
     [ordered, commitOrder],
   );
 
-  const toggleDensity = useCallback(() => {
-    setDensity((d) => {
-      const next: CardDensity = d === 'compact' ? 'comfortable' : 'compact';
-      saveCardDensity(next);
+  const toggleLayout = useCallback(() => {
+    setLayout((l) => {
+      const next: DashboardLayout = l === 'list' ? 'cards' : 'list';
+      saveDashboardLayout(next);
       return next;
     });
+  }, []);
+
+  const handleHideUnavailable = useCallback((hide: boolean) => {
+    setHideUnavailable(hide);
+    saveHideUnavailable(hide);
   }, []);
 
   const handleSortChange = useCallback((mode: SortMode) => {
@@ -592,53 +607,118 @@ export function Dashboard() {
     return <LoadingScreen />;
   }
 
-  return (
-    <div
-      className={`min-h-screen px-6 py-8 ${density === 'compact' ? 'max-w-none' : 'max-w-[1500px] mx-auto'}`}
-    >
-      <Header
-        source={state.data?.state.source}
-        generatedAt={state.data?.state.generated_at}
-        lastFetch={state.lastFetch}
-        summary={state.data?.summary}
-        specs={specs}
-        error={state.error}
-        onRefresh={handleFullRefresh}
-        defaultRefreshSeconds={defaultRefreshSeconds}
-        defaultViewSeconds={defaultViewSeconds}
-        smartQuiet={pulseSettings?.settings.smart_quiet ?? true}
-        alerts={pulseSettings?.settings.alerts ?? DEFAULT_ALERTS}
-        globalBusy={globalBusy}
-        onGlobalRefreshChange={(seconds) => void handleGlobalSettings({ refresh_seconds: seconds })}
-        onGlobalViewChange={(seconds) => void handleGlobalSettings({ view_seconds: seconds })}
-        onSmartQuietToggle={() =>
-          void handleGlobalSettings({ smart_quiet: !(pulseSettings?.settings.smart_quiet ?? true) })
+  const cardMenuFor = (provider: string) => ({
+    busy: menuBusy === provider,
+    onRefresh: () => void handleCardRefresh(provider),
+    onHide: () => void handleCardHide(provider),
+    onEdit: () => handleCardEdit(provider),
+    // Shipped card JSON is a repo default: no delete, only Hide.
+    ...(cards.find((c) => c.id === provider)?.source === 'user'
+      ? { onDelete: () => void handleCardDelete(provider) }
+      : {}),
+  });
+
+  const cardFor = (group: ProviderGroup, drag?: boolean) => {
+    const { provider, account, buckets, pending } = group;
+    const key = cardKey(provider, account);
+    return (
+      <ProviderCard
+        key={key}
+        spec={specFor(specs, provider)}
+        account={account}
+        buckets={buckets}
+        models={modelsByProvider.get(accountKey({ provider, account }))}
+        pulse={pulseByKey.get(pulseKeyOf({ provider, account }))}
+        refresh={refreshInfoFor(provider)}
+        view={viewInfoFor(provider)}
+        alerts={alertInfoFor(provider)}
+        topRecommendation={topRecommendation}
+        pending={pending}
+        compact
+        menu={cardMenuFor(provider)}
+        drag={
+          drag
+            ? {
+                dragging: dragKey === key,
+                isOver: overKey === key && dragKey !== key,
+                onDragStart: () => handleDragStart(key),
+                onDragOver: () => handleDragOver(key),
+                onDrop: () => handleDrop(key),
+                onDragEnd: handleDragEnd,
+              }
+            : undefined
         }
-        onAlertsChange={(patch) => void handleGlobalSettings({ alerts: patch })}
-        loading={state.loading}
-        sortMode={sortMode}
-        onSortChange={handleSortChange}
-        hasCustomOrder={customOrder.length > 0}
-        density={density}
-        onToggleDensity={toggleDensity}
+      />
+    );
+  };
+
+  const listRows: CompactRowData[] = ordered.map((group) => ({
+    key: cardKey(group.provider, group.account),
+    spec: specFor(specs, group.provider),
+    account: group.account,
+    buckets: group.buckets,
+    models: modelsByProvider.get(accountKey(group)),
+    pulse: pulseByKey.get(pulseKeyOf(group)),
+    refresh: refreshInfoFor(group.provider),
+    view: viewInfoFor(group.provider),
+    card: cardFor(group),
+  }));
+
+  const width =
+    view === 'cards'
+      ? 'max-w-[1500px] mx-auto px-6 py-4'
+      : layout === 'list'
+        ? 'max-w-[440px] mx-auto px-2 py-2'
+        : 'max-w-none px-3 py-3';
+
+  return (
+    <div className={`min-h-screen ${width}`}>
+      <Header
         view={view}
         onView={setView}
+        layout={layout}
+        onToggleLayout={toggleLayout}
         cardCount={cards.length}
+        error={state.error}
+        settings={
+          <SettingsMenu
+            sortMode={sortMode}
+            onSortChange={handleSortChange}
+            hasCustomOrder={customOrder.length > 0}
+            theme={theme}
+            onThemeChange={setTheme}
+            hideUnavailable={hideUnavailable}
+            onHideUnavailableChange={handleHideUnavailable}
+            onReload={() => void handleFullRefresh()}
+            lastFetch={state.lastFetch}
+            generatedAt={state.data?.state.generated_at}
+            source={state.data?.state.source}
+            refreshSeconds={defaultRefreshSeconds}
+            viewSeconds={defaultViewSeconds}
+            smartQuiet={pulseSettings?.settings.smart_quiet ?? true}
+            alerts={pulseSettings?.settings.alerts ?? DEFAULT_ALERTS}
+            busy={globalBusy}
+            onRefreshChange={(seconds) => void handleGlobalSettings({ refresh_seconds: seconds })}
+            onViewChange={(seconds) => void handleGlobalSettings({ view_seconds: seconds })}
+            onSmartQuietChange={() =>
+              void handleGlobalSettings({ smart_quiet: !(pulseSettings?.settings.smart_quiet ?? true) })
+            }
+            onAlertsChange={(patch) => void handleGlobalSettings({ alerts: patch })}
+          />
+        }
       />
 
       {state.error && (
-        <div className="mt-6 card border-red-500/40 bg-red-500/10">
-          <h2 className="text-red-300 font-semibold">Couldn't reach /api/quota-state</h2>
-          <p className="text-sm text-red-200/80 mt-1">{state.error}</p>
-          <p className="text-sm text-zinc-400 mt-2">
-            Is the scraper daemon running? Try <code className="font-mono">npm run dev</code>.
-          </p>
+        <div className="mt-2 card !p-3 border-red-500/40 bg-red-500/10">
+          <h2 className="text-sm font-semibold text-red-300">Couldn't reach /api/quota-state</h2>
+          <p className="mt-1 text-xs text-red-200/80">{state.error}</p>
+          <p className="mt-1 text-xs text-zinc-400">Is the llmquota daemon running?</p>
         </div>
       )}
 
       {notice && (
-        <div className="mt-6 card border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-3">
-          <p className="text-sm text-amber-100">{notice}</p>
+        <div className="mt-2 card !p-3 border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-3">
+          <p className="text-xs text-amber-100">{notice}</p>
           <button
             type="button"
             onClick={() => setNotice(null)}
@@ -650,7 +730,6 @@ export function Dashboard() {
         </div>
       )}
 
-
       {view === 'cards' ? (
         <CardList
           cards={cards}
@@ -660,66 +739,19 @@ export function Dashboard() {
           onChanged={handleFullRefresh}
         />
       ) : (
-        state.data && (
-          <>
-            {ordered.length === 0 ? (
-              <EmptyState />
-            ) : (
-              <div
-                className={`mt-6 animate-fade-in grid ${
-                  density === 'compact'
-                    ? 'gap-3'
-                    : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4'
-                }`}
-                style={
-                  density === 'compact'
-                    ? { gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))' }
-                    : undefined
-                }
-              >
-                {ordered.map(({ provider, account, buckets, pending }) => {
-                  const key = cardKey(provider, account);
-                  return (
-                    <ProviderCard
-                      key={key}
-                      spec={specFor(specs, provider)}
-                      account={account}
-                      buckets={buckets}
-                      models={modelsByProvider.get(accountKey({ provider, account }))}
-                      pulse={pulseByKey.get(pulseKeyOf({ provider, account }))}
-                      refresh={refreshInfoFor(provider)}
-                      view={viewInfoFor(provider)}
-                      alerts={alertInfoFor(provider)}
-                      topRecommendation={topRecommendation}
-                      pending={pending}
-                      compact={density === 'compact'}
-                      menu={{
-                        busy: menuBusy === provider,
-                        onRefresh: () => void handleCardRefresh(provider),
-                        onHide: () => void handleCardHide(provider),
-                        onEdit: () => handleCardEdit(provider),
-                        // Shipped card JSON is a repo default: no delete, only Hide.
-                        ...(cards.find((c) => c.id === provider)?.source === 'user'
-                          ? { onDelete: () => void handleCardDelete(provider) }
-                          : {}),
-                      }}
-                      drag={{
-                        dragging: dragKey === key,
-                        isOver: overKey === key && dragKey !== key,
-                        onDragStart: () => handleDragStart(key),
-                        onDragOver: () => handleDragOver(key),
-                        onDrop: () => handleDrop(key),
-                        onDragEnd: handleDragEnd,
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
-            <Legend defaultRefreshSeconds={defaultRefreshSeconds} />
-          </>
-        )
+        state.data &&
+        (ordered.length === 0 ? (
+          <EmptyState />
+        ) : layout === 'list' ? (
+          <CompactList rows={listRows} topRecommendation={topRecommendation} />
+        ) : (
+          <div
+            className="mt-3 animate-fade-in grid gap-3"
+            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))' }}
+          >
+            {ordered.map((group) => cardFor(group, true))}
+          </div>
+        ))
       )}
     </div>
   );
@@ -851,7 +883,18 @@ function sortGroups(
 // -----------------------------------------------------------------------------
 /** Header ☰ menu: the global refresh rate, graph range and smart-quiet toggle.
  *  Same radio-section interface as the card menus, minus the per-card bits. */
-function GlobalMenu({
+function SettingsMenu({
+  sortMode,
+  onSortChange,
+  hasCustomOrder,
+  theme,
+  onThemeChange,
+  hideUnavailable,
+  onHideUnavailableChange,
+  onReload,
+  lastFetch,
+  generatedAt,
+  source,
   refreshSeconds,
   viewSeconds,
   smartQuiet,
@@ -862,6 +905,17 @@ function GlobalMenu({
   onSmartQuietChange,
   onAlertsChange,
 }: {
+  sortMode: SortMode;
+  onSortChange: (mode: SortMode) => void;
+  hasCustomOrder: boolean;
+  theme: ThemePref;
+  onThemeChange: (theme: ThemePref) => void;
+  hideUnavailable: boolean;
+  onHideUnavailableChange: (hide: boolean) => void;
+  onReload: () => void;
+  lastFetch: Date | null;
+  generatedAt: string | undefined;
+  source: string | undefined;
   refreshSeconds: number;
   viewSeconds: number;
   smartQuiet: boolean;
@@ -892,17 +946,71 @@ function GlobalMenu({
   return (
     <HamburgerMenu
       busy={busy}
-      label="Global settings"
-      title="Global refresh rate, graph view and smart quiet"
-      buttonClassName="p-1.5 rounded-md border border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 disabled:opacity-50 transition-colors text-sm leading-none"
+      label="Settings"
+      title="Settings: order, theme, refresh, graph view and alerts"
+      icon={<GearIcon />}
+      width={224}
+      buttonClassName={TOOL_BTN}
     >
       {(close) => {
         const run = (fn: () => void) => () => {
           close();
           fn();
         };
+        const sortOptions: [SortMode, string][] = [
+          ['alpha', 'A→Z'],
+          ['availability', 'Most available'],
+          ['underutilized', 'Most underutilized'],
+          ['expiring', 'Use it or lose it'],
+          ...(hasCustomOrder ? ([['custom', 'Custom order']] as [SortMode, string][]) : []),
+        ];
         return (
           <>
+            <div className={sectionCls}>Order</div>
+            {sortOptions.map(([mode, label]) => {
+              const active = sortMode === mode;
+              return (
+                <button
+                  key={mode}
+                  role="menuitemradio"
+                  aria-checked={active}
+                  title={SORT_TITLE[mode]}
+                  className={optionCls(active)}
+                  onClick={run(() => onSortChange(mode))}
+                >
+                  <span>{label}</span>
+                  {active && <span aria-hidden>✓</span>}
+                </button>
+              );
+            })}
+            <button
+              role="menuitemcheckbox"
+              aria-checked={hideUnavailable}
+              className={optionCls(hideUnavailable)}
+              title="Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"
+              onClick={run(() => onHideUnavailableChange(!hideUnavailable))}
+            >
+              <span>Hide unavailable cards</span>
+              {hideUnavailable && <span aria-hidden>✓</span>}
+            </button>
+            <div className="my-1 border-t border-surface-700/60" />
+            <div className={sectionCls}>Theme</div>
+            {THEME_OPTIONS.map(({ value, label }) => {
+              const active = theme === value;
+              return (
+                <button
+                  key={value}
+                  role="menuitemradio"
+                  aria-checked={active}
+                  className={optionCls(active)}
+                  onClick={run(() => onThemeChange(value))}
+                >
+                  <span>{label}</span>
+                  {active && <span aria-hidden>✓</span>}
+                </button>
+              );
+            })}
+            <div className="my-1 border-t border-surface-700/60" />
             <div className={sectionCls}>Global refresh</div>
             {refreshCustom != null && (
               <button
@@ -1043,6 +1151,25 @@ function GlobalMenu({
               <span>System notification</span>
               {alerts.toast && <span aria-hidden>✓</span>}
             </button>
+            <div className="my-1 border-t border-surface-700/60" />
+            <button
+              role="menuitem"
+              className={itemCls}
+              title="Reload displayed data — use a card's menu → Refresh to re-poll a provider"
+              onClick={run(onReload)}
+            >
+              Reload data
+            </button>
+            <div className="px-3 pt-1 pb-0.5 text-[10px] leading-relaxed text-zinc-500">
+              <div>
+                {APP_TITLE} {APP_VERSION_LABEL} ·{' '}
+                {source === 'mock' ? 'mock data' : 'live data'}
+              </div>
+              <div>
+                fetched {timeSince(lastFetch)}
+                {generatedAt && <> · state {timeSince(new Date(generatedAt))}</>}
+              </div>
+            </div>
           </>
         );
       }}
@@ -1050,301 +1177,79 @@ function GlobalMenu({
   );
 }
 
+
+const TOOL_BTN =
+  'flex h-7 items-center gap-1.5 rounded-md border border-surface-700 bg-surface-800 px-2 text-xs text-zinc-300 transition-colors hover:bg-surface-700 hover:text-zinc-100 disabled:opacity-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-500/60';
+
+/**
+ * The one-line toolbar: logo and name, then (on the dashboard) the list/cards
+ * switch, Settings, and Cards — or Dashboard while the card registry is open.
+ */
 function Header({
-  source,
-  generatedAt,
-  lastFetch,
-  summary,
-  specs,
-  error,
-  onRefresh,
-  defaultRefreshSeconds,
-  defaultViewSeconds,
-  smartQuiet,
-  alerts,
-  globalBusy,
-  onGlobalRefreshChange,
-  onGlobalViewChange,
-  onSmartQuietToggle,
-  onAlertsChange,
-  loading,
-  sortMode,
-  onSortChange,
-  hasCustomOrder,
-  density,
-  onToggleDensity,
   view,
   onView,
+  layout,
+  onToggleLayout,
   cardCount,
+  error,
+  settings,
 }: {
-  source: string | undefined;
-  generatedAt: string | undefined;
-  lastFetch: Date | null;
-  summary: QuotaStateResponse['summary'] | undefined;
-  specs: Map<string, CardLike>;
-  error: string | null;
-  onRefresh: () => void;
-  defaultRefreshSeconds: number;
-  defaultViewSeconds: number;
-  smartQuiet: boolean;
-  alerts: AlertSettings;
-  globalBusy: boolean;
-  onGlobalRefreshChange: (seconds: number) => void;
-  onGlobalViewChange: (seconds: number) => void;
-  onSmartQuietToggle: () => void;
-  onAlertsChange: (patch: PulseSettingsPatch['alerts']) => void;
-  loading: boolean;
-  sortMode: SortMode;
-  onSortChange: (mode: SortMode) => void;
-  hasCustomOrder: boolean;
-  density: CardDensity;
-  onToggleDensity: () => void;
   view: 'dashboard' | 'cards';
   onView: (v: 'dashboard' | 'cards') => void;
+  layout: DashboardLayout;
+  onToggleLayout: () => void;
   cardCount: number;
+  error: string | null;
+  settings: ReactNode;
 }) {
-  const availableProviders = summary?.available.providers ?? [];
-  const backupProviders = summary?.backup?.providers ?? [];
-
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight">
-            <a
-              href="https://threadbull.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Threadbull — threadbull.com"
-              aria-label="Open threadbull.com"
-              className="-ml-1.5 flex items-center gap-2 rounded-lg px-1.5 py-1 text-zinc-100 transition-colors hover:bg-surface-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-accent-500/60"
-            >
-              <svg
-                width="28"
-                height="28"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-                className="self-center text-accent-400"
-              >
-                <path
-                  d="M3 7c5 0 6 10 11 10 3 0 4-3 7-3"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M3 12h18"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  opacity=".55"
-                />
-              </svg>
-              <span className="flex flex-col">
-                <span className="text-xl font-semibold leading-tight tracking-tight">
-                  {APP_TITLE}
-                </span>
-                <span className="text-xs font-medium text-zinc-400">
-                  by {APP_VENDOR}
-                </span>
-              </span>
-            </a>
-          </h1>
-          <span
-            title="Dashboard version"
-            className="rounded border border-surface-600 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-zinc-400"
-          >
-            {APP_VERSION_LABEL}
-          </span>
-          {source && (
-            <span
-              title={
-                source === 'mock'
-                  ? 'Mock data — no provider was scraped for this snapshot'
-                  : 'Live data scraped from the provider APIs'
-              }
-              className={`chip ${
-                source === 'mock'
-                  ? 'bg-zinc-700/40 text-zinc-300 border border-zinc-600/50'
-                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
-              }`}
-            >
-              {source === 'mock' ? '🧪 mock data' : '🟢 live'}
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-zinc-400 mt-1">
-          One card per subscription · cards are JSON specifications · drag a card to set your own
-          order
-        </p>
-      </div>
-
-      <div className="flex flex-col items-end gap-1">
-        <div className="flex flex-col items-end gap-1">
-          <div className="flex rounded-md border border-surface-700 overflow-hidden">
-            <button
-              onClick={() => onView('dashboard')}
-              aria-pressed={view === 'dashboard'}
-              title="Dashboard — every card and its quota windows"
-              className={`px-3 py-1.5 text-xs transition-colors ${
-                view === 'dashboard'
-                  ? 'bg-surface-700 text-zinc-100'
-                  : 'bg-surface-800 text-zinc-400 hover:bg-surface-700'
-              }`}
-            >
-              Dashboard
-            </button>
-            <button
-              onClick={() => onView('cards')}
-              aria-pressed={view === 'cards'}
-              title={`Card registry (${cardCount}) — add, edit, hide or delete card specs`}
-              className={`px-3 py-1.5 text-xs border-l border-surface-700 transition-colors ${
-                view === 'cards'
-                  ? 'bg-surface-700 text-zinc-100'
-                  : 'bg-surface-800 text-zinc-400 hover:bg-surface-700'
-              }`}
-            >
-              Cards ({cardCount})
-            </button>
-          </div>
-          {view === 'dashboard' ? (
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={onRefresh}
-                disabled={loading}
-                title={
-                  loading
-                    ? 'Reloading…'
-                    : "Reload displayed data — use a card's menu → Refresh to re-poll a provider"
-                }
-                aria-label="Reload displayed data"
-                className="p-1.5 rounded-md border border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 disabled:opacity-50 transition-colors"
-              >
-                <RefreshIcon spinning={loading} />
-              </button>
-              <label
-                className="relative inline-flex items-center"
-                title={SORT_TITLE[sortMode]}
-              >
-                <span className="sr-only">Card order</span>
-                <select
-                  value={sortMode}
-                  onChange={(e) => onSortChange(e.target.value as SortMode)}
-                  aria-label={`Card order: ${SORT_TITLE[sortMode]}`}
-                  className="appearance-none cursor-pointer rounded-md border border-surface-700 bg-surface-800 py-1.5 pl-2.5 pr-7 text-xs text-zinc-200 transition-colors hover:bg-surface-700 focus:outline-none focus:ring-1 focus:ring-accent-500/60"
-                >
-                  <option value="alpha">A→Z</option>
-                  <option value="availability">⚡ Most available</option>
-                  <option value="underutilized">📉 Most underutilized</option>
-                  <option value="expiring">⏳ Use it or lose it</option>
-                  {hasCustomOrder && <option value="custom">✋ Custom order</option>}
-                </select>
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute right-2 text-[10px] text-zinc-500"
-                >
-                  ▾
-                </span>
-              </label>
-              <button
-                onClick={onToggleDensity}
-                aria-pressed={density === 'compact'}
-                title={
-                  density === 'compact'
-                    ? 'Comfortable cards — larger cards, 4 per row'
-                    : 'Compact cards — narrow cards, more per row'
-                }
-                aria-label={density === 'compact' ? 'Switch to comfortable cards' : 'Switch to compact cards'}
-                className={`p-1.5 rounded-md border transition-colors ${
-                  density === 'compact'
-                    ? 'border-sky-400/50 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20'
-                    : 'border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700'
-                }`}
-              >
-                <DensityIcon compact={density === 'compact'} />
-              </button>
-              <GlobalMenu
-                refreshSeconds={defaultRefreshSeconds}
-                viewSeconds={defaultViewSeconds}
-                smartQuiet={smartQuiet}
-                alerts={alerts}
-                busy={globalBusy}
-                onRefreshChange={onGlobalRefreshChange}
-                onViewChange={onGlobalViewChange}
-                onSmartQuietChange={onSmartQuietToggle}
-                onAlertsChange={onAlertsChange}
-              />
-            </div>
-          ) : null}
-        </div>
-        <div
-          className="text-xs text-zinc-500 text-right"
-          title={`Each card auto-refreshes on its own schedule (global default ${defaultRefreshSeconds}s; override per card in its ☰ menu, or change the global defaults in the ☰ next to it)`}
+    <header className="flex items-center gap-2">
+      <a
+        href="https://threadbull.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        title={`${APP_TITLE} by ${APP_VENDOR} — threadbull.com`}
+        aria-label="Open threadbull.com"
+        className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-zinc-100 transition-colors hover:bg-surface-800 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-500/60"
+      >
+        <LogoMark />
+        <span className="truncate text-sm font-semibold tracking-tight">{APP_TITLE}</span>
+      </a>
+      <span className="flex-1" />
+      {view === 'dashboard' && (
+        <button
+          type="button"
+          onClick={onToggleLayout}
+          aria-pressed={layout === 'cards'}
+          title={layout === 'list' ? 'Show the full cards' : 'Back to the compact list'}
+          aria-label={layout === 'list' ? 'Show the full cards' : 'Show the compact list'}
+          className={TOOL_BTN}
         >
-          <div>
-            fetched: <span className="text-zinc-300 font-mono">{timeSince(lastFetch)}</span>
-          </div>
-          {generatedAt && (
-            <div>
-              state:{' '}
-              <span className="text-zinc-400 font-mono">{timeSince(new Date(generatedAt))}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {summary && view === 'dashboard' && (
-        <div className="w-full mt-4 overflow-x-auto">
-          <div
-            className="grid grid-cols-4 2xl:grid-cols-7 gap-2"
-            style={{ minWidth: '600px' }}
-          >
-          <StatusStat
-            label="Available"
-            count={availableProviders.length}
-            providers={availableProviders}
-            specs={specs}
-            accent="text-zinc-100"
-          />
-          <StatusStat
-            label="Paid backup"
-            count={backupProviders.length}
-            providers={backupProviders}
-            specs={specs}
-            accent="text-sky-300"
-          />
-          <StatusStat label="Critical" group={summary.critical} specs={specs} accent="text-amber-300" />
-          <StatusStat label="High" group={summary.high} specs={specs} accent="text-orange-300" />
-          <StatusStat label="Cooldown" group={summary.exhausted} specs={specs} accent="text-red-300" />
-          <StatusStat
-            label="Unavailable"
-            group={summary.unavailable}
-            specs={specs}
-            accent="text-zinc-400"
-          />
-          <StatusStat label="Metered" group={summary.metered} specs={specs} accent="text-blue-300" />
-          </div>
-        </div>
+          {layout === 'list' ? <ExpandIcon /> : <CollapseIcon />}
+        </button>
       )}
-
-      {summary?.top_recommendation && view === 'dashboard' && (
-        <div
-          className="w-full card !p-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 mt-2"
-          title="The model the router would pick right now (lowest priority with at least 10% headroom in every cap)"
+      {settings}
+      {view === 'dashboard' ? (
+        <button
+          type="button"
+          onClick={() => onView('cards')}
+          title={`Card registry (${cardCount}) — add, edit, hide or delete card specs`}
+          className={TOOL_BTN}
         >
-          <span className={LABEL_CLS}>Next pick</span>
-          <span className="text-sm font-medium text-emerald-300">
-            ★ {summary.top_recommendation.display_name ?? summary.top_recommendation.model_id}
-          </span>
-          <span className="text-[11px] text-zinc-500">
-            {labelOfProvider(specs, summary.top_recommendation.provider)}
-            {summary.top_recommendation.tier_type !== 'metered' &&
-              ` · ${fmtPct(freePct(summary.top_recommendation.capacity.used_pct))} free`}
-          </span>
-        </div>
+          <CardsIcon />
+          <span>Cards</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onView('dashboard')}
+          title="Back to the dashboard"
+          className={TOOL_BTN}
+        >
+          <ListIcon />
+          <span>Dashboard</span>
+        </button>
       )}
-
       <span className="sr-only" aria-live="polite">
         {error ? `Error: ${error}` : 'State updated'}
       </span>
@@ -1352,138 +1257,66 @@ function Header({
   );
 }
 
-/**
- * A status panel: the count, plus the NAMES of the providers behind it.
- * `providers` can be given directly (e.g. the available-providers panel) or via `group`.
- */
-function StatusStat({
-  label,
-  count,
-  providers,
-  group,
-  specs,
-  accent,
-}: {
-  label: string;
-  count?: number;
-  providers?: Provider[];
-  group?: StatusGroup;
-  specs: Map<string, CardLike>;
-  accent: string;
-}) {
-  const n = count ?? group?.count ?? 0;
-  const list = providers ?? group?.providers ?? [];
-
+/** The llmquota wave mark (also the favicon). */
+function LogoMark() {
   return (
-    <div
-      className="card !p-3 flex flex-col min-w-0"
-      title={`${label}: ${n} provider${n === 1 ? '' : 's'}`}
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className={LABEL_CLS}>{label}</span>
-        <span className={`stat-num text-lg ${accent}`}>{n}</span>
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-1">
-        {list.length > 0 ? (
-          list.map((p) => {
-            const spec = specFor(specs, p);
-            return <ProviderChip key={p} spec={spec} className="!px-1.5 !py-0 text-[10px]" />;
-          })
-        ) : (
-          <span className="text-[11px] text-zinc-600">none</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Status words shown in the legend, with their accent tone. The emoji / label
- *  / description come from `statusMeta` so they can't drift from the card chips. */
-const LEGEND: {
-  status: 'CRITICAL' | 'MODERATE' | 'cooldown' | 'metered' | 'unavailable';
-  tone: string;
-}[] = [
-  { status: 'CRITICAL', tone: 'text-amber-300' },
-  { status: 'MODERATE', tone: 'text-emerald-300' },
-  { status: 'cooldown', tone: 'text-red-300' },
-  { status: 'metered', tone: 'text-blue-300' },
-  { status: 'unavailable', tone: 'text-zinc-400' },
-];
-
-function Legend({ defaultRefreshSeconds }: { defaultRefreshSeconds: number }) {
-  return (
-    <footer className="mt-10 pt-6 border-t border-surface-700/60">
-      <h2 className="text-xs uppercase tracking-wider text-zinc-500 mb-3">Status legend</h2>
-      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        {LEGEND.map(({ status, tone }) => {
-          const meta = statusMeta(status);
-          return (
-            <li key={status} className="card !p-3 flex items-start gap-3" title={meta.description}>
-              <span className="text-lg leading-none mt-0.5" aria-hidden>
-                {meta.emoji}
-              </span>
-              <div>
-                <div className={`text-sm font-medium ${tone}`}>{meta.label}</div>
-                <div className="text-xs text-zinc-500 mt-0.5">{meta.description}</div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="text-[11px] text-zinc-600 mt-6">
-        Per-card auto-refresh (default {defaultRefreshSeconds}s) · routed to lowest routing_priority ·
-        token usage read from local CLI logs (Claude Code, Codex, Kimi Code, Qwen)
-      </p>
-    </footer>
-  );
-}
-
-function RefreshIcon({ spinning }: { spinning: boolean }) {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={spinning ? 'animate-spin' : undefined}
-    >
-      {/* Arc stops short of the arrowhead on both ends so the round caps keep a gap. */}
-      <path d="M19.1 17.5A9 9 0 1 1 12.3 3" />
-      <path d="M21 3v6h-6" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-accent-400">
+      <path d="M3 7c5 0 6 10 11 10 3 0 4-3 7-3" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M3 12h18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity=".55" />
     </svg>
   );
 }
 
-/** Card-density icon: two large tiles (comfortable) or a tight grid (compact). */
-function DensityIcon({ compact }: { compact: boolean }) {
+function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      {compact ? (
-        <>
-          <rect x="3" y="3" width="5" height="5" rx="1" />
-          <rect x="9.5" y="3" width="5" height="5" rx="1" />
-          <rect x="16" y="3" width="5" height="5" rx="1" />
-          <rect x="3" y="9.5" width="5" height="5" rx="1" />
-          <rect x="9.5" y="9.5" width="5" height="5" rx="1" />
-          <rect x="16" y="9.5" width="5" height="5" rx="1" />
-          <rect x="3" y="16" width="5" height="5" rx="1" />
-          <rect x="9.5" y="16" width="5" height="5" rx="1" />
-          <rect x="16" y="16" width="5" height="5" rx="1" />
-        </>
-      ) : (
-        <>
-          <rect x="3" y="3" width="8" height="8" rx="1.5" />
-          <rect x="13" y="3" width="8" height="8" rx="1.5" />
-          <rect x="3" y="13" width="8" height="8" rx="1.5" />
-          <rect x="13" y="13" width="8" height="8" rx="1.5" />
-        </>
-      )}
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
     </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </Icon>
+  );
+}
+
+function CardsIcon() {
+  return (
+    <Icon>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </Icon>
+  );
+}
+
+function ListIcon() {
+  return (
+    <Icon>
+      <path d="M8 6h13M8 12h13M8 18h13" />
+      <path d="M3 6h.01M3 12h.01M3 18h.01" />
+    </Icon>
+  );
+}
+
+function ExpandIcon() {
+  return (
+    <Icon>
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </Icon>
+  );
+}
+
+function CollapseIcon() {
+  return (
+    <Icon>
+      <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+    </Icon>
   );
 }
 

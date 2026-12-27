@@ -13,6 +13,7 @@ pub enum Route {
     CardPut,
     CardDelete,
     CardRefresh,
+    CardLogo,
 }
 
 /// (route, method, pattern) in the order `src/server/index.ts` registers them.
@@ -27,6 +28,7 @@ const TABLE: &[(Route, &str, &str)] = &[
     (Route::CardPut, "PUT", "/api/cards/:id"),
     (Route::CardDelete, "DELETE", "/api/cards/:id"),
     (Route::CardRefresh, "POST", "/api/cards/:id/refresh"),
+    (Route::CardLogo, "GET", "/api/cards/:id/logo"),
 ];
 
 /// Raw (still percent-encoded) params when `path` matches `pattern`.

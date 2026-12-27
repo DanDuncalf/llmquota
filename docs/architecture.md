@@ -97,7 +97,8 @@ llmquota/
         ├── components/ProviderChip.tsx  ← shared palette badge (link/span)
         ├── components/CardList.tsx      ← card registry (add/edit/delete)
         ├── components/CardEditor.tsx    ← card spec form
-        ├── components/Dashboard.tsx     ← status panels + view switch
+        ├── components/Dashboard.tsx     ← toolbar, settings, list/cards/registry views
+        ├── components/CompactList.tsx   ← the compact list (rows + hover card)
         ├── components/PulseSparkline.tsx← header sparkline + hover graph
         ├── components/HamburgerMenu.tsx ← shared portal menu (card + header ☰)
         ├── components/{CapacityBar,CountdownTimer}.tsx

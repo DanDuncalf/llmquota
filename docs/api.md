@@ -60,6 +60,7 @@ ANSI color.
 | `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated; **token**) |
 | `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`); **token** |
 | `POST /api/cards/:id/refresh` | force-scrape one card (`force: true`, bypassing per-scraper freshness caches such as Claude's 5-minute cache while still honoring provider rate-limit backoffs), merge its buckets into `state.json`; returns `{ ok, buckets, cached, message?, errors }`; also resets smart-quiet for that card; **token**, rate-limited |
+| `GET /api/cards/:id/logo` | the card's site logo as a PNG (Google's favicon service for its `website`, else `url`, host; cached in memory a day, misses ten minutes), for the native clients, which have no TLS stack or ICO decoder; 404 `{ ok: false, errors }` when there is none |
 | `GET /api/settings` | `{ settings: { refresh_seconds, view_seconds, smart_quiet, cards, card_views }, schedule }` |
 | `PUT /api/settings` | patch `refresh_seconds`, `view_seconds`, `smart_quiet`, `cards` (`{ id: seconds \| null }`), `card_views` (`{ id: view_seconds \| null }`) and/or `alerts` (`{ enabled?, used_pct_threshold? (1–100), notify_unavailable?, toast?, cards: { id: % \| null } }` — per-card alert threshold, null clears to global); **token** |
 

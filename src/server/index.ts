@@ -10,6 +10,7 @@
 //   GET /api/health                   → liveness + state freshness
 //   PUT/POST/DELETE /api/*            → mutations; need the write token
 //   POST /api/cards/:id/refresh       → re-scrape one card into state.json
+//   GET /api/cards/:id/logo           → the card's site logo (PNG) for native clients
 //
 // Reads data/state.json fresh on every request (no caching) so the dashboard
 // always sees the latest snapshot written by the scraper daemon.
@@ -339,6 +340,55 @@ app.delete('/api/cards/:id', originGuard, requireWriteToken(apiToken), (req, res
     return res.status(result.status).json({ ok: false, errors: result.errors });
   }
   res.json({ ok: true, file: result.file, errors: [] });
+});
+
+// The card's site logo as a small PNG, for the native clients (they have no
+// TLS stack and no ICO decoder). Fetched from Google's favicon service for the
+// card's website (else its console url) host, cached in memory: a day when
+// found, ten minutes when not. Never echoes the upstream body or error.
+const LOGO_TTL_MS = 24 * 60 * 60 * 1000;
+const LOGO_MISS_TTL_MS = 10 * 60 * 1000;
+const LOGO_MAX_BYTES = 256 * 1024;
+const logoCache = new Map<string, { at: number; png: Buffer | null }>();
+
+function logoHostOf(card: { website?: string; url?: string }): string | null {
+  const target = card.website ?? card.url;
+  if (!target) return null;
+  try {
+    return new URL(target).host || null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchLogo(host: string): Promise<Buffer | null> {
+  const hit = logoCache.get(host);
+  if (hit && Date.now() - hit.at < (hit.png ? LOGO_TTL_MS : LOGO_MISS_TTL_MS)) return hit.png;
+  let png: Buffer | null = null;
+  try {
+    const res = await fetch(
+      `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}`,
+      { signal: AbortSignal.timeout(10_000), redirect: 'follow' },
+    );
+    const type = res.headers.get('content-type') ?? '';
+    if (res.ok && type.startsWith('image/png')) {
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 0 && buf.length <= LOGO_MAX_BYTES) png = buf;
+    }
+  } catch {
+    png = null;
+  }
+  logoCache.set(host, { at: Date.now(), png });
+  return png;
+}
+
+app.get('/api/cards/:id/logo', async (req, res) => {
+  const card = findCard(req.params.id);
+  const host = card ? logoHostOf(card) : null;
+  const png = host ? await fetchLogo(host) : null;
+  if (!png) return res.status(404).json({ ok: false, errors: ['no logo for this card'] });
+  res.setHeader('Cache-Control', 'max-age=86400');
+  res.type('png').send(png);
 });
 
 // Scrape one card on demand (force-bypassing per-scraper freshness caches, but

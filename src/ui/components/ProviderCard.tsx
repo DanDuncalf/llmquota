@@ -12,6 +12,7 @@
 // =============================================================================
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type {
   NormalizedQuotaBucket,
   ProviderModels,
@@ -151,8 +152,19 @@ function faviconCandidates(spec: CardLike, href?: string): string[] {
   }
 }
 
-/** Small provider mark next to the footer's domain label. */
-function ProviderLogo({ spec, href }: { spec: CardLike; href?: string }) {
+/** Small provider mark: the card footer's logo and the compact list's row icon. */
+export function ProviderLogo({
+  spec,
+  href,
+  className = 'h-3.5 w-3.5 opacity-80',
+  fallback = null,
+}: {
+  spec: CardLike;
+  href?: string;
+  className?: string;
+  /** Shown when the card has no site or every favicon candidate failed. */
+  fallback?: ReactNode;
+}) {
   const sources = useMemo(
     () => faviconCandidates(spec, href),
     [href, spec.website, spec.url, spec.id],
@@ -160,7 +172,7 @@ function ProviderLogo({ spec, href }: { spec: CardLike; href?: string }) {
   const [index, setIndex] = useState(0);
   useEffect(() => setIndex(0), [sources]);
   const src = sources[index];
-  if (!src) return null;
+  if (!src) return <>{fallback}</>;
   return (
     <img
       key={src}
@@ -171,7 +183,7 @@ function ProviderLogo({ spec, href }: { spec: CardLike; href?: string }) {
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setIndex((i) => i + 1)}
-      className="h-3.5 w-3.5 shrink-0 rounded-[3px] object-contain opacity-80"
+      className={`shrink-0 rounded-[3px] object-contain ${className}`}
     />
   );
 }

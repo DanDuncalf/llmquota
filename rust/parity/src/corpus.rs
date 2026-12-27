@@ -86,6 +86,23 @@ fn reads(fixture: &str) -> Scenario {
 }
 
 /// Express defaults, static files, SPA fallback and the Host guard.
+/// `/assets/<name>` of the built CSS and JS bundles in `dist-ui/assets`.
+fn built_assets() -> (String, String) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist-ui/assets");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .map(|rd| rd.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect())
+        .unwrap_or_default();
+    names.sort();
+    let pick = |ext: &str| {
+        names
+            .iter()
+            .find(|n| n.ends_with(ext))
+            .map(|n| format!("/assets/{n}"))
+            .unwrap_or_else(|| format!("/assets/missing{ext}"))
+    };
+    (pick(".css"), pick(".js"))
+}
+
 fn http_surface() -> Scenario {
     let mut steps = Vec::new();
     let routes = ["/api/session", "/api/health", "/api/settings", "/api/cards", "/api/summary", "/api/quota-state"];
@@ -116,8 +133,6 @@ fn http_surface() -> Scenario {
         "/favicon.svg",
         "/favicon.ico",
         "/favicon-16x16.png",
-        "/assets/index-CEjFWxTg.css",
-        "/assets/index-BR422-Z7.js",
         "/assets",
         "/assets/",
         "/assets/missing.js",
@@ -136,9 +151,14 @@ fn http_surface() -> Scenario {
     ] {
         steps.push(send(format!("GET {p}"), get(p)));
     }
-    for p in ["/", "/favicon.svg", "/assets/index-CEjFWxTg.css"] {
-        steps.push(Step::Revalidate { id: format!("revalidate {p}"), req: get(p) });
-        steps.push(send(format!("HEAD {p}"), req("HEAD", p, &[("Host", HOST)], "")));
+    // The hashed bundle names change with every UI build: request the built
+    // ones under stable record ids.
+    let (css, js) = built_assets();
+    steps.push(send("GET <built css>".to_string(), get(&css)));
+    steps.push(send("GET <built js>".to_string(), get(&js)));
+    for (id, p) in [("/", "/"), ("/favicon.svg", "/favicon.svg"), ("<built css>", css.as_str())] {
+        steps.push(Step::Revalidate { id: format!("revalidate {id}"), req: get(p) });
+        steps.push(send(format!("HEAD {id}"), req("HEAD", p, &[("Host", HOST)], "")));
     }
     for range in ["bytes=0-9", "bytes=-5", "bytes=100-", "bytes=5000-6000", "bytes=0-1,4-5", "items=0-1"] {
         steps.push(send(

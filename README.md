@@ -22,6 +22,10 @@ Local only; reuses the logins and CLI logs you already have.
 updates itself. (Running from sources with `npm run dev` instead? The Vite dev
 UI is on `:5173`.)
 
+- **Compact list**: one small row per subscription with the provider's logo,
+  its token sparkline and the 5h + weekly (or monthly) used %, or its balance;
+  hover a row for the full card, or expand to the card grid. Light, dark or
+  system theme.
 - **One card per subscription**, a bar per window with % used and a live reset
   countdown; metered providers show balances. Two Google accounts get two cards.
 - **★ NEXT PICK** names the window to use now (most unused capacity per hour
@@ -30,14 +34,13 @@ UI is on `:5173`.)
   time left while at least 10% is still free, across every plan window: use it
   before the reset wipes it). Underutilized asks who is behind the clock on the
   longest window; use it or lose it asks whose window clock is nearly out.
-- **Status panels**: critical, cooldown, metered, unavailable.
 - **Token pulse** in each card header: a stacked tokens/s sparkline (output,
   uncached input, cached input) from local CLI logs. Hover for the graph,
   per-model breakdown and 15 min / 1 hour / 8 hours / 24 hours ranges.
 - **Per-model token usage** (1h / 5h / 24h), full model catalogs, banked resets
   and prepaid balances.
 - **Per-card and global tuning.** Each card's **☰** sets refresh rate and graph
-  time frame; the header's **☰** sets global refresh, global graph view and
+  time frame; the toolbar's **Settings** sets global refresh, global graph view and
   smart quiet (idle cards slow to 5-minute checks). Hand-edited
   `data/settings.json` values still show as the checked option.
 - Drag to reorder cards; the **Cards** tab switches on any of the 47 provider
@@ -130,7 +133,7 @@ in this repo and is portable — copy it into any agent's skill folder and agent
 get the query patterns, output modes and routing guidance above, auto-loaded when
 quota questions come up.
 
-**Alerts** (dashboard header ☰, stored in `data/settings.json`): alert when any
+**Alerts** (toolbar Settings, stored in `data/settings.json`): alert when any
 window hits a used-% threshold (global default + per-card overrides in each card's
 ☰ menu) and when a provider becomes unavailable. New alerts land in the
 service log and as an optional system notification from the open

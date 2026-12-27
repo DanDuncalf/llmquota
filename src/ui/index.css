@@ -35,12 +35,16 @@
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0c0e;
+  background: rgb(var(--c-surface-900));
 }
 ::-webkit-scrollbar-thumb {
-  background: #3a4049;
+  background: rgb(var(--c-surface-600));
   border-radius: 6px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #4a515c;
+  background: rgb(var(--c-zinc-500));
+}
+/* Light theme: the dark theme's heavy drop shadow reads as a smudge on white. */
+html.light .card {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.05);
 }

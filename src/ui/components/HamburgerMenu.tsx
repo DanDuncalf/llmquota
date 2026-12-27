@@ -18,6 +18,8 @@ export function HamburgerMenu({
   label,
   title,
   buttonClassName,
+  icon,
+  width = MENU_WIDTH,
   children,
 }: {
   busy?: boolean;
@@ -25,6 +27,10 @@ export function HamburgerMenu({
   label: string;
   title?: string;
   buttonClassName?: string;
+  /** Button content in place of "☰". */
+  icon?: ReactNode;
+  /** Menu width in px (default 208). */
+  width?: number;
   /** Renders the menu rows; call `close()` after handling a click. */
   children: (close: () => void) => ReactNode;
 }) {
@@ -61,14 +67,14 @@ export function HamburgerMenu({
     }
     const r = btnRef.current?.getBoundingClientRect();
     if (!r) return;
-    const left = Math.max(8, Math.min(r.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8));
+    const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
     const spaceBelow = window.innerHeight - r.bottom - 8;
     const spaceAbove = r.top - 8;
     // Open toward whichever side has more room; scroll only if neither fits.
     setMenuStyle(
       spaceBelow >= spaceAbove
-        ? { position: 'fixed', left, top: r.bottom + 4, width: MENU_WIDTH, maxHeight: spaceBelow }
-        : { position: 'fixed', left, bottom: window.innerHeight - r.top + 4, width: MENU_WIDTH, maxHeight: spaceAbove },
+        ? { position: 'fixed', left, top: r.bottom + 4, width, maxHeight: spaceBelow }
+        : { position: 'fixed', left, bottom: window.innerHeight - r.top + 4, width, maxHeight: spaceAbove },
     );
     setOpen(true);
   };
@@ -88,7 +94,7 @@ export function HamburgerMenu({
           'px-1.5 py-0.5 text-sm leading-none rounded border border-surface-700 text-zinc-500 hover:text-zinc-200 hover:bg-surface-700 transition-colors disabled:opacity-40'
         }
       >
-        {busy ? '…' : '☰'}
+        {busy ? '…' : (icon ?? '☰')}
       </button>
       {open &&
         createPortal(

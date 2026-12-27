@@ -112,10 +112,10 @@ The card's refresh cadence (dashboard polling **and** pulse sampling) is stored
 in seconds in `data/settings.json` and defaults to **20s**. Options are 10s,
 20s, 1 min, 2 min and 5 min. Each card's **☰** menu has a *Refresh rate*
 section: **Default (global)** or a specific rate; the chosen rate is that
-card's override. The **☰** menu in the dashboard header (next to the sort and
-density buttons) holds the global defaults: *Global refresh*, *Global graph
-view* and the *Smart quiet* toggle, using the same radio-section interface as
-the card menus (the Cards view no longer carries a settings panel). A value
+card's override. The **Settings** (gear) button in the toolbar holds the
+global defaults: *Global refresh*, *Global graph view* and the *Smart quiet*
+toggle, using the same radio-section interface as the card menus, next to the
+card order, the theme and *Hide unavailable cards*. A value
 hand-edited into `settings.json` that is not in the option list (e.g. 15s or
 30s, which the API still accepts) is shown as a checked `(settings.json)` row
 instead of leaving nothing selected.
@@ -184,7 +184,7 @@ Where the numbers come from: [`usage.md`](usage.md).
 
 Each card's provider badge is a link that opens the provider's usage/console
 page in a new tab, and there's an explicit **open console ↗** link in the card
-footer. The provider chips in the status panels are links too. The target is
+footer. The target is
 the card's `url` field — edit the card in the Cards view (saved to
 `data/cards/`) or the shipped default in `config/cards/<id>.json` — one line
 each to change:
@@ -369,11 +369,32 @@ unavailable and `reset_unknown` rows never qualify.
 - Providers added after you saved an order appear at the end (alphabetically)
   until you drag them into place.
 
-## Card density
+## Compact list, card layout and theme
 
-The grid icon next to the refresh and order buttons toggles between
-**comfortable** cards (up to 4 per row, 1500px content width) and **compact**
-cards (auto-filled at a ~210px minimum, so a wide screen fits 7+ per row). The
-compact layout keeps every value: captions wrap instead of truncating and model
-names wrap inside the token table. The choice persists in `localStorage` under
-`quota-dashboard.card-density.v1`.
+The dashboard opens as a **compact list**: one row per card with the
+provider's logo (the same site favicon as the card footer; a letter tile when
+the site has none), its name (★ marks the next pick), the token sparkline with
+its hover graph, and two numbers: the **5h** session and the **wk** weekly cap
+(else **mo** monthly, else **day**), or, for a card without plan windows, its
+metered headline (balance, else credits, else spend). Cards whose windows are
+pools of one length (Antigravity) show their first two, tagged by the word
+where their labels differ (`Pro`, `Flash`). Used % turns amber from 70% and
+red from 90%. Hovering or focusing the rest of a row opens the full card
+beside it (under the row in a narrow window). The rules live in
+`src/ui/lib/compactRow.ts`; the egui and C++ clients mirror them.
+
+The toolbar holds the logo, the **expand** button (list ↔ the grid of narrow
+cards, auto-filled at a ~210px minimum, where drag-and-drop ordering lives),
+**Settings** and **Cards**; the Cards view swaps Cards for **Dashboard**.
+Cards with no usable window sit at the bottom, greyed out, or leave the list
+with *Hide unavailable cards*. The status panels, next-pick banner and legend
+are gone from the UI (the JSON summary and text report keep them).
+
+**Theme** (Settings → *Theme*): **System** (default), **Light** or **Dark**.
+Every Tailwind palette is routed through CSS variables
+(`tailwind.config.js`); `html.light` swaps each shade for its mirror
+(100 ↔ 900, 300 ↔ 700), so the same classes draw both themes.
+
+The layout, theme and hide choice persist in `localStorage`
+(`quota-dashboard.layout.v1`, `quota-dashboard.theme.v1`,
+`quota-dashboard.hide-unavailable.v1`).
