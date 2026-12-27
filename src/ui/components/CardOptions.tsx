@@ -82,8 +82,9 @@ const fieldCls =
   'w-full rounded border border-surface-600 bg-surface-900 px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-accent-500 disabled:opacity-50';
 
 /**
- * A drop-down of Default + presets + Custom. Picking an option applies it;
- * Custom opens a number box that applies on Enter or when it loses focus.
+ * A drop-down of Default + presets + Custom…. Picking an option applies it;
+ * Custom… opens a small pop-up under the list that says which values are
+ * valid, and the list then reads "Custom (value)".
  */
 export function ChoiceField({
   label,
@@ -108,12 +109,8 @@ export function ChoiceField({
   onChange: (v: number | null) => void;
 }) {
   const isCustom = override !== null && !presets.includes(override);
-  const [customOpen, setCustomOpen] = useState(isCustom);
-  const [text, setText] = useState(override !== null ? String(custom.toShown(override)) : '');
-  useEffect(() => {
-    setCustomOpen(override !== null && !presets.includes(override));
-    if (override !== null) setText(String(custom.toShown(override)));
-  }, [override, presets, custom]);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [text, setText] = useState('');
 
   const shown = Number(text);
   const valid = text.trim() !== '' && Number.isInteger(shown) && shown >= custom.min && shown <= custom.max;
@@ -121,61 +118,99 @@ export function ChoiceField({
     if (!valid) return;
     const stored = custom.toStored(shown);
     if (stored !== override) onChange(stored);
+    setPopupOpen(false);
   };
-  const selectValue = customOpen ? 'custom' : override === null ? 'default' : String(override);
+  const selectValue = isCustom ? 'current' : override === null ? 'default' : String(override);
 
   return (
-    <label className="block">
+    <div className="relative block">
       <span className={labelCls}>{label}</span>
       <select
         className={`${fieldCls} mt-0.5`}
         disabled={busy}
         value={selectValue}
+        aria-label={label}
         onChange={(e) => {
           const v = e.target.value;
           if (v === 'custom') {
-            setCustomOpen(true);
+            setText(override !== null ? String(custom.toShown(override)) : '');
+            setPopupOpen(true);
             return;
           }
-          setCustomOpen(false);
+          setPopupOpen(false);
           onChange(v === 'default' ? null : Number(v));
         }}
       >
+        {isCustom && override !== null && (
+          <option value="current" hidden>
+            Custom ({format(override)})
+          </option>
+        )}
         {defaultLabel !== undefined && <option value="default">{defaultLabel}</option>}
         {presets.map((p) => (
           <option key={p} value={String(p)}>
             {format(p)}
           </option>
         ))}
-        <option value="custom">{isCustom && override !== null ? `Custom (${format(override)})` : 'Custom…'}</option>
+        <option value="custom">Custom…</option>
       </select>
-      {customOpen && (
-        <span className="mt-1 flex items-center gap-1.5">
-          <input
-            type="number"
-            inputMode="numeric"
-            min={custom.min}
-            max={custom.max}
-            step={1}
-            autoFocus={!isCustom}
-            className={`${fieldCls} w-20 ${text && !valid ? '!border-red-500' : ''}`}
-            disabled={busy}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onFocus={(e) => e.target.select()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') apply();
-            }}
-            onBlur={apply}
-            aria-label={`${label}, ${custom.unit}`}
-          />
-          <span className={`text-[11px] ${text && !valid ? 'text-red-400' : 'text-zinc-500'}`}>
-            {custom.unit} ({custom.min}–{custom.max})
+      {popupOpen && (
+        <div
+          role="dialog"
+          aria-label={`Custom ${label.toLowerCase()}`}
+          className="absolute left-0 right-0 top-full z-50 mt-1 rounded-md border border-surface-600 bg-surface-800 p-2.5 shadow-lg"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setPopupOpen(false);
+            }
+          }}
+        >
+          <div className="text-[12.5px] text-zinc-100">Custom {label.toLowerCase()}</div>
+          <div className="mt-0.5 text-[11px] text-zinc-400">
+            A whole number of {custom.unit}, {custom.min} to {custom.max}.
+          </div>
+          <span className="mt-2 flex items-center gap-1.5">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={custom.min}
+              max={custom.max}
+              step={1}
+              autoFocus
+              className={`${fieldCls} w-20 ${text && !valid ? '!border-red-500' : ''}`}
+              disabled={busy}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') apply();
+              }}
+              aria-label={`${label}, ${custom.unit}`}
+            />
+            <span className="text-[11px] text-zinc-500">{custom.unit}</span>
           </span>
-        </span>
+          <span className="mt-2 flex gap-1.5">
+            <button
+              type="button"
+              className="rounded border border-surface-600 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-surface-700"
+              onClick={() => setPopupOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded border border-surface-600 px-2 py-0.5 text-[11px] text-zinc-100 hover:bg-surface-700 disabled:opacity-40"
+              disabled={!valid || busy}
+              onClick={apply}
+            >
+              Set
+            </button>
+          </span>
+        </div>
       )}
       {note && <span className="mt-0.5 block text-[10px] text-zinc-600">{note}</span>}
-    </label>
+    </div>
   );
 }
 

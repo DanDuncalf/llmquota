@@ -1107,8 +1107,19 @@ function SettingsMenu({
               <p className="text-[10px] leading-snug text-amber-400">Opened with the admin link. {ADMIN_WARNING}</p>
             )}
             {role === 'read' && <p className="text-[10px] leading-snug text-zinc-500">{READ_ONLY_HINT}</p>}
-            {/* Most used first: how the list looks, how often it updates, alerts, the window. */}
-            <Group first label="View" />
+            {/* Reload on top; the lists, most used first; every checkbox together; dialogs last. */}
+            <button
+              type="button"
+              className={SMALL_BTN}
+              title="Reload displayed data — use a card's menu → Refresh to re-poll a provider"
+              onClick={() => {
+                close();
+                onReload();
+              }}
+            >
+              ↻ Reload data
+            </button>
+            <Group label="View" />
             <NameField
               label="Order"
               value={sortMode}
@@ -1116,75 +1127,6 @@ function SettingsMenu({
               title={SORT_TITLE[sortMode]}
               onChange={onSortChange}
             />
-            <CheckField
-              label="Hide unavailable cards"
-              checked={hideUnavailable}
-              title="Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"
-              onChange={onHideUnavailableChange}
-            />
-            <Group label="Updates" />
-            <ChoiceField
-              label="Refresh rate"
-              busy={fieldBusy}
-              override={refreshSeconds}
-              presets={PULSE_REFRESH_OPTIONS}
-              format={formatPulseRefresh}
-              custom={REFRESH_CUSTOM}
-              onChange={(v) => v !== null && onRefreshChange(v)}
-            />
-            <ChoiceField
-              label="Graph view"
-              busy={fieldBusy}
-              override={viewSeconds}
-              presets={PULSE_VIEW_OPTIONS}
-              format={formatPulseView}
-              custom={VIEW_CUSTOM}
-              onChange={(v) => v !== null && onViewChange(v)}
-            />
-            <CheckField
-              label="Smart quiet (5 min when idle)"
-              checked={smartQuiet}
-              busy={fieldBusy}
-              title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
-              onChange={onSmartQuietChange}
-            />
-            <Group label="Alerts" />
-            <ChoiceField
-              label="Alert at"
-              busy={fieldBusy}
-              override={alerts.used_pct_threshold}
-              presets={ALERT_THRESHOLD_OPTIONS}
-              format={(p) => `${p}%`}
-              custom={ALERT_CUSTOM}
-              onChange={(v) => v !== null && onAlertsChange({ used_pct_threshold: v })}
-            />
-            <div className="space-y-1.5">
-              <CheckField
-                label="Alerts enabled"
-                checked={alerts.enabled}
-                busy={fieldBusy}
-                title="Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."
-                onChange={(v) => onAlertsChange({ enabled: v })}
-              />
-              <CheckField
-                label="Alert when provider unavailable"
-                checked={alerts.notify_unavailable}
-                busy={fieldBusy}
-                title="Alert when a shown provider has no usable window at all."
-                onChange={(v) => onAlertsChange({ notify_unavailable: v })}
-              />
-              <CheckField
-                label="System notification"
-                checked={alerts.toast}
-                busy={fieldBusy}
-                title="System notification for new alerts, shown by this dashboard tab through the Web Notification API (Windows routes it to the Action Center). Needs the tab open; the browser asks for permission once."
-                onChange={(v) => {
-                  if (v) void ensureNotifyPermission();
-                  onAlertsChange({ toast: v });
-                }}
-              />
-            </div>
-            <Group label="Window" />
             {onTop && (
               <NameField
                 label="Always on top"
@@ -1220,33 +1162,92 @@ function SettingsMenu({
                 );
               })}
             </div>
-            <Group />
-            <div className="flex flex-wrap gap-1.5">
-              {onOpenRemoteAccess && (
-                <button
-                  type="button"
-                  className={SMALL_BTN}
-                  title="Let other devices use this computer: LAN, HTTPS, links and keys"
-                  onClick={() => {
-                    close();
-                    onOpenRemoteAccess();
-                  }}
-                >
-                  Remote access…
-                </button>
-              )}
-              <button
-              type="button"
-              className="rounded border border-surface-600 px-2 py-1 text-[11px] text-zinc-300 transition-colors hover:bg-surface-700 hover:text-zinc-100"
-              title="Reload displayed data — use a card's menu → Refresh to re-poll a provider"
-              onClick={() => {
-                close();
-                onReload();
-              }}
-            >
-              ↻ Reload
-            </button>
+            <Group label="Updates and alerts" />
+            <ChoiceField
+              label="Refresh rate"
+              busy={fieldBusy}
+              override={refreshSeconds}
+              presets={PULSE_REFRESH_OPTIONS}
+              format={formatPulseRefresh}
+              custom={REFRESH_CUSTOM}
+              onChange={(v) => v !== null && onRefreshChange(v)}
+            />
+            <ChoiceField
+              label="Graph view"
+              busy={fieldBusy}
+              override={viewSeconds}
+              presets={PULSE_VIEW_OPTIONS}
+              format={formatPulseView}
+              custom={VIEW_CUSTOM}
+              onChange={(v) => v !== null && onViewChange(v)}
+            />
+            <ChoiceField
+              label="Alert at"
+              busy={fieldBusy}
+              override={alerts.used_pct_threshold}
+              presets={ALERT_THRESHOLD_OPTIONS}
+              format={(p) => `${p}%`}
+              custom={ALERT_CUSTOM}
+              onChange={(v) => v !== null && onAlertsChange({ used_pct_threshold: v })}
+            />
+            <Group label="Options" />
+            <div className="space-y-1.5">
+              <CheckField
+                label="Hide unavailable cards"
+                checked={hideUnavailable}
+                title="Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"
+                onChange={onHideUnavailableChange}
+              />
+              <CheckField
+                label="Smart quiet (5 min when idle)"
+                checked={smartQuiet}
+                busy={fieldBusy}
+                title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
+                onChange={onSmartQuietChange}
+              />
+              <CheckField
+                label="Alerts enabled"
+                checked={alerts.enabled}
+                busy={fieldBusy}
+                title="Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."
+                onChange={(v) => onAlertsChange({ enabled: v })}
+              />
+              <CheckField
+                label="Alert when provider unavailable"
+                checked={alerts.notify_unavailable}
+                busy={fieldBusy}
+                title="Alert when a shown provider has no usable window at all."
+                onChange={(v) => onAlertsChange({ notify_unavailable: v })}
+              />
+              <CheckField
+                label="System notification"
+                checked={alerts.toast}
+                busy={fieldBusy}
+                title="System notification for new alerts, shown by this dashboard tab through the Web Notification API (Windows routes it to the Action Center). Needs the tab open; the browser asks for permission once."
+                onChange={(v) => {
+                  if (v) void ensureNotifyPermission();
+                  onAlertsChange({ toast: v });
+                }}
+              />
             </div>
+            {onOpenRemoteAccess && (
+              <>
+                <Group />
+                <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      className={SMALL_BTN}
+                      title="Let other devices use this computer: LAN, HTTPS, links and keys"
+                      onClick={() => {
+                        close();
+                        onOpenRemoteAccess();
+                      }}
+                    >
+                      Remote access…
+                    </button>
+                </div>
+              </>
+            )}
             <div className="text-[10px] leading-relaxed text-zinc-500">
               <div>
                 {APP_TITLE} {APP_VERSION_LABEL} · {source === 'mock' ? 'mock data' : 'live data'}
