@@ -65,7 +65,7 @@ void text_truncated(std::string_view s, float size, Color color, float max_w, Fa
 }
 
 void draw_text(ImDrawList* dl, ImVec2 pos, std::string_view s, float size, Color color, Face face) {
-    dl->AddText(font(face), size, pos, color.u32(), s.data(), s.data() + s.size());
+    dl->AddText(font(face), font_size(face, size), pos, color.u32(), s.data(), s.data() + s.size());
 }
 
 void draw_text_clipped(ImDrawList* dl, ImRect box, std::string_view s, float size, Color color, Face face, float align_x) {

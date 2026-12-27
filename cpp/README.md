@@ -30,6 +30,10 @@ README's feature list and scope limits apply here too.
   fonts rasterized at full pixel density. The window opens at 1360x900 points
   and rescales when it moves to a monitor with another scale. Windows gets a
   per-monitor v2 DPI manifest; on macOS the Retina factor is used as is.
+- Font sizes are the web UI's CSS pixels: ImGui sizes a font by its
+  ascent-to-descent height, so each face is pushed at `css_px` times its
+  (ascent - descent) / unitsPerEm (1.33 for Segoe UI, 1.16 for DejaVu), which
+  makes text the size Chrome draws it at the same scale.
 
 ## UI preferences
 
