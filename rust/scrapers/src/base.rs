@@ -184,31 +184,9 @@ pub fn jwt_exp_seconds(token: &str) -> Option<f64> {
     decode_jwt(token)?.get("exp")?.as_f64()
 }
 
-/// Lenient base64url decode (Node's Buffer.from(s, 'base64url') ignores
-/// padding and stray characters).
+/// Lenient base64url decode (see `core::encoding`).
 pub fn base64url(s: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut buf = 0u32;
-    let mut bits = 0;
-    for c in s.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'-' | b'+' => 62,
-            b'_' | b'/' => 63,
-            b'=' => break,
-            _ => continue,
-        } as u32;
-        buf = (buf << 6) | v;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((buf >> bits) as u8);
-            buf &= (1 << bits) - 1;
-        }
-    }
-    Some(out)
+    Some(llmquota_core::encoding::base64url_decode(s))
 }
 
 #[derive(Clone, Debug, PartialEq)]

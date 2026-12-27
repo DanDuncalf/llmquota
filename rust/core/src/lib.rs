@@ -12,3 +12,4 @@ pub mod text;
 pub mod env;
 pub mod agent;
 pub mod paths;
+pub mod encoding;

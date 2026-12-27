@@ -1596,7 +1596,6 @@ dependencies = [
 name = "llmquota-cli"
 version = "0.1.0"
 dependencies = [
- "getrandom 0.2.17",
  "jiff",
  "llmquota-core",
  "llmquota-platform",
@@ -1611,6 +1610,7 @@ dependencies = [
 name = "llmquota-core"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.2.17",
  "jiff",
  "ryu-js",
  "serde_json",
