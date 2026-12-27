@@ -1,6 +1,7 @@
 //! llmquota HTTP server: a byte-compatible port of `src/server/index.ts`
 //! (Express 4) and its static/SPA serving.
 
+mod access;
 mod api;
 pub mod express;
 pub mod lan;
@@ -55,6 +56,7 @@ pub struct App {
     /// Process environment with `.env` underneath, read once at start (src/env.ts).
     env: std::collections::HashMap<String, String>,
     lan: Arc<lan::Lan>,
+    access: access::Access,
 }
 
 impl App {
@@ -72,7 +74,8 @@ impl App {
         let token = api::load_or_create_token(&cfg.data);
         let limiter = std::sync::Mutex::new(writes::RateLimiter::new(llmquota_core::clock::now_ms()));
         let env = llmquota_core::env::load(&cfg.root);
-        App { cfg, allowed_hosts, token, limiter, env, lan }
+        let access = access::Access::load(&cfg.data);
+        App { cfg, allowed_hosts, token, limiter, env, lan, access }
     }
 
     fn dist(&self) -> PathBuf {
@@ -80,26 +83,52 @@ impl App {
     }
 
     /// The whole Express middleware chain for one request. `local` is true
-    /// when the peer is this machine (a loopback address).
+    /// when the peer is this machine (a loopback address with no proxy header).
     pub async fn handle(&self, local: bool, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
+        let who = if local { access::Who::Local } else { access::Who::Remote(std::net::IpAddr::from([0, 0, 0, 0])) };
+        self.handle_from(who, method, url, headers, body).await
+    }
+
+    pub async fn handle_from(&self, who: access::Who, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
         // Node's HTTP parser rejects an HTTP/1.1 request without Host.
         let Some(host) = headers.get("host") else {
             return express::response(400, &[], Bytes::new());
         };
-        // hostGuard (src/server/auth.ts)
-        let host = host.to_str().unwrap_or("").to_lowercase();
-        if host.is_empty() || !(self.allowed_hosts.contains(&host) || self.lan.allows_host(&host)) {
-            return express::json(headers, 403, r#"{"ok":false,"errors":["forbidden host"]}"#.into());
-        }
-        // LAN peers are read-only for good: no write token, no writes.
-        if !local {
-            let path = url.split('?').next().unwrap_or("");
-            let read = matches!(method, "GET" | "HEAD" | "OPTIONS");
-            // Ask the router, so /API/SESSION and /api/session/ (Express
-            // matches both) are refused too.
-            let session = ["GET", method].iter().any(|m| matches!(routes::find(m, path), Some((routes::Route::Session, _))));
-            if !read || session {
-                return express::json(headers, 403, r#"{"ok":false,"errors":["LAN access is read-only: change settings on the machine that runs llmquota"]}"#.into());
+        let path = url.split('?').next().unwrap_or("");
+        let mut remote = None;
+        match who {
+            access::Who::Local => {
+                // hostGuard (src/server/auth.ts)
+                let host = host.to_str().unwrap_or("").to_lowercase();
+                if host.is_empty() || !(self.allowed_hosts.contains(&host) || self.lan.allows_host(&host)) {
+                    return express::json(headers, 403, r#"{"ok":false,"errors":["forbidden host"]}"#.into());
+                }
+            }
+            access::Who::Remote(ip) => {
+                // Every listener follows the LAN switch, a non-loopback API_HOST too.
+                if !self.lan.is_enabled() {
+                    return access::lan_off(headers);
+                }
+                if access::is_api(path) {
+                    // A valid key is the credential, so the Host allow-list
+                    // (against DNS rebinding of a keyless page) is not needed.
+                    let role = match self.remote_role(ip, headers) {
+                        Ok(r) => r,
+                        Err(resp) => return resp,
+                    };
+                    let found = routes::find(method, path);
+                    let card_exists = || found.as_ref().and_then(|(_, p)| p.first()).is_some_and(|id| self.registry().find(&routes::decode_param(id)).is_some());
+                    let session = matches!(routes::find("GET", path), Some((routes::Route::Session, _)));
+                    let route = if session { Some(routes::Route::Session) } else { found.as_ref().map(|(r, _)| *r) };
+                    if let Some(denied) = self.remote_route_check(role, route, method, headers, card_exists) {
+                        return denied;
+                    }
+                    remote = Some(role);
+                } else if !matches!(method, "GET" | "HEAD" | "OPTIONS") {
+                    return access::read_only(headers);
+                }
+                // The static page holds no data: no key and no Host check, so
+                // a link with any hostname can load it and read its key.
             }
         }
         // express.json() runs for every request before routing.
@@ -107,7 +136,6 @@ impl App {
             Ok(v) => v,
             Err(page) => return page,
         };
-        let path = url.split('?').next().unwrap_or("");
         let head = method == "HEAD";
 
         if method == "OPTIONS" {
@@ -120,7 +148,7 @@ impl App {
             }
         }
         if let Some((route, params)) = routes::find(method, path) {
-            if let Some(resp) = self.api(route, &params, url, headers, &body).await {
+            if let Some(resp) = self.api(route, &params, url, headers, &body, remote).await {
                 return strip_body(resp, head);
             }
         }
@@ -140,9 +168,10 @@ impl App {
     }
 
     /// API route handlers. `None` means not implemented yet (falls through).
-    async fn api(&self, route: routes::Route, params: &[String], url: &str, headers: &HeaderMap, body: &serde_json::Value) -> Option<Resp> {
+    async fn api(&self, route: routes::Route, params: &[String], url: &str, headers: &HeaderMap, body: &serde_json::Value, remote: Option<llmquota_core::access::Role>) -> Option<Resp> {
         use routes::Route;
-        if matches!(route, Route::SettingsPut | Route::CardPut | Route::CardDelete | Route::CardRefresh) {
+        // A remote admin was checked in handle_from; locally, the write token.
+        if remote.is_none() && matches!(route, Route::SettingsPut | Route::CardPut | Route::CardDelete | Route::CardRefresh | Route::AccessPut | Route::AccessReset) {
             if let Some(denied) = self.write_guards(headers) {
                 return Some(denied);
             }
@@ -160,6 +189,9 @@ impl App {
             Route::SettingsGet => self.settings_get(headers),
             Route::QuotaState => return self.quota_state(url, headers),
             Route::Summary => self.summary(url, headers),
+            Route::AccessGet => self.access_get(headers, remote),
+            Route::AccessPut => self.access_put(headers, body),
+            Route::AccessReset => self.access_reset(headers, body),
         })
     }
 }
@@ -220,14 +252,15 @@ pub async fn serve_with_lan(listener: TcpListener, cfg: Config, lan: Arc<lan::La
 
 /// One HTTP/1.1 connection. A LAN connection also ends when LAN is turned off.
 async fn serve_connection(app: Arc<App>, stream: tokio::net::TcpStream, peer: std::net::SocketAddr, lan_on: Option<tokio::sync::watch::Receiver<bool>>) {
-    let local = lan::is_loopback_peer(&peer);
+    let loopback = lan::is_loopback_peer(&peer);
     let svc = service_fn(move |req: Request<Incoming>| {
         let app = app.clone();
         async move {
             let (parts, body) = req.into_parts();
             let body = body.collect().await.map(|b| b.to_bytes()).unwrap_or_default();
             let url = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/").to_string();
-            let resp = app.handle(local, parts.method.as_str(), &url, &parts.headers, &body).await;
+            let who = access::who(loopback, peer.ip(), &parts.headers);
+            let resp = app.handle_from(who, parts.method.as_str(), &url, &parts.headers, &body).await;
             Ok::<_, Infallible>(resp)
         }
     });
@@ -299,19 +332,38 @@ async fn lan_listeners(app: Arc<App>, lan: Arc<lan::Lan>) {
 #[cfg(test)]
 mod lan_tests {
     use super::*;
+    use access::Who;
+    use llmquota_core::access::Role;
 
-    fn app(dir: &std::path::Path) -> App {
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        std::fs::create_dir_all(dir).unwrap();
-        App::new(Config { host: "127.0.0.1".into(), port: 8787, root, data: dir.to_path_buf() })
+    fn root() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
 
-    fn headers(token: Option<&str>) -> HeaderMap {
+    /// An app whose LAN switch is on, in a fresh data folder.
+    fn lan_app(name: &str) -> (App, Arc<lan::Lan>, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("llmq-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let lan = lan::Lan::load(&dir, 8787);
+        lan.set_enabled(true).unwrap();
+        let app = App::with_lan(Config { host: "127.0.0.1".into(), port: 8787, root: root(), data: dir.clone() }, lan.clone());
+        (app, lan, dir)
+    }
+
+    fn remote() -> Who {
+        Who::Remote("192.168.1.9".parse().unwrap())
+    }
+
+    fn headers(host: &str, token: Option<&str>, key: Option<&str>) -> HeaderMap {
         let mut h = HeaderMap::new();
-        h.insert("host", "127.0.0.1:8787".parse().unwrap());
+        h.insert("host", host.parse().unwrap());
         h.insert("content-type", "application/json".parse().unwrap());
+        h.insert("content-length", "1".parse().unwrap()); // so express.json() reads the body
         if let Some(t) = token {
             h.insert("authorization", format!("Bearer {t}").parse().unwrap());
+        }
+        if let Some(k) = key {
+            h.insert(access::KEY_HEADER, k.parse().unwrap());
         }
         h
     }
@@ -323,50 +375,169 @@ mod lan_tests {
         (status, hdrs, String::from_utf8_lossy(&bytes).into_owned())
     }
 
-    /// No request a non-loopback peer can make returns the write token, and
-    /// every write is refused before the token check, even with the token.
+    fn keys(app: &App) -> (String, String) {
+        let k = app.access.keys.read().unwrap();
+        (k.read.key.clone(), k.admin.key.clone())
+    }
+
+    /// No remote request, with any key, returns the write token or a key it
+    /// was not given; without a key every API route is 401; the read-only
+    /// key never writes; nobody remote reaches the session or key routes.
     #[tokio::test]
-    async fn lan_peers_never_get_the_token_or_write() {
-        let dir = std::env::temp_dir().join(format!("llmq-lan-app-{}", std::process::id()));
-        let app = app(&dir);
+    async fn remote_peers_never_get_the_token_or_other_keys() {
+        let (app, _lan, dir) = lan_app("remote-matrix");
         let token = app.token.clone();
-        let paths = ["/api/session", "/api/session?x=1", "/api/quota-state", "/api/settings", "/api/summary", "/api/health", "/api/cards", "/api/cards/claude-5h", "/api/cards/claude-5h/refresh", "/", "/index.html", "/cards", "/API/SESSION", "/api/session/", "//api/session"];
+        let (read, admin) = keys(&app);
+        let paths = ["/api/session", "/api/session?x=1", "/api/quota-state", "/api/settings", "/api/summary", "/api/health", "/api/cards", "/api/cards/claude-5h", "/api/cards/claude-5h/refresh", "/api/access", "/api/access/reset", "/", "/index.html", "/cards", "/API/SESSION", "/api/session/", "//api/session"];
         for method in ["GET", "HEAD", "OPTIONS", "PUT", "POST", "DELETE", "PATCH"] {
             for path in paths {
-                for auth in [None, Some(token.as_str())] {
-                    let (status, hdrs, text) = body(app.handle(false, method, path, &headers(auth), b"{}").await).await;
-                    assert!(!text.contains(&token) && !hdrs.contains(&token), "{method} {path} leaked the token");
-                    if !matches!(method, "GET" | "HEAD" | "OPTIONS") {
-                        assert_eq!(status, 403, "{method} {path} from LAN must be 403");
+                for key in [None, Some(read.as_str()), Some(admin.as_str())] {
+                    for auth in [None, Some(token.as_str())] {
+                        let h = headers("evil.example:8787", auth, key);
+                        let (status, hdrs, text) = body(app.handle_from(remote(), method, path, &h, b"{}").await).await;
+                        let seen = format!("{hdrs}{text}");
+                        assert!(!seen.contains(&token), "{method} {path} leaked the token");
+                        if key != Some(admin.as_str()) {
+                            assert!(!seen.contains(&admin), "{method} {path} leaked the admin key");
+                        }
+                        if key != Some(read.as_str()) {
+                            assert!(!seen.contains(&read), "{method} {path} leaked the read key");
+                        }
+                        let api = access::is_api(path);
+                        let write = !matches!(method, "GET" | "HEAD" | "OPTIONS");
+                        if api && key.is_none() {
+                            assert!(status == 401 || status == 429, "{method} {path} without a key: {status}");
+                        } else if write && key != Some(admin.as_str()) {
+                            assert_eq!(status, 403, "{method} {path} must not write");
+                        }
+                        if method != "OPTIONS" && (matches!(routes::find("GET", path), Some((routes::Route::Session, _))) || path.starts_with("/api/access/")) {
+                            assert!(status >= 400, "{method} {path} answered {status}");
+                        }
                     }
                 }
             }
         }
-        let (status, _, _) = body(app.handle(false, "GET", "/api/session", &headers(None), b"").await).await;
-        assert_eq!(status, 403);
-        // The same machine still gets it.
-        let (status, _, text) = body(app.handle(true, "GET", "/api/session", &headers(None), b"").await).await;
-        assert_eq!(status, 200);
-        assert!(text.contains(&token));
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]
-    async fn lan_peers_read_and_lan_hosts_pass_only_while_on() {
-        let dir = std::env::temp_dir().join(format!("llmq-lan-host-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let lan = lan::Lan::load(&dir, 8787);
-        let app = App::with_lan(Config { host: "127.0.0.1".into(), port: 8787, root, data: dir.clone() }, lan.clone());
-        let Some(ip) = lan::primary_ipv4() else { return };
-        let mut h = HeaderMap::new();
-        h.insert("host", format!("{ip}:8787").parse().unwrap());
-        assert_eq!(body(app.handle(false, "GET", "/api/health", &h, b"").await).await.0, 403, "LAN host refused while off");
-        lan.set_enabled(true).unwrap();
-        assert_eq!(body(app.handle(false, "GET", "/api/health", &h, b"").await).await.0, 200);
-        assert_eq!(lan.network_url(), Some(format!("http://{ip}:8787/")));
+    async fn lan_switch_static_page_and_host_rules() {
+        let (app, lan, dir) = lan_app("remote-lan");
+        let (read, _) = keys(&app);
+        let page = headers("office.tailnet.ts.net:8787", None, None);
+        assert_eq!(body(app.handle_from(remote(), "GET", "/", &page, b"").await).await.0, 200, "the page loads from any hostname with no key");
+        let (status, hdrs, text) = body(app.handle_from(remote(), "GET", "/api/health", &page, b"").await).await;
+        assert_eq!(status, 401);
+        assert!(text.contains(r#""error":"key_required""#) && text.contains(r#""server":"llmquota""#), "{text}");
+        assert!(hdrs.to_lowercase().contains("www-authenticate"));
+        let keyed = headers("office.tailnet.ts.net:8787", None, Some(&access_group(&read)));
+        assert_eq!(body(app.handle_from(remote(), "GET", "/api/health", &keyed, b"").await).await.0, 200, "a valid key passes any Host");
+        let wrong = headers("office.tailnet.ts.net:8787", None, Some(&llmquota_core::access::generate()));
+        assert!(body(app.handle_from(remote(), "GET", "/api/health", &wrong, b"").await).await.2.contains("key_invalid"));
         lan.set_enabled(false).unwrap();
-        assert_eq!(body(app.handle(false, "GET", "/api/health", &h, b"").await).await.0, 403);
+        let (status, _, text) = body(app.handle_from(remote(), "GET", "/api/health", &keyed, b"").await).await;
+        assert_eq!((status, text.contains("lan_off")), (403, true), "LAN off refuses every remote peer, keyed or not");
+        assert_eq!(body(app.handle_from(remote(), "GET", "/", &page, b"").await).await.0, 403);
+        // This machine keeps today's Host guard.
+        let local_ip = headers("192.168.1.5:8787", None, None);
+        assert_eq!(body(app.handle_from(Who::Local, "GET", "/api/health", &local_ip, b"").await).await.0, 403, "forbidden host");
+        assert_eq!(body(app.handle_from(Who::Local, "GET", "/api/health", &headers("127.0.0.1:8787", None, None), b"").await).await.0, 200);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn access_group(k: &str) -> String {
+        llmquota_core::access::group(k).to_lowercase()
+    }
+
+    #[tokio::test]
+    async fn admin_writes_and_owner_only_steps() {
+        let (app, _lan, dir) = lan_app("remote-admin");
+        let (read, admin) = keys(&app);
+        let h = |key: &str| headers("192.168.1.5:8787", None, Some(key));
+        let put = br#"{"alerts":{"used_pct_threshold":90}}"#;
+        assert_eq!(body(app.handle_from(remote(), "PUT", "/api/settings", &h(&read), put).await).await.2.contains("read_only"), true);
+        assert_eq!(body(app.handle_from(remote(), "PUT", "/api/settings", &h(&admin), put).await).await.0, 200, "admin changes settings with no write token");
+        let mut cross = h(&admin);
+        cross.insert("origin", "http://evil.example".parse().unwrap());
+        assert_eq!(body(app.handle_from(remote(), "PUT", "/api/settings", &cross, put).await).await.0, 403);
+        let mut same = h(&admin);
+        same.insert("origin", "http://192.168.1.5:8787".parse().unwrap());
+        assert_eq!(body(app.handle_from(remote(), "PUT", "/api/settings", &same, put).await).await.0, 200);
+        // Existing card: reaches the handler (400 for a bad spec); new card and delete stay local.
+        assert_eq!(body(app.handle_from(remote(), "PUT", "/api/cards/anthropic", &h(&admin), b"{}").await).await.0, 400);
+        assert!(body(app.handle_from(remote(), "PUT", "/api/cards/brand-new", &h(&admin), b"{}").await).await.2.contains("owner_only"));
+        assert!(body(app.handle_from(remote(), "DELETE", "/api/cards/anthropic", &h(&admin), b"").await).await.2.contains("owner_only"));
+        for (m, p) in [("GET", "/api/session"), ("PUT", "/api/access"), ("POST", "/api/access/reset")] {
+            assert!(body(app.handle_from(remote(), m, p, &h(&admin), br#"{"key":"read"}"#).await).await.2.contains("owner_only"), "{m} {p}");
+        }
+        let (_, _, text) = body(app.handle_from(remote(), "GET", "/api/access", &h(&admin), b"").await).await;
+        assert_eq!(text, r#"{"ok":true,"local":false,"role":"admin"}"#);
+        assert!(app.remote_role("10.0.0.1".parse().unwrap(), &h(&read)).ok() == Some(Role::Read));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn local_reset_and_lan_switch() {
+        let (app, lan, dir) = lan_app("remote-reset");
+        let token = app.token.clone();
+        let (read, admin) = keys(&app);
+        let local = |t: Option<&str>| headers("127.0.0.1:8787", t, None);
+        let (status, _, text) = body(app.handle_from(Who::Local, "GET", "/api/access", &local(None), b"").await).await;
+        assert_eq!(status, 200);
+        assert!(text.contains(&read) && text.contains(&admin) && text.contains(r#""local":true"#), "{text}");
+        assert_eq!(body(app.handle_from(Who::Local, "POST", "/api/access/reset", &local(None), br#"{"key":"read"}"#).await).await.0, 401, "needs the write token");
+        let (status, _, text) = body(app.handle_from(Who::Local, "POST", "/api/access/reset", &local(Some(&token)), br#"{"key":"read"}"#).await).await;
+        assert_eq!(status, 200, "{text}");
+        let (new_read, same_admin) = keys(&app);
+        assert_ne!(new_read, read);
+        assert_eq!(same_admin, admin);
+        let h = |k: &str| headers("192.168.1.5:8787", None, Some(k));
+        assert_eq!(body(app.handle_from(remote(), "GET", "/api/health", &h(&read), b"").await).await.0, 401, "the old key stops at once");
+        assert_eq!(body(app.handle_from(remote(), "GET", "/api/health", &h(&new_read), b"").await).await.0, 200);
+        let (status, _, _) = body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"lan":false}"#).await).await;
+        assert_eq!(status, 200);
+        assert!(!lan.is_enabled());
+        assert_eq!(body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), br#"{"tls":true}"#).await).await.0, 400);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn limiter_lets_a_valid_key_through() {
+        let (app, _lan, dir) = lan_app("remote-limit");
+        let (read, _) = keys(&app);
+        let bad = headers("192.168.1.5:8787", None, Some("0000000000000000000000000Z"));
+        let mut last = 0;
+        for _ in 0..11 {
+            last = body(app.handle_from(remote(), "GET", "/api/health", &bad, b"").await).await.0;
+        }
+        assert_eq!(last, 429);
+        let good = headers("192.168.1.5:8787", None, Some(&read));
+        assert_eq!(body(app.handle_from(remote(), "GET", "/api/health", &good, b"").await).await.0, 200);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Provider secrets never leave: a sentinel in the environment shows up
+    /// in no answer, local or remote.
+    #[tokio::test]
+    async fn no_provider_secret_in_any_answer() {
+        const SENTINEL: &str = "sk-sentinel-4f1d2e9a7c";
+        std::env::set_var("OPENAI_API_KEY", SENTINEL);
+        std::env::set_var("ANTHROPIC_API_KEY", SENTINEL);
+        let (app, _lan, dir) = lan_app("remote-secret");
+        let (_, admin) = keys(&app);
+        for path in ["/api/session", "/api/quota-state", "/api/quota-state?format=text", "/api/settings", "/api/summary", "/api/health", "/api/cards", "/api/access", "/"] {
+            for (who, h) in [(Who::Local, headers("127.0.0.1:8787", None, None)), (remote(), headers("192.168.1.5:8787", None, Some(&admin)))] {
+                let (_, hdrs, text) = body(app.handle_from(who, "GET", path, &h, b"").await).await;
+                assert!(!hdrs.contains(SENTINEL) && !text.contains(SENTINEL), "{path} leaked a provider key");
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn proxied_loopback_needs_a_key() {
+        let mut h = headers("127.0.0.1:8787", None, None);
+        h.insert("via", "1.1 nginx".parse().unwrap());
+        assert!(matches!(access::who(true, "127.0.0.1".parse().unwrap(), &h), Who::Remote(_)));
     }
 }

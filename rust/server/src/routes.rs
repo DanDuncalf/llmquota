@@ -14,6 +14,9 @@ pub enum Route {
     CardDelete,
     CardRefresh,
     CardLogo,
+    AccessGet,
+    AccessPut,
+    AccessReset,
 }
 
 /// (route, method, pattern) in the order `src/server/index.ts` registers them.
@@ -29,6 +32,10 @@ const TABLE: &[(Route, &str, &str)] = &[
     (Route::CardDelete, "DELETE", "/api/cards/:id"),
     (Route::CardRefresh, "POST", "/api/cards/:id/refresh"),
     (Route::CardLogo, "GET", "/api/cards/:id/logo"),
+    // Remote access (not in the TS server, so outside the parity goldens).
+    (Route::AccessGet, "GET", "/api/access"),
+    (Route::AccessPut, "PUT", "/api/access"),
+    (Route::AccessReset, "POST", "/api/access/reset"),
 ];
 
 /// Raw (still percent-encoded) params when `path` matches `pattern`.

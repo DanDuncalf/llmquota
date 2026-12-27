@@ -264,6 +264,12 @@ fn main() -> ExitCode {
         }
     }
     println!("[{}] llmquotad {} starting: root {}, data {}", stamp(), llmquota_core::text::APP_VERSION, layout.root.display(), layout.data.display());
+    // Make the remote access keys now; a bad LLMQUOTA_ACCESS_KEY or
+    // LLMQUOTA_ADMIN_KEY stops the daemon rather than run with a key nobody knows.
+    if let Err(e) = llmquota_core::access::Keys::load_or_create(&layout.data, &|k| std::env::var(k).ok()) {
+        eprintln!("[{}] llmquotad: {e}", stamp());
+        return ExitCode::from(2);
+    }
 
     let stop = Arc::new(AtomicBool::new(false));
     let quit = Arc::new(tokio::sync::Notify::new());
@@ -329,6 +335,11 @@ async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_f
             return 1;
         }
     };
+    // Clients on this machine learn the port here, never from `.env`.
+    let endpoint = format!("{{\n  \"port\": {port},\n  \"pid\": {}\n}}\n", std::process::id());
+    if let Err(e) = std::fs::write(layout.data.join("endpoint.json"), endpoint) {
+        eprintln!("[{}] llmquotad: cannot write endpoint.json: {e}", stamp());
+    }
     let env = llmquota_core::env::load(&layout.root);
     let mock = mock_flag || (env.get("USE_REAL_SCRAPERS").map(String::as_str) == Some("0"));
     let ctx = llmquota_scrapers::ctx::Ctx::new(env, layout.root.clone(), layout.data.clone());

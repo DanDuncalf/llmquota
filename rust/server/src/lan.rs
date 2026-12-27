@@ -129,7 +129,7 @@ pub fn primary_ipv4() -> Option<std::net::Ipv4Addr> {
     v4.iter().copied().find(|v| v.is_private()).or_else(|| v4.first().copied())
 }
 
-fn hostname() -> Option<String> {
+pub(crate) fn hostname() -> Option<String> {
     #[cfg(unix)]
     {
         unsafe extern "C" {
