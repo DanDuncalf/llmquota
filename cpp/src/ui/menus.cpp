@@ -87,10 +87,34 @@ struct PaneState {
 };
 std::unordered_map<ImGuiID, PaneState> g_panes;
 
+// A list's title: a small caps label in the card's pane ("REFRESH RATE"), a
+// plain label under a group heading in Settings ("Refresh rate").
 void label(const char* s) {
-    vspace(8.0f);
-    text(s, 10.0f, col::zinc500);
+    const std::string_view v(s);
+    const bool caps = std::none_of(v.begin(), v.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+    vspace(caps ? 8.0f : 6.0f);
+    if (caps)
+        text(s, 10.0f, col::zinc500);
+    else
+        text(s, 12.0f, col::zinc300);
     vspace(2.0f);
+}
+
+// A group in Settings: a thin rule (not above the first), then its heading.
+void group(const char* heading, bool first = false) {
+    if (!first) {
+        vspace(8.0f);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddLine(p, ImVec2(p.x + kPaneWidth - 24.0f, p.y), col::surface700.u32());
+        ImGui::Dummy(ImVec2(kPaneWidth - 24.0f, 1.0f));
+    }
+    if (*heading) {
+        vspace(6.0f);
+        text(heading, 10.0f, col::zinc500);
+        vspace(1.0f);
+    } else {
+        vspace(8.0f);
+    }
 }
 
 // One drop-down list: Default, the presets, Custom. A pick returns the new
@@ -259,9 +283,11 @@ Color server_dot(ServerRow::State s) {
 namespace {
 
 // SERVERS: this computer and each added server; a click shows that server.
-std::optional<SettingsAction> servers_section(const std::vector<ServerRow>& rows) {
+}  // namespace
+
+std::optional<SettingsAction> servers_list(const std::vector<ServerRow>& rows, float width) {
     std::optional<SettingsAction> out;
-    label("SERVERS");
+    const float x0 = ImGui::GetCursorPosX();
     for (const ServerRow& row : rows) {
         ImGui::PushID(row.id.empty() ? "local" : row.id.c_str());
         const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -270,7 +296,7 @@ std::optional<SettingsAction> servers_section(const std::vector<ServerRow>& rows
         ImGui::SameLine(0, 4);
         const float right = row.id.empty() ? 0.0f : 26.0f;
         const float badge_w = row.badge.empty() ? 0.0f : text_size(row.badge, 10.0f).x + 8.0f;
-        const float w = std::max(kPaneWidth - 24.0f - 14.0f - right - badge_w, 40.0f);
+        const float w = std::max(width - 14.0f - right - badge_w, 40.0f);
         ImGui::PushStyleColor(ImGuiCol_Text, (row.active ? col::zinc100 : col::zinc300).vec4());
         if (ImGui::Selectable(row.alias.c_str(), row.active, 0, ImVec2(w, 20)) && !row.active)
             out = act::SwitchServer{row.id};
@@ -282,7 +308,7 @@ std::optional<SettingsAction> servers_section(const std::vector<ServerRow>& rows
             text(row.badge, 10.0f, row.badge == "Admin" ? col::amber400 : col::zinc500);
         }
         if (!row.id.empty()) {
-            ImGui::SameLine(kPaneWidth - 12.0f - 22.0f);
+            ImGui::SameLine(x0 + width - 22.0f);
             if (ImGui::SmallButton("\xE2\x80\xA6")) ImGui::OpenPopup("server_menu");
             tooltip("Edit, copy the link or remove");
             if (ImGui::BeginPopup("server_menu")) {
@@ -301,9 +327,9 @@ std::optional<SettingsAction> servers_section(const std::vector<ServerRow>& rows
 }
 
 // REMOTE ACCESS (this computer only): the LAN switch, both links, both resets.
-std::optional<SettingsAction> remote_access_section(const Json& access, bool show) {
+std::optional<SettingsAction> remote_access_body(const Json& access, bool show, float width) {
     std::optional<SettingsAction> out;
-    label("REMOTE ACCESS");
+    const float x0 = ImGui::GetCursorPosX();
     const bool lan = access.value("lan", false);
     if (pane_check("Allow LAN connections", lan, false, "Let other devices on your network use this computer's links"))
         out = act::SetLan{!lan};
@@ -322,7 +348,7 @@ std::optional<SettingsAction> remote_access_section(const Json& access, bool sho
         vspace(4.0f);
         text(name, 12.0f, col::zinc300);
         if (!link.empty()) {
-            ImGui::SameLine(kPaneWidth - 12.0f - 86.0f);
+            ImGui::SameLine(x0 + width - 86.0f);
             if (ImGui::SmallButton(show ? "Hide" : "Show")) out = act::ToggleShowLinks{};
             tooltip("Show the link");
             ImGui::SameLine(0, 6);
@@ -356,7 +382,6 @@ std::optional<SettingsAction> remote_access_section(const Json& access, bool sho
     return out;
 }
 
-}  // namespace
 
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local) {
     ImGui::PushID("settings_menu");
@@ -376,13 +401,11 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         const AlertSettings& a = s.alerts;
         push_pane_style();
 
-        if (auto sa = servers_section(local.servers)) action = std::move(*sa);
-        if (local.access)
-            if (auto ra = remote_access_section(*local.access, local.show_links)) action = std::move(*ra);
-        if (auto t = theme_row(local.theme)) action = act::Theme{*t};
-
+        // Most used first: how the list looks, how often it updates, alerts,
+        // the window; servers and remote access open dialogs, last.
+        group("VIEW", true);
         {
-            label("ORDER");
+            label("Order");
             ImGui::PushID("order");
             std::string shown;
             const auto modes = available_sort_modes(local.has_custom_order);
@@ -404,21 +427,20 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
                        "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
             action = act::HideUnavailable{!local.hide_unavailable};
 
-        if (auto v = name_choice("on_top", "ALWAYS ON TOP",
-                                 {{"list", "In the small list"}, {"always", "Always"}, {"off", "Off"}}, local.on_top))
-            action = act::OnTop{*v};
-
-        if (auto v = choice("refresh", "REFRESH RATE", st, 0, "", kPulseRefreshOptions, format_pulse_refresh,
+        group("UPDATES");
+        if (auto v = choice("refresh", "Refresh rate", st, 0, "", kPulseRefreshOptions, format_pulse_refresh,
                             std::optional<std::int64_t>{s.refresh_seconds}, kRefreshCustom, busy); v && *v)
             cmd = cmd::PutSettings{Json{{"refresh_seconds", **v}}};
+        if (auto v = choice("view", "Graph view", st, 1, "", kPulseViewOptions, format_pulse_view,
+                            std::optional<std::int64_t>{s.view_seconds}, kViewCustom, busy); v && *v)
+            cmd = cmd::PutSettings{Json{{"view_seconds", **v}}};
         vspace(2.0f);
         if (pane_check("Smart quiet (5 min when idle)", s.smart_quiet, busy,
                        "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."))
             cmd = cmd::PutSettings{Json{{"smart_quiet", !s.smart_quiet}}};
-        if (auto v = choice("view", "GRAPH VIEW", st, 1, "", kPulseViewOptions, format_pulse_view,
-                            std::optional<std::int64_t>{s.view_seconds}, kViewCustom, busy); v && *v)
-            cmd = cmd::PutSettings{Json{{"view_seconds", **v}}};
-        if (auto v = choice("alert", "ALERT AT", st, 2, "", kAlertThresholdOptions, pct_label,
+
+        group("ALERTS");
+        if (auto v = choice("alert", "Alert at", st, 2, "", kAlertThresholdOptions, pct_label,
                             std::optional<std::int64_t>{a.used_pct_threshold}, kAlertCustom, busy); v && *v)
             cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", **v}}}}};
         vspace(2.0f);
@@ -428,12 +450,27 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         if (pane_check("Alert when provider unavailable", a.notify_unavailable, busy,
                        "Alert when a shown provider has no usable window at all."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"notify_unavailable", !a.notify_unavailable}}}}};
-        if (pane_check("System notification", a.toast, busy,
-                       "Toggle alerts.toast for new alerts (shown by the web dashboard tab via Web Notification API when open)."))
+        if (pane_check("System notification", a.toast, busy, "Show a system notification for each new alert, on every connected device."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"toast", !a.toast}}}}};
 
-        vspace(10.0f);
-        if (ImGui::Button("\xE2\x86\xBB Reload data")) action = act::Reload{};
+        group("WINDOW");
+        if (auto v = name_choice("on_top", "Always on top",
+                                 {{"list", "In the small list"}, {"always", "Always"}, {"off", "Off"}}, local.on_top))
+            action = act::OnTop{*v};
+        if (auto t = theme_row(local.theme)) action = act::Theme{*t};
+
+        group("");
+        const std::string servers =
+            local.servers.size() > 1 ? std::format("Servers ({})\xE2\x80\xA6", local.servers.size()) : std::string("Servers\xE2\x80\xA6");
+        if (ImGui::SmallButton(servers.c_str())) action = act::OpenServers{};
+        tooltip("Add, switch, rename or remove llmquota servers");
+        if (local.access) {
+            ImGui::SameLine(0, 6);
+            if (ImGui::SmallButton("Remote access\xE2\x80\xA6")) action = act::OpenRemoteAccess{};
+            tooltip("Let other devices use this computer: LAN, HTTPS, links and keys");
+        }
+        ImGui::SameLine(0, 6);
+        if (ImGui::SmallButton("\xE2\x86\xBB Reload")) action = act::Reload{};
         tooltip("Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider");
         vspace(6.0f);
         for (const std::string& line : local.footer) text(line, 10.0f, col::zinc600);

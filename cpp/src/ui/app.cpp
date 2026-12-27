@@ -135,8 +135,7 @@ void App::header(float content_w) {
     else
         footer.push_back("fetched " + fetched);
     const LocalSettings local{c_.prefs().sort_mode, !c_.prefs().order().empty(), c_.prefs().hide_unavailable,
-                              c_.prefs().theme, c_.prefs().on_top, std::move(footer), c_.server_rows(), c_.access(),
-                              show_links_};
+                              c_.prefs().theme, c_.prefs().on_top, std::move(footer), c_.server_rows(), c_.access()};
     if (auto action = settings_menu(pulse, c_.settings_pending() || c_.read_only(), local)) {
         if (auto* cmd = std::get_if<Command>(&*action)) c_.send(std::move(*cmd));
         else if (auto* sort = std::get_if<act::Sort>(&*action)) c_.set_sort_mode(sort_mode_from(sort->mode));

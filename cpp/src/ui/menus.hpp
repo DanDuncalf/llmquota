@@ -26,7 +26,6 @@ struct LocalSettings {
     std::vector<std::string> footer;  // version, data source, fetch age
     std::vector<ServerRow> servers;   // SERVERS: this computer, then each added server
     const Json* access = nullptr;     // this machine's GET /api/access, while it is on screen
-    bool show_links = false;
 };
 namespace act {
 struct Sort {
@@ -59,6 +58,8 @@ struct CopyText {
     std::string text;
 };
 struct ToggleShowLinks {};
+struct OpenServers {};       // the Servers dialog
+struct OpenRemoteAccess {};  // the Remote access dialog
 struct SetTls {
     bool on;
 };
@@ -72,7 +73,7 @@ struct ResetKey {
 using SettingsAction =
     std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
                  act::AddServer, act::EditServer, act::RemoveServer, act::CopyServerLink, act::CopyText,
-                 act::ToggleShowLinks, act::SetLan, act::SetTls, act::ResetKey>;
+                 act::ToggleShowLinks, act::OpenServers, act::OpenRemoteAccess, act::SetLan, act::SetTls, act::ResetKey>;
 
 // The dot beside a server: green connected, amber connecting, red key problem, grey idle.
 Color server_dot(ServerRow::State s);
@@ -81,6 +82,9 @@ Color server_dot(ServerRow::State s);
 // the hover card's own window).
 void set_popups_grow_window(bool grow);
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local);
+// The bodies of the Servers and Remote access dialogs, `width` points wide.
+std::optional<SettingsAction> servers_list(const std::vector<ServerRow>& rows, float width);
+std::optional<SettingsAction> remote_access_body(const Json& access, bool show, float width);
 // The card's ☰ pane: the account's name (alias), Refresh rate, Graph view
 // and Alert at drop-down lists (Default, presets, Custom with limits) and the
 // card actions. Picks apply at once and leave the pane open.

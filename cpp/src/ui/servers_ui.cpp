@@ -92,6 +92,10 @@ void App::server_action(SettingsAction a) {
     } else if (auto* t = std::get_if<act::CopyText>(&a)) {
         ImGui::SetClipboardText(t->text.c_str());
         c_.set_notice("Copied the link.");
+    } else if (std::holds_alternative<act::OpenServers>(a)) {
+        panel_ = SidePanel::Servers, panel_opened_ = false;
+    } else if (std::holds_alternative<act::OpenRemoteAccess>(a)) {
+        panel_ = SidePanel::RemoteAccess, panel_opened_ = false;
     } else if (std::holds_alternative<act::ToggleShowLinks>(a)) {
         show_links_ = !show_links_;
     } else if (auto* lan = std::get_if<act::SetLan>(&a)) {
@@ -107,6 +111,34 @@ void App::server_action(SettingsAction a) {
 }
 
 void App::dialogs() {
+    const bool sub = dialog_.has_value() || confirm_.has_value();
+    if (panel_ != SidePanel::None && !sub) {
+        const bool servers = panel_ == SidePanel::Servers;
+        std::optional<SettingsAction> picked;
+        bool close = false;
+        if (begin_dialog(servers ? "Servers###panel" : "Remote access###panel", panel_opened_)) {
+            const float w = ImGui::GetContentRegionAvail().x;
+            if (servers) {
+                picked = servers_list(c_.server_rows(), w);
+            } else if (c_.prefs().active() || !c_.has_local()) {
+                close = true;  // only for this computer's server
+            } else if (const Json* acc = c_.access()) {
+                picked = remote_access_body(*acc, show_links_, w);
+            } else {
+                text("Loading\xE2\x80\xA6", 12.0f, col::zinc400);
+                request_frame_after(0.2);
+            }
+            vspace(8.0f);
+            if (ImGui::Button("Done") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+            if (close) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        } else if (panel_opened_) {
+            close = true;
+        }
+        if (close) panel_ = SidePanel::None;
+        if (picked) server_action(std::move(*picked));
+    }
+    if (sub) panel_opened_ = false;  // reopened once the box above it closes
     if (dialog_) {
         ServerDialog& d = *dialog_;
         if (d.pending && d.pending->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
