@@ -91,6 +91,19 @@ pub fn api_port(var: &dyn Fn(&str) -> Option<String>) -> u16 {
     var("API_PORT").and_then(|p| p.trim().parse().ok()).unwrap_or(8787)
 }
 
+/// The port the daemon last served, from `<data>/endpoint.json`. Clients use
+/// this rather than read `.env`, which holds provider keys.
+pub fn endpoint_port(data: &std::path::Path) -> Option<u16> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(data.join("endpoint.json")).ok()?).ok()?;
+    v["port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0)
+}
+
+/// Where a local client finds the daemon: `endpoint.json`, else `API_PORT`
+/// from the process environment, else 8787.
+pub fn local_port(data: &std::path::Path) -> u16 {
+    endpoint_port(data).unwrap_or_else(|| api_port(&|k| std::env::var(k).ok()))
+}
+
 /// A sibling executable of the running one (`llmquota-app` next to `llmquotad`).
 pub fn sibling_exe(name: &str) -> Option<std::path::PathBuf> {
     let me = std::env::current_exe().ok()?;

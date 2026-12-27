@@ -49,11 +49,13 @@ fn start_daemon() -> Result<(), String> {
     llmquota_platform::launch_daemon(&exe, None).map_err(|e| format!("cannot start {}: {e}", exe.display()))
 }
 
-/// Wait for the daemon: 100 ms doubling to 1 s, for up to `limit`.
-fn wait_for_daemon(port: u16, limit: Duration) -> Probe {
+/// Wait for the daemon: 100 ms doubling to 1 s, for up to `limit`. The port
+/// is read again each time, since a daemon just started writes `endpoint.json`.
+fn wait_for_daemon(data: &Path, port: u16, limit: Duration) -> Probe {
     let end = Instant::now() + limit;
     let mut delay = Duration::from_millis(100);
     loop {
+        let port = llmquota_platform::endpoint_port(data).unwrap_or(port);
         match llmquota_platform::probe(port, Duration::from_millis(500)) {
             Probe::Nothing if Instant::now() < end => {
                 std::thread::sleep(delay);
@@ -77,7 +79,7 @@ enum Content {
     Error(String),
 }
 
-fn resolve_content(port: u16) -> Content {
+fn resolve_content(data: &Path, port: u16) -> Content {
     let url = format!("http://127.0.0.1:{port}/");
     match llmquota_platform::probe(port, Duration::from_millis(500)) {
         Probe::Ours => Content::Url(url),
@@ -86,8 +88,8 @@ fn resolve_content(port: u16) -> Content {
             if let Err(e) = start_daemon() {
                 return Content::Error(e);
             }
-            match wait_for_daemon(port, Duration::from_secs(20)) {
-                Probe::Ours => Content::Url(url),
+            match wait_for_daemon(data, port, Duration::from_secs(20)) {
+                Probe::Ours => Content::Url(format!("http://127.0.0.1:{}/", llmquota_platform::local_port(data))),
                 Probe::Other => Content::Error(format!("Another program answered on port {port} instead of the dashboard.")),
                 Probe::Nothing => Content::Error(format!("The dashboard did not start within 20 seconds. Its log is llmquotad.log in your llmquota data folder.")),
             }
@@ -98,8 +100,8 @@ fn resolve_content(port: u16) -> Content {
 fn main() {
     let layout = llmquota_core::paths::Layout::current();
     let _ = std::fs::create_dir_all(&layout.data);
-    let env = layout.env();
-    let port = llmquota_platform::api_port(&|k| env.get(k).cloned());
+    // Never read `.env` here: it holds provider keys, and only the daemon needs them.
+    let port = llmquota_platform::local_port(&layout.data);
 
     // Single instance: the first copy holds viewer.lock and watches for
     // viewer.focus, which a second copy touches before it exits.
@@ -113,7 +115,7 @@ fn main() {
     }
     let _ = std::fs::remove_file(&focus_path);
 
-    let content = resolve_content(port);
+    let content = resolve_content(&layout.data, port);
     if !llmquota_platform::webview_runtime_present() {
         if let Content::Url(url) = &content {
             let _ = llmquota_platform::open_url(url);

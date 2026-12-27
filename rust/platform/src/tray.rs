@@ -16,7 +16,7 @@ pub struct TrayConfig {
     pub daemon_exe: PathBuf,
     /// `llmquota-app`, when it sits next to the daemon.
     pub viewer_exe: Option<PathBuf>,
-    /// Allow LAN Connections and Copy Network URL.
+    /// Allow LAN Connections and Copy Read-only Link.
     pub lan: LanControl,
 }
 
@@ -24,7 +24,8 @@ pub struct TrayConfig {
 pub struct LanControl {
     pub is_on: Box<dyn Fn() -> bool + Send + Sync>,
     pub set: Box<dyn Fn(bool) -> Result<(), String> + Send + Sync>,
-    pub network_url: Box<dyn Fn() -> Option<String> + Send + Sync>,
+    /// The read-only link to the primary LAN address, while LAN is on.
+    pub read_link: Box<dyn Fn() -> Option<String> + Send + Sync>,
 }
 
 /// Flip LAN mode and return what it now is.
@@ -38,11 +39,20 @@ fn toggle_lan(cfg: &TrayConfig) -> bool {
     (cfg.lan.is_on)()
 }
 
-fn copy_network_url(cfg: &TrayConfig) {
-    if let Some(url) = (cfg.lan.network_url)() {
-        if let Err(e) = crate::copy_text(&url) {
-            eprintln!("tray: cannot copy {url}: {e}");
+fn copy_read_link(cfg: &TrayConfig) {
+    if let Some(link) = (cfg.lan.read_link)() {
+        if let Err(e) = crate::copy_text(&link) {
+            eprintln!("tray: cannot copy the read-only link: {e}");
         }
+    }
+}
+
+/// The dashboard's Remote access settings, where the admin link and both
+/// resets sit next to their warnings (so the tray needs no dialogs).
+fn open_remote_access(cfg: &TrayConfig) {
+    let url = format!("{}#remote-access", cfg.url);
+    if let Err(e) = crate::open_url(&url) {
+        eprintln!("tray: cannot open {url}: {e}");
     }
 }
 
@@ -100,11 +110,12 @@ mod imp {
         let app = MenuItem::new("Open Desktop App", true, None);
         let lan_on = (cfg.lan.is_on)();
         let lan = CheckMenuItem::new("Allow LAN Connections", true, lan_on, None);
-        let copy = MenuItem::new("Copy Network URL", lan_on, None);
+        let copy = MenuItem::new("Copy Read-only Link", lan_on, None);
+        let remote = MenuItem::new("Remote Access\u{2026}", true, None);
         let login = CheckMenuItem::new("Launch at Login", true, crate::autostart::is_enabled(), None);
         let quit = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
-        menu.append_items(&[&open, &app, &PredefinedMenuItem::separator(), &lan, &copy, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
+        menu.append_items(&[&open, &app, &PredefinedMenuItem::separator(), &lan, &copy, &remote, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
         let (rgba, w, h) = crate::icon_rgba();
         let icon = Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())?;
         let mut menu = Some(menu);
@@ -134,7 +145,9 @@ mod imp {
                     lan.set_checked(on);
                     copy.set_enabled(on);
                 } else if ev.id == *copy.id() {
-                    copy_network_url(&cfg);
+                    copy_read_link(&cfg);
+                } else if ev.id == *remote.id() {
+                    open_remote_access(&cfg);
                 } else if ev.id == *login.id() {
                     login.set_checked(toggle_autostart(&cfg));
                 } else if ev.id == *quit.id() {
@@ -196,12 +209,13 @@ mod imp {
                 }
                 .into(),
                 StandardItem {
-                    label: "Copy Network URL".into(),
+                    label: "Copy Read-only Link".into(),
                     enabled: (self.cfg.lan.is_on)(),
-                    activate: Box::new(|t: &mut Self, _: Option<String>| copy_network_url(&t.cfg)),
+                    activate: Box::new(|t: &mut Self, _: Option<String>| copy_read_link(&t.cfg)),
                     ..Default::default()
                 }
                 .into(),
+                StandardItem { label: "Remote Access\u{2026}".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_remote_access(&t.cfg)), ..Default::default() }.into(),
                 MenuItem::Separator,
                 CheckmarkItem {
                     label: "Launch at Login".into(),

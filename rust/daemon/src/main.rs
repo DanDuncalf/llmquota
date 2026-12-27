@@ -297,9 +297,16 @@ fn main() -> ExitCode {
                     let lan = lan.clone();
                     move |on| lan.set_enabled(on).map_err(|e| e.to_string())
                 }),
-                network_url: Box::new({
+                read_link: Box::new({
                     let lan = lan.clone();
-                    move || lan.network_url()
+                    let data = layout.data.clone();
+                    move || {
+                        let url = lan.network_url()?;
+                        let keys = llmquota_core::access::Keys::load_or_create(&data, &|k| std::env::var(k).ok()).ok()?;
+                        let mut link = llmquota_core::link::Link::parse(&format!("{url}#key={}", keys.read.key)).ok()?;
+                        link.name = llmquota_server::lan::hostname();
+                        Some(link.format())
+                    }
                 }),
             },
         };
