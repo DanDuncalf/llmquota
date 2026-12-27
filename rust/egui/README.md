@@ -63,7 +63,7 @@ ImGui client.
     custom order persistence.
   - The Settings menu and the per-card `☰` pane: a Name box (the account alias,
     `account_aliases`) and Refresh rate, Graph view and Alert at lists, each
-    with Default, the presets and Custom (refresh 10–300 s, graph 5–1440 min,
+    with Default, the presets and Custom… (a small pop-up stating the range: refresh 10–300 s, graph 5–1440 min,
     alert 1–100 %), opened inside the pane so picking one keeps it open; plus
     Refresh and Hide (`PUT /api/settings`, `POST /api/cards/{id}/refresh`,
     and `PUT /api/cards/{id}` hide/show) plus the `Cards` registry view with

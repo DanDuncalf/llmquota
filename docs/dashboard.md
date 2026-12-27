@@ -115,19 +115,19 @@ in seconds in `data/settings.json` and defaults to **20s**. Options are 10s,
 20s, 1 min, 2 min and 5 min. Each card's **☰** opens a small pane with a
 *Name* box (see Account names below) and three drop-down lists, *Refresh
 rate*, *Graph view* and *Alert at*. Each list offers **Default (global)**, the
-presets and **Custom…**, which opens a number box: refresh 10 to 300 seconds
+presets and **Custom…**, which opens a small pop-up that states the valid range: refresh 10 to 300 seconds
 (the 10 s floor protects the provider APIs, and 5 minutes is the smart-quiet
 cadence), graph view 5 to 1,440 minutes (the 24 hours of history kept) and
-alert 1 to 100 % used. A value applies when it is picked, or on Enter or when
-the box loses focus; the pane stays open, and its Refresh, Hide, Edit and
+alert 1 to 100 % used. A value applies when it is picked, or with Set (or
+Enter) in the pop-up, after which the list reads *Custom (value)*; the pane stays open, and its Refresh, Hide, Edit and
 Delete buttons sit at the bottom. The **Settings** button in the toolbar
-(slider icon) opens a pane built the same way: the theme as an icon followed
-by three icon buttons (System, Light, Dark), then drop-down lists for *Order*,
-*Always on top*, *Refresh rate*, *Graph view* and *Alert at* (the numeric ones
-with the presets and **Custom…**, same limits as the card pane), and
-checkboxes for *Hide unavailable cards*, *Smart quiet*, *Alerts enabled*,
-*Alert when provider unavailable* and *System notification*, then *Reload
-data* and the version line. Picks apply at once and keep the pane open.
+(slider icon) opens a pane built the same way: *Reload data* at the top; then
+VIEW with *Order*, *Always on top* and the theme buttons (System, Light, Dark);
+UPDATES AND ALERTS with *Refresh rate*, *Graph view* and *Alert at* (the
+presets and **Custom…**, same limits as the card pane); OPTIONS with every
+checkbox (*Hide unavailable cards*, *Smart quiet*, *Alerts enabled*, *Alert
+when provider unavailable*, *System notification*); then *Servers…* and
+*Remote access…*, which open dialogs, and the version line. Picks apply at once and keep the pane open.
 
 The graph range is stored the same way (`view_seconds`, default **15 min**,
 any whole number of seconds from 300 to 86,400) with per-card overrides

@@ -32,7 +32,7 @@ README's feature list and scope limits apply here too.
 - A card's `☰` opens a pane: a Name box (the account alias, saved as
   `account_aliases` in the daemon's settings so every client shows it) and
   Refresh rate, Graph view and Alert at drop-down lists, each with Default,
-  the presets and Custom (refresh 10–300 s, graph 5–1440 min, alert 1–100 %),
+  the presets and Custom… (a small pop-up stating the range: refresh 10–300 s, graph 5–1440 min, alert 1–100 %),
   plus Refresh and Hide. Picks apply at once and keep the pane open. A custom
   graph length crops the next longer pulse grid.
 - Settings (slider icon) is a pane like the card's ☰: the theme as an icon and
