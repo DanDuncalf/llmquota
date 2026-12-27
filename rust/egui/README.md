@@ -139,6 +139,11 @@ Environment variables:
 - `LLMQUOTAD` — default for `--daemon`.
 - `LLMQUOTA_DATA` — the data folder (where the preferences file lives), as for the daemon.
 
+Without `--base-url` the client reads the local daemon's port from
+`endpoint.json` in its data folder, so it follows a daemon that rolled off a
+busy port (see docs/rust.md, Port), and shows the port dialog when the daemon
+asks for it.
+
 Security: `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or
 `[::1]` (no userinfo, no path). Redirects and environment HTTP proxies are
 disabled in the client so the write token cannot be forwarded off loopback.

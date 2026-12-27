@@ -37,12 +37,28 @@ The binaries are not signed yet:
 
 | | Location |
 |---|---|
-| Data (`state.json`, `settings.json`, `api-token`, `access-key.json`, `endpoint.json`, `tls/`, `cards/`, logs) | `--data-dir`, else `LLMQUOTA_DATA`, else a `data/` folder next to the binaries (portable mode), else `<checkout>/data` when run from a checkout, else `%LOCALAPPDATA%\llmquota`, `~/Library/Application Support/llmquota` or `~/.local/share/llmquota` |
+| Data (`state.json`, `settings.json`, `api-token`, `access-key.json`, `endpoint.json`, `port.json`, `tls/`, `cards/`, logs) | `--data-dir`, else `LLMQUOTA_DATA`, else a `data/` folder next to the binaries (portable mode), else `<checkout>/data` when run from a checkout, else `%LOCALAPPDATA%\llmquota`, `~/Library/Application Support/llmquota` or `~/.local/share/llmquota` |
 | Secrets | `<data>/.env` (in a checkout: `<checkout>/.env`). On macOS the daemon reads only this file and launchd's environment, not `~/.zshrc` |
 | Dashboard and shipped cards | Embedded in `llmquotad`; an installed copy unpacks them to `<data>/app/<version>/` |
 | Log | `<data>/llmquotad.log` (one day per file, the previous day in `.old`) |
 
 `llmquotad --print-data-dir` prints the data folder.
+
+## Port
+
+`llmquotad` serves on `API_PORT` (in `.env`), else 8787. If another program
+already holds that port, it serves on the next free one (up to 100 ports on)
+and saves it in `<data>/port.json`, so it keeps the same port on every start
+and links you shared keep working. A dialog then says which port it found and
+lets you keep it (**OK**) or type another, which restarts the daemon there.
+The first client to connect shows the dialog (egui, C++ or the web page);
+if none does within a few seconds, the tray opens it in the browser. Run
+headless (`--no-tray`, or at login with no tray host) it never waits for an
+answer: it serves on the new port and writes a line to the log.
+`llmquotad --port <n>` serves on `n` and saves it the same way. Changing
+`API_PORT` starts over from the new port. The desktop clients and the
+`llmquota` CLI read the port from `<data>/endpoint.json`, so they follow it;
+`--base-url` (and `LLMQUOTA_API`) still fix an address.
 
 ## Tray menu
 

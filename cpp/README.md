@@ -130,6 +130,11 @@ tests on Windows, macOS and Linux and uploads the executables.
 ./bin/llmquota-imgui --daemon /path/to/llmquotad --base-url http://127.0.0.1:8787
 ```
 
+Without `--base-url` the client reads the local daemon's port from
+`endpoint.json` in its data folder, so it follows a daemon that rolled off a
+busy port (see docs/rust.md, Port), and shows the port dialog when the daemon
+asks for it.
+
 `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or `[::1]`.
 Other servers are added in Settings → **Servers…** → **Add server…** from their links.
 
