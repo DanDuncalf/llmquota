@@ -159,7 +159,15 @@ impl Engine {
             Some(rng) => crate::mock::generate(ctx, out, rng),
             None => self.collect_real(ctx).await,
         };
-        write_state(out, &state)?;
+        // Under the same lock as card refresh and the pulse merge, so neither
+        // can be overwritten mid-write (the TS daemon wrote unlocked).
+        match llmquota_core::state::with_state_lock(out, || write_state(out, &state)) {
+            Ok(written) => written?,
+            Err(e) => {
+                eprintln!("[scraper] {e}; writing without the state lock");
+                write_state(out, &state)?;
+            }
+        }
         let reg = load_registry(&ctx.root, &ctx.data);
         process_alerts(&ctx.data, &state, &reg);
         let summary: Vec<String> = state["buckets"]
