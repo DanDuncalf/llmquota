@@ -22,6 +22,39 @@ pub struct UiPrefs {
     pub list_width: u32,
     pub cards_width: u32,
     pub cards_height: u32,
+    /// Remote llmquota servers, in list order. This computer's server is not
+    /// listed: it is always first, keeps `custom_order` above, and needs no key.
+    pub servers: Vec<Server>,
+    /// The server on screen: a `Server::id`, or "" for this computer.
+    pub active_server: String,
+    /// This computer's name in the server list ("" means "This computer").
+    pub local_alias: String,
+    /// Alerts already notified for this computer's server (only active ones are kept).
+    pub alerts_seen: Vec<String>,
+}
+
+/// A remote server, added from its link. Never holds provider keys: only the
+/// llmquota server's own access key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Server {
+    pub id: String,
+    pub alias: String,
+    /// `http://host:port`, no trailing slash.
+    pub url: String,
+    pub key: String,
+    /// "read" or "admin", as the server last said.
+    pub role: String,
+    pub custom_order: Vec<String>,
+    pub alerts_seen: Vec<String>,
+    pub added_at: String,
+}
+
+impl Server {
+    /// The link to share it again (the same form the server hands out).
+    pub fn link(&self) -> String {
+        format!("{}/#key={}", self.url, self.key)
+    }
 }
 
 impl Default for UiPrefs {
@@ -36,11 +69,54 @@ impl Default for UiPrefs {
             list_width: 0,
             cards_width: 0,
             cards_height: 0,
+            servers: Vec::new(),
+            active_server: String::new(),
+            local_alias: String::new(),
+            alerts_seen: Vec::new(),
         }
     }
 }
 
 impl UiPrefs {
+    /// The remote server on screen, if any.
+    pub fn active(&self) -> Option<&Server> {
+        self.servers.iter().find(|s| !self.active_server.is_empty() && s.id == self.active_server)
+    }
+
+    pub fn local_name(&self) -> &str {
+        if self.local_alias.trim().is_empty() { "This computer" } else { &self.local_alias }
+    }
+
+    /// The alias of the server on screen.
+    pub fn active_alias(&self) -> &str {
+        self.active().map_or(self.local_name(), |s| s.alias.as_str())
+    }
+
+    /// The card order of the server on screen.
+    pub fn order(&self) -> &Vec<String> {
+        self.active().map_or(&self.custom_order, |s| &s.custom_order)
+    }
+
+    pub fn set_order(&mut self, order: Vec<String>) {
+        let id = self.active_server.clone();
+        match self.servers.iter_mut().find(|s| !id.is_empty() && s.id == id) {
+            Some(s) => s.custom_order = order,
+            None => self.custom_order = order,
+        }
+    }
+
+    /// The new alerts among `ids`, remembering only the ones still active.
+    pub fn take_new_alerts(&mut self, ids: &[String]) -> Vec<String> {
+        let id = self.active_server.clone();
+        let seen = match self.servers.iter_mut().find(|s| !id.is_empty() && s.id == id) {
+            Some(s) => &mut s.alerts_seen,
+            None => &mut self.alerts_seen,
+        };
+        let new: Vec<String> = ids.iter().filter(|a| !seen.contains(a)).cloned().collect();
+        *seen = ids.to_vec();
+        new
+    }
+
     pub fn list_layout(&self) -> bool {
         self.layout != "cards"
     }
@@ -78,6 +154,9 @@ pub fn load(path: &Path) -> UiPrefs {
     prefs.layout = normalize_choice(&prefs.layout, &["list", "cards"]);
     prefs.theme = normalize_choice(&prefs.theme, &["system", "light", "dark"]);
     prefs.on_top = normalize_choice(&prefs.on_top, &["list", "always", "off"]);
+    if prefs.active().is_none() {
+        prefs.active_server.clear();
+    }
     for v in [&mut prefs.list_width, &mut prefs.cards_width, &mut prefs.cards_height] {
         if !(200..=20000).contains(v) {
             *v = 0;
@@ -100,6 +179,12 @@ pub fn save(path: &Path, prefs: &UiPrefs) -> io::Result<()> {
         .unwrap_or("prefs.json");
     let tmp = path.with_file_name(format!(".{file_name}.tmp.{}", std::process::id()));
     fs::write(&tmp, json)?;
+    // It holds remote servers' keys: this user only.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
+    }
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
         return Err(e);
@@ -137,6 +222,10 @@ mod tests {
             list_width: 340,
             cards_width: 900,
             cards_height: 700,
+            servers: vec![Server { id: "s-1".into(), alias: "Office".into(), url: "http://192.168.0.99:8787".into(), key: "3QZ7K9M2D4X8V1R6T0N5B2C7HF".into(), role: "read".into(), ..Default::default() }],
+            active_server: "s-1".into(),
+            local_alias: String::new(),
+            alerts_seen: vec!["threshold:claude-weekly".into()],
         };
         save(&path, &saved).expect("save succeeds");
         assert_eq!(load(&path), saved);
@@ -166,5 +255,22 @@ mod tests {
         assert!(!UiPrefs { on_top: "off".into(), ..UiPrefs::default() }.on_top_now());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn server_order_and_alerts_follow_the_active_server() {
+        let mut p = UiPrefs { custom_order: vec!["a".into()], ..Default::default() };
+        p.servers.push(Server { id: "s-1".into(), alias: "Office".into(), ..Default::default() });
+        assert_eq!(p.active_alias(), "This computer");
+        p.active_server = "s-1".into();
+        assert_eq!(p.active_alias(), "Office");
+        assert!(p.order().is_empty());
+        p.set_order(vec!["b".into()]);
+        assert_eq!(p.custom_order, vec!["a".to_string()], "this computer's order stays");
+        assert_eq!(p.take_new_alerts(&["x".into(), "y".into()]), vec!["x".to_string(), "y".to_string()]);
+        assert_eq!(p.take_new_alerts(&["y".into(), "z".into()]), vec!["z".to_string()]);
+        assert_eq!(p.servers[0].alerts_seen, vec!["y".to_string(), "z".to_string()], "only active alerts are kept");
+        p.active_server = "gone".into();
+        assert_eq!(p.active_alias(), "This computer", "an unknown server falls back to this computer");
     }
 }

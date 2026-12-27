@@ -2,6 +2,7 @@
 
 mod app;
 mod pulse_widget;
+mod servers_ui;
 mod settings_menu;
 mod theme;
 
@@ -106,6 +107,7 @@ fn main() -> eframe::Result<()> {
     // Preferences live in the daemon's data folder, resolved the same way
     // (in a checkout that is <repo>/data, where they were before).
     let prefs_path = Some(llmquota_core::paths::Layout::current().data.join("native-egui-ui.json"));
+    let has_local = daemon.is_some();
     let handle = spawn_worker(base_url.clone(), daemon, daemon_error);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]),
@@ -116,7 +118,7 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             theme::setup_fonts_and_theme(&cc.egui_ctx);
-            Ok(Box::new(app::LlmQuotaApp::new(handle, prefs_path, base_url)))
+            Ok(Box::new(app::LlmQuotaApp::new(handle, prefs_path, base_url, has_local)))
         }),
     );
     if res.is_err() {

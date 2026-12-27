@@ -77,6 +77,26 @@ pub enum Command {
         card_id: String,
         body: serde_json::Value,
     },
+    /// Talk to another server from now on (the server list's switch).
+    SetTarget(Target),
+    /// This machine's remote access settings (`GET /api/access`).
+    FetchAccess,
+    SetLan(bool),
+    ResetKey(String),
+}
+
+/// Which llmquota server the worker talks to. Only the local one may be
+/// started, and only a remote one sends a key (`X-LLMQuota-Key`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Target {
+    pub base: String,
+    pub key: Option<String>,
+}
+
+impl Target {
+    pub fn local(base: String) -> Target {
+        Target { base, key: None }
+    }
 }
 
 #[derive(Debug)]
@@ -84,6 +104,11 @@ pub enum WorkerEvent {
     Status { text: String, ready: bool },
     Snapshot(Box<DashboardResponse>),
     ActionDone { card_id: Option<String>, message: String },
+    /// A remote server's answer about its key: the role it grants, or the
+    /// error code (`key_invalid`, `lan_off`, `too_many_attempts`, ...).
+    Remote { role: Option<String>, problem: Option<String> },
+    /// `GET /api/access` on this machine (keys, links, LAN switch).
+    Access(serde_json::Value),
 }
 
 pub struct WorkerHandle {
@@ -98,8 +123,18 @@ pub fn spawn_worker(base_url: String, daemon: Option<PathBuf>, daemon_error: Opt
     WorkerHandle { tx: cmd_tx, rx: ev_rx }
 }
 
+pub const KEY_HEADER: &str = "X-LLMQuota-Key";
+
 fn get_text(agent: &ureq::Agent, url: &str) -> (u16, String) {
-    match agent.get(url).set("Accept", "application/json").call() {
+    get_keyed(agent, url, None)
+}
+
+fn get_keyed(agent: &ureq::Agent, url: &str, key: Option<&str>) -> (u16, String) {
+    let mut req = agent.get(url).set("Accept", "application/json");
+    if let Some(k) = key {
+        req = req.set(KEY_HEADER, k);
+    }
+    match req.call() {
         Ok(res) => {
             let code = res.status();
             let body = res.into_string().unwrap_or_default();
@@ -137,8 +172,12 @@ fn send_authed_json_once(
         "PUT" => agent.put(url),
         _ => agent.post(url),
     };
+    // A remote server takes its admin key instead of the local write token.
+    let req = match token.strip_prefix("key:") {
+        Some(key) => req.set(KEY_HEADER, key),
+        None => req.set("Authorization", &format!("Bearer {token}")),
+    };
     let res = req
-        .set("Authorization", &format!("Bearer {token}"))
         .set("Content-Type", "application/json")
         .set("Accept", "application/json")
         .send_string(body);
@@ -157,6 +196,9 @@ fn call_with_token_retry(
     path: &str,
     body: &str,
 ) -> Result<(u16, Option<String>), &'static str> {
+    if let Some(key) = token_cache.clone().filter(|t| t.starts_with("key:")) {
+        return Ok(send_authed_json_once(agent, method, &format!("{base}{path}"), &key, body));
+    }
     if token_cache.is_none() {
         *token_cache = fetch_token(agent, base);
     }
@@ -255,8 +297,27 @@ fn send_status(
     }
 }
 
+/// What the window says about a remote server's refusal, by error code.
+pub fn key_problem_message(code: &str, alias: &str) -> String {
+    match code {
+        "key_required" | "key_invalid" => format!("{alias} rejected this computer's key. It may have been reset."),
+        "lan_off" => format!("{alias} has LAN connections turned off."),
+        "too_many_attempts" => "Too many wrong keys from this computer. Try again later.".into(),
+        other => format!("{alias} refused this computer ({other})."),
+    }
+}
+
+/// The error code in a remote server's refusal (401, 403 or 429).
+fn refusal_code(status: u16, body: &str) -> Option<String> {
+    if !matches!(status, 401 | 403 | 429) {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    v.get("error").and_then(|e| e.as_str()).map(str::to_owned).or_else(|| Some(format!("HTTP {status}")))
+}
+
 fn run_loop(
-    base_url: String,
+    mut base_url: String,
     daemon: Option<PathBuf>,
     daemon_error: Option<String>,
     cmd_rx: mpsc::Receiver<Command>,
@@ -273,6 +334,8 @@ fn run_loop(
         .redirects(0)
         .build();
     let mut token: Option<String> = None;
+    let mut key: Option<String> = None;
+    let mut role_known = false;
     let mut last_spawn_ms: Option<u64> = None;
     let mut first_spawn_ms: Option<u64> = None;
     let mut next_poll = Instant::now();
@@ -299,6 +362,42 @@ fn run_loop(
                             last_spawn_ms = None;
                             last_status = None;
                             next_poll = Instant::now();
+                        }
+                        Command::SetTarget(t) => {
+                            base_url = t.base;
+                            token = t.key.as_ref().map(|k| format!("key:{k}"));
+                            key = t.key;
+                            role_known = false;
+                            last_spawn_ms = None;
+                            first_spawn_ms = None;
+                            last_status = None;
+                            next_poll = Instant::now();
+                        }
+                        Command::FetchAccess => {
+                            let (code, body) = get_text(&agent, &format!("{base_url}/api/access"));
+                            if let (200, Ok(v)) = (code, serde_json::from_str::<serde_json::Value>(&body)) {
+                                if ev_tx.send(WorkerEvent::Access(v)).is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                        Command::SetLan(_) | Command::ResetKey(_) => {
+                            let (method, path, body, label) = match &c {
+                                Command::SetLan(on) => ("PUT", "/api/access", format!(r#"{{"lan":{on}}}"#), "LAN connections"),
+                                Command::ResetKey(role) => ("POST", "/api/access/reset", format!(r#"{{"key":"{role}"}}"#), "key reset"),
+                                _ => unreachable!(),
+                            };
+                            let msg = match call_with_token_retry(&refresh_agent, &base_url, &mut token, method, path, &body) {
+                                Ok((code, retry)) => format_write_result(label, if label == "key reset" { "Key reset: share the new link" } else { "LAN connections updated" }, code, retry.as_deref()),
+                                Err(m) => format!("{label}: {m}"),
+                            };
+                            let (code, text) = get_text(&agent, &format!("{base_url}/api/access"));
+                            if let (200, Ok(v)) = (code, serde_json::from_str::<serde_json::Value>(&text)) {
+                                let _ = ev_tx.send(WorkerEvent::Access(v));
+                            }
+                            if ev_tx.send(WorkerEvent::ActionDone { card_id: None, message: msg }).is_err() {
+                                return;
+                            }
                         }
                         Command::RefreshCard(id) => {
                             let msg = do_refresh_card(&refresh_agent, &base_url, &mut token, &id);
@@ -348,7 +447,27 @@ fn run_loop(
             continue;
         }
 
-        let (code, body) = get_text(&agent, &format!("{base_url}/api/quota-state?format=json"));
+        let (code, body) = get_keyed(&agent, &format!("{base_url}/api/quota-state?format=json"), key.as_deref());
+        if let Some(problem) = key.as_ref().and(refusal_code(code, &body)) {
+            role_known = false;
+            if ev_tx.send(WorkerEvent::Remote { role: None, problem: Some(problem.clone()) }).is_err() {
+                return;
+            }
+            if !send_status(&ev_tx, &mut last_status, key_problem_message(&problem, "The server"), false) {
+                return;
+            }
+            // Don't hammer a server that refuses this key: retry in 5 minutes or on Retry.
+            next_poll = Instant::now() + Duration::from_secs(300);
+            continue;
+        }
+        if code == 200 && key.is_some() && !role_known {
+            let (c, b) = get_keyed(&agent, &format!("{base_url}/api/access"), key.as_deref());
+            let role = (c == 200).then(|| serde_json::from_str::<serde_json::Value>(&b).ok()).flatten().and_then(|v| v["role"].as_str().map(str::to_owned));
+            role_known = true;
+            if ev_tx.send(WorkerEvent::Remote { role, problem: None }).is_err() {
+                return;
+            }
+        }
         let delay = match classify_quota_response(code, &body) {
             PollOutcome::Ready(d) => {
                 last_spawn_ms = None;
@@ -377,6 +496,9 @@ fn run_loop(
                     "API returned an unreadable quota snapshot - retrying".into()
                 } else if code != 0 {
                     format!("API responded HTTP {code} - retrying")
+                } else if key.is_some() {
+                    // A remote server is never started from here.
+                    format!("Can't reach {base_url}. It may be off, or its LAN connections are off.")
                 } else if should_spawn(false, last_spawn_ms, now_ms()) {
                     match &daemon {
                         Some(exe) => {
@@ -946,5 +1068,42 @@ mod tests {
 
         drop(handle.tx);
         drop(handle.rx);
+    }
+
+    /// A remote server: the key rides on every request, a refusal is
+    /// reported by code, the role comes from /api/access, admin writes carry
+    /// the key instead of the write token, and the daemon is never started.
+    #[test]
+    fn remote_target_sends_the_key_and_reports_refusals() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let refuse = std::sync::Arc::new(AtomicBool::new(true));
+        let r2 = refuse.clone();
+        let srv = LoopbackServer::start(move |req| match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/api/quota-state?format=json") if r2.load(Ordering::SeqCst) => (401, "Unauthorized", "", "{\"ok\":false,\"error\":\"key_invalid\"}".to_string()),
+            ("GET", "/api/quota-state?format=json") => (200, "OK", "", "{}".to_string()),
+            ("GET", "/api/access") => (200, "OK", "", "{\"ok\":true,\"local\":false,\"role\":\"admin\"}".to_string()),
+            ("PUT", "/api/settings") => (200, "OK", "", "{\"ok\":true}".to_string()),
+            _ => (404, "Not Found", "", "{}".to_string()),
+        });
+        let handle = spawn_worker("http://127.0.0.1:1".into(), None, Some("no daemon".into()));
+        handle.tx.send(Command::SetTarget(Target { base: srv.base_url.clone(), key: Some("KEY1".into()) })).unwrap();
+        match recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Remote { .. })) {
+            WorkerEvent::Remote { role, problem } => assert_eq!((role, problem.as_deref()), (None, Some("key_invalid"))),
+            _ => unreachable!(),
+        }
+        refuse.store(false, Ordering::SeqCst);
+        handle.tx.send(Command::RetryService).unwrap();
+        match recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Remote { role: Some(_), .. })) {
+            WorkerEvent::Remote { role, problem } => assert_eq!((role.as_deref(), problem), (Some("admin"), None)),
+            _ => unreachable!(),
+        }
+        recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Snapshot(_)));
+        handle.tx.send(Command::PutSettings(serde_json::json!({ "refresh_seconds": 30 }))).unwrap();
+        recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::ActionDone { .. }));
+        let reqs = srv.recorded.lock().unwrap();
+        assert!(reqs.iter().all(|r| r.header("x-llmquota-key") == Some("KEY1")), "every request carries the key");
+        assert!(reqs.iter().all(|r| r.header("authorization").is_none() && r.path != "/api/session"), "no write token for a remote server");
+        assert!(reqs.iter().any(|r| r.method == "PUT"));
+        assert_eq!(key_problem_message("lan_off", "Office"), "Office has LAN connections turned off.");
     }
 }

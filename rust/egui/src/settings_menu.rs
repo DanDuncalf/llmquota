@@ -72,7 +72,32 @@ pub enum SettingsAction {
     Theme(String),
     OnTop(String),
     Reload,
+    /// The server list and this machine's remote access.
+    SwitchServer(String),
+    AddServer,
+    EditServer(String),
+    RemoveServer(String),
+    CopyServerLink(String),
+    CopyText(String),
+    ToggleShowLinks,
+    SetLan(bool),
+    ResetKey(String),
 }
+
+/// One row of the SERVERS section.
+pub struct ServerRow {
+    /// "" for this computer.
+    pub id: String,
+    pub alias: String,
+    pub address: String,
+    /// "Admin", "Read-only" or "".
+    pub badge: &'static str,
+    pub active: bool,
+    /// Green connected, amber connecting, red key problem, grey unreachable.
+    pub dot: egui::Color32,
+}
+
+pub const ADMIN_WARNING: &str = "Anyone with the admin link can change refresh rates, alert settings, card aliases, card links and which cards show on this server, for every device that uses it. Faster refresh rates make more requests to your providers and can run into their rate limits. Share it only with devices you control.";
 
 /// The local (per-client) choices the Settings menu shows.
 pub struct LocalSettings<'a> {
@@ -84,6 +109,10 @@ pub struct LocalSettings<'a> {
     pub on_top: &'a str,
     /// Version, data source and fetch age, shown at the bottom.
     pub footer: Vec<String>,
+    pub servers: Vec<ServerRow>,
+    /// This machine's `GET /api/access`, while it is the server on screen.
+    pub access: Option<&'a serde_json::Value>,
+    pub show_links: bool,
 }
 
 const SORT_OPTIONS: [(&str, &str, &str); 5] = [
@@ -156,6 +185,14 @@ pub fn settings_menu(
         egui::Frame::default().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
             ui.add_space(4.0);
+            if let Some(a) = servers_section(ui, &local.servers) {
+                action = Some(a);
+            }
+            if let Some(access) = local.access {
+                if let Some(a) = remote_access_section(ui, access, local.show_links) {
+                    action = Some(a);
+                }
+            }
             if let Some(t) = theme_row(ui, local.theme) {
                 action = Some(SettingsAction::Theme(t));
             }
@@ -225,6 +262,110 @@ pub fn settings_menu(
         (action.or(cmd.map(SettingsAction::Server)), false)
     });
     ui.data_mut(|d| d.insert_temp(state_id, st));
+    out
+}
+
+fn section_label(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(text).size(10.0).color(ZINC_500()));
+    ui.add_space(3.0);
+}
+
+fn small_button(ui: &mut egui::Ui, text: &str, tip: &str) -> bool {
+    ui.add(egui::Button::new(egui::RichText::new(text).size(11.0))).on_hover_text(tip).clicked()
+}
+
+/// SERVERS: this computer and every added server; a click switches.
+fn servers_section(ui: &mut egui::Ui, rows: &[ServerRow]) -> Option<SettingsAction> {
+    let mut out = None;
+    section_label(ui, "SERVERS");
+    for row in rows {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 18.0), egui::Sense::hover());
+            ui.painter().circle_filled(dot.center(), 3.5, row.dot);
+            let text = egui::RichText::new(&row.alias).size(12.5).color(if row.active { ZINC_100() } else { ZINC_300() });
+            let resp = ui.selectable_label(row.active, text).on_hover_text(if row.address.is_empty() { "This computer's llmquota".to_string() } else { row.address.clone() });
+            if resp.clicked() && !row.active {
+                out = Some(SettingsAction::SwitchServer(row.id.clone()));
+            }
+            if !row.badge.is_empty() {
+                ui.label(egui::RichText::new(row.badge).size(10.0).color(if row.badge == "Admin" { palette::rgb(0xF5, 0x9E, 0x0B) } else { ZINC_500() }));
+            }
+            if !row.id.is_empty() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.menu_button(egui::RichText::new("\u{2026}").size(12.0), |ui| {
+                        if ui.button("Edit alias or link\u{2026}").clicked() {
+                            out = Some(SettingsAction::EditServer(row.id.clone()));
+                            ui.close_menu();
+                        }
+                        if ui.button("Copy link").clicked() {
+                            out = Some(SettingsAction::CopyServerLink(row.id.clone()));
+                            ui.close_menu();
+                        }
+                        if ui.button("Remove\u{2026}").clicked() {
+                            out = Some(SettingsAction::RemoveServer(row.id.clone()));
+                            ui.close_menu();
+                        }
+                    });
+                });
+            }
+        });
+    }
+    ui.add_space(3.0);
+    if small_button(ui, "Add server\u{2026}", "Add another llmquota server from the link it gives you") {
+        out = Some(SettingsAction::AddServer);
+    }
+    out
+}
+
+/// REMOTE ACCESS (this computer only): the LAN switch, both links, both resets.
+fn remote_access_section(ui: &mut egui::Ui, access: &serde_json::Value, show: bool) -> Option<SettingsAction> {
+    let mut out = None;
+    section_label(ui, "REMOTE ACCESS");
+    let lan = access["lan"].as_bool().unwrap_or(false);
+    if pane_check(ui, "Allow LAN connections", lan, false, "Let other devices on your network use this computer's links") {
+        out = Some(SettingsAction::SetLan(!lan));
+    }
+    for (role, label) in [("read", "Read-only link"), ("admin", "Admin link")] {
+        let link = access[role]["links"][0].as_str().unwrap_or("");
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(egui::RichText::new(label).size(12.0).color(ZINC_300()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !link.is_empty() && small_button(ui, "Copy", "Copy the link to paste into another device") {
+                    out = Some(SettingsAction::CopyText(link.to_string()));
+                }
+                if !link.is_empty() && small_button(ui, if show { "Hide" } else { "Show" }, "Show the link") {
+                    out = Some(SettingsAction::ToggleShowLinks);
+                }
+            });
+        });
+        if link.is_empty() {
+            ui.label(egui::RichText::new("No network address found").size(10.0).color(ZINC_500()));
+        } else if show {
+            ui.add(egui::Label::new(egui::RichText::new(link).size(10.0).monospace().color(ZINC_400())).wrap());
+        }
+        if role == "admin" {
+            ui.add(egui::Label::new(egui::RichText::new(ADMIN_WARNING).size(10.0).color(palette::rgb(0xF5, 0x9E, 0x0B))).wrap());
+        }
+    }
+    if !lan {
+        ui.label(egui::RichText::new("LAN connections are off, so other devices can't use these links yet.").size(10.0).color(ZINC_500()));
+    }
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for (role, label) in [("read", "Reset read-only key\u{2026}"), ("admin", "Reset admin key\u{2026}")] {
+            let env = access[role]["env"].as_bool().unwrap_or(false);
+            let tip = if env { "Set by the environment on this computer, so it can't be reset here" } else { "Make a new key: devices using the old link are disconnected" };
+            if ui.add_enabled(!env, egui::Button::new(egui::RichText::new(label).size(11.0).color(palette::rgb(0xF8, 0x71, 0x71)))).on_hover_text(tip).clicked() {
+                out = Some(SettingsAction::ResetKey(role.to_string()));
+            }
+        }
+    });
+    ui.add_space(6.0);
     out
 }
 

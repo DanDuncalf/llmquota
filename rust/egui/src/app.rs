@@ -1,10 +1,10 @@
 use llmquota_egui::palette;
 use crate::settings_menu::SettingsAction;
-use crate::{pulse_widget, settings_menu, theme};
+use crate::{pulse_widget, servers_ui, settings_menu, theme};
 use llmquota_egui::compact;
 use llmquota_egui::logos::LogoFetcher;
 use eframe::egui;
-use llmquota_egui::client::{Command, WorkerEvent, WorkerHandle};
+use llmquota_egui::client::{Command, Target, WorkerEvent, WorkerHandle};
 use llmquota_egui::model::{
     build_card_shown_body, build_groups, display_of, lead_bucket,
     move_key, now_epoch, resolve_renewal, sort_groups, today_naive_date, Bucket,
@@ -377,12 +377,33 @@ pub struct LlmQuotaApp {
     light: Option<bool>,
     /// The window level last sent (None until the first frame).
     on_top: Option<bool>,
+    /// This computer's API (`http://127.0.0.1:8787`) and whether its daemon
+    /// is installed here (a client-only install lists remote servers only).
+    local_base: String,
+    has_local: bool,
+    /// What the server on screen grants this computer: None here, else "read" or "admin".
+    role: Option<String>,
+    /// A remote server's refusal code, while it refuses.
+    remote_problem: Option<String>,
+    /// This computer's remote access settings, once asked for.
+    access: Option<serde_json::Value>,
+    access_asked: bool,
+    show_links: bool,
+    dialog: Option<servers_ui::ServerDialog>,
+    confirm: Option<servers_ui::Confirm>,
+    title: String,
 }
 
 impl LlmQuotaApp {
-    pub fn new(handle: WorkerHandle, prefs_path: Option<PathBuf>, base_url: String) -> Self {
-        let prefs = prefs_path.as_deref().map(prefs::load).unwrap_or_default();
-        Self {
+    pub fn new(handle: WorkerHandle, prefs_path: Option<PathBuf>, base_url: String, has_local: bool) -> Self {
+        let mut prefs: UiPrefs = prefs_path.as_deref().map(prefs::load).unwrap_or_default();
+        if !has_local && prefs.active().is_none() {
+            // Nothing to start here: show the first added server.
+            if let Some(first) = prefs.servers.first() {
+                prefs.active_server = first.id.clone();
+            }
+        }
+        let mut app = Self {
             handle,
             prefs_path,
             prefs,
@@ -401,7 +422,7 @@ impl LlmQuotaApp {
             drag_key: None,
             card_rects: HashMap::new(),
             version_label: app_version_label(),
-            logos: LogoFetcher::new(base_url),
+            logos: LogoFetcher::new(base_url.clone()),
             logo_tex: HashMap::new(),
             hover: None,
             hover_left_at: None,
@@ -415,6 +436,188 @@ impl LlmQuotaApp {
             last_inner: None,
             light: None,
             on_top: None,
+            local_base: base_url,
+            has_local,
+            role: None,
+            remote_problem: None,
+            access: None,
+            access_asked: false,
+            show_links: false,
+            dialog: None,
+            confirm: None,
+            title: String::new(),
+        };
+        if app.prefs.active().is_some() {
+            app.retarget();
+        } else if !has_local {
+            app.status_text = "No llmquota server yet: add one from its link in Settings.".into();
+            app.dialog = Some(servers_ui::ServerDialog::add(None));
+        }
+        app
+    }
+
+    /// Point the worker and the logos at the server on screen.
+    fn retarget(&mut self) {
+        let target = match self.prefs.active() {
+            Some(s) => Target { base: s.url.clone(), key: Some(s.key.clone()) },
+            None => Target::local(self.local_base.clone()),
+        };
+        self.logos = LogoFetcher::for_server(target.base.clone(), target.key.clone());
+        self.logo_tex.clear();
+        self.snapshot = None;
+        self.groups.clear();
+        self.role = self.prefs.active().map(|s| s.role.clone()).filter(|r| !r.is_empty());
+        self.remote_problem = None;
+        self.ready = false;
+        self.inflight.clear();
+        self.settings_pending = false;
+        self.status_text = format!("Connecting to {} ...", self.prefs.active_alias());
+        let _ = self.handle.tx.send(Command::SetTarget(target));
+    }
+
+    fn switch_server(&mut self, id: String) {
+        self.prefs.active_server = id;
+        self.save_prefs();
+        self.retarget();
+    }
+
+    fn read_only(&self) -> bool {
+        self.role.as_deref() == Some("read")
+    }
+
+    fn server_rows(&self) -> Vec<settings_menu::ServerRow> {
+        let dot = |active: bool| -> egui::Color32 {
+            if !active {
+                theme::ZINC_500()
+            } else if self.remote_problem.is_some() {
+                palette::rgb(0xEF, 0x44, 0x44)
+            } else if self.ready {
+                palette::rgb(0x10, 0xB9, 0x81)
+            } else {
+                palette::rgb(0xF5, 0x9E, 0x0B)
+            }
+        };
+        let mut rows = Vec::new();
+        if self.has_local {
+            let active = self.prefs.active().is_none();
+            rows.push(settings_menu::ServerRow { id: String::new(), alias: self.prefs.local_name().to_string(), address: String::new(), badge: "", active, dot: dot(active) });
+        }
+        for s in &self.prefs.servers {
+            let active = self.prefs.active_server == s.id;
+            let badge = match s.role.as_str() {
+                "admin" => "Admin",
+                "read" => "Read-only",
+                _ => "",
+            };
+            rows.push(settings_menu::ServerRow { id: s.id.clone(), alias: s.alias.clone(), address: s.url.trim_start_matches("http://").to_string(), badge, active, dot: dot(active) });
+        }
+        rows
+    }
+
+    /// New alerts become system notifications, titled with the server's alias.
+    fn notify_alerts(&mut self) {
+        let Some(d) = &self.snapshot else { return };
+        let ids: Vec<String> = d.alerts.iter().map(|a| a.id.clone()).collect();
+        let toast = d.pulse_settings.as_ref().map(|p| p.settings.alerts.enabled && p.settings.alerts.toast).unwrap_or(true);
+        let messages: HashMap<String, String> = d.alerts.iter().map(|a| (a.id.clone(), a.message.clone())).collect();
+        let before = self.prefs.clone();
+        let new = self.prefs.take_new_alerts(&ids);
+        if self.prefs != before {
+            self.save_prefs();
+        }
+        if !toast {
+            return;
+        }
+        let alias = self.prefs.active_alias().to_string();
+        for id in new {
+            let text = format!("{alias}: {}", messages.get(&id).cloned().unwrap_or(id));
+            std::thread::spawn(move || {
+                let _ = notify_rust::Notification::new().appname("LLMQuota").summary(&text).show();
+            });
+        }
+    }
+
+    fn handle_server_action(&mut self, ctx: &egui::Context, action: SettingsAction) {
+        match action {
+            SettingsAction::SwitchServer(id) => self.switch_server(id),
+            SettingsAction::AddServer => {
+                self.dialog = Some(servers_ui::ServerDialog::add(None));
+            }
+            SettingsAction::EditServer(id) => {
+                if let Some(s) = self.prefs.servers.iter().find(|s| s.id == id) {
+                    self.dialog = Some(servers_ui::ServerDialog::edit(s, false));
+                }
+            }
+            SettingsAction::RemoveServer(id) => {
+                if let Some(s) = self.prefs.servers.iter().find(|s| s.id == id) {
+                    self.confirm = Some(servers_ui::Confirm::remove(s));
+                }
+            }
+            SettingsAction::CopyServerLink(id) => {
+                if let Some(s) = self.prefs.servers.iter().find(|s| s.id == id) {
+                    ctx.copy_text(s.link());
+                    self.notice = format!("Copied the link to {}", s.alias);
+                }
+            }
+            SettingsAction::CopyText(text) => {
+                ctx.copy_text(text);
+                self.notice = "Link copied".into();
+            }
+            SettingsAction::ToggleShowLinks => self.show_links = !self.show_links,
+            SettingsAction::SetLan(on) => {
+                let _ = self.handle.tx.send(Command::SetLan(on));
+            }
+            SettingsAction::ResetKey(role) => self.confirm = Some(servers_ui::Confirm::reset(&role)),
+            _ => {}
+        }
+    }
+
+    /// The dialogs over the window: Add or Edit server, and the yes/no box.
+    fn draw_dialogs(&mut self, ctx: &egui::Context) {
+        if let Some(d) = &mut self.dialog {
+            match d.show(ctx, &self.prefs) {
+                servers_ui::DialogOutcome::Open => {}
+                servers_ui::DialogOutcome::Cancel => self.dialog = None,
+                servers_ui::DialogOutcome::Save(server) => {
+                    self.dialog = None;
+                    let id = server.id.clone();
+                    match self.prefs.servers.iter_mut().find(|s| s.id == id) {
+                        Some(s) => *s = server,
+                        None => self.prefs.servers.push(server),
+                    }
+                    self.switch_server(id);
+                }
+            }
+        }
+        if let Some(c) = &self.confirm {
+            if let Some(yes) = c.show(ctx) {
+                let action = c.action.clone();
+                self.confirm = None;
+                match (yes, action) {
+                    (true, servers_ui::ConfirmAction::ResetKey(role)) => {
+                        let _ = self.handle.tx.send(Command::ResetKey(role));
+                    }
+                    (true, servers_ui::ConfirmAction::RemoveServer(id)) => {
+                        let was_active = self.prefs.active_server == id;
+                        self.prefs.servers.retain(|s| s.id != id);
+                        if was_active {
+                            let next = if self.has_local { String::new() } else { self.prefs.servers.first().map(|s| s.id.clone()).unwrap_or_default() };
+                            self.switch_server(next);
+                        } else {
+                            self.save_prefs();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let title = match self.prefs.active() {
+            Some(s) => format!("LLMQuota \u{00b7} {}", s.alias),
+            None => "LLMQuota".to_string(),
+        };
+        if title != self.title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
         }
     }
 
@@ -422,8 +625,12 @@ impl LlmQuotaApp {
         let track_id = match &cmd {
             Command::RefreshCard(id) => Some(id.clone()),
             Command::SetCardShown { card_id, .. } => Some(card_id.clone()),
-            Command::FetchNow | Command::RetryService | Command::PutSettings(_) => None,
+            _ => None,
         };
+        if self.read_only() && matches!(cmd, Command::RefreshCard(_) | Command::SetCardShown { .. } | Command::PutSettings(_)) {
+            self.notice = format!("Read-only link: change this on {}, or add its admin link", self.prefs.active_alias());
+            return false;
+        }
         let is_put_settings = matches!(cmd, Command::PutSettings(_));
         if let Some(id) = &track_id {
             if self.inflight.contains(id) {
@@ -462,7 +669,7 @@ impl LlmQuotaApp {
         sort_groups(
             &mut groups,
             mode,
-            &self.prefs.custom_order,
+            self.prefs.order(),
             &d.cards,
             now_epoch(),
         );
@@ -497,9 +704,26 @@ impl LlmQuotaApp {
                     self.snapshot = Some(*d);
                     self.ready = true;
                     self.refreshing = false;
+                    self.remote_problem = None;
+                    if self.access.is_none() {
+                        self.access_asked = false; // ask again now that the daemon answers
+                    }
                     self.last_fetch_at = Some(Instant::now());
                     self.rebuild_groups();
+                    self.notify_alerts();
                 }
+                WorkerEvent::Remote { role, problem } => {
+                    self.remote_problem = problem;
+                    if let Some(role) = role {
+                        self.role = Some(role.clone());
+                        let id = self.prefs.active_server.clone();
+                        if let Some(s) = self.prefs.servers.iter_mut().find(|s| s.id == id && s.role != role) {
+                            s.role = role;
+                            self.save_prefs();
+                        }
+                    }
+                }
+                WorkerEvent::Access(v) => self.access = Some(v),
                 WorkerEvent::ActionDone { card_id, message } => {
                     match card_id {
                         Some(id) => {
@@ -521,17 +745,10 @@ impl LlmQuotaApp {
         let mut action: Option<SettingsAction> = None;
 
         let card_count = self.snapshot.as_ref().map(|d| d.cards.len()).unwrap_or(0);
-        let source = self
-            .snapshot
-            .as_ref()
-            .map(|d| d.state.source.as_str())
-            .filter(|s| !s.is_empty())
-            .unwrap_or("");
-        let generated_at = self
-            .snapshot
-            .as_ref()
-            .map(|d| d.state.generated_at.as_str())
-            .unwrap_or("");
+        let source = self.snapshot.as_ref().map(|d| d.state.source.clone()).unwrap_or_default();
+        let source = source.as_str();
+        let generated_at = self.snapshot.as_ref().map(|d| d.state.generated_at.clone()).unwrap_or_default();
+        let generated_at = generated_at.as_str();
         let fetched_str = format_time_since_secs(
             self.last_fetch_at
                 .map(|t| t.elapsed().as_secs().min(i64::MAX as u64) as i64),
@@ -573,6 +790,7 @@ impl LlmQuotaApp {
                 let _ = open_url_detached("https://threadbull.com");
             }
             title.on_hover_text("LLMQuota by Threadbull — threadbull.com");
+            self.draw_switcher(ui);
             // The one update time on screen: when the scraper last wrote state.json.
             if let Some(age) = time_since_rfc3339(generated_at, now_epoch()) {
                 ui.add(
@@ -619,15 +837,23 @@ impl LlmQuotaApp {
                     .as_ref()
                     .and_then(|d| d.pulse_settings.as_ref())
                     .unwrap_or(&default_pulse);
+                let on_this_computer = self.prefs.active().is_none() && self.has_local;
+                if on_this_computer && !self.access_asked {
+                    self.access_asked = true;
+                    let _ = self.handle.tx.send(Command::FetchAccess);
+                }
                 let local = settings_menu::LocalSettings {
                     sort_mode: &self.prefs.sort_mode,
-                    has_custom_order: !self.prefs.custom_order.is_empty(),
+                    has_custom_order: !self.prefs.order().is_empty(),
                     hide_unavailable: self.prefs.hide_unavailable,
                     theme: &self.prefs.theme,
                     on_top: &self.prefs.on_top,
                     footer,
+                    servers: self.server_rows(),
+                    access: if on_this_computer { self.access.as_ref() } else { None },
+                    show_links: self.show_links,
                 };
-                action = settings_menu::settings_menu(ui, pulse_view, self.settings_pending, &local);
+                action = settings_menu::settings_menu(ui, pulse_view, self.settings_pending || self.read_only(), &local);
 
                 if self.view == View::Dashboard {
                     let tip = if list { "Show the full cards" } else { "Back to the compact list" };
@@ -676,6 +902,10 @@ impl LlmQuotaApp {
                 self.refreshing = true;
             }
             Some(SettingsAction::Reload) => {}
+            Some(other) => {
+                let ctx = ui.ctx().clone();
+                self.handle_server_action(&ctx, other);
+            }
             None => {}
         }
     }
@@ -1105,6 +1335,71 @@ impl LlmQuotaApp {
         }
     }
 
+    /// A remote server that refuses this computer: what happened and the fix.
+    fn draw_server_banner(&mut self, ui: &mut egui::Ui) {
+        let Some(code) = self.remote_problem.clone() else { return };
+        let alias = self.prefs.active_alias().to_string();
+        let mut paste = false;
+        let mut retry = false;
+        ui.add_space(8.0);
+        egui::Frame::default()
+            .fill(palette::rgba(0xEF, 0x44, 0x44, 26))
+            .stroke(egui::Stroke::new(1.0_f32, palette::rgba(0xEF, 0x44, 0x44, 102)))
+            .corner_radius(egui::CornerRadius::same(10))
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(llmquota_egui::client::key_problem_message(&code, &alias)).color(theme::RED_300())).wrap());
+                ui.horizontal(|ui| {
+                    if code != "lan_off" && ui.button("Paste new link").clicked() {
+                        paste = true;
+                    }
+                    if ui.button("Retry").clicked() {
+                        retry = true;
+                    }
+                });
+            });
+        if paste {
+            if let Some(s) = self.prefs.active() {
+                self.dialog = Some(servers_ui::ServerDialog::edit(s, true));
+            }
+        }
+        if retry {
+            let _ = self.handle.tx.send(Command::RetryService);
+        }
+    }
+
+    /// The server switcher beside the title, with two or more servers.
+    fn draw_switcher(&mut self, ui: &mut egui::Ui) {
+        let rows = self.server_rows();
+        if rows.len() < 2 {
+            return;
+        }
+        let current = self.prefs.active_alias().to_string();
+        let admin = self.role.as_deref() == Some("admin");
+        let mut pick: Option<SettingsAction> = None;
+        let label = format!("{current}{} \u{25be}", if admin { " \u{00b7} Admin" } else { "" });
+        ui.menu_button(egui::RichText::new(label).size(11.5).color(theme::ZINC_300()), |ui| {
+            for row in &rows {
+                let text = format!("{} {}", if row.active { "\u{2713}" } else { "  " }, row.alias);
+                if ui.add(egui::Button::new(egui::RichText::new(text).color(row.dot))).clicked() {
+                    if !row.active {
+                        pick = Some(SettingsAction::SwitchServer(row.id.clone()));
+                    }
+                    ui.close_menu();
+                }
+            }
+            ui.separator();
+            if ui.button("Add server\u{2026}").clicked() {
+                pick = Some(SettingsAction::AddServer);
+                ui.close_menu();
+            }
+        });
+        if let Some(a) = pick {
+            let ctx = ui.ctx().clone();
+            self.handle_server_action(&ctx, a);
+        }
+    }
+
     fn draw_feedback(&mut self, ui: &mut egui::Ui, content_w: f32) {
         let mut do_retry = false;
         let mut dismiss_notice = false;
@@ -1391,7 +1686,7 @@ impl LlmQuotaApp {
                         let current_keys: Vec<String> =
                             self.groups.iter().map(|g| g.key.clone()).collect();
                         if let Some(next_order) = move_key(&current_keys, &src, &target_key) {
-                            self.prefs.custom_order = next_order;
+                            self.prefs.set_order(next_order);
                             self.prefs.sort_mode = SortMode::Custom.as_str().to_string();
                             self.save_prefs();
                             self.rebuild_groups();
@@ -1715,6 +2010,7 @@ impl eframe::App for LlmQuotaApp {
                             ui.vertical(|ui| {
                                 ui.set_width(content_w);
                                 self.draw_header(ui, content_w);
+                                self.draw_server_banner(ui);
                                 self.draw_feedback(ui, content_w);
                                 match self.view {
                                     View::Cards => self.draw_cards_view(ui, content_w),
@@ -1727,6 +2023,7 @@ impl eframe::App for LlmQuotaApp {
                         content_h = ui.min_rect().bottom() - ui.max_rect().top();
                     });
             });
+        self.draw_dialogs(ctx);
         self.size_window(ctx, small, content_h);
     }
 
@@ -1952,7 +2249,7 @@ mod tests {
 
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let (ev_tx, ev_rx) = mpsc::channel();
-        let mut app = LlmQuotaApp::new(WorkerHandle { tx: cmd_tx, rx: ev_rx }, None, "http://127.0.0.1:1".into());
+        let mut app = LlmQuotaApp::new(WorkerHandle { tx: cmd_tx, rx: ev_rx }, None, "http://127.0.0.1:1".into(), true);
 
         // Pending/offline Status unlocks refreshing even when status text repeats.
         app.refreshing = true;

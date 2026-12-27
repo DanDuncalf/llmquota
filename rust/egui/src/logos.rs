@@ -24,12 +24,19 @@ enum State {
 #[derive(Clone)]
 pub struct LogoFetcher {
     base: String,
+    /// A remote server's key, sent as `X-LLMQuota-Key`.
+    key: Option<String>,
     state: Arc<Mutex<HashMap<String, State>>>,
 }
 
 impl LogoFetcher {
     pub fn new(base: String) -> Self {
-        Self { base, state: Arc::default() }
+        Self { base, key: None, state: Arc::default() }
+    }
+
+    /// Logos from another server (a fresh cache: card ids differ between servers).
+    pub fn for_server(base: String, key: Option<String>) -> Self {
+        Self { base, key, state: Arc::default() }
     }
 
     /// The decoded logo, once, the first time it is ready (the caller keeps
@@ -43,8 +50,9 @@ impl LogoFetcher {
                 let url = format!("{}/api/cards/{}/logo", self.base, encode_segment(card_id));
                 let state = self.state.clone();
                 let id = card_id.to_string();
+                let key = self.key.clone();
                 thread::spawn(move || {
-                    let logo = fetch(&url);
+                    let logo = fetch(&url, key.as_deref());
                     let next = logo.map_or(State::Missing, State::Ready);
                     state.lock().unwrap().insert(id, next);
                 });
@@ -68,9 +76,13 @@ fn encode_segment(s: &str) -> String {
         .collect()
 }
 
-fn fetch(url: &str) -> Option<Logo> {
+fn fetch(url: &str, key: Option<&str>) -> Option<Logo> {
     let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(20)).build();
-    let res = agent.get(url).call().ok()?;
+    let mut req = agent.get(url);
+    if let Some(k) = key {
+        req = req.set(crate::client::KEY_HEADER, k);
+    }
+    let res = req.call().ok()?;
     use std::io::Read;
     let mut bytes = Vec::new();
     res.into_reader().take(512 * 1024).read_to_end(&mut bytes).ok()?;
