@@ -215,10 +215,17 @@ impl App {
 
     /// `GET /api/access`: everything to share remote access, for this machine
     /// only; a remote peer learns just its own role.
-    pub(crate) fn access_get(&self, h: &HeaderMap, remote: Option<Role>) -> Resp {
+    pub(crate) fn access_get(&self, h: &HeaderMap, remote: Option<Role>, claim: bool) -> Resp {
         if let Some(role) = remote {
             return express::json(h, 200, json::stringify(&json!({ "ok": true, "local": false, "role": role.name() })));
         }
+        express::json(h, 200, json::stringify(&self.access_value(claim)))
+    }
+
+    /// The local view of `GET /api/access`. When the daemon rolled off the
+    /// port it wanted, `port_wanted` and `port_confirmed` say so, and with
+    /// `?claim=1` the first asker gets `port_prompt: true` and shows the dialog.
+    fn access_value(&self, claim: bool) -> Value {
         let keys = self.access.keys.read().unwrap().clone();
         let one = |k: &llmquota_core::access::Key| json!({ "key": k.key, "created_at": k.created_at, "env": k.from_env, "links": self.links(&k.key) });
         let v = json!({
@@ -232,16 +239,36 @@ impl App {
             "read": one(&keys.read),
             "admin": one(&keys.admin),
         });
-        express::json(h, 200, json::stringify(&v))
+        let mut v = v;
+        if self.port.rolled() {
+            v["port_wanted"] = json!(self.port.wanted);
+            v["port_confirmed"] = json!(self.port.confirmed());
+            if claim {
+                v["port_prompt"] = json!(self.port.claim());
+            }
+        }
+        v
     }
 
-    /// `PUT /api/access` `{ "lan": bool, "tls": bool }` (local, behind the write guards).
+    /// `PUT /api/access` `{ "lan": bool, "tls": bool, "port": n }` (local,
+    /// behind the write guards). `port` keeps the port the server serves on
+    /// (the port dialog's OK) or saves another one and restarts on it.
     pub(crate) fn access_put(&self, h: &HeaderMap, body: &Value) -> Resp {
         let Some(obj) = body.as_object() else {
             return express::json(h, 400, r#"{"ok":false,"errors":["body must be an object"]}"#.into());
         };
-        if obj.iter().any(|(k, v)| !matches!(k.as_str(), "lan" | "tls") || !v.is_boolean()) {
-            return express::json(h, 400, r#"{"ok":false,"errors":["only \"lan\" and \"tls\": true or false can be set"]}"#.into());
+        if obj.iter().any(|(k, v)| !(matches!(k.as_str(), "lan" | "tls") && v.is_boolean() || k == "port")) {
+            return express::json(h, 400, r#"{"ok":false,"errors":["only \"lan\" and \"tls\": true or false, and \"port\" can be set"]}"#.into());
+        }
+        let mut restarting = None;
+        if let Some(p) = obj.get("port") {
+            let Some(n) = p.as_i64().and_then(llmquota_core::port::valid_choice) else {
+                return express::json(h, 400, r#"{"ok":false,"errors":["port must be a whole number from 1024 to 65535"]}"#.into());
+            };
+            match self.choose_port(n) {
+                Ok(r) => restarting = r,
+                Err(e) => return express::json(h, 409, json::stringify(&json!({ "ok": false, "errors": [e] }))),
+            }
         }
         if let Some(on) = obj.get("tls").and_then(Value::as_bool) {
             if let Err(e) = self.tls.set_enabled(on) {
@@ -254,7 +281,38 @@ impl App {
                 return express::json(h, 500, json::stringify(&json!({ "ok": false, "errors": [format!("cannot save the LAN switch: {e}")] })));
             }
         }
-        self.access_get(h, None)
+        let mut v = self.access_value(false);
+        if let Some(n) = restarting {
+            v["restarting"] = json!(n);
+        }
+        express::json(h, 200, json::stringify(&v))
+    }
+
+    /// Keep the port served now, or save another free one and ask the daemon
+    /// to restart on it. Returns the new port when a restart is on its way.
+    fn choose_port(&self, n: u16) -> Result<Option<u16>, String> {
+        use llmquota_core::port::{self, Saved};
+        let data = &self.cfg.data;
+        let wanted = self.port.wanted;
+        if n == self.cfg.port {
+            if self.port.rolled() {
+                port::save(data, &Saved { port: n, wanted, confirmed: true }).map_err(|e| format!("cannot save the port: {e}"))?;
+            }
+            self.port.confirm();
+            return Ok(None);
+        }
+        if std::net::TcpListener::bind((self.cfg.host.as_str(), n)).is_err() {
+            return Err(format!("port {n} is in use by another program"));
+        }
+        if n == wanted {
+            port::clear(data);
+        } else {
+            port::save(data, &Saved { port: n, wanted, confirmed: true }).map_err(|e| format!("cannot save the port: {e}"))?;
+        }
+        println!("[server] port: restarting on {n}");
+        self.port.confirm();
+        self.port.request_restart(n);
+        Ok(Some(n))
     }
 
     /// `POST /api/access/reset` `{ "key": "read" | "admin" }` (local, behind
@@ -267,7 +325,7 @@ impl App {
         match reset {
             Ok(_) => {
                 println!("[server] remote: the {} key was reset", role.name());
-                self.access_get(h, None)
+                self.access_get(h, None, false)
             }
             Err(e) => express::json(h, 409, json::stringify(&json!({ "ok": false, "errors": [e] }))),
         }

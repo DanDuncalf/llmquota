@@ -3,13 +3,19 @@
 //! port that already answers `/api/health` like llmquota, exits 0 so the
 //! logon task and launchd never restart-loop.
 //!
-//!   llmquotad [--background] [--data-dir <path>] [--mock] [--no-tray]
+//!   llmquotad [--background] [--data-dir <path>] [--port <n>] [--mock] [--no-tray]
 //!   llmquotad --launch          start it like the login entry would, then exit
 //!   llmquotad --print-data-dir  where the daemon keeps its files
 //!
 //! The tray runs on the main thread (Windows, macOS) or its own D-Bus thread
 //! (Linux); `--no-tray` or `LLMQUOTA_NO_TRAY=1` runs headless, and a desktop
 //! with no tray host falls back to headless with a log line.
+//!
+//! The port is `API_PORT`, else 8787. When another program holds it, the
+//! daemon serves on the next free port and saves it in `<data>/port.json`, so
+//! it keeps that port (and remote links keep working); the tray opens the port
+//! dialog once, unless a client shows it first. `--port <n>` serves on `n` and
+//! saves it the same way. A port changed in the dialog restarts the daemon.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -56,10 +62,34 @@ struct Args {
     print_data_dir: bool,
     data_dir: Option<PathBuf>,
     mock: bool,
+    /// `--port <n>`: serve on `n` from now on (saved in port.json).
+    port: Option<u16>,
+}
+
+fn parse_port(s: &str) -> Result<u16, String> {
+    s.trim().parse::<i64>().ok().and_then(llmquota_core::port::valid_choice).ok_or_else(|| format!("--port must be a whole number from 1024 to 65535, not {s}"))
+}
+
+/// Bind the first free port from `start`: one that nothing answers on and
+/// that binds. Returns the listener and its port.
+fn bind_rolling(host: &str, start: u16) -> Result<(std::net::TcpListener, u16), String> {
+    let mut last = String::new();
+    for p in llmquota_core::port::candidates(start) {
+        if p != start && llmquota_platform::probe(p, Duration::from_millis(300)) != llmquota_platform::Probe::Nothing {
+            last = format!("{host}:{p} is in use");
+            continue;
+        }
+        match std::net::TcpListener::bind((host, p)) {
+            Ok(l) => return Ok((l, p)),
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse || e.kind() == std::io::ErrorKind::PermissionDenied => last = format!("{host}:{p}: {e}"),
+            Err(e) => return Err(format!("cannot listen on {host}:{p}: {e}")),
+        }
+    }
+    Err(format!("no free port from {start} to {}: {last}", start.saturating_add(llmquota_core::port::ROLL_LIMIT)))
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut a = Args { server_only: false, background: false, no_tray: false, launch: false, print_data_dir: false, data_dir: None, mock: false };
+    let mut a = Args { server_only: false, background: false, no_tray: false, launch: false, print_data_dir: false, data_dir: None, mock: false, port: None };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -69,9 +99,11 @@ fn parse_args() -> Result<Args, String> {
             "--no-tray" => a.no_tray = true,
             "--launch" => a.launch = true,
             "--print-data-dir" => a.print_data_dir = true,
+            "--port" => a.port = Some(parse_port(&it.next().ok_or("--port needs a number")?)?),
+            s if s.starts_with("--port=") => a.port = Some(parse_port(&s["--port=".len()..])?),
             "--data-dir" => a.data_dir = Some(it.next().ok_or("--data-dir needs a path")?.into()),
             s if s.starts_with("--data-dir=") => a.data_dir = Some(s["--data-dir=".len()..].into()),
-            "--help" | "-h" => return Err("usage: llmquotad [--background] [--data-dir <path>] [--mock] [--no-tray] [--server-only] | --launch | --print-data-dir".into()),
+            "--help" | "-h" => return Err("usage: llmquotad [--background] [--data-dir <path>] [--port <n>] [--mock] [--no-tray] [--server-only] | --launch | --print-data-dir".into()),
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -244,10 +276,13 @@ fn main() -> ExitCode {
         println!("llmquotad: another llmquotad already runs for {}", layout.data.display());
         return ExitCode::SUCCESS;
     }
-    let port = llmquota_platform::api_port(&|k| std::env::var(k).ok());
+    // The wanted port, then the one saved after a roll or a choice.
+    let wanted = llmquota_platform::api_port(&|k| std::env::var(k).ok());
+    let saved = llmquota_core::port::load(&layout.data);
+    let start = args.port.unwrap_or_else(|| llmquota_core::port::start(wanted, saved.as_ref()));
     let host = std::env::var("API_HOST").unwrap_or_else(|_| "127.0.0.1".into());
-    if llmquota_platform::probe(port, Duration::from_millis(1500)) == llmquota_platform::Probe::Ours {
-        println!("llmquotad: :{port} is already served — leaving it alone");
+    if llmquota_platform::probe(start, Duration::from_millis(1500)) == llmquota_platform::Probe::Ours {
+        println!("llmquotad: :{start} is already served — leaving it alone");
         return ExitCode::SUCCESS;
     }
     let _ = lock.set_len(0);
@@ -264,6 +299,33 @@ fn main() -> ExitCode {
         }
     }
     println!("[{}] llmquotad {} starting: root {}, data {}", stamp(), llmquota_core::text::APP_VERSION, layout.root.display(), layout.data.display());
+    let (listener, port) = match bind_rolling(&host, start) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("[{}] llmquotad: {e}", stamp());
+            return ExitCode::from(1);
+        }
+    };
+    // Keep a rolled or chosen port for the next start (links carry it).
+    let keep = match args.port {
+        Some(asked) if port != wanted => Some(llmquota_core::port::Saved { port, wanted, confirmed: port == asked }),
+        Some(_) => None,
+        None => llmquota_core::port::after_bind(wanted, port, saved.as_ref()),
+    };
+    match keep {
+        Some(k) => {
+            if let Err(e) = llmquota_core::port::save(&layout.data, &k) {
+                eprintln!("[{}] llmquotad: cannot save port.json: {e}", stamp());
+            }
+        }
+        None => llmquota_core::port::clear(&layout.data),
+    }
+    let confirmed = keep.is_none_or(|k| k.confirmed);
+    if port != start {
+        println!("[{}] llmquotad: port {start} is in use by another program; serving on {port} from now on (saved in port.json)", stamp());
+    }
+    let port_state = llmquota_server::port::PortState::new(wanted, port, confirmed);
+    let restart = Arc::new(AtomicBool::new(false));
     // Make the remote access keys now; a bad LLMQUOTA_ACCESS_KEY or
     // LLMQUOTA_ADMIN_KEY stops the daemon rather than run with a key nobody knows.
     if let Err(e) = llmquota_core::access::Keys::load_or_create(&layout.data, &|k| std::env::var(k).ok()) {
@@ -280,7 +342,7 @@ fn main() -> ExitCode {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
     let lan = llmquota_server::lan::Lan::load(&layout.data, port);
     let tls = llmquota_server::tls::Tls::load(&layout.data);
-    let daemon = rt.spawn(run_daemon(host.clone(), port, layout.clone(), args.mock, (lan.clone(), tls.clone()), quit.clone(), stop.clone()));
+    let daemon = rt.spawn(run_daemon(listener, host.clone(), layout.clone(), args.mock, (lan.clone(), tls.clone(), port_state.clone(), restart.clone()), quit.clone(), stop.clone()));
 
     let want_tray = !args.no_tray && std::env::var("LLMQUOTA_NO_TRAY").map_or(true, |v| v != "1");
     if want_tray {
@@ -316,6 +378,20 @@ fn main() -> ExitCode {
                 }),
             },
         };
+        // A rolled port the user has not seen: show the port dialog in the
+        // browser, unless a client claims it first (it shows its own).
+        if port_state.rolled() && !port_state.confirmed() {
+            let ps = port_state.clone();
+            let url = format!("{}#port", cfg.url);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(6));
+                if ps.claim() {
+                    if let Err(e) = llmquota_platform::open_url(&url) {
+                        eprintln!("[{}] llmquotad: cannot open the port dialog: {e}", stamp());
+                    }
+                }
+            });
+        }
         let q = quit.clone();
         if let Err(e) = llmquota_platform::tray::run(cfg, stop.clone(), move || q.notify_one()) {
             println!("[{}] llmquotad: no tray ({e}); running headless", stamp());
@@ -329,21 +405,47 @@ fn main() -> ExitCode {
     let _ = lock.unlock();
     drop(lock);
     let _ = std::fs::remove_file(&lock_path);
+    // The port dialog chose another port: start again on it (port.json has it).
+    if restart.load(Ordering::SeqCst) {
+        // Same options, less any --port (port.json now holds the choice).
+        let mut again = Vec::new();
+        let mut skip = false;
+        for a in std::env::args().skip(1) {
+            if std::mem::take(&mut skip) || a.starts_with("--port=") {
+                continue;
+            }
+            if a == "--port" {
+                skip = true;
+                continue;
+            }
+            again.push(a);
+        }
+        if !again.iter().any(|a| a == "--background") {
+            again.push("--background".into());
+        }
+        let refs: Vec<&str> = again.iter().map(String::as_str).collect();
+        println!("[{}] llmquotad: restarting on the new port", stamp());
+        if let Err(e) = llmquota_platform::spawn_detached(&exe, &refs) {
+            eprintln!("[{}] llmquotad: cannot restart: {e}", stamp());
+            return ExitCode::from(1);
+        }
+    }
     ExitCode::from(code)
 }
 
 /// The server and the scraper loop until a signal, the tray's Quit or
 /// `llmquota stop`; sets `stop` on the way out so the tray closes too.
-type Remote = (Arc<llmquota_server::lan::Lan>, Arc<llmquota_server::tls::Tls>);
+type Remote = (Arc<llmquota_server::lan::Lan>, Arc<llmquota_server::tls::Tls>, Arc<llmquota_server::port::PortState>, Arc<AtomicBool>);
 
-async fn run_daemon(host: String, port: u16, layout: paths::Layout, mock_flag: bool, remote: Remote, quit: Arc<tokio::sync::Notify>, stop: Arc<AtomicBool>) -> u8 {
-    let code = serve_and_scrape(host, port, layout, mock_flag, remote, quit).await;
+async fn run_daemon(listener: std::net::TcpListener, host: String, layout: paths::Layout, mock_flag: bool, remote: Remote, quit: Arc<tokio::sync::Notify>, stop: Arc<AtomicBool>) -> u8 {
+    let code = serve_and_scrape(listener, host, layout, mock_flag, remote, quit).await;
     stop.store(true, Ordering::SeqCst);
     code
 }
 
-async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_flag: bool, (lan, tls): Remote, quit: Arc<tokio::sync::Notify>) -> u8 {
-    let listener = match tokio::net::TcpListener::bind((host.as_str(), port)).await {
+async fn serve_and_scrape(listener: std::net::TcpListener, host: String, layout: paths::Layout, mock_flag: bool, (lan, tls, port_state, restart): Remote, quit: Arc<tokio::sync::Notify>) -> u8 {
+    let port = port_state.serving;
+    let listener = match listener.set_nonblocking(true).and_then(|()| tokio::net::TcpListener::from_std(listener)) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("[{}] llmquotad: cannot listen on {host}:{port}: {e}", stamp());
@@ -367,16 +469,18 @@ async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_f
     let scraper = tokio::spawn(llmquota_scrapers::daemon::run(Arc::new(ctx), out, engine));
     let cfg = llmquota_server::Config { host: host.clone(), port, root: layout.root.clone(), data: layout.data.clone() };
     println!("[{}] llmquotad: serving http://{host}:{port}/", stamp());
+    let ps = port_state.clone();
     let shutdown = async move {
         tokio::select! {
             _ = shutdown_signal() => {}
             _ = quit.notified() => {}
+            _ = ps.restart_notify.notified() => restart.store(true, Ordering::SeqCst),
         }
     };
     if tls.is_enabled() {
         println!("[{}] llmquotad: HTTPS on for other devices (this machine stays on plain HTTP)", stamp());
     }
-    let served = llmquota_server::serve_with(listener, cfg, lan, tls, shutdown).await;
+    let served = llmquota_server::serve_with_port(listener, cfg, lan, tls, port_state, shutdown).await;
     scraper.abort();
     let _ = scraper.await;
     match served {

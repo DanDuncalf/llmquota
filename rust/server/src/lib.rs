@@ -11,6 +11,7 @@ mod refresh;
 mod writes;
 mod logo;
 pub mod tls;
+pub mod port;
 
 use bytes::Bytes;
 use express::Resp;
@@ -59,6 +60,7 @@ pub struct App {
     lan: Arc<lan::Lan>,
     tls: Arc<tls::Tls>,
     access: access::Access,
+    port: Arc<port::PortState>,
 }
 
 impl App {
@@ -81,7 +83,14 @@ impl App {
         let limiter = std::sync::Mutex::new(writes::RateLimiter::new(llmquota_core::clock::now_ms()));
         let env = llmquota_core::env::load(&cfg.root);
         let access = access::Access::load(&cfg.data);
-        App { cfg, allowed_hosts, token, limiter, env, lan, tls, access }
+        let port = port::PortState::fixed(cfg.port);
+        App { cfg, allowed_hosts, token, limiter, env, lan, tls, access, port }
+    }
+
+    /// The port state the daemon worked out (wanted, rolled, confirmed).
+    pub fn with_port(mut self, port: Arc<port::PortState>) -> App {
+        self.port = port;
+        self
     }
 
     fn dist(&self) -> PathBuf {
@@ -195,7 +204,7 @@ impl App {
             Route::SettingsGet => self.settings_get(headers),
             Route::QuotaState => return self.quota_state(url, headers),
             Route::Summary => self.summary(url, headers),
-            Route::AccessGet => self.access_get(headers, remote),
+            Route::AccessGet => self.access_get(headers, remote, api::query_values(url, "claim").iter().any(|v| v == "1")),
             Route::AccessPut => self.access_put(headers, body),
             Route::AccessReset => self.access_reset(headers, body),
         })
@@ -244,7 +253,14 @@ pub async fn serve_with_lan(listener: TcpListener, cfg: Config, lan: Arc<lan::La
 
 /// As `serve_with_lan`, with optional HTTPS for remote peers.
 pub async fn serve_with(listener: TcpListener, cfg: Config, lan: Arc<lan::Lan>, tls: Arc<tls::Tls>, shutdown: impl std::future::Future<Output = ()>) -> std::io::Result<()> {
-    let app = Arc::new(App::with_remote(cfg, lan.clone(), tls));
+    let port = port::PortState::fixed(cfg.port);
+    serve_with_port(listener, cfg, lan, tls, port, shutdown).await
+}
+
+/// As `serve_with`, with the port the daemon worked out, so the port dialog
+/// can see a rolled port and ask for a restart on another one.
+pub async fn serve_with_port(listener: TcpListener, cfg: Config, lan: Arc<lan::Lan>, tls: Arc<tls::Tls>, port: Arc<port::PortState>, shutdown: impl std::future::Future<Output = ()>) -> std::io::Result<()> {
+    let app = Arc::new(App::with_remote(cfg, lan.clone(), tls).with_port(port));
     let lan_task = tokio::spawn(lan_listeners(app.clone(), lan));
     tokio::pin!(shutdown);
     let res = loop {
@@ -511,6 +527,38 @@ mod lan_tests {
         let (_, _, text) = body(app.handle_from(remote(), "GET", "/api/access", &h(&admin), b"").await).await;
         assert_eq!(text, r#"{"ok":true,"local":false,"role":"admin"}"#);
         assert!(app.remote_role("10.0.0.1".parse().unwrap(), &h(&read)).ok() == Some(Role::Read));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn port_dialog_confirms_or_asks_for_a_restart() {
+        let (app, _lan, dir) = lan_app("port-dialog");
+        let rolled = port::PortState::new(8787, 8788, false);
+        let mut cfg = app.cfg.clone();
+        cfg.port = 8788;
+        let app = App::with_remote(cfg, lan::Lan::disabled(8788), tls::Tls::disabled()).with_port(rolled.clone());
+        let token = app.token.clone();
+        let local = |t: Option<&str>| headers("127.0.0.1:8788", t, None);
+        let (plain, keyed) = (local(None), local(Some(&token)));
+        let get = |url: &'static str| app.handle_from(Who::Local, "GET", url, &plain, b"");
+        let v: serde_json::Value = serde_json::from_str(&body(get("/api/access?claim=1").await).await.2).unwrap();
+        assert_eq!((v["port_wanted"].as_u64(), v["port_confirmed"].as_bool(), v["port_prompt"].as_bool()), (Some(8787), Some(false), Some(true)));
+        let v: serde_json::Value = serde_json::from_str(&body(get("/api/access?claim=1").await).await.2).unwrap();
+        assert_eq!(v["port_prompt"], false, "only the first asker shows the dialog");
+        let put = |b: &'static [u8]| app.handle_from(Who::Local, "PUT", "/api/access", &keyed, b);
+        assert_eq!(body(put(br#"{"port":"8790"}"#).await).await.0, 400);
+        let (status, _, text) = body(put(br#"{"port":8788}"#).await).await;
+        assert_eq!(status, 200, "{text}");
+        assert!(!text.contains("restarting") && rolled.confirmed());
+        assert_eq!(llmquota_core::port::load(&dir), Some(llmquota_core::port::Saved { port: 8788, wanted: 8787, confirmed: true }));
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (status, _, text) = body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), format!(r#"{{"port":{free}}}"#).as_bytes()).await).await;
+        assert_eq!(status, 200, "{text}");
+        assert!(text.contains(&format!(r#""restarting":{free}"#)));
+        assert_eq!(rolled.restart_requested(), Some(free));
+        let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let busy = held.local_addr().unwrap().port();
+        assert_eq!(body(app.handle_from(Who::Local, "PUT", "/api/access", &local(Some(&token)), format!(r#"{{"port":{busy}}}"#).as_bytes()).await).await.0, 409);
         let _ = std::fs::remove_dir_all(dir);
     }
 

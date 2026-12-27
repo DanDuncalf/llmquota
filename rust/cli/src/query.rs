@@ -27,7 +27,7 @@ examples:
 
 env:
   LLMQUOTA_STATE              explicit state.json path
-  LLMQUOTA_API                dashboard API base (default http://127.0.0.1:8787)
+  LLMQUOTA_API                dashboard API base (default: the local daemon's port, 8787)
   LLMQUOTA_AUTO_REFRESH       set 0 to disable implicit scrapes
   LLMQUOTA_MAX_AGE_SEC        staleness threshold for auto-refresh (default 300)
   LLMQUOTA_REFRESH_TIMEOUT_MS hard limit for a one-shot scrape (default 90000)";
@@ -105,7 +105,7 @@ impl Config {
         Config {
             state_path: env.get("LLMQUOTA_STATE").map(PathBuf::from).unwrap_or_else(|| data.join("state.json")),
             agent_state_path: env.get("LLMQUOTA_AGENT_STATE").map(PathBuf::from).unwrap_or_else(|| data.join("agent-state.json")),
-            api_base: env.get("LLMQUOTA_API").cloned().unwrap_or_else(|| "http://127.0.0.1:8787".into()).trim_end_matches('/').to_string(),
+            api_base: env.get("LLMQUOTA_API").cloned().unwrap_or_else(|| format!("http://127.0.0.1:{}", llmquota_platform::local_port(&data))).trim_end_matches('/').to_string(),
             max_age_sec: num(env.get("LLMQUOTA_MAX_AGE_SEC"), 300.0),
             auto_refresh: env.get("LLMQUOTA_AUTO_REFRESH").map(String::as_str) != Some("0"),
             refresh_timeout_ms: num(env.get("LLMQUOTA_REFRESH_TIMEOUT_MS"), 90_000.0),

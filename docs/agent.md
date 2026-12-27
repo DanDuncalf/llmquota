@@ -151,7 +151,7 @@ with a hint.
 |---|---|---|
 | `LLMQUOTA_STATE` | `<data>/state.json` | explicit snapshot path |
 | `LLMQUOTA_AGENT_STATE` | `<data>/agent-state.json` | snapshot written and read back by one-shot agent scrapes |
-| `LLMQUOTA_API` | `http://127.0.0.1:8787` | dashboard API base |
+| `LLMQUOTA_API` | the local daemon's port (`endpoint.json`), else `http://127.0.0.1:8787` | dashboard API base |
 | `LLMQUOTA_AUTO_REFRESH` | `1` | `0` disables implicit scrapes |
 | `LLMQUOTA_MAX_AGE_SEC` | `300` | staleness threshold for auto-refresh |
 | `LLMQUOTA_REFRESH_TIMEOUT_MS` | `90000` | scrape timeout |
