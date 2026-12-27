@@ -25,6 +25,11 @@ README's feature list and scope limits apply here too.
   send no `Origin` header, follow no redirects, retry once on 401 and report
   429 `Retry-After` and 409 (mock data) without echoing response bodies.
 - Closing the window does not stop the daemon.
+- Honors display scaling like egui: the UI is laid out in points and drawn at
+  the monitor's content scale (175% on Windows makes a point 1.75 pixels), with
+  fonts rasterized at full pixel density. The window opens at 1360x900 points
+  and rescales when it moves to a monitor with another scale. Windows gets a
+  per-monitor v2 DPI manifest; on macOS the Retina factor is used as is.
 
 ## UI preferences
 

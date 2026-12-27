@@ -70,6 +70,47 @@ Args parse_args(int argc, char** argv) {
     return a;
 }
 
+// Window coordinates per logical point. The UI is laid out in points, like
+// egui's: on Windows and X11 GLFW reports physical pixels, so at 175% a point
+// is 1.75 window units; on macOS window units are already points (the Retina
+// factor is in the framebuffer), so this is 1 there.
+float points_scale(GLFWwindow* window) {
+    float sx = 1.0f, sy = 1.0f;
+    glfwGetWindowContentScale(window, &sx, &sy);
+    int ww = 0, wh = 0, fw = 0, fh = 0;
+    glfwGetWindowSize(window, &ww, &wh);
+    glfwGetFramebufferSize(window, &fw, &fh);
+    const float fb_per_window = ww > 0 && fw > 0 ? static_cast<float>(fw) / static_cast<float>(ww) : 1.0f;
+    const float k = sx / fb_per_window;
+    return k >= 0.5f && k <= 8.0f ? k : 1.0f;
+}
+
+// The backend feeds ImGui window coordinates; ImGui works in points.
+void cursor_pos_callback(GLFWwindow* window, double x, double y) {
+    const double k = points_scale(window);
+    ImGui_ImplGlfw_CursorPosCallback(window, x / k, y / k);
+}
+
+// Display size in points; the framebuffer scale carries the rest, so ImGui
+// rasterizes fonts at full pixel density and text stays sharp.
+void apply_points_scale(GLFWwindow* window) {
+    ImGuiIO& io = ImGui::GetIO();
+    const float k = points_scale(window);
+    if (k == 1.0f || io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f) return;
+    int fw = 0, fh = 0;
+    glfwGetFramebufferSize(window, &fw, &fh);
+    io.DisplaySize = ImVec2(io.DisplaySize.x / k, io.DisplaySize.y / k);
+    if (fw > 0 && fh > 0)
+        io.DisplayFramebufferScale = ImVec2(static_cast<float>(fw) / io.DisplaySize.x, static_cast<float>(fh) / io.DisplaySize.y);
+    // The backend's fallback for a focused window the cursor is outside of
+    // reports raw window coordinates: report it in points instead.
+    if (glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+        double x = 0.0, y = 0.0;
+        glfwGetCursorPos(window, &x, &y);
+        io.AddMousePosEvent(static_cast<float>(x / k), static_cast<float>(y / k));
+    }
+}
+
 int fail(const std::string& message) {
     attach_console();
     std::fprintf(stderr, "%s\n", message.c_str());
@@ -111,6 +152,9 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 #endif
+    // 1360x900 points, like egui: sized by the monitor's scale on Windows and
+    // X11, and resized by GLFW when the window moves to a monitor with another.
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
     GLFWwindow* window = glfwCreateWindow(1360, 900, "LLMQuota", nullptr, nullptr);
     if (!window) {
         glfwTerminate();
@@ -127,6 +171,7 @@ int main(int argc, char** argv) {
     lq::ui::load_fonts();
     lq::ui::apply_style();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
+    glfwSetCursorPosCallback(window, cursor_pos_callback);  // replaces the backend's, which it forwards to
     ImGui_ImplOpenGL3_Init(glsl);
 
     {
@@ -140,6 +185,7 @@ int main(int argc, char** argv) {
             glfwWaitEventsTimeout(lq::ui::take_frame_request(0.5));
             ImGui_ImplOpenGL3_NewFrame();
             ImGui_ImplGlfw_NewFrame();
+            apply_points_scale(window);
             ImGui::NewFrame();
             app.draw();
             ImGui::Render();

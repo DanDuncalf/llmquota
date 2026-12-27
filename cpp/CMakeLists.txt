@@ -73,6 +73,7 @@ if(LLMQUOTA_IMGUI_APP)
   if(MSVC)
     # A GUI-subsystem program with an ordinary main().
     target_link_options(llmquota-imgui PRIVATE /ENTRY:mainCRTStartup)
+    target_sources(llmquota-imgui PRIVATE src/llmquota-imgui.manifest)  # per-monitor v2 DPI
   endif()
 endif()
 
