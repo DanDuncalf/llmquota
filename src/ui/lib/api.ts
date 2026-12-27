@@ -183,10 +183,19 @@ export type AccessView =
       addresses: string[];
       read: AccessKeyView;
       admin: AccessKeyView;
+      /** Set when the server rolled off the port it wanted (another program held it). */
+      port_wanted?: number;
+      /** The user has seen the rolled port and kept it. */
+      port_confirmed?: boolean;
+      /** With `claim`: this page is the one to show the port dialog. */
+      port_prompt?: boolean;
+      /** After a port change: the port the server is restarting on. */
+      restarting?: number;
     };
 
-export async function fetchAccess(): Promise<AccessView> {
-  const r = await apiFetch('/api/access', { headers: { Accept: 'application/json' } });
+/** `claim`: ask to be the one client that shows the port dialog. */
+export async function fetchAccess(claim = false): Promise<AccessView> {
+  const r = await apiFetch(claim ? '/api/access?claim=1' : '/api/access', { headers: { Accept: 'application/json' } });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as AccessView;
 }
@@ -208,6 +217,17 @@ export async function setTls(on: boolean): Promise<AccessView> {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ tls: on }),
+  });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as AccessView;
+}
+
+/** Keep the port the server serves on, or move it to another (it restarts). */
+export async function setPort(port: number): Promise<AccessView> {
+  const r = await apiFetch('/api/access', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ port }),
   });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as AccessView;

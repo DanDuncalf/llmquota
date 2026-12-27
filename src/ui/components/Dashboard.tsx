@@ -18,6 +18,7 @@ import {
   deleteCard,
   fetchHealth,
   fetchAccess,
+  setPort,
   fetchQuotaState,
   resetAccessKey,
   setLan,
@@ -253,14 +254,22 @@ export function Dashboard() {
   // Remote access opens as a dialog from Settings; the tray's Remote Access…
   // opens this page at #remote-access.
   const [remoteOpen, setRemoteOpen] = useState(false);
+  // The port dialog: the server rolled off a port another program holds. The
+  // tray opens this page at #port; otherwise the first client to ask shows it.
+  const [portOpen, setPortOpen] = useState(false);
   useEffect(() => {
-    if (window.location.hash !== '#remote-access') return;
+    const hash = window.location.hash;
+    if (hash !== '#remote-access' && hash !== '#port') return;
     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-    setRemoteOpen(true);
+    if (hash === '#remote-access') setRemoteOpen(true);
+    else setPortOpen(true);
   }, []);
   useEffect(() => {
-    fetchAccess()
-      .then(setAccess)
+    fetchAccess(IS_LOCAL)
+      .then((a) => {
+        setAccess(a);
+        if (a.local && a.port_prompt) setPortOpen(true);
+      })
       .catch((err: unknown) => {
         const code = keyProblemOf(err);
         if (code) setKeyProblem(code);
@@ -821,6 +830,10 @@ export function Dashboard() {
           />
         }
       />
+
+      {portOpen && access && access.local && access.port_wanted !== undefined && (
+        <PortDialog access={access} onClose={() => setPortOpen(false)} />
+      )}
 
       {remoteOpen && access && access.local && (
         <Dialog title="Remote access" onClose={() => setRemoteOpen(false)}>
@@ -1394,7 +1407,17 @@ function Group({ label, first }: { label?: string; first?: boolean }) {
 }
 
 /** A dialog over the page: Escape or Done closes it. */
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Dialog({
+  title,
+  onClose,
+  children,
+  doneLabel = 'Done',
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  doneLabel?: string;
+}) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', key);
@@ -1409,10 +1432,85 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
         <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
         {children}
         <button type="button" className={SMALL_BTN} onClick={onClose}>
-          Done
+          {doneLabel}
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The server serves on another port than it wanted because another program
+ * held it. OK keeps that port (it stays the same on every start, so links
+ * keep working); a different number moves the server there and this page
+ * follows it.
+ */
+function PortDialog({ access, onClose }: { access: Extract<AccessView, { local: true }>; onClose: () => void }) {
+  const [text, setText] = useState(String(access.port));
+  const [error, setError] = useState<string | null>(null);
+  const [moving, setMoving] = useState<number | null>(null);
+  const n = Number(text.trim());
+  const valid = Number.isInteger(n) && n >= 1024 && n <= 65535;
+  const ok = () => {
+    if (moving !== null) return;
+    if (!valid) {
+      setError('Enter a whole number from 1024 to 65535.');
+      return;
+    }
+    setPort(n)
+      .then((a) => {
+        if (!a.local || a.restarting === undefined) {
+          onClose();
+          return;
+        }
+        // Follow the server to its new port once it answers there.
+        const port = a.restarting;
+        setMoving(port);
+        const target = `${window.location.protocol}//${window.location.hostname}:${port}/`;
+        const started = Date.now();
+        const poll = () => {
+          fetch(`${target}api/health`, { mode: 'no-cors' })
+            .then(() => window.location.assign(target))
+            .catch(() => {
+              if (Date.now() - started < 30_000) window.setTimeout(poll, 500);
+              else setError(`The server did not come back on port ${port}. Is it still running?`);
+            });
+        };
+        window.setTimeout(poll, 800);
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  };
+  return (
+    <Dialog title="Port in use" onClose={ok} doneLabel="OK">
+      <p className="text-[12px] leading-snug text-zinc-300">
+        Another program is using port {access.port_wanted}, so llmquota is using port {access.port}. It will keep this port
+        from now on, so links you share keep working. You can change it here.
+      </p>
+      <label className="flex items-center gap-2 text-[12px] text-zinc-400">
+        Port
+        <input
+          type="number"
+          min={1024}
+          max={65535}
+          step={1}
+          autoFocus
+          className={`w-24 rounded border bg-surface-900 px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-accent-500 ${
+            text && !valid ? 'border-red-500' : 'border-surface-600'
+          }`}
+          value={text}
+          disabled={moving !== null}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') ok();
+          }}
+        />
+      </label>
+      {moving !== null && <p className="text-[11px] text-zinc-400">Restarting on port {moving}…</p>}
+      {error && <p className="text-[11px] text-red-400">{error}</p>}
+    </Dialog>
   );
 }
 
