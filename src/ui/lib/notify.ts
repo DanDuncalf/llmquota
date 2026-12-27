@@ -58,11 +58,11 @@ export async function ensureNotifyPermission(): Promise<boolean> {
  * already granted — prompting is the toggle's job. `tag` replaces a previous
  * notification for the same alert id instead of stacking duplicates.
  */
-export function notifyAlertArrivals(alerts: readonly ActiveAlert[]): void {
+export function notifyAlertArrivals(alerts: readonly ActiveAlert[], title = 'LLMQuota alert'): void {
   if (!notificationsSupported() || Notification.permission !== 'granted') return;
   for (const alert of alerts) {
     try {
-      new Notification('LLMQuota alert', {
+      new Notification(title, {
         body: alert.message,
         tag: alert.id,
         icon: '/favicon.svg',

@@ -20,6 +20,7 @@ export function HamburgerMenu({
   buttonClassName,
   icon,
   width = MENU_WIDTH,
+  openRequest,
   children,
 }: {
   busy?: boolean;
@@ -31,6 +32,8 @@ export function HamburgerMenu({
   icon?: ReactNode;
   /** Menu width in px (default 208). */
   width?: number;
+  /** Each new non-zero value opens the menu (the tray's Remote Access… item). */
+  openRequest?: number;
   /** Renders the menu rows; call `close()` after handling a click. */
   children: (close: () => void) => ReactNode;
 }) {
@@ -78,6 +81,12 @@ export function HamburgerMenu({
     );
     setOpen(true);
   };
+
+  // Opens once per request; `toggle` reads the button's place each time.
+  useEffect(() => {
+    if (openRequest && !open) toggle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
 
   return (
     <>

@@ -12,6 +12,7 @@ import type {
 // Type-only import: the card schema module pulls in zod, which must not ship in
 // the browser bundle. Runtime validation happens server-side.
 import type { CardSpec } from '../../cards/spec.js';
+import { KEY_HEADER, currentKey } from './access.js';
 import { getSessionToken } from './session.js';
 
 /** A card spec as served by the API (spec + where it was loaded from). */
@@ -56,10 +57,13 @@ export interface PulseSettingsPatch {
 export class ApiError extends Error {
   status: number;
   details: string[];
-  constructor(status: number, message: string, details: string[] = []) {
+  /** The server's error code (`key_invalid`, `read_only`, ...), when it sent one. */
+  code?: string;
+  constructor(status: number, message: string, details: string[] = [], code?: string) {
     super(message);
     this.status = status;
     this.details = details;
+    this.code = code;
     this.name = 'ApiError';
   }
 }
@@ -68,17 +72,19 @@ export class ApiError extends Error {
 async function failure(r: Response): Promise<ApiError> {
   let message = `HTTP ${r.status}`;
   let details: string[] = [];
+  let code: string | undefined;
   try {
     const body: unknown = await r.json();
     const b = body as { message?: string; errors?: unknown; error?: string };
+    if (typeof b?.error === 'string') code = b.error;
     if (Array.isArray(b?.errors)) details = b.errors.filter((e): e is string => typeof e === 'string');
     if (typeof b?.message === 'string') message = b.message;
-    else if (typeof b?.error === 'string') message = b.error;
     else if (details.length > 0) message = details.join('; ');
+    else if (typeof b?.error === 'string') message = b.error;
   } catch {
     /* not JSON */
   }
-  return new ApiError(r.status, message, details);
+  return new ApiError(r.status, message, details, code);
 }
 
 /**
@@ -89,6 +95,9 @@ async function failure(r: Response): Promise<ApiError> {
  */
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
+  // Another device's key, from the link it was opened with.
+  const key = currentKey();
+  if (key) headers.set(KEY_HEADER, key);
   try {
     headers.set('Authorization', `Bearer ${await getSessionToken()}`);
   } catch {
@@ -152,6 +161,54 @@ export async function refreshCard(
   });
   if (!r.ok) throw await failure(r);
   return (await r.json()) as { ok: true; buckets: number; cached?: boolean; message?: string };
+}
+
+/** This server's remote access: the full view on its own machine, only the role elsewhere. */
+export interface AccessKeyView {
+  key: string;
+  created_at: string;
+  env: boolean;
+  links: string[];
+}
+export type AccessView =
+  | { ok: true; local: false; role: 'read' | 'admin' }
+  | {
+      ok: true;
+      local: true;
+      lan: boolean;
+      tls: boolean;
+      port: number;
+      addresses: string[];
+      read: AccessKeyView;
+      admin: AccessKeyView;
+    };
+
+export async function fetchAccess(): Promise<AccessView> {
+  const r = await apiFetch('/api/access', { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as AccessView;
+}
+
+/** Turn LAN connections on or off (this computer only). */
+export async function setLan(on: boolean): Promise<AccessView> {
+  const r = await apiFetch('/api/access', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ lan: on }),
+  });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as AccessView;
+}
+
+/** Make a new key (this computer only): devices with the old link stop working. */
+export async function resetAccessKey(role: 'read' | 'admin'): Promise<AccessView> {
+  const r = await apiFetch('/api/access/reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ key: role }),
+  });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as AccessView;
 }
 
 export interface HealthStatus {

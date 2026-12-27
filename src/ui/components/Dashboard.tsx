@@ -17,13 +17,27 @@ import type { ReactNode } from 'react';
 import {
   deleteCard,
   fetchHealth,
+  fetchAccess,
   fetchQuotaState,
+  resetAccessKey,
+  setLan,
   refreshCard,
   saveCard,
   updatePulseSettings,
   ApiError,
 } from '../lib/api.js';
-import type { PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
+import type { AccessView, PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
+import {
+  ADMIN_WARNING,
+  KEY_PROBLEMS,
+  formatLink,
+  isLoopbackHost,
+  keyProblemMessage,
+  LINK_ERROR_MESSAGES,
+  linkBaseUrl,
+  parseLink,
+  setKey,
+} from '../lib/access.js';
 import { ProviderCard } from './ProviderCard.js';
 import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
@@ -171,6 +185,15 @@ interface State {
   health: { bucket_count: number; state_generated_at: string | null } | null;
 }
 
+/** The page was opened on the server's own machine: no key, every control. */
+const IS_LOCAL = typeof window === 'undefined' || isLoopbackHost(window.location.hostname);
+const READ_ONLY_HINT = "This link can only read. Use the server's admin link to change settings.";
+
+/** The refusal code when the server turned this page's key away. */
+function keyProblemOf(err: unknown): string | null {
+  return err instanceof ApiError && err.code && KEY_PROBLEMS.has(err.code) ? err.code : null;
+}
+
 function timeSince(d: Date | null): string {
   if (!d) return '—';
   const sec = Math.floor((Date.now() - d.getTime()) / 1000);
@@ -216,6 +239,32 @@ export function Dashboard() {
   // so the effect below can compare against the previous poll's set.
   const seenAlertsRef = useRef<Set<string> | null>(loadSeenAlertIds());
 
+  // Remote access: what this page may do, and a refusal of its key.
+  const [access, setAccess] = useState<AccessView | null>(null);
+  const [keyProblem, setKeyProblem] = useState<string | null>(null);
+  const keyProblemRef = useRef<string | null>(null);
+  keyProblemRef.current = keyProblem;
+  const role = IS_LOCAL ? 'owner' : access && !access.local ? access.role : null;
+  const canWrite = role === 'owner' || role === 'admin';
+  const canManage = role === 'owner';
+  const canWriteRef = useRef(canWrite);
+  canWriteRef.current = canWrite;
+  // The tray's Remote Access… opens this page at #remote-access.
+  const [settingsOpen, setSettingsOpen] = useState(0);
+  useEffect(() => {
+    if (window.location.hash !== '#remote-access') return;
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    setSettingsOpen((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    fetchAccess()
+      .then(setAccess)
+      .catch((err: unknown) => {
+        const code = keyProblemOf(err);
+        if (code) setKeyProblem(code);
+      });
+  }, []);
+
   const [state, setState] = useState<State>({
     data: null,
     loading: true,
@@ -254,6 +303,8 @@ export function Dashboard() {
           : null,
       });
     } catch (err) {
+      const code = keyProblemOf(err);
+      if (code) setKeyProblem(code);
       const msg = err instanceof ApiError ? err.message : String(err);
       setState((s) => ({ ...s, loading: false, error: msg }));
     }
@@ -278,7 +329,7 @@ export function Dashboard() {
     if (fresh.length === 0) return;
     const settings = state.data?.pulse_settings?.settings.alerts;
     if (settings && (!settings.enabled || !settings.toast)) return;
-    notifyAlertArrivals(fresh);
+    notifyAlertArrivals(fresh, IS_LOCAL ? undefined : `LLMQuota \u00b7 ${window.location.host}`);
   }, [state.data?.alerts, state.data?.pulse_settings]);
 
   // Re-render every second so "last fetched Xs ago" stays current.
@@ -295,6 +346,10 @@ export function Dashboard() {
   // --- card hamburger actions ------------------------------------------------
   const withMenuBusy = useCallback(
     async <T,>(provider: string, action: () => Promise<T>): Promise<T | undefined> => {
+      if (!canWriteRef.current) {
+        setNotice(READ_ONLY_HINT);
+        return undefined;
+      }
       setMenuBusy(provider);
       try {
         const result = await action();
@@ -351,6 +406,10 @@ export function Dashboard() {
 
   // The header's global menu (refresh rate / graph view / smart quiet).
   const handleGlobalSettings = useCallback(async (patch: PulseSettingsPatch) => {
+    if (!canWriteRef.current) {
+      setNotice(READ_ONLY_HINT);
+      return;
+    }
     setGlobalBusy(true);
     try {
       const view = await updatePulseSettings(patch);
@@ -472,6 +531,8 @@ export function Dashboard() {
           : prev,
       );
     } catch (err) {
+      const code = keyProblemOf(err);
+      if (code) setKeyProblem(code);
       const msg = err instanceof ApiError ? err.message : String(err);
       setState((prev) => ({ ...prev, error: msg }));
     } finally {
@@ -482,7 +543,8 @@ export function Dashboard() {
 
   const schedulerTick = useCallback(() => {
     const data = stateRef.current?.data;
-    if (!data) return;
+    // A refused key stops polling: each try would count as another wrong key.
+    if (!data || keyProblemRef.current) return;
     const now = Date.now();
     const view = data.pulse_settings;
     const defaultSec = view?.settings.refresh_seconds ?? PULSE_REFRESH_DEFAULT;
@@ -640,6 +702,10 @@ export function Dashboard() {
     onChange: (alias) => void handleAliasChange(provider, account, alias),
   });
 
+  if (keyProblem && !IS_LOCAL) {
+    return <KeyPanel code={keyProblem} />;
+  }
+
   if (state.loading && !state.data) {
     return <LoadingScreen />;
   }
@@ -649,8 +715,9 @@ export function Dashboard() {
     onRefresh: () => void handleCardRefresh(provider),
     onHide: () => void handleCardHide(provider),
     onEdit: () => handleCardEdit(provider),
-    // Shipped card JSON is a repo default: no delete, only Hide.
-    ...(cards.find((c) => c.id === provider)?.source === 'user'
+    // Shipped card JSON is a repo default: no delete, only Hide. Adding and
+    // deleting cards happens only on the server's own machine.
+    ...(canManage && cards.find((c) => c.id === provider)?.source === 'user'
       ? { onDelete: () => void handleCardDelete(provider) }
       : {}),
   });
@@ -740,6 +807,11 @@ export function Dashboard() {
             smartQuiet={pulseSettings?.settings.smart_quiet ?? true}
             alerts={pulseSettings?.settings.alerts ?? DEFAULT_ALERTS}
             busy={globalBusy}
+            locked={!canWrite}
+            role={role}
+            access={access && access.local ? access : null}
+            onAccessChange={setAccess}
+            openRequest={settingsOpen}
             onRefreshChange={(seconds) => void handleGlobalSettings({ refresh_seconds: seconds })}
             onViewChange={(seconds) => void handleGlobalSettings({ view_seconds: seconds })}
             onSmartQuietChange={() =>
@@ -779,6 +851,8 @@ export function Dashboard() {
           bucketsByProvider={bucketsByProvider}
           editRequest={editRequest}
           onChanged={handleFullRefresh}
+          canWrite={canWrite}
+          canManage={canManage}
         />
       ) : (
         state.data &&
@@ -965,6 +1039,11 @@ function SettingsMenu({
   smartQuiet,
   alerts,
   busy,
+  locked,
+  role,
+  access,
+  onAccessChange,
+  openRequest,
   onRefreshChange,
   onViewChange,
   onSmartQuietChange,
@@ -989,6 +1068,13 @@ function SettingsMenu({
   smartQuiet: boolean;
   alerts: AlertSettings;
   busy: boolean;
+  /** A read-only link: the server's settings show but can't change. */
+  locked: boolean;
+  role: 'owner' | 'admin' | 'read' | null;
+  /** This machine's remote access, when the page runs on it. */
+  access: Extract<AccessView, { local: true }> | null;
+  onAccessChange: (view: AccessView) => void;
+  openRequest: number;
   onRefreshChange: (seconds: number) => void;
   onViewChange: (seconds: number) => void;
   onSmartQuietChange: (enabled: boolean) => void;
@@ -1002,8 +1088,10 @@ function SettingsMenu({
       icon={<SlidersIcon />}
       width={248}
       buttonClassName={TOOL_BTN}
+      openRequest={openRequest}
     >
       {(close) => {
+        const fieldBusy = busy || locked;
         const sortOptions: { value: SortMode; label: string }[] = [
           { value: 'alpha', label: 'A→Z' },
           { value: 'availability', label: 'Most available' },
@@ -1014,6 +1102,11 @@ function SettingsMenu({
         // Picks apply at once and keep the pane open, like the card's ☰.
         return (
           <div className="space-y-2.5 px-3 py-2">
+            {role === 'admin' && (
+              <p className="text-[10px] leading-snug text-amber-400">Opened with the admin link. {ADMIN_WARNING}</p>
+            )}
+            {role === 'read' && <p className="text-[10px] leading-snug text-zinc-500">{READ_ONLY_HINT}</p>}
+            {access && <RemoteAccessSection access={access} onChange={onAccessChange} />}
             <div className="flex items-center gap-1.5">
               <span className="mr-1 text-zinc-400" title="Theme" aria-label="Theme">
                 <ThemeIcon />
@@ -1064,7 +1157,7 @@ function SettingsMenu({
             )}
             <ChoiceField
               label="Refresh rate"
-              busy={busy}
+              busy={fieldBusy}
               override={refreshSeconds}
               presets={PULSE_REFRESH_OPTIONS}
               format={formatPulseRefresh}
@@ -1074,13 +1167,13 @@ function SettingsMenu({
             <CheckField
               label="Smart quiet (5 min when idle)"
               checked={smartQuiet}
-              busy={busy}
+              busy={fieldBusy}
               title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
               onChange={onSmartQuietChange}
             />
             <ChoiceField
               label="Graph view"
-              busy={busy}
+              busy={fieldBusy}
               override={viewSeconds}
               presets={PULSE_VIEW_OPTIONS}
               format={formatPulseView}
@@ -1089,7 +1182,7 @@ function SettingsMenu({
             />
             <ChoiceField
               label="Alert at"
-              busy={busy}
+              busy={fieldBusy}
               override={alerts.used_pct_threshold}
               presets={ALERT_THRESHOLD_OPTIONS}
               format={(p) => `${p}%`}
@@ -1100,21 +1193,21 @@ function SettingsMenu({
               <CheckField
                 label="Alerts enabled"
                 checked={alerts.enabled}
-                busy={busy}
+                busy={fieldBusy}
                 title="Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."
                 onChange={(v) => onAlertsChange({ enabled: v })}
               />
               <CheckField
                 label="Alert when provider unavailable"
                 checked={alerts.notify_unavailable}
-                busy={busy}
+                busy={fieldBusy}
                 title="Alert when a shown provider has no usable window at all."
                 onChange={(v) => onAlertsChange({ notify_unavailable: v })}
               />
               <CheckField
                 label="System notification"
                 checked={alerts.toast}
-                busy={busy}
+                busy={fieldBusy}
                 title="System notification for new alerts, shown by this dashboard tab through the Web Notification API (Windows routes it to the Action Center). Needs the tab open; the browser asks for permission once."
                 onChange={(v) => {
                   if (v) void ensureNotifyPermission();
@@ -1149,6 +1242,164 @@ function SettingsMenu({
   );
 }
 
+
+/** REMOTE ACCESS (this computer only): the LAN switch, both links, both resets. */
+function RemoteAccessSection({
+  access,
+  onChange,
+}: {
+  access: Extract<AccessView, { local: true }>;
+  onChange: (view: AccessView) => void;
+}) {
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const run = async (action: () => Promise<AccessView>) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      onChange(await action());
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = (text: string) => {
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => setMessage('Copied the link.'))
+      .catch(() => setMessage("Couldn't copy: show the link and copy it from here."));
+  };
+  const reset = (role: 'read' | 'admin') => {
+    const [self, other] = role === 'read' ? ['read-only', 'admin'] : ['admin', 'read-only'];
+    const ok = window.confirm(
+      `Reset the ${self} key?\n\nEvery device using the ${self} link will be disconnected until you give it the new one. ` +
+        `Devices using the ${other} link, and this computer, keep working. This can't be undone.`,
+    );
+    if (ok) void run(() => resetAccessKey(role));
+  };
+  const rows: { role: 'read' | 'admin'; label: string }[] = [
+    { role: 'read', label: 'Read-only link' },
+    { role: 'admin', label: 'Admin link' },
+  ];
+  return (
+    <div className="space-y-1.5 border-b border-surface-700 pb-2.5">
+      <p className="text-[10px] uppercase tracking-wider text-zinc-500">Remote access</p>
+      <CheckField
+        label="Allow LAN connections"
+        checked={access.lan}
+        busy={busy}
+        title="Let other devices on your network use this computer's links"
+        onChange={(v) => void run(() => setLan(v))}
+      />
+      {rows.map(({ role, label }) => {
+        const link = access[role].links[0];
+        return (
+          <div key={role} className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-zinc-300">{label}</span>
+              {link && (
+                <span className="flex gap-1">
+                  <button type="button" className={SMALL_BTN} title="Show the link" onClick={() => setShow((v) => !v)}>
+                    {show ? 'Hide' : 'Show'}
+                  </button>
+                  <button
+                    type="button"
+                    className={SMALL_BTN}
+                    title="Copy the link to paste into another device"
+                    onClick={() => copy(link)}
+                  >
+                    Copy
+                  </button>
+                </span>
+              )}
+            </div>
+            {!link ? (
+              <p className="text-[10px] text-zinc-500">No network address found</p>
+            ) : (
+              show && <p className="break-all font-mono text-[10px] text-zinc-400">{link}</p>
+            )}
+            {role === 'admin' && <p className="text-[10px] leading-snug text-amber-400">{ADMIN_WARNING}</p>}
+          </div>
+        );
+      })}
+      {!access.lan && (
+        <p className="text-[10px] text-zinc-500">LAN connections are off, so other devices can't use these links yet.</p>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        {rows.map(({ role }) => (
+          <button
+            key={role}
+            type="button"
+            disabled={busy || access[role].env}
+            className={`${SMALL_BTN} text-red-300 disabled:opacity-40`}
+            title={
+              access[role].env
+                ? "Set by the environment on this computer, so it can't be reset here"
+                : 'Make a new key: devices using the old link are disconnected'
+            }
+            onClick={() => reset(role)}
+          >
+            {role === 'read' ? 'Reset read-only key…' : 'Reset admin key…'}
+          </button>
+        ))}
+      </div>
+      {message && <p className="text-[10px] text-zinc-400">{message}</p>}
+    </div>
+  );
+}
+
+const SMALL_BTN =
+  'rounded border border-surface-600 px-1.5 py-0.5 text-[11px] text-zinc-300 transition-colors hover:bg-surface-700 hover:text-zinc-100';
+
+/** The whole page when the server turns this page's key away. */
+function KeyPanel({ code }: { code: string }) {
+  const [pasted, setPasted] = useState('');
+  const parsed = pasted.trim() ? parseLink(pasted) : null;
+  const open = () => {
+    if (!parsed?.ok) return;
+    const link = parsed.link;
+    if (linkBaseUrl(link) === `${window.location.protocol}//${window.location.hostname}:${window.location.port || (window.location.protocol === 'https:' ? 443 : 80)}`) {
+      setKey(link.key);
+      window.location.reload();
+    } else {
+      // Another server: open its own page with the link.
+      window.location.assign(formatLink(link));
+    }
+  };
+  return (
+    <div className="min-h-screen flex items-center justify-center px-4">
+      <div className="card max-w-md w-full space-y-3 border-red-500/40 bg-red-500/10">
+        <h1 className="text-sm font-semibold text-red-300">{keyProblemMessage(code)}</h1>
+        {code !== 'lan_off' && code !== 'too_many_attempts' && (
+          <>
+            <textarea
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              placeholder="http://192.168.0.99:8787/#key=..."
+              aria-label="The server's link"
+              rows={2}
+              className="w-full bg-surface-900 border border-surface-700 rounded-md px-2 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
+            />
+            {parsed && !parsed.ok && <p className="text-xs text-red-300">{LINK_ERROR_MESSAGES[parsed.error]}</p>}
+            <button
+              type="button"
+              disabled={!parsed?.ok}
+              onClick={open}
+              className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-surface-950 transition-colors disabled:opacity-40"
+            >
+              Open
+            </button>
+          </>
+        )}
+        {code === 'lan_off' && (
+          <p className="text-xs text-zinc-400">Turn on Allow LAN connections in Settings on the computer that runs llmquota.</p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 const TOOL_BTN =
   'flex h-7 items-center gap-1.5 rounded-md border border-surface-700 bg-surface-800 px-2 text-xs text-zinc-300 transition-colors hover:bg-surface-700 hover:text-zinc-100 disabled:opacity-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-500/60';

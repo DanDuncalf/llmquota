@@ -30,6 +30,8 @@ export function CardList({
   bucketsByProvider,
   editRequest,
   onChanged,
+  canWrite = true,
+  canManage = true,
 }: {
   cards: LoadedCard[];
   errors: CardLoadError[];
@@ -37,6 +39,10 @@ export function CardList({
   /** Open this card in the editor (from the dashboard card menu). */
   editRequest?: { id: string; n: number } | null;
   onChanged: () => Promise<void> | void;
+  /** Another device with a read-only link: no Edit, Hide or Show. */
+  canWrite?: boolean;
+  /** Adding and deleting cards happens only on the server's own machine. */
+  canManage?: boolean;
 }) {
   const [editing, setEditing] = useState<Editing>(null);
   const [busy, setBusy] = useState(false);
@@ -158,16 +164,18 @@ export function CardList({
             aria-label="Filter cards"
             className="w-64 bg-surface-900 border border-surface-700 rounded-md px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
           />
-          <button
-            onClick={() => {
-              setProblems([]);
-              setNotice(null);
-              setEditing({ isNew: true });
-            }}
-            className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-surface-950 transition-colors shrink-0"
-          >
-            + New card
-          </button>
+          {canManage && (
+            <button
+              onClick={() => {
+                setProblems([]);
+                setNotice(null);
+                setEditing({ isNew: true });
+              }}
+              className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-surface-950 transition-colors shrink-0"
+            >
+              + New card
+            </button>
+          )}
         </div>
       </div>
 
@@ -287,6 +295,8 @@ export function CardList({
                 {state}
               </span>
               <span className="flex items-center justify-end gap-2">
+                {canWrite && (
+                <>
                 <button
                   onClick={() => void toggleShown(card)}
                   disabled={busy}
@@ -314,7 +324,9 @@ export function CardList({
                 >
                   Edit
                 </button>
-                {card.source === 'user' && (
+                </>
+                )}
+                {canManage && card.source === 'user' && (
                   <button
                     onClick={() => void remove(card)}
                     disabled={busy}
@@ -330,7 +342,7 @@ export function CardList({
         })}
       </div>
 
-      {orphanIds.length > 0 && (
+      {canManage && orphanIds.length > 0 && (
         <div className="mt-4 card">
           <p className="text-[10px] uppercase tracking-wider text-zinc-500">
             Providers with data but no card

@@ -1062,3 +1062,73 @@ test('logo: at rest the paths are the plain mark; knotted swings back', () => {
   const mid = knotted.slice(Math.floor(knotted.length / 3), Math.floor((knotted.length * 2) / 3));
   assert.ok(Math.min(...mid.map(([x]) => x)) < 9);
 });
+
+// ---------------------------------------------------------------------------
+// Remote access links (src/ui/lib/access.ts): the table shared with rust/core
+// and the C++ client, and the key the page picks out of its address.
+// ---------------------------------------------------------------------------
+import * as linksFs from 'node:fs';
+import {
+  formatLink,
+  isLoopbackHost,
+  keyProblemMessage,
+  normalizeKey,
+  parseLink,
+  takeKeyFromHash,
+} from '../src/ui/lib/access.js';
+
+test('links: the table shared with rust/core and the C++ client', () => {
+  const table = JSON.parse(linksFs.readFileSync(new URL('../rust/vectors/links.json', import.meta.url), 'utf8')) as {
+    cases: { link: string; ok?: Record<string, unknown>; error?: string }[];
+  };
+  assert.ok(table.cases.length >= 20);
+  for (const c of table.cases) {
+    const r = parseLink(c.link);
+    if (c.ok) {
+      assert.ok(r.ok, `${c.link} should parse`);
+      if (!r.ok) continue;
+      const ok = c.ok;
+      assert.equal(r.link.https, ok.https, c.link);
+      assert.equal(r.link.host, ok.host, c.link);
+      assert.equal(r.link.port, ok.port, c.link);
+      assert.equal(r.link.key, ok.key, c.link);
+      assert.equal(r.link.fp, ok.fp, c.link);
+      assert.equal(r.link.name, ok.name, c.link);
+      if (typeof ok.format === 'string') assert.equal(formatLink(r.link), ok.format, c.link);
+      const again = parseLink(formatLink(r.link));
+      assert.ok(again.ok);
+      if (again.ok) assert.deepEqual(again.link, r.link, c.link);
+    } else {
+      assert.equal(r.ok, false, `${c.link} should fail`);
+      if (!r.ok) assert.equal(r.error, c.error, c.link);
+    }
+  }
+});
+
+test('keys: tolerant pasting, never more than 128 bits', () => {
+  assert.equal(normalizeKey('3qz7-k9m2-d4x8-v1r6-t0n5-b2c7-hf'), '3QZ7K9M2D4X8V1R6T0N5B2C7HF');
+  assert.equal(normalizeKey('3QZ7K9M2D4X8VIR6TON5B2C7HF'), '3QZ7K9M2D4X8V1R6T0N5B2C7HF');
+  assert.equal(normalizeKey('8QZ7K9M2D4X8V1R6T0N5B2C7HF'), null);
+  assert.equal(normalizeKey('3QZ7K9M2D4X8V1R6T0N5B2C7H'), null);
+  assert.equal(normalizeKey('3QZ7K9M2D4X8V1R6T0N5B2C7HU'), null);
+});
+
+test('the page takes the key out of its address and keeps the rest', () => {
+  assert.deepEqual(takeKeyFromHash('#key=3qz7k9m2d4x8v1r6t0n5b2c7hf&name=Office'), { key: '3QZ7K9M2D4X8V1R6T0N5B2C7HF', rest: '' });
+  assert.deepEqual(takeKeyFromHash('#remote-access&key=3QZ7K9M2D4X8V1R6T0N5B2C7HF'), {
+    key: '3QZ7K9M2D4X8V1R6T0N5B2C7HF',
+    rest: 'remote-access',
+  });
+  // A bad key still leaves the address bar, but nothing is kept.
+  assert.deepEqual(takeKeyFromHash('#key=nope'), { key: null, rest: '' });
+  assert.equal(takeKeyFromHash('#remote-access'), null);
+  assert.equal(takeKeyFromHash(''), null);
+});
+
+test('loopback pages need no key; refusals read plainly', () => {
+  for (const h of ['localhost', '127.0.0.1', '[::1]']) assert.ok(isLoopbackHost(h));
+  assert.equal(isLoopbackHost('192.168.0.99'), false);
+  assert.match(keyProblemMessage('key_invalid'), /reset/);
+  assert.match(keyProblemMessage('lan_off'), /LAN connections turned off/);
+  assert.match(keyProblemMessage('weird'), /\(weird\)/);
+});

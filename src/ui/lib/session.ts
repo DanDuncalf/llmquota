@@ -8,10 +8,20 @@
 // request goes through the Vite proxy, so it stays same-origin there too.
 // =============================================================================
 
+import { isLoopbackHost } from './access.js';
+
 let sessionPromise: Promise<string> | null = null;
 
-/** Fetch the write token once; every caller shares the same promise. */
+/**
+ * Fetch the write token once; every caller shares the same promise. Only a
+ * page on the server's own machine gets one: another device writes with an
+ * admin key instead, so it never asks.
+ */
 export function getSessionToken(): Promise<string> {
+  if (!sessionPromise && typeof window !== 'undefined' && !isLoopbackHost(window.location.hostname)) {
+    sessionPromise = Promise.reject(new Error('the write token is only for this computer'));
+    sessionPromise.catch(() => undefined);
+  }
   if (!sessionPromise) {
     sessionPromise = fetch('/api/session')
       .then((r) => {
