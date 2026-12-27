@@ -1,8 +1,9 @@
 // =============================================================================
 // Card specification — the data contract for one dashboard card
 // =============================================================================
-// A card is DATA, not code. One JSON file per card (see src/cards/registry.ts)
-// declares everything the dashboard needs to render it:
+// A card is DATA, not code. One JSON file per card in config/cards/ (or a user
+// override in <data>/cards/, loaded by rust/core/src/cards.rs) declares
+// everything the dashboard needs to render it:
 //
 //   identity  → id, label, company, console url, company website, palette, sort order
 //   windows[] → the quota rows the card expects, in display order
@@ -14,7 +15,7 @@
 // window with no measurement renders as UNAVAILABLE instead of disappearing.
 //
 // Runtime rules:
-//   * This module may import zod (server + scraper validate with it).
+//   * This module may import zod (mirrors rust/core/src/cards.rs validation).
 //   * The UI imports TYPES ONLY from here (`import type`), so zod never lands
 //     in the browser bundle.
 // =============================================================================

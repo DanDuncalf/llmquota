@@ -1,5 +1,5 @@
 // =============================================================================
-// Billing / renewal dates — shared by the UI, the text renderer and the agent
+// Billing / renewal dates — used by the web UI (Rust text/CLI port: rust/core)
 // =============================================================================
 // Two sources, one resolver:
 //
@@ -12,7 +12,7 @@
 //
 // Nothing here derives a cadence: monthly/annual/weekly comes from the provider
 // or from the card author, never from a guess. Keep this module dependency-free
-// (no zod, no React) so the browser and the server can both use it.
+// (no zod, no React) so it stays light in the browser bundle.
 // =============================================================================
 
 import type { QuotaRenewal } from '../types/quota.js';

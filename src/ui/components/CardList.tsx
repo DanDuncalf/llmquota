@@ -2,7 +2,7 @@
 // CardList — list / add / edit / remove card specifications
 // =============================================================================
 // Cards are JSON files on disk. This view is a thin manager over
-// GET/PUT/DELETE /api/cards (server-side zod validation in src/cards/spec.ts).
+// GET/PUT/DELETE /api/cards (server-side validation in rust/core/src/cards.rs).
 //
 // Two things are shown besides the cards themselves:
 //   * load errors — files that failed to parse, with their path

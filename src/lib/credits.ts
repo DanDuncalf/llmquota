@@ -1,7 +1,7 @@
 // =============================================================================
 // Banked usage-limit resets
 // =============================================================================
-// Shared by the text renderer and the UI card: merge resets across a card's
+// Used by the UI card (mirrored by the Rust text renderer): merge resets across a card's
 // buckets, dedupe by id, soonest-expiring first.
 // =============================================================================
 

@@ -1,9 +1,8 @@
 // =============================================================================
 // Shared bucket status vocabulary
 // =============================================================================
-// PRIORITY and the bucket status helpers are used by the scraper (enrichment),
-// the lib availability rules, the server, the agent and the UI. They live here
-// so nothing outside the scraper has to import from src/scraper/.
+// PRIORITY and the bucket status helpers are used by the web UI and mirrored
+// in rust/core/src/rules.rs (which the Rust scrapers, server and agent share).
 // =============================================================================
 
 import type { NormalizedQuotaBucket, WasteRiskLevel } from '../types/quota.js';

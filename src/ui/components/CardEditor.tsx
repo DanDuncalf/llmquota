@@ -1,9 +1,9 @@
 // =============================================================================
 // CardEditor — add / edit one card specification
 // =============================================================================
-// A plain form over the card JSON. Validation is server-side (zod in
-// src/cards/spec.ts) so there is exactly one definition of a valid card; this
-// form only shapes input and renders the returned errors.
+// A plain form over the card JSON. Validation happens on the Rust server
+// (rust/core/src/cards.rs, mirrored by src/cards/spec.ts); this form only
+// shapes input and renders the returned errors.
 // =============================================================================
 
 import { useState } from 'react';

@@ -2,9 +2,9 @@
 // Metered-balance selection
 // =============================================================================
 // A metered bucket can carry a USD balance, a credit-unit balance, a spend
-// amount, or a combination. The UI card, the text report and the agent CLI all
-// ask the same question — "what is the one headline number?" — so the
-// precedence lives here once: balance > credits > spend.
+// amount, or a combination. Every surface asks the same question — "what is
+// the one headline number?" — so the web UI's precedence lives here once
+// (mirrored by Rust): balance > credits > spend.
 // =============================================================================
 
 import type { NormalizedQuotaBucket } from '../types/quota.js';

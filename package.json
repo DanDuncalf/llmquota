@@ -1,7 +1,7 @@
 {
   "name": "llmquota",
-  "version": "0.14.2",
-  "description": "LLMQuota \u2014 local LLM quota dashboard for multi-LLM fleets: rolling windows, weekly caps, and metered balances with a real-time Waste Risk Score.",
+  "version": "0.14.3",
+  "description": "LLMQuota — local LLM quota dashboard for multi-LLM fleets: rolling windows, weekly caps, and metered balances with a real-time Waste Risk Score.",
   "private": true,
   "type": "module",
   "scripts": {

@@ -189,7 +189,8 @@ The HTTP endpoints behind this are listed in [`api.md`](api.md#card-api).
 llmquota cards check    # schema + duplicate window ids + state.json cross-check
 ```
 
-Card JSON is validated with zod at load time, not by `tsc`. One bad file must
+Card JSON is validated at load time by the Rust zod-compatible validator
+(`rust/core/src/cards.rs`, `rust/core/src/zod.rs`), not by `tsc`. One bad file must
 never take the dashboard down: the loader reports `{file, message}` in
 `GET /api/cards` and `/api/health`, and keeps the previous good version of that
 card. A filename/id mismatch is also reported. Run `llmquota cards check` before
