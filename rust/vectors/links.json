@@ -1,0 +1,218 @@
+{
+  "about": "Connection links: Rust core::link and the C++ client both run this table.",
+  "cases": [
+    {
+      "link": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+        "format": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "http://192.168.0.99/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "http://192.168.0.99:9000#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 9000,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "  HTTP://Office.local:8787/#key=3qz7k9m2d4x8v1r6t0n5b2c7hf  ",
+      "ok": {
+        "https": false,
+        "host": "office.local",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "http://[fe80::1]:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "ok": {
+        "https": false,
+        "host": "[fe80::1]",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "http://[2001:DB8::5]/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "ok": {
+        "https": false,
+        "host": "[2001:db8::5]",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "http://office.tailnet.ts.net:8787/#key=3QZ7-K9M2-D4X8-V1R6-T0N5-B2C7-HF",
+      "ok": {
+        "https": false,
+        "host": "office.tailnet.ts.net",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8VIR6TON5B2C7HF",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&name=Dan%27s%20desktop",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+        "name": "Dan's desktop",
+        "format": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&name=Dan%27s%20desktop"
+      }
+    },
+    {
+      "link": "http://192.168.0.99:8787/#name=Office&key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&future=1",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+        "name": "Office"
+      }
+    },
+    {
+      "link": "https://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&fp=0ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGHJKMNPQRSTVW",
+      "ok": {
+        "https": true,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+        "fp": "0ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGHJKMNPQRSTVW",
+        "format": "https://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&fp=0ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGHJKMNPQRSTVW"
+      }
+    },
+    {
+      "link": "https://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&fp=0abcdefghjkmnpqrstvwxyz0123456789abcdefghjkmnpqrstvw",
+      "ok": {
+        "https": true,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+        "fp": "0ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGHJKMNPQRSTVW"
+      }
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&fp=0ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGHJKMNPQRSTVW",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "\"http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF\"",
+      "ok": {
+        "https": false,
+        "host": "192.168.0.99",
+        "port": 8787,
+        "key": "3QZ7K9M2D4X8V1R6T0N5B2C7HF"
+      }
+    },
+    {
+      "link": "192.168.0.99:8787/key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "no_scheme"
+    },
+    {
+      "link": "192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "no_scheme"
+    },
+    {
+      "link": "ftp://192.168.0.99/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://192.168.0.99:8787/key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://192.168.0.99:8787/?key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://user@192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://192.168.0.99:0/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://192.168.0.99:70000/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://192.168.0.99:/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://999.1.1.1/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://[fe80::1%25eth0]/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://bad_host/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "not_a_link"
+    },
+    {
+      "link": "http://192.168.0.99:8787/",
+      "error": "no_key"
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=",
+      "error": "no_key"
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5",
+      "error": "short_key"
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HU",
+      "error": "bad_key"
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=8QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "bad_key"
+    },
+    {
+      "link": "http://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HFX",
+      "error": "bad_key"
+    },
+    {
+      "link": "https://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF",
+      "error": "no_fingerprint"
+    },
+    {
+      "link": "https://192.168.0.99:8787/#key=3QZ7K9M2D4X8V1R6T0N5B2C7HF&fp=ABC",
+      "error": "not_a_link"
+    }
+  ]
+}
