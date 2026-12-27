@@ -14,6 +14,9 @@ pub struct UiPrefs {
     pub theme: String,
     /// Leave cards with no usable window out of the dashboard.
     pub hide_unavailable: bool,
+    /// Keep the window above others: "list" (in the small list, default),
+    /// "always" or "off".
+    pub on_top: String,
 }
 
 impl Default for UiPrefs {
@@ -24,6 +27,7 @@ impl Default for UiPrefs {
             layout: "list".to_string(),
             theme: "system".to_string(),
             hide_unavailable: false,
+            on_top: "list".to_string(),
         }
     }
 }
@@ -31,6 +35,15 @@ impl Default for UiPrefs {
 impl UiPrefs {
     pub fn list_layout(&self) -> bool {
         self.layout != "cards"
+    }
+
+    /// Whether the window should float above others right now.
+    pub fn on_top_now(&self) -> bool {
+        match self.on_top.as_str() {
+            "always" => true,
+            "off" => false,
+            _ => self.list_layout(),
+        }
     }
 }
 
@@ -56,6 +69,7 @@ pub fn load(path: &Path) -> UiPrefs {
     prefs.sort_mode = normalize_sort_mode(&prefs.sort_mode, !prefs.custom_order.is_empty());
     prefs.layout = normalize_choice(&prefs.layout, &["list", "cards"]);
     prefs.theme = normalize_choice(&prefs.theme, &["system", "light", "dark"]);
+    prefs.on_top = normalize_choice(&prefs.on_top, &["list", "always", "off"]);
     prefs
 }
 
@@ -106,6 +120,7 @@ mod tests {
             layout: "cards".into(),
             theme: "light".into(),
             hide_unavailable: true,
+            on_top: "always".into(),
         };
         save(&path, &saved).expect("save succeeds");
         assert_eq!(load(&path), saved);
@@ -127,6 +142,12 @@ mod tests {
         let old = load(&path);
         assert!(old.list_layout());
         assert_eq!(old.theme, "system");
+        // Always on top defaults to on in the small list only.
+        assert_eq!(old.on_top, "list");
+        assert!(old.on_top_now());
+        assert!(!UiPrefs { layout: "cards".into(), ..UiPrefs::default() }.on_top_now());
+        assert!(UiPrefs { layout: "cards".into(), on_top: "always".into(), ..UiPrefs::default() }.on_top_now());
+        assert!(!UiPrefs { on_top: "off".into(), ..UiPrefs::default() }.on_top_now());
 
         let _ = fs::remove_dir_all(&dir);
     }

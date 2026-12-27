@@ -22,7 +22,8 @@ ImGui client.
   - One-line toolbar: Threadbull logo link, the list/cards **expand** button,
     **Settings** (gear: order `A→Z` / `Most available` / `Most
     underutilized` / `Use it or lose it` / `Custom order`, Hide unavailable
-    cards, Theme, global refresh, graph view, smart quiet and alerts, Reload
+    cards, Theme, Always on top, global refresh, graph view and alert (each
+    with a Custom… number box), smart quiet and alerts, Reload
     data, version and fetch age) and **Cards**, which the Cards view swaps
     for **Dashboard**.
   - The compact list (default): one row per card with the provider's logo
@@ -70,7 +71,9 @@ ImGui client.
   `<repo_root>/data/`, as before; `llmquotad --print-data-dir` shows it;
   gitignored, written
   atomically). Persists `custom_order`, `sort_mode`, `layout` (`list` or
-  `cards`), `theme` (`system`, `light`, `dark`) and `hide_unavailable` across
+  `cards`), `theme` (`system`, `light`, `dark`), `hide_unavailable` and
+  `on_top` (`list`, the default: above other windows in the compact list;
+  `always`; `off`) across
   restarts (falling back to `alpha` if `sort_mode` is `custom` with an empty
   `custom_order`).
 

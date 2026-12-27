@@ -70,6 +70,7 @@ pub enum SettingsAction {
     Sort(String),
     HideUnavailable(bool),
     Theme(String),
+    OnTop(String),
     Reload,
 }
 
@@ -79,6 +80,8 @@ pub struct LocalSettings<'a> {
     pub has_custom_order: bool,
     pub hide_unavailable: bool,
     pub theme: &'a str,
+    /// "list", "always" or "off".
+    pub on_top: &'a str,
     /// Version, data source and fetch age, shown at the bottom.
     pub footer: Vec<String>,
 }
@@ -91,6 +94,11 @@ const SORT_OPTIONS: [(&str, &str, &str); 5] = [
     ("custom", "Custom order", "Your drag-and-drop order"),
 ];
 const THEME_OPTIONS: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("dark", "Dark")];
+const ON_TOP_OPTIONS: [(&str, &str, &str); 3] = [
+    ("list", "In the small list", "Keep the window above others while it shows the compact list"),
+    ("always", "Always", "Keep the window above others in every view"),
+    ("off", "Off", "A normal window"),
+];
 
 /// The toolbar's Settings (gear) button and its menu.
 pub fn settings_menu(
@@ -170,13 +178,15 @@ pub fn settings_menu(
         }
 
         menu_divider(ui);
-        menu_section(ui, "GLOBAL REFRESH");
-        if let Some(custom) = custom_option(settings.refresh_seconds, &PULSE_REFRESH_OPTIONS) {
-            let label = format!("{} (settings.json)", format_pulse_refresh(custom));
-            if menu_option(ui, &label, true, true, busy, Some("Refresh rate set in data/settings.json")) {
-                cmd = Some(Command::PutSettings(json!({ "refresh_seconds": custom })));
+        menu_section(ui, "ALWAYS ON TOP");
+        for (value, label, tip) in ON_TOP_OPTIONS {
+            if menu_option(ui, label, local.on_top == value, true, false, Some(tip)) {
+                action = Some(SettingsAction::OnTop(value.to_string()));
             }
         }
+
+        menu_divider(ui);
+        menu_section(ui, "GLOBAL REFRESH");
         for &seconds in &PULSE_REFRESH_OPTIONS {
             let active = settings.refresh_seconds == seconds;
             let label = format_pulse_refresh(seconds);
@@ -184,21 +194,23 @@ pub fn settings_menu(
                 cmd = Some(Command::PutSettings(json!({ "refresh_seconds": seconds })));
             }
         }
+        let fmt_refresh = |v: i64| format_pulse_refresh(v);
+        if let Some(v) = custom_menu_row(ui, popup_id.with("custom_refresh"), settings.refresh_seconds, &PULSE_REFRESH_OPTIONS, &fmt_refresh, &CUSTOM_SPECS[0], busy) {
+            cmd = Some(Command::PutSettings(json!({ "refresh_seconds": v })));
+        }
 
         menu_divider(ui);
         menu_section(ui, "GLOBAL GRAPH VIEW");
-        if let Some(custom) = custom_option(settings.view_seconds, &PULSE_VIEW_OPTIONS) {
-            let label = format!("{} (settings.json)", format_pulse_view(custom));
-            if menu_option(ui, &label, true, true, busy, Some("Graph view set in data/settings.json")) {
-                cmd = Some(Command::PutSettings(json!({ "view_seconds": custom })));
-            }
-        }
         for &seconds in &PULSE_VIEW_OPTIONS {
             let active = settings.view_seconds == seconds;
             let label = format_pulse_view(seconds);
             if menu_option(ui, &label, active, true, busy, None) {
                 cmd = Some(Command::PutSettings(json!({ "view_seconds": seconds })));
             }
+        }
+        let fmt_view = |v: i64| format_pulse_view(v);
+        if let Some(v) = custom_menu_row(ui, popup_id.with("custom_view"), settings.view_seconds, &PULSE_VIEW_OPTIONS, &fmt_view, &CUSTOM_SPECS[1], busy) {
+            cmd = Some(Command::PutSettings(json!({ "view_seconds": v })));
         }
 
         menu_divider(ui);
@@ -226,18 +238,16 @@ pub fn settings_menu(
         }
 
         menu_section(ui, "ALERT AT USED %");
-        if let Some(custom) = custom_option(alerts.used_pct_threshold, &ALERT_THRESHOLD_OPTIONS) {
-            let label = format!("{custom}% (settings.json)");
-            if menu_option(ui, &label, true, true, busy, Some("Alert threshold set in data/settings.json")) {
-                cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": custom } })));
-            }
-        }
         for &pct in &ALERT_THRESHOLD_OPTIONS {
             let active = alerts.used_pct_threshold == pct;
             let label = format!("{pct}%");
             if menu_option(ui, &label, active, true, busy, None) {
                 cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": pct } })));
             }
+        }
+        let fmt_pct = |v: i64| format!("{v}%");
+        if let Some(v) = custom_menu_row(ui, popup_id.with("custom_alert"), alerts.used_pct_threshold, &ALERT_THRESHOLD_OPTIONS, &fmt_pct, &CUSTOM_SPECS[2], busy) {
+            cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": v } })));
         }
 
         if menu_option(
@@ -436,6 +446,57 @@ fn choice_field(
             }
         });
     }
+    pick
+}
+
+/// A Custom… row for the Settings menu: checked when the value is none of the
+/// presets; pressing it opens a number box under it, which applies on Enter
+/// or when it loses focus.
+#[allow(clippy::too_many_arguments)]
+fn custom_menu_row(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    value: i64,
+    presets: &[i64],
+    format: &dyn Fn(i64) -> String,
+    spec: &CustomSpec,
+    busy: bool,
+) -> Option<i64> {
+    let active = !presets.contains(&value);
+    let label = if active { format!("Custom ({})", format(value)) } else { "Custom…".to_string() };
+    let mut state: (bool, String, bool) = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let mut pick = None;
+    if menu_option(ui, &label, active, true, busy, Some("Type a value within its limits")) {
+        state.0 = !state.0;
+        state.1 = (value / spec.per_unit).to_string();
+        state.2 = true;
+    }
+    if state.0 {
+        ui.horizontal(|ui| {
+            ui.add_space(12.0);
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let ok = parse_custom(&state.1, spec).is_some() || state.1.is_empty();
+            let r = ui.add_enabled(
+                !busy,
+                egui::TextEdit::singleline(&mut state.1)
+                    .desired_width(64.0)
+                    .font(egui::FontId::proportional(12.0))
+                    .text_color(if ok { ZINC_100() } else { palette::rgb(0xF8, 0x71, 0x71) }),
+            );
+            if state.2 {
+                r.request_focus();
+                state.2 = false;
+            }
+            ui.label(egui::RichText::new(format!("{} ({}–{})", spec.unit, spec.min, spec.max)).size(10.5).color(ZINC_500()));
+            if r.lost_focus() {
+                if let Some(v) = parse_custom(&state.1, spec).filter(|&v| v != value) {
+                    pick = Some(v);
+                }
+            }
+        });
+        ui.add_space(4.0);
+    }
+    ui.data_mut(|d| d.insert_temp(id, state));
     pick
 }
 
@@ -936,10 +997,6 @@ fn menu_footer(ui: &mut egui::Ui, text: &str) {
     }
 }
 
-fn custom_option(current: i64, options: &[i64]) -> Option<i64> {
-    (!options.contains(&current)).then_some(current)
-}
-
 fn card_refresh_state(provider: &str, pulse: &PulseSettingsView) -> (i64, Option<i64>, i64, bool) {
     let global = pulse.settings.refresh_seconds;
     let override_s = pulse.settings.cards.get(provider).copied().flatten();
@@ -1026,8 +1083,6 @@ mod tests {
         );
 
         assert_eq!(card_refresh_state("claude", &pulse), (20, Some(45), 300, true));
-        assert_eq!(custom_option(45, &PULSE_REFRESH_OPTIONS), Some(45));
-        assert_eq!(custom_option(60, &PULSE_REFRESH_OPTIONS), None);
         assert_eq!(card_refresh_state("openai", &pulse), (20, None, 20, false));
         assert_eq!(card_refresh_state("missing", &pulse), (20, None, 20, false));
     }

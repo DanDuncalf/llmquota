@@ -366,6 +366,8 @@ pub struct LlmQuotaApp {
     hover_card_rect: Option<egui::Rect>,
     /// The theme last applied (None until the first frame).
     light: Option<bool>,
+    /// The window level last sent (None until the first frame).
+    on_top: Option<bool>,
 }
 
 impl LlmQuotaApp {
@@ -396,6 +398,7 @@ impl LlmQuotaApp {
             hover_left_at: None,
             hover_card_rect: None,
             light: None,
+            on_top: None,
         }
     }
 
@@ -599,6 +602,7 @@ impl LlmQuotaApp {
                     has_custom_order: !self.prefs.custom_order.is_empty(),
                     hide_unavailable: self.prefs.hide_unavailable,
                     theme: &self.prefs.theme,
+                    on_top: &self.prefs.on_top,
                     footer,
                 };
                 action = settings_menu::settings_menu(ui, pulse_view, self.settings_pending, &local);
@@ -642,6 +646,10 @@ impl LlmQuotaApp {
                 self.prefs.theme = t;
                 self.save_prefs();
             }
+            Some(SettingsAction::OnTop(v)) => {
+                self.prefs.on_top = v;
+                self.save_prefs();
+            }
             Some(SettingsAction::Reload) if self.send_command(Command::FetchNow) => {
                 self.refreshing = true;
             }
@@ -651,6 +659,17 @@ impl LlmQuotaApp {
     }
 
     /// Follow the Theme setting (System asks the OS through egui).
+    /// Float above other windows per the Always on top setting (on in the
+    /// small list by default); sent only when it changes.
+    fn apply_on_top(&mut self, ctx: &egui::Context) {
+        let on = self.prefs.on_top_now();
+        if self.on_top != Some(on) {
+            self.on_top = Some(on);
+            let level = if on { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+            ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
+        }
+    }
+
     fn apply_theme(&mut self, ctx: &egui::Context) {
         let light = match self.prefs.theme.as_str() {
             "light" => true,
@@ -1538,6 +1557,7 @@ impl eframe::App for LlmQuotaApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events();
         self.apply_theme(ctx);
+        self.apply_on_top(ctx);
         ctx.request_repaint_after(Duration::from_millis(500));
 
         egui::CentralPanel::default()
