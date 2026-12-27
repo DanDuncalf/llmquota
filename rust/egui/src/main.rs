@@ -52,11 +52,14 @@ fn attach_parent_console_if_needed() {
 struct Args {
     daemon: Option<String>,
     base: String,
+    /// `--base-url` was given: use it as is, never endpoint.json.
+    base_given: bool,
 }
 
 fn parse_args() -> Args {
     let mut daemon: Option<String> = std::env::var("LLMQUOTAD").ok().filter(|s| !s.trim().is_empty());
     let mut base = String::from("http://127.0.0.1:8787");
+    let mut base_given = false;
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -64,6 +67,7 @@ fn parse_args() -> Args {
             "--base-url" => {
                 if let Some(v) = it.next() {
                     base = v;
+                    base_given = true;
                 }
             }
             "--help" | "-h" => {
@@ -79,7 +83,7 @@ fn parse_args() -> Args {
             _ => {}
         }
     }
-    Args { daemon, base }
+    Args { daemon, base, base_given }
 }
 
 fn main() -> eframe::Result<()> {
@@ -106,9 +110,17 @@ fn main() -> eframe::Result<()> {
 
     // Preferences live in the daemon's data folder, resolved the same way
     // (in a checkout that is <repo>/data, where they were before).
-    let prefs_path = Some(llmquota_core::paths::Layout::current().data.join("native-egui-ui.json"));
+    let data = llmquota_core::paths::Layout::current().data;
+    let prefs_path = Some(data.join("native-egui-ui.json"));
     let has_local = daemon.is_some();
-    let handle = spawn_worker(base_url.clone(), daemon, daemon_error);
+    // With no --base-url, find the local daemon's port in endpoint.json.
+    let (base_url, follow) = if args.base_given {
+        (base_url, None)
+    } else {
+        let port = llmquota_platform::local_port(&data);
+        (llmquota_egui::client::with_port(&base_url, port), Some(data))
+    };
+    let handle = spawn_worker(base_url.clone(), daemon, daemon_error, follow);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]),
         ..Default::default()

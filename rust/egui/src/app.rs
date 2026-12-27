@@ -392,6 +392,8 @@ pub struct LlmQuotaApp {
     /// The Servers and Remote access dialogs (from Settings).
     servers_open: bool,
     access_open: bool,
+    /// The port dialog: (wanted port, port in use now, the box's text).
+    port_prompt: Option<(u16, u16, String)>,
     dialog: Option<servers_ui::ServerDialog>,
     confirm: Option<servers_ui::Confirm>,
     title: String,
@@ -448,6 +450,7 @@ impl LlmQuotaApp {
             show_links: false,
             servers_open: false,
             access_open: false,
+            port_prompt: None,
             dialog: None,
             confirm: None,
             title: String::new(),
@@ -624,6 +627,33 @@ impl LlmQuotaApp {
                 self.handle_server_action(ctx, a);
             }
         }
+        if let Some((wanted, port, text)) = &mut self.port_prompt {
+            let (wanted, port) = (*wanted, *port);
+            let mut ok = false;
+            settings_menu::show_dialog(ctx, "Port in use", 300.0, |ui| {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "Another program is using port {wanted}, so llmquota is using port {port}. It will keep this port from now on, so links you share keep working. You can change it here."
+                    ))
+                    .size(12.0),
+                );
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label("Port");
+                    let valid = text.trim().parse::<i64>().ok().and_then(llmquota_core::port::valid_choice).is_some();
+                    let r = ui.add(egui::TextEdit::singleline(text).desired_width(70.0).text_color(if valid { ui.visuals().text_color() } else { egui::Color32::from_rgb(0xF8, 0x71, 0x71) }));
+                    ok |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                });
+                ui.add_space(6.0);
+                ok |= ui.button("OK").clicked();
+            });
+            if ok {
+                if let Some(n) = text.trim().parse::<i64>().ok().and_then(llmquota_core::port::valid_choice) {
+                    let _ = self.handle.tx.send(Command::SetPort(n));
+                    self.port_prompt = None;
+                }
+            }
+        }
         if let Some(d) = &mut self.dialog {
             match d.show(ctx, &self.prefs) {
                 servers_ui::DialogOutcome::Open => {}
@@ -777,6 +807,14 @@ impl LlmQuotaApp {
                     }
                 }
                 WorkerEvent::Access(v) => self.access = Some(v),
+                WorkerEvent::LocalBase(base) => {
+                    self.local_base = base;
+                    if self.prefs.active().is_none() {
+                        self.logos = LogoFetcher::for_server(self.local_base.clone(), None, None);
+                        self.logo_tex.clear();
+                    }
+                }
+                WorkerEvent::PortPrompt { wanted, port } => self.port_prompt = Some((wanted, port, port.to_string())),
                 WorkerEvent::ActionDone { card_id, message } => {
                     match card_id {
                         Some(id) => {

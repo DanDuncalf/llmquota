@@ -85,6 +85,8 @@ pub enum Command {
     /// HTTPS for other devices (this machine only).
     SetTls(bool),
     ResetKey(String),
+    /// The port dialog's OK: keep this port, or move the daemon to it.
+    SetPort(u16),
 }
 
 /// Which llmquota server the worker talks to. Only the local one may be
@@ -129,6 +131,11 @@ pub enum WorkerEvent {
     Remote { role: Option<String>, problem: Option<String> },
     /// `GET /api/access` on this machine (keys, links, LAN switch).
     Access(serde_json::Value),
+    /// The daemon on this machine moved port (from `endpoint.json`).
+    LocalBase(String),
+    /// The daemon rolled off `wanted` (another program holds it) onto `port`,
+    /// and this client is the one to show the port dialog.
+    PortPrompt { wanted: u16, port: u16 },
 }
 
 pub struct WorkerHandle {
@@ -136,10 +143,12 @@ pub struct WorkerHandle {
     pub rx: mpsc::Receiver<WorkerEvent>,
 }
 
-pub fn spawn_worker(base_url: String, daemon: Option<PathBuf>, daemon_error: Option<String>) -> WorkerHandle {
+/// `follow`: the daemon's data folder, whose `endpoint.json` says which port
+/// the local daemon serves on (None when `--base-url` fixed the address).
+pub fn spawn_worker(base_url: String, daemon: Option<PathBuf>, daemon_error: Option<String>, follow: Option<PathBuf>) -> WorkerHandle {
     let (cmd_tx, cmd_rx) = mpsc::channel::<Command>();
     let (ev_tx, ev_rx) = mpsc::channel::<WorkerEvent>();
-    thread::spawn(move || run_loop(base_url, daemon, daemon_error, cmd_rx, ev_tx));
+    thread::spawn(move || run_loop(base_url, daemon, daemon_error, follow, cmd_rx, ev_tx));
     WorkerHandle { tx: cmd_tx, rx: ev_rx }
 }
 
@@ -342,10 +351,21 @@ fn refusal_code(status: u16, body: &str) -> Option<String> {
     v.get("error").and_then(|e| e.as_str()).map(str::to_owned).or_else(|| Some(format!("HTTP {status}")))
 }
 
+/// `base` with its port replaced (`http://127.0.0.1:8787` → `:8788`).
+pub fn with_port(base: &str, port: u16) -> String {
+    let (scheme, rest) = base.split_once("://").unwrap_or(("http", base));
+    let host = match rest.rfind(':') {
+        Some(i) if !rest[i..].contains(']') => &rest[..i],
+        _ => rest,
+    };
+    format!("{scheme}://{host}:{port}")
+}
+
 fn run_loop(
     mut base_url: String,
     daemon: Option<PathBuf>,
     daemon_error: Option<String>,
+    follow: Option<PathBuf>,
     cmd_rx: mpsc::Receiver<Command>,
     ev_tx: mpsc::Sender<WorkerEvent>,
 ) {
@@ -359,6 +379,7 @@ fn run_loop(
     let mut next_poll = Instant::now();
     let mut last_status: Option<String> = None;
     let mut pending_actions: Vec<(Option<String>, String)> = Vec::new();
+    let mut port_checked = false;
 
     loop {
         let wait = next_poll
@@ -429,6 +450,20 @@ fn run_loop(
                                 return;
                             }
                         }
+                        Command::SetPort(port) => {
+                            let body = format!(r#"{{"port":{port}}}"#);
+                            let msg = match call_with_token_retry(&refresh_agent, &base_url, &mut token, "PUT", "/api/access", &body) {
+                                Ok((200, _)) if base_url.ends_with(&format!(":{port}")) => format!("Keeping port {port}"),
+                                Ok((200, _)) => format!("llmquota now uses port {port}"),
+                                Ok((409, _)) => format!("Port {port} is in use by another program"),
+                                Ok((code, retry)) => format_write_result("Port", "Port saved", code, retry.as_deref()),
+                                Err(m) => format!("Port: {m}"),
+                            };
+                            next_poll = Instant::now() + Duration::from_millis(1500);
+                            if ev_tx.send(WorkerEvent::ActionDone { card_id: None, message: msg }).is_err() {
+                                return;
+                            }
+                        }
                         Command::RefreshCard(id) => {
                             let msg = do_refresh_card(&refresh_agent, &base_url, &mut token, &id);
                             if ev_tx
@@ -476,6 +511,20 @@ fn run_loop(
         if Instant::now() < next_poll {
             continue;
         }
+        // The local daemon says in endpoint.json which port it serves on.
+        if let (Some(dir), None) = (&follow, &key) {
+            if let Some(p) = llmquota_platform::endpoint_port(dir) {
+                let moved = with_port(&base_url, p);
+                if moved != base_url {
+                    base_url = moved;
+                    token = None;
+                    last_status = None;
+                    if ev_tx.send(WorkerEvent::LocalBase(base_url.clone())).is_err() {
+                        return;
+                    }
+                }
+            }
+        }
 
         let (code, body) = get_keyed(&agent, &format!("{base_url}/api/quota-state?format=json"), key.as_deref());
         if let Some(problem) = key.as_ref().and(refusal_code(code, &body)) {
@@ -504,6 +553,19 @@ fn run_loop(
                 first_spawn_ms = None;
                 if ev_tx.send(WorkerEvent::Snapshot(Box::new(d))).is_err() {
                     return;
+                }
+                // Once per run: did the local daemon roll off a busy port?
+                if key.is_none() && !port_checked {
+                    port_checked = true;
+                    let (c, b) = get_text(&agent, &format!("{base_url}/api/access?claim=1"));
+                    if let (200, Ok(v)) = (c, serde_json::from_str::<serde_json::Value>(&b)) {
+                        let num = |k: &str| v[k].as_u64().and_then(|p| u16::try_from(p).ok());
+                        if let (true, Some(wanted), Some(port)) = (v["port_prompt"] == true, num("port_wanted"), num("port")) {
+                            if ev_tx.send(WorkerEvent::PortPrompt { wanted, port }).is_err() {
+                                return;
+                            }
+                        }
+                    }
                 }
                 if !send_status(&ev_tx, &mut last_status, format!("Connected ({base_url})"), true) {
                     return;
@@ -553,9 +615,9 @@ fn run_loop(
                         .map(|t| now_ms().saturating_sub(t) > 45_000)
                         .unwrap_or(false);
                     if long_wait {
-                        "Service did not answer on :8787 after 45s - check llmquotad.log in the data folder (port may be occupied)".into()
+                        format!("Service did not answer on {base_url} after 45s - check llmquotad.log in the data folder")
                     } else {
-                        "Waiting for llmquota API on 127.0.0.1:8787 ...".into()
+                        format!("Waiting for llmquota API on {base_url} ...")
                     }
                 };
                 if !send_status(&ev_tx, &mut last_status, text, false) {
@@ -577,6 +639,14 @@ fn run_loop(
 mod tests {
     use super::*;
     use crate::model::fixture_json;
+
+    #[test]
+    fn with_port_swaps_only_the_port() {
+        assert_eq!(with_port("http://127.0.0.1:8787", 8788), "http://127.0.0.1:8788");
+        assert_eq!(with_port("http://localhost", 9000), "http://localhost:9000");
+        assert_eq!(with_port("http://[::1]:8787", 8790), "http://[::1]:8790");
+        assert_eq!(with_port("http://[::1]", 8790), "http://[::1]:8790");
+    }
 
     #[test]
     fn classify_quota_response_handles_all_states() {
@@ -638,7 +708,7 @@ mod tests {
     #[test]
     fn offline_worker_emits_status_without_root_and_stops_on_drop() {
         // Port 1 on loopback refuses TCP immediately; daemon None guarantees 0 process spawns.
-        let handle = spawn_worker("http://127.0.0.1:1".into(), None, Some("no root configured".into()));
+        let handle = spawn_worker("http://127.0.0.1:1".into(), None, Some("no root configured".into()), None);
         let mut got_status = false;
         let deadline = Instant::now() + Duration::from_secs(4);
         while Instant::now() < deadline {
@@ -878,7 +948,7 @@ mod tests {
             _ => (404, "Not Found", "", "{}".to_string()),
         });
 
-        let handle = spawn_worker(srv.base_url.clone(), None, None);
+        let handle = spawn_worker(srv.base_url.clone(), None, None, None);
 
         // Wait for initial Snapshot + Connected status
         recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Snapshot(_)));
@@ -1009,7 +1079,7 @@ mod tests {
             _ => (404, "Not Found", "", "{}".to_string()),
         });
 
-        let handle = spawn_worker(srv.base_url.clone(), None, None);
+        let handle = spawn_worker(srv.base_url.clone(), None, None, None);
         recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Snapshot(_)));
 
         handle
@@ -1067,7 +1137,7 @@ mod tests {
             _ => (404, "Not Found", "", "{}".to_string()),
         });
 
-        let handle = spawn_worker(srv.base_url.clone(), None, None);
+        let handle = spawn_worker(srv.base_url.clone(), None, None, None);
         recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Snapshot(_)));
 
         // Succeeding write whose follow-up snapshot attempt gets 503 still emits Status then ActionDone.
@@ -1142,7 +1212,7 @@ mod tests {
             ("PUT", "/api/settings") => (200, "OK", "", "{\"ok\":true}".to_string()),
             _ => (404, "Not Found", "", "{}".to_string()),
         });
-        let handle = spawn_worker("http://127.0.0.1:1".into(), None, Some("no daemon".into()));
+        let handle = spawn_worker("http://127.0.0.1:1".into(), None, Some("no daemon".into()), None);
         handle.tx.send(Command::SetTarget(Target { base: srv.base_url.clone(), key: Some("KEY1".into()), fp: None })).unwrap();
         match recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Remote { .. })) {
             WorkerEvent::Remote { role, problem } => assert_eq!((role, problem.as_deref()), (None, Some("key_invalid"))),
