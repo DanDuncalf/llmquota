@@ -84,6 +84,9 @@ pub struct CardView<'a> {
     pub drop_target: bool,
     /// The account's display name (settings `account_aliases`), if any.
     pub alias: Option<&'a str>,
+    /// The company / open console line (the small list's row logo opens the
+    /// console instead, so its hover card leaves it out).
+    pub footer: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1724,7 +1727,7 @@ pub fn draw_card(
 
         let inner_rect = card_rect.shrink(pad);
         let footer_rect = Rect::from_min_max(
-            Pos2::new(inner_rect.left(), (inner_rect.bottom() - FOOTER_HEIGHT).max(inner_rect.top())),
+            Pos2::new(inner_rect.left(), (inner_rect.bottom() - if view.footer { FOOTER_HEIGHT } else { 0.0 }).max(inner_rect.top())),
             inner_rect.right_bottom(),
         );
         let top_rect = Rect::from_min_max(
@@ -1933,7 +1936,7 @@ pub fn draw_card(
                 .max_rect(footer_rect)
                 .layout(Layout::top_down(Align::Min)),
         );
-        let mut no_drag_rects = draw_footer(&mut footer_ui, footer_rect, &view);
+        let mut no_drag_rects = if view.footer { draw_footer(&mut footer_ui, footer_rect, &view) } else { Vec::new() };
         if actual_ctrl_rect.width() > 0.0 && actual_ctrl_rect.height() > 0.0 {
             no_drag_rects.push(actual_ctrl_rect);
         }
@@ -2118,6 +2121,7 @@ mod tests {
                     dragging: false,
                     drop_target: false,
                     alias: None,
+                    footer: true,
                 };
                 let resp = draw_card(ui, view, &mut catalog_open, |ui| {
                     let _ = ui.allocate_exact_size(egui::vec2(72.0, 20.0), Sense::click());

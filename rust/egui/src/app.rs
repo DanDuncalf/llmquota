@@ -364,6 +364,15 @@ pub struct LlmQuotaApp {
     hover: Option<(String, egui::Rect)>,
     hover_left_at: Option<Instant>,
     hover_card_rect: Option<egui::Rect>,
+    logo_anim: theme::LogoAnimator,
+    overlay_hovered: bool,
+    overlay_menu_open: bool,
+    /// The view the window was last sized for, the small list's locked
+    /// height, and the window's last inner size (points).
+    was_small: Option<bool>,
+    locked_h: Option<f32>,
+    small_width: Option<f32>,
+    last_inner: Option<egui::Vec2>,
     /// The theme last applied (None until the first frame).
     light: Option<bool>,
     /// The window level last sent (None until the first frame).
@@ -397,6 +406,13 @@ impl LlmQuotaApp {
             hover: None,
             hover_left_at: None,
             hover_card_rect: None,
+            logo_anim: theme::LogoAnimator::default(),
+            overlay_hovered: false,
+            overlay_menu_open: false,
+            was_small: None,
+            locked_h: None,
+            small_width: None,
+            last_inner: None,
             light: None,
             on_top: None,
         }
@@ -536,7 +552,6 @@ impl LlmQuotaApp {
             ui.spacing_mut().item_spacing.x = 6.0;
             let (icon_rect, icon_resp) =
                 ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
-            theme::draw_threadbull_logo(ui, icon_rect);
             let title = ui.add(
                 egui::Label::new(
                     egui::RichText::new("LLMQuota")
@@ -546,6 +561,11 @@ impl LlmQuotaApp {
                 .sense(egui::Sense::click()),
             );
             let logo_hovered = icon_resp.hovered() || title.hovered();
+            let motion = self.logo_anim.update(logo_hovered, ui.input(|i| i.time));
+            if motion.animating {
+                ui.ctx().request_repaint();
+            }
+            theme::draw_threadbull_logo(ui, icon_rect, motion);
             if logo_hovered {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
@@ -564,7 +584,9 @@ impl LlmQuotaApp {
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if self.view == View::Dashboard {
+                if self.view == View::Dashboard && list {
+                    // The small list has no Cards button: it is reached from the full cards.
+                } else if self.view == View::Dashboard {
                     if theme::web_text_button(
                         ui,
                         "Cards",
@@ -655,6 +677,55 @@ impl LlmQuotaApp {
             }
             Some(SettingsAction::Reload) => {}
             None => {}
+        }
+    }
+
+    /// Keep each view's window size: the small list takes its list's height
+    /// (and grows while a pane is open); the full cards keep the size they had.
+    fn size_window(&mut self, ctx: &egui::Context, small: bool, content_h: f32) {
+        let inner = ctx.input(|i| i.viewport().inner_rect).map(|r| r.size());
+        if self.was_small != Some(small) {
+            if let (Some(was), Some(size)) = (self.was_small, inner) {
+                self.remember_size(was, size);
+            }
+            let px = |v: u32, d: f32| if v > 0 { v as f32 } else { d };
+            if small {
+                self.small_width = Some(px(self.prefs.list_width, 360.0));
+            } else {
+                let size = egui::vec2(px(self.prefs.cards_width, 900.0), px(self.prefs.cards_height, 680.0));
+                ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(egui::vec2(300.0, 200.0)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(egui::vec2(f32::INFINITY, f32::INFINITY)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+            }
+            self.locked_h = None;
+            self.was_small = Some(small);
+        }
+        if small {
+            let pane = settings_menu::pane_bottom(ctx, egui::ViewportId::ROOT);
+            let h = content_h.max(pane + 8.0).ceil();
+            if h > 1.0 && self.locked_h != Some(h) {
+                let w = self.small_width.take().or(inner.map(|s| s.x)).unwrap_or(360.0);
+                ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(egui::vec2(240.0, h)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(egui::vec2(f32::INFINITY, h)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+                self.locked_h = Some(h);
+            }
+        }
+        if inner.is_some() {
+            self.last_inner = inner;
+        }
+    }
+
+    fn remember_size(&mut self, small: bool, size: egui::Vec2) {
+        let before = (self.prefs.list_width, self.prefs.cards_width, self.prefs.cards_height);
+        if small {
+            self.prefs.list_width = size.x.round() as u32;
+        } else {
+            self.prefs.cards_width = size.x.round() as u32;
+            self.prefs.cards_height = size.y.round() as u32;
+        }
+        if before != (self.prefs.list_width, self.prefs.cards_width, self.prefs.cards_height) {
+            self.save_prefs();
         }
     }
 
@@ -810,6 +881,22 @@ impl LlmQuotaApp {
                         }
                     }
 
+                    // The logo opens the provider's console (the hover card has no footer here).
+                    let console = match spec {
+                        Some(sp) => sp.url.as_deref().filter(|u| !u.is_empty()),
+                        None => g.console_url.as_deref().filter(|u| !u.is_empty()),
+                    };
+                    let logo_hit = egui::Rect::from_x_y_ranges(logo_rect.left() - 3.0..=logo_rect.right() + 3.0, rect.y_range());
+                    let over_logo = console.is_some() && resp.hovered() && pointer.is_some_and(|p| logo_hit.contains(p));
+                    if over_logo {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        if resp.clicked() {
+                            if let Some(url) = console {
+                                let _ = open_url_detached(url);
+                            }
+                        }
+                    }
+
                     // Values, right to left.
                     let mut x = rect.right() - 10.0;
                     let cy = rect.center().y;
@@ -873,32 +960,35 @@ impl LlmQuotaApp {
                         np.text(egui::pos2(nx + 4.0, cy), egui::Align2::LEFT_CENTER, "★", egui::FontId::proportional(10.0), theme::AMBER_300());
                     }
 
-                    let in_spark = pointer.is_some_and(|p| spark_rect.contains(p));
+                    let in_spark = pulse_by_key.contains_key(&key) && pointer.is_some_and(|p| spark_rect.contains(p));
                     if resp.hovered() || resp.clicked() {
-                        if in_spark {
+                        if in_spark || over_logo {
                             over_spark = true;
                         } else {
                             row_hit = Some((g.key.clone(), rect));
                         }
                     }
-                    if !titles.is_empty() && resp.hovered() && !in_spark && pointer.is_some_and(|p| p.x >= values_left) {
+                    if over_logo {
+                        resp.on_hover_text(format!("Open the {label} console"));
+                    } else if !titles.is_empty() && resp.hovered() && !in_spark && pointer.is_some_and(|p| p.x >= values_left) {
                         titles.reverse();
                         resp.on_hover_text(titles.join("\n"));
                     }
                 }
             });
 
-        // Hover card: open on a row, stay while the pointer is on the card or
-        // a menu it opened; close shortly after leaving both.
-        let on_card = self.hover_card_rect.is_some_and(|r| pointer.is_some_and(|p| r.contains(p)));
-        let menu_open = ui.memory(|m| m.any_popup_open());
+        // Hover card: open on a row, stay while the pointer is on the card (its
+        // own window) or a pane it opened; close shortly after leaving both.
+        let on_card = self.overlay_hovered
+            || self.hover_card_rect.is_some_and(|r| pointer.is_some_and(|p| r.contains(p)));
+        let menu_open = ui.memory(|m| m.any_popup_open()) || self.overlay_menu_open;
         if let Some(hit) = row_hit {
             self.hover = Some(hit);
             self.hover_left_at = None;
         } else if over_spark || (!on_card && !menu_open) {
             if self.hover.is_some() {
                 let left = *self.hover_left_at.get_or_insert_with(Instant::now);
-                if over_spark || left.elapsed() > Duration::from_millis(180) {
+                if over_spark || left.elapsed() > Duration::from_millis(250) {
                     self.hover = None;
                     self.hover_left_at = None;
                 }
@@ -913,17 +1003,15 @@ impl LlmQuotaApp {
 
         let mut pending_cmds: Vec<Command> = Vec::new();
         self.hover_card_rect = None;
+        let mut overlay_seen = (false, false);
         if let Some((hkey, anchor)) = self.hover.clone() {
             if let Some(g) = self.groups.iter().find(|g| g.key == hkey) {
                 let spec = spec_by_id.get(g.provider.as_str()).copied();
                 let key = pulse_key(&g.provider, g.account.as_deref());
                 let models = models_by_key.get(&key).copied();
-                let screen = ui.ctx().screen_rect();
-                let card_w = 264.0_f32.min(screen.width() - 16.0);
+                let card_w = 264.0_f32;
                 let alias = pulse_view_settings.settings.alias(&g.provider, g.account.as_deref());
-                let card_h = estimate_card_height(g, spec, models, true, card_w, alias.is_some())
-                    .min(screen.height() - 16.0);
-                let pos = hover_card_pos(anchor, egui::vec2(card_w, card_h), screen);
+                let card_h = estimate_card_height(g, spec, models, true, card_w, alias.is_some()) - 26.0;
                 let mut cat_open = self.catalog_open.contains(&g.key);
                 let busy = self.inflight.contains(&g.provider) || self.settings_pending;
                 let pulse_view = pulse_by_key.get(&key).map(|p| {
@@ -932,39 +1020,78 @@ impl LlmQuotaApp {
                 });
                 let (_, refresh_note) = pulse_view_and_note(&g.provider, d.pulse_settings.as_ref());
                 let labels = models.map(|m| &m.catalog_labels);
-                let area = egui::Area::new(egui::Id::new("compact_hover_card"))
-                    .order(egui::Order::Foreground)
-                    .fixed_pos(pos)
-                    .show(ui.ctx(), |ui| {
-                        provider_card::draw_card(
-                            ui,
-                            CardView {
-                                group: g,
-                                spec,
-                                top,
-                                models,
-                                compact: true,
-                                width: card_w,
-                                height: card_h,
-                                dragging: false,
-                                drop_target: false,
-                                alias,
-                            },
-                            &mut cat_open,
-                            |ui| {
-                                ui.spacing_mut().item_spacing.x = 6.0;
-                                if let Some(pv) = &pulse_view {
-                                    ui.push_id("pulse", |ui| {
-                                        pulse_widget::draw_sparkline(ui, pv, &refresh_note, labels.unwrap_or(&empty_labels));
-                                    });
-                                }
-                                if let Some(cmd) = settings_menu::card_menu(ui, &g.provider, g.account.as_deref(), spec, pulse_view_settings, busy) {
-                                    pending_cmds.push(cmd);
-                                }
-                            },
+                let mut draw = |ui: &mut egui::Ui| {
+                    provider_card::draw_card(
+                        ui,
+                        CardView {
+                            group: g,
+                            spec,
+                            top,
+                            models,
+                            compact: true,
+                            width: card_w,
+                            height: card_h,
+                            dragging: false,
+                            drop_target: false,
+                            alias,
+                            footer: false,
+                        },
+                        &mut cat_open,
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            if let Some(pv) = &pulse_view {
+                                ui.push_id("pulse", |ui| {
+                                    pulse_widget::draw_sparkline(ui, pv, &refresh_note, labels.unwrap_or(&empty_labels));
+                                });
+                            }
+                            if let Some(cmd) = settings_menu::card_menu(ui, &g.provider, g.account.as_deref(), spec, pulse_view_settings, busy) {
+                                pending_cmds.push(cmd);
+                            }
+                        },
+                    );
+                };
+                // Its own window beside the main one, so it can spill past the
+                // small list; inside the window where the OS gives no position.
+                let (inner, outer, monitor) = ui.ctx().input(|i| (i.viewport().inner_rect, i.viewport().outer_rect, i.viewport().monitor_size));
+                if let (Some(inner), Some(outer)) = (inner, outer) {
+                    let vp_id = egui::ViewportId::from_hash_of("llmquota_hover_card");
+                    let pane_bottom = settings_menu::pane_bottom(ui.ctx(), vp_id);
+                    let size = egui::vec2(card_w, card_h.max(pane_bottom + 4.0));
+                    let mon = monitor.unwrap_or(egui::vec2(1920.0, 1080.0));
+                    let mut x = outer.right() + 4.0;
+                    if x + size.x > mon.x {
+                        x = outer.left() - 4.0 - size.x;
+                    }
+                    let x = x.clamp(0.0, (mon.x - size.x).max(0.0));
+                    let y = (inner.top() + anchor.top() - 8.0).clamp(0.0, (mon.y - size.y).max(0.0));
+                    let builder = egui::ViewportBuilder::default()
+                        .with_title("LLMQuota card")
+                        .with_decorations(false)
+                        .with_resizable(false)
+                        .with_always_on_top()
+                        .with_taskbar(false)
+                        .with_active(false)
+                        .with_position(egui::pos2(x, y))
+                        .with_inner_size(size);
+                    ui.ctx().show_viewport_immediate(vp_id, builder, |ctx, _class| {
+                        settings_menu::begin_viewport_frame(ctx, true);
+                        egui::CentralPanel::default()
+                            .frame(egui::Frame::default().fill(theme::SURFACE_950()))
+                            .show(ctx, |ui| draw(ui));
+                        overlay_seen = (
+                            ctx.input(|i| i.pointer.has_pointer()),
+                            ctx.memory(|m| m.any_popup_open()),
                         );
                     });
-                self.hover_card_rect = Some(area.response.rect);
+                } else {
+                    let screen = ui.ctx().screen_rect();
+                    let pos = hover_card_pos(anchor, egui::vec2(card_w, card_h), screen);
+                    let area = egui::Area::new(egui::Id::new("compact_hover_card"))
+                        .order(egui::Order::Foreground)
+                        .fixed_pos(pos)
+                        .show(ui.ctx(), |ui| draw(ui));
+                    self.hover_card_rect = Some(area.response.rect);
+                }
                 if cat_open {
                     self.catalog_open.insert(g.key.clone());
                 } else {
@@ -972,6 +1099,7 @@ impl LlmQuotaApp {
                 }
             }
         }
+        (self.overlay_hovered, self.overlay_menu_open) = overlay_seen;
         for cmd in pending_cmds {
             self.send_command(cmd);
         }
@@ -1199,6 +1327,7 @@ impl LlmQuotaApp {
                                 dragging: is_dragging,
                                 drop_target: is_drop_target,
                                 alias: pulse_view_settings.settings.alias(&g.provider, g.account.as_deref()),
+                                footer: true,
                             },
                             &mut cat_open,
                             |ui| {
@@ -1559,6 +1688,9 @@ impl eframe::App for LlmQuotaApp {
         self.apply_theme(ctx);
         self.apply_on_top(ctx);
         ctx.request_repaint_after(Duration::from_millis(500));
+        let small = self.view == View::Dashboard && self.prefs.list_layout();
+        settings_menu::begin_viewport_frame(ctx, small);
+        let mut content_h = 0.0_f32;
 
         egui::CentralPanel::default()
             .frame(egui::Frame::default().fill(theme::SURFACE_950()))
@@ -1592,8 +1724,16 @@ impl eframe::App for LlmQuotaApp {
                             });
                         });
                         ui.add_space(12.0);
+                        content_h = ui.min_rect().bottom() - ui.max_rect().top();
                     });
             });
+        self.size_window(ctx, small, content_h);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let (Some(small), Some(size)) = (self.was_small, self.last_inner) {
+            self.remember_size(small, size);
+        }
     }
 }
 

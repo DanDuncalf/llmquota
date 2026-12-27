@@ -17,6 +17,11 @@ pub struct UiPrefs {
     /// Keep the window above others: "list" (in the small list, default),
     /// "always" or "off".
     pub on_top: String,
+    /// Window sizes in points, 0 = the default: the small list's width (its
+    /// height follows the list), and the full cards' width and height.
+    pub list_width: u32,
+    pub cards_width: u32,
+    pub cards_height: u32,
 }
 
 impl Default for UiPrefs {
@@ -28,6 +33,9 @@ impl Default for UiPrefs {
             theme: "system".to_string(),
             hide_unavailable: false,
             on_top: "list".to_string(),
+            list_width: 0,
+            cards_width: 0,
+            cards_height: 0,
         }
     }
 }
@@ -70,6 +78,11 @@ pub fn load(path: &Path) -> UiPrefs {
     prefs.layout = normalize_choice(&prefs.layout, &["list", "cards"]);
     prefs.theme = normalize_choice(&prefs.theme, &["system", "light", "dark"]);
     prefs.on_top = normalize_choice(&prefs.on_top, &["list", "always", "off"]);
+    for v in [&mut prefs.list_width, &mut prefs.cards_width, &mut prefs.cards_height] {
+        if !(200..=20000).contains(v) {
+            *v = 0;
+        }
+    }
     prefs
 }
 
@@ -121,6 +134,9 @@ mod tests {
             theme: "light".into(),
             hide_unavailable: true,
             on_top: "always".into(),
+            list_width: 340,
+            cards_width: 900,
+            cards_height: 700,
         };
         save(&path, &saved).expect("save succeeds");
         assert_eq!(load(&path), saved);

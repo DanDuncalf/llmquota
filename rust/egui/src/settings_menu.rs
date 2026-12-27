@@ -93,7 +93,6 @@ const SORT_OPTIONS: [(&str, &str, &str); 5] = [
     ("expiring", "Use it or lose it", "Use it or lose it — least window time left with ≥10% free still to use first, then metered, then low-headroom/unknown-reset, then unavailable"),
     ("custom", "Custom order", "Your drag-and-drop order"),
 ];
-const THEME_OPTIONS: [(&str, &str); 3] = [("system", "System"), ("light", "Light"), ("dark", "Dark")];
 const ON_TOP_OPTIONS: [(&str, &str, &str); 3] = [
     ("list", "In the small list", "Keep the window above others while it shows the compact list"),
     ("always", "Always", "Keep the window above others in every view"),
@@ -131,7 +130,7 @@ pub fn settings_menu(
             egui::Stroke::new(1.0_f32, border),
             egui::StrokeKind::Inside,
         );
-        draw_gear(ui.painter(), rect.center(), fg);
+        crate::theme::draw_settings_icon(ui.painter(), egui::Rect::from_center_size(rect.center(), egui::vec2(14.0, 14.0)), fg, bg);
     }
 
     if resp.hovered() && !busy {
@@ -144,164 +143,208 @@ pub fn settings_menu(
 
     let settings = &pulse.settings;
     let alerts = &settings.alerts;
+    let state_id = popup_id.with("state");
+    if resp.clicked() && !busy {
+        ui.data_mut(|d| d.remove::<PaneState>(state_id));
+    }
+    let mut st: PaneState = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
 
-    show_menu_popup(ui, popup_id, &resp, |ui| {
+    // Picks apply at once and keep the pane open, like the card's ☰.
+    let out = show_pane_popup(ui, popup_id, &resp, PANE_WIDTH, |ui| {
         let mut cmd: Option<Command> = None;
         let mut action: Option<SettingsAction> = None;
-
-        menu_section(ui, "ORDER");
-        for (mode, label, title) in SORT_OPTIONS {
-            if mode == "custom" && !local.has_custom_order {
-                continue;
+        egui::Frame::default().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            ui.add_space(4.0);
+            if let Some(t) = theme_row(ui, local.theme) {
+                action = Some(SettingsAction::Theme(t));
             }
-            if menu_option(ui, label, local.sort_mode == mode, true, false, Some(title)) {
-                action = Some(SettingsAction::Sort(mode.to_string()));
+
+            let orders: Vec<(&str, &str)> = SORT_OPTIONS
+                .iter()
+                .filter(|(mode, _, _)| *mode != "custom" || local.has_custom_order)
+                .map(|(mode, label, _)| (*mode, *label))
+                .collect();
+            if let Some(m) = name_field(ui, &mut st, 10, "ORDER", &orders, local.sort_mode) {
+                action = Some(SettingsAction::Sort(m));
             }
-        }
-        if menu_option(
-            ui,
-            "Hide unavailable cards",
-            local.hide_unavailable,
-            true,
-            false,
-            Some("Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"),
-        ) {
-            action = Some(SettingsAction::HideUnavailable(!local.hide_unavailable));
-        }
-
-        menu_divider(ui);
-        menu_section(ui, "THEME");
-        for (value, label) in THEME_OPTIONS {
-            if menu_option(ui, label, local.theme == value, true, false, None) {
-                action = Some(SettingsAction::Theme(value.to_string()));
+            ui.add_space(6.0);
+            if pane_check(ui, "Hide unavailable cards", local.hide_unavailable, false,
+                "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)") {
+                action = Some(SettingsAction::HideUnavailable(!local.hide_unavailable));
             }
-        }
-
-        menu_divider(ui);
-        menu_section(ui, "ALWAYS ON TOP");
-        for (value, label, tip) in ON_TOP_OPTIONS {
-            if menu_option(ui, label, local.on_top == value, true, false, Some(tip)) {
-                action = Some(SettingsAction::OnTop(value.to_string()));
+            let on_top: Vec<(&str, &str)> = ON_TOP_OPTIONS.iter().map(|(v, l, _)| (*v, *l)).collect();
+            if let Some(v) = name_field(ui, &mut st, 11, "ALWAYS ON TOP", &on_top, local.on_top) {
+                action = Some(SettingsAction::OnTop(v));
             }
-        }
 
-        menu_divider(ui);
-        menu_section(ui, "GLOBAL REFRESH");
-        for &seconds in &PULSE_REFRESH_OPTIONS {
-            let active = settings.refresh_seconds == seconds;
-            let label = format_pulse_refresh(seconds);
-            if menu_option(ui, &label, active, true, busy, None) {
-                cmd = Some(Command::PutSettings(json!({ "refresh_seconds": seconds })));
+            let refresh_fmt = |v: i64| format_pulse_refresh(v);
+            if let Some(Some(v)) = choice_field(ui, &mut st, 0, "REFRESH RATE", "", &PULSE_REFRESH_OPTIONS, &refresh_fmt, Some(settings.refresh_seconds), busy) {
+                cmd = Some(Command::PutSettings(json!({ "refresh_seconds": v })));
             }
-        }
-        let fmt_refresh = |v: i64| format_pulse_refresh(v);
-        if let Some(v) = custom_menu_row(ui, popup_id.with("custom_refresh"), settings.refresh_seconds, &PULSE_REFRESH_OPTIONS, &fmt_refresh, &CUSTOM_SPECS[0], busy) {
-            cmd = Some(Command::PutSettings(json!({ "refresh_seconds": v })));
-        }
-
-        menu_divider(ui);
-        menu_section(ui, "GLOBAL GRAPH VIEW");
-        for &seconds in &PULSE_VIEW_OPTIONS {
-            let active = settings.view_seconds == seconds;
-            let label = format_pulse_view(seconds);
-            if menu_option(ui, &label, active, true, busy, None) {
-                cmd = Some(Command::PutSettings(json!({ "view_seconds": seconds })));
+            ui.add_space(6.0);
+            if pane_check(ui, "Smart quiet (5 min when idle)", settings.smart_quiet, busy,
+                "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh.") {
+                cmd = Some(Command::PutSettings(json!({ "smart_quiet": !settings.smart_quiet })));
             }
-        }
-        let fmt_view = |v: i64| format_pulse_view(v);
-        if let Some(v) = custom_menu_row(ui, popup_id.with("custom_view"), settings.view_seconds, &PULSE_VIEW_OPTIONS, &fmt_view, &CUSTOM_SPECS[1], busy) {
-            cmd = Some(Command::PutSettings(json!({ "view_seconds": v })));
-        }
-
-        menu_divider(ui);
-        if menu_option(
-            ui,
-            "Smart quiet (5 min when idle)",
-            settings.smart_quiet,
-            true,
-            busy,
-            Some("Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."),
-        ) {
-            cmd = Some(Command::PutSettings(json!({ "smart_quiet": !settings.smart_quiet })));
-        }
-
-        menu_divider(ui);
-        if menu_option(
-            ui,
-            "Alerts enabled",
-            alerts.enabled,
-            true,
-            busy,
-            Some("Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."),
-        ) {
-            cmd = Some(Command::PutSettings(json!({ "alerts": { "enabled": !alerts.enabled } })));
-        }
-
-        menu_section(ui, "ALERT AT USED %");
-        for &pct in &ALERT_THRESHOLD_OPTIONS {
-            let active = alerts.used_pct_threshold == pct;
-            let label = format!("{pct}%");
-            if menu_option(ui, &label, active, true, busy, None) {
-                cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": pct } })));
+            let view_fmt = |v: i64| format_pulse_view(v);
+            if let Some(Some(v)) = choice_field(ui, &mut st, 1, "GRAPH VIEW", "", &PULSE_VIEW_OPTIONS, &view_fmt, Some(settings.view_seconds), busy) {
+                cmd = Some(Command::PutSettings(json!({ "view_seconds": v })));
             }
-        }
-        let fmt_pct = |v: i64| format!("{v}%");
-        if let Some(v) = custom_menu_row(ui, popup_id.with("custom_alert"), alerts.used_pct_threshold, &ALERT_THRESHOLD_OPTIONS, &fmt_pct, &CUSTOM_SPECS[2], busy) {
-            cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": v } })));
-        }
-
-        if menu_option(
-            ui,
-            "Alert when provider unavailable",
-            alerts.notify_unavailable,
-            true,
-            busy,
-            Some("Alert when a shown provider has no usable window at all."),
-        ) {
-            cmd = Some(Command::PutSettings(json!({
-                "alerts": { "notify_unavailable": !alerts.notify_unavailable }
-            })));
-        }
-
-        if menu_option(
-            ui,
-            "System notification",
-            alerts.toast,
-            true,
-            busy,
-            Some("Toggle alerts.toast for new alerts (shown by the web dashboard tab via Web Notification API when open)."),
-        ) {
-            cmd = Some(Command::PutSettings(json!({ "alerts": { "toast": !alerts.toast } })));
-        }
-
-        menu_divider(ui);
-        if menu_option(
-            ui,
-            "Reload data",
-            false,
-            false,
-            false,
-            Some("Reload quota state from the daemon — use a card's menu → Refresh to re-poll a provider"),
-        ) {
-            action = Some(SettingsAction::Reload);
-        }
-        for line in &local.footer {
-            menu_footer(ui, line);
-        }
-
-        action.or(cmd.map(SettingsAction::Server))
-    })
+            let pct_fmt = |v: i64| format!("{v}%");
+            if let Some(Some(v)) = choice_field(ui, &mut st, 2, "ALERT AT", "", &ALERT_THRESHOLD_OPTIONS, &pct_fmt, Some(alerts.used_pct_threshold), busy) {
+                cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": v } })));
+            }
+            ui.add_space(6.0);
+            if pane_check(ui, "Alerts enabled", alerts.enabled, busy,
+                "Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON.") {
+                cmd = Some(Command::PutSettings(json!({ "alerts": { "enabled": !alerts.enabled } })));
+            }
+            if pane_check(ui, "Alert when provider unavailable", alerts.notify_unavailable, busy,
+                "Alert when a shown provider has no usable window at all.") {
+                cmd = Some(Command::PutSettings(json!({ "alerts": { "notify_unavailable": !alerts.notify_unavailable } })));
+            }
+            if pane_check(ui, "System notification", alerts.toast, busy,
+                "Toggle alerts.toast for new alerts (shown by the web dashboard tab via Web Notification API when open).") {
+                cmd = Some(Command::PutSettings(json!({ "alerts": { "toast": !alerts.toast } })));
+            }
+            ui.add_space(10.0);
+            if ui
+                .add(egui::Button::new(egui::RichText::new("↻ Reload data").size(12.0)))
+                .on_hover_text("Reload quota state from the daemon — use a card's menu → Refresh to re-poll a provider")
+                .clicked()
+            {
+                action = Some(SettingsAction::Reload);
+            }
+            ui.add_space(6.0);
+            for line in &local.footer {
+                ui.label(egui::RichText::new(line).size(10.0).color(ZINC_600()));
+            }
+            ui.add_space(4.0);
+        });
+        (action.or(cmd.map(SettingsAction::Server)), false)
+    });
+    ui.data_mut(|d| d.insert_temp(state_id, st));
+    out
 }
 
-/// A small gear: a ring with eight teeth.
-fn draw_gear(painter: &egui::Painter, c: egui::Pos2, col: egui::Color32) {
-    let stroke = egui::Stroke::new(1.6_f32, col);
-    painter.circle_stroke(c, 3.2, stroke);
-    for i in 0..8 {
-        let a = i as f32 * std::f32::consts::FRAC_PI_4;
-        let d = egui::vec2(a.cos(), a.sin());
-        painter.line_segment([c + d * 4.8, c + d * 6.6], egui::Stroke::new(2.0_f32, col));
+/// The theme row: its icon, then System, Light and Dark as icon buttons.
+fn theme_row(ui: &mut egui::Ui, current: &str) -> Option<String> {
+    let mut pick = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 26.0), egui::Sense::hover());
+        crate::theme::draw_theme_icon(ui.painter(), egui::Rect::from_center_size(r.center(), egui::vec2(14.0, 14.0)), ZINC_400());
+        resp.on_hover_text("Theme");
+        type IconFn = fn(&egui::Painter, egui::Rect, egui::Color32);
+        let opts: [(&str, &str, IconFn); 3] = [
+            ("system", "System: follow the computer's light or dark setting", crate::theme::draw_monitor_icon),
+            ("light", "Light", crate::theme::draw_sun_icon),
+            ("dark", "Dark", crate::theme::draw_moon_icon),
+        ];
+        for (value, tip, icon) in opts {
+            let active = current == value;
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(34.0, 26.0), egui::Sense::click());
+            let hovered = resp.hovered();
+            let bg = if active { palette::rgba(0x10, 0xB9, 0x81, 40) } else if hovered { SURFACE_700() } else { SURFACE_850() };
+            let border = if active { palette::rgba(0x34, 0xD3, 0x99, 150) } else { SURFACE_600() };
+            ui.painter().rect_filled(r, egui::CornerRadius::same(5), bg);
+            ui.painter().rect_stroke(r, egui::CornerRadius::same(5), egui::Stroke::new(1.0_f32, border), egui::StrokeKind::Inside);
+            let fg = if active { EMERALD_300() } else if hovered { ZINC_100() } else { ZINC_400() };
+            icon(ui.painter(), egui::Rect::from_center_size(r.center(), egui::vec2(14.0, 14.0)), fg);
+            if hovered {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.on_hover_text(tip).clicked() && !active {
+                pick = Some(value.to_string());
+            }
+        }
+    });
+    pick
+}
+
+/// A checkbox row in a pane.
+fn pane_check(ui: &mut egui::Ui, label: &str, on: bool, busy: bool, tip: &str) -> bool {
+    let mut v = on;
+    let r = ui
+        .scope(|ui| {
+            let w = &mut ui.visuals_mut().widgets;
+            for (st, fill) in [(&mut w.inactive, SURFACE_850()), (&mut w.hovered, SURFACE_700()), (&mut w.active, SURFACE_700())] {
+                st.bg_fill = fill;
+                st.weak_bg_fill = fill;
+                st.bg_stroke = egui::Stroke::new(1.0_f32, SURFACE_600());
+                st.fg_stroke = egui::Stroke::new(1.6_f32, EMERALD_300());
+            }
+            ui.add_enabled(!busy, egui::Checkbox::new(&mut v, egui::RichText::new(label).size(12.0).color(ZINC_100())))
+        })
+        .inner;
+    ui.add_space(2.0);
+    r.on_hover_text(tip).clicked() && v != on
+}
+
+/// A drop-down list of named values inside a pane (same look as the
+/// numeric lists); returns the picked value.
+fn name_field(ui: &mut egui::Ui, st: &mut PaneState, idx: usize, title: &str, options: &[(&str, &str)], current: &str) -> Option<String> {
+    let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| *l).unwrap_or("");
+    let mut pick = None;
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new(title).size(10.0).color(ZINC_500()));
+    ui.add_space(2.0);
+    let open = st.open_list == Some(idx);
+    if list_button(ui, shown, open, false).clicked() {
+        st.open_list = if open { None } else { Some(idx) };
     }
+    if st.open_list == Some(idx) {
+        list_frame(ui, |ui| {
+            for (v, l) in options {
+                if menu_option(ui, l, *v == current, true, false, None) {
+                    pick = Some(v.to_string());
+                }
+            }
+        });
+        if pick.is_some() {
+            st.open_list = None;
+        }
+    }
+    pick
+}
+
+/// The closed list: the current choice and a down (or up) arrow.
+fn list_button(ui: &mut egui::Ui, shown: &str, open: bool, busy: bool) -> egui::Response {
+    let sense = if busy { egui::Sense::hover() } else { egui::Sense::click() };
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), sense);
+    if ui.is_rect_visible(rect) {
+        let hovered = resp.hovered() && !busy;
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(4), if hovered || open { SURFACE_700() } else { SURFACE_850() });
+        ui.painter().rect_stroke(rect, egui::CornerRadius::same(4), egui::Stroke::new(1.0_f32, SURFACE_600()), egui::StrokeKind::Inside);
+        let fg = if busy { ZINC_300().gamma_multiply(0.5) } else { ZINC_100() };
+        ui.painter().text(rect.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), fg);
+        let cx = rect.right() - 12.0;
+        let cy = rect.center().y;
+        let pts = if open {
+            vec![egui::pos2(cx - 4.0, cy + 2.0), egui::pos2(cx + 4.0, cy + 2.0), egui::pos2(cx, cy - 2.5)]
+        } else {
+            vec![egui::pos2(cx - 4.0, cy - 2.0), egui::pos2(cx + 4.0, cy - 2.0), egui::pos2(cx, cy + 2.5)]
+        };
+        ui.painter().add(egui::Shape::convex_polygon(pts, ZINC_400(), egui::Stroke::NONE));
+    }
+    if resp.hovered() && !busy {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+/// The open list's frame, drawn in the pane under its button.
+fn list_frame(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::default()
+        .fill(SURFACE_800())
+        .stroke(egui::Stroke::new(1.0_f32, SURFACE_600()))
+        .corner_radius(egui::CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(0, 2))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            add(ui);
+        });
 }
 
 /// Per-pane state kept between frames while the pane is open.
@@ -365,27 +408,8 @@ fn choice_field(
     ui.add_space(8.0);
     ui.label(egui::RichText::new(title).size(10.0).color(ZINC_500()));
     ui.add_space(2.0);
-    let sense = if busy { egui::Sense::hover() } else { egui::Sense::click() };
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), sense);
     let open = st.open_list == Some(idx);
-    if ui.is_rect_visible(rect) {
-        let hovered = resp.hovered() && !busy;
-        ui.painter().rect_filled(rect, egui::CornerRadius::same(4), if hovered || open { SURFACE_700() } else { SURFACE_850() });
-        ui.painter().rect_stroke(rect, egui::CornerRadius::same(4), egui::Stroke::new(1.0_f32, SURFACE_600()), egui::StrokeKind::Inside);
-        let fg = if busy { ZINC_300().gamma_multiply(0.5) } else { ZINC_100() };
-        ui.painter().text(rect.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, &shown, egui::FontId::proportional(12.0), fg);
-        let cx = rect.right() - 12.0;
-        let cy = rect.center().y;
-        let pts = if open {
-            vec![egui::pos2(cx - 4.0, cy + 2.0), egui::pos2(cx + 4.0, cy + 2.0), egui::pos2(cx, cy - 2.5)]
-        } else {
-            vec![egui::pos2(cx - 4.0, cy - 2.0), egui::pos2(cx + 4.0, cy - 2.0), egui::pos2(cx, cy + 2.5)]
-        };
-        ui.painter().add(egui::Shape::convex_polygon(pts, ZINC_400(), egui::Stroke::NONE));
-    }
-    if resp.hovered() && !busy {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
+    let resp = list_button(ui, &shown, open, busy);
     if resp.clicked() && !busy {
         st.open_list = if open { None } else { Some(idx) };
     }
@@ -397,7 +421,7 @@ fn choice_field(
             .inner_margin(egui::Margin::symmetric(0, 2))
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                if menu_option(ui, default_label, current.is_none(), true, busy, None) {
+                if !default_label.is_empty() && menu_option(ui, default_label, current.is_none(), true, busy, None) {
                     pick = Some(None);
                 }
                 for &p in presets {
@@ -446,57 +470,6 @@ fn choice_field(
             }
         });
     }
-    pick
-}
-
-/// A Custom… row for the Settings menu: checked when the value is none of the
-/// presets; pressing it opens a number box under it, which applies on Enter
-/// or when it loses focus.
-#[allow(clippy::too_many_arguments)]
-fn custom_menu_row(
-    ui: &mut egui::Ui,
-    id: egui::Id,
-    value: i64,
-    presets: &[i64],
-    format: &dyn Fn(i64) -> String,
-    spec: &CustomSpec,
-    busy: bool,
-) -> Option<i64> {
-    let active = !presets.contains(&value);
-    let label = if active { format!("Custom ({})", format(value)) } else { "Custom…".to_string() };
-    let mut state: (bool, String, bool) = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-    let mut pick = None;
-    if menu_option(ui, &label, active, true, busy, Some("Type a value within its limits")) {
-        state.0 = !state.0;
-        state.1 = (value / spec.per_unit).to_string();
-        state.2 = true;
-    }
-    if state.0 {
-        ui.horizontal(|ui| {
-            ui.add_space(12.0);
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let ok = parse_custom(&state.1, spec).is_some() || state.1.is_empty();
-            let r = ui.add_enabled(
-                !busy,
-                egui::TextEdit::singleline(&mut state.1)
-                    .desired_width(64.0)
-                    .font(egui::FontId::proportional(12.0))
-                    .text_color(if ok { ZINC_100() } else { palette::rgb(0xF8, 0x71, 0x71) }),
-            );
-            if state.2 {
-                r.request_focus();
-                state.2 = false;
-            }
-            ui.label(egui::RichText::new(format!("{} ({}–{})", spec.unit, spec.min, spec.max)).size(10.5).color(ZINC_500()));
-            if r.lost_focus() {
-                if let Some(v) = parse_custom(&state.1, spec).filter(|&v| v != value) {
-                    pick = Some(v);
-                }
-            }
-        });
-        ui.add_space(4.0);
-    }
-    ui.data_mut(|d| d.insert_temp(id, state));
     pick
 }
 
@@ -676,6 +649,30 @@ pub fn card_menu(
 /// `show_menu_popup` for a pane: picks don't close it, only `close`, Escape
 /// or a click outside it (with a list or a box inside it open, a click on the
 /// pane itself stays inside).
+fn grow_id(vp: egui::ViewportId) -> egui::Id {
+    egui::Id::new("lq_popups_grow").with(vp)
+}
+
+fn bottom_id(vp: egui::ViewportId) -> egui::Id {
+    egui::Id::new("lq_pane_bottom").with(vp)
+}
+
+/// Call at the start of a viewport's frame. With `grow`, panes open downward
+/// at full height and the window grows to fit them (the small list, the hover
+/// card's own window); `pane_bottom` then says how far they reach.
+pub fn begin_viewport_frame(ctx: &egui::Context, grow: bool) {
+    let vp = ctx.viewport_id();
+    ctx.data_mut(|d| {
+        d.insert_temp(grow_id(vp), grow);
+        d.insert_temp(bottom_id(vp), 0.0_f32);
+    });
+}
+
+/// How far down open panes reach in a viewport (0 when none is open).
+pub fn pane_bottom(ctx: &egui::Context, vp: egui::ViewportId) -> f32 {
+    ctx.data(|d| d.get_temp(bottom_id(vp))).unwrap_or(0.0)
+}
+
 fn show_pane_popup<T>(
     ui: &mut egui::Ui,
     popup_id: egui::Id,
@@ -689,8 +686,13 @@ fn show_pane_popup<T>(
     let screen_rect = ui.ctx().screen_rect();
     let height_id = popup_id.with("height");
     let prev_height = ui.ctx().data_mut(|d| d.get_temp::<f32>(height_id));
+    let vp = ui.ctx().viewport_id();
+    let grow = ui.ctx().data(|d| d.get_temp::<bool>(grow_id(vp))).unwrap_or(false);
     let mut placement = compute_popup_placement(trigger_resp.rect, screen_rect, prev_height);
-    if !placement.open_up {
+    if grow {
+        placement.open_up = false;
+        placement.pos.y = trigger_resp.rect.bottom() + TRIGGER_GAP;
+    } else if !placement.open_up {
         // Opening a list makes the pane taller: keep it on screen.
         let bottom = placement.pos.y + prev_height.unwrap_or(0.0);
         if bottom > screen_rect.bottom() - VIEWPORT_MARGIN {
@@ -722,6 +724,13 @@ fn show_pane_popup<T>(
                 });
         });
 
+    if grow {
+        let bottom = area_resp.response.rect.bottom();
+        ui.ctx().data_mut(|d| {
+            let b = d.get_temp_mut_or(bottom_id(vp), 0.0_f32);
+            *b = b.max(bottom);
+        });
+    }
     let actual_height = area_resp.response.rect.height();
     if actual_height > 0.0 {
         ui.ctx().data_mut(|d| d.insert_temp(height_id, actual_height));
@@ -799,69 +808,6 @@ fn compute_popup_placement(
     }
 }
 
-fn show_menu_popup<T>(
-    ui: &mut egui::Ui,
-    popup_id: egui::Id,
-    trigger_resp: &egui::Response,
-    add_contents: impl FnOnce(&mut egui::Ui) -> Option<T>,
-) -> Option<T> {
-    if !ui.memory(|m| m.is_popup_open(popup_id)) {
-        return None;
-    }
-    let screen_rect = ui.ctx().screen_rect();
-    let height_id = popup_id.with("height");
-    let prev_height = ui.ctx().data_mut(|d| d.get_temp::<f32>(height_id));
-    let placement = compute_popup_placement(trigger_resp.rect, screen_rect, prev_height);
-
-    let mut cmd: Option<T> = None;
-    let area_resp = egui::Area::new(popup_id)
-        .order(egui::Order::Foreground)
-        .fixed_pos(placement.pos)
-        .interactable(true)
-        .show(ui.ctx(), |ui| {
-            egui::Frame::default()
-                .fill(SURFACE_800())
-                .stroke(egui::Stroke::new(1.0_f32, SURFACE_600()))
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::symmetric(0, 4))
-                .shadow(ui.style().visuals.popup_shadow)
-                .show(ui, |ui| {
-                    ui.set_min_width(placement.width);
-                    ui.set_max_width(placement.width);
-                    ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                    egui::ScrollArea::vertical()
-                        .max_height(placement.max_scroll_height)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            cmd = add_contents(ui);
-                        });
-                });
-        });
-
-    let actual_height = area_resp.response.rect.height();
-    if actual_height > 0.0 {
-        ui.ctx().data_mut(|d| d.insert_temp(height_id, actual_height));
-        // On frame 1 of an upward-opening menu, snap once after ScrollArea reports its true height.
-        if placement.open_up && prev_height.is_none_or(|h| (h - actual_height).abs() > 0.5) {
-            ui.ctx().request_repaint();
-        }
-    }
-
-    let esc_pressed = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    let clicked_outside = !trigger_resp.clicked()
-        && ui.input(|i| {
-            i.pointer.any_click()
-                && i.pointer
-                    .interact_pos()
-                    .or_else(|| i.pointer.latest_pos())
-                    .is_some_and(|p| !area_resp.response.rect.contains(p))
-        });
-
-    if cmd.is_some() || esc_pressed || clicked_outside {
-        ui.memory_mut(|m| m.close_popup());
-    }
-    cmd
-}
 
 fn row_text_rect(row_rect: egui::Rect, right_pad: f32) -> egui::Rect {
     let left = row_rect.left() + 12.0;
@@ -956,19 +902,6 @@ fn menu_option(
     resp.clicked() && !disabled
 }
 
-fn menu_section(ui: &mut egui::Ui, title: &str) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 20.0), egui::Sense::hover());
-    if ui.is_rect_visible(rect) {
-        paint_row_text(
-            ui,
-            rect,
-            title,
-            egui::FontId::proportional(10.0),
-            ZINC_500(),
-            TEXT_RIGHT_PAD,
-        );
-    }
-}
 
 fn menu_divider(ui: &mut egui::Ui) {
     ui.add_space(4.0);
@@ -983,19 +916,6 @@ fn menu_divider(ui: &mut egui::Ui) {
     ui.add_space(4.0);
 }
 
-fn menu_footer(ui: &mut egui::Ui, text: &str) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 18.0), egui::Sense::hover());
-    if ui.is_rect_visible(rect) {
-        paint_row_text(
-            ui,
-            rect,
-            text,
-            egui::FontId::proportional(10.0),
-            ZINC_600(),
-            TEXT_RIGHT_PAD,
-        );
-    }
-}
 
 fn card_refresh_state(provider: &str, pulse: &PulseSettingsView) -> (i64, Option<i64>, i64, bool) {
     let global = pulse.settings.refresh_seconds;

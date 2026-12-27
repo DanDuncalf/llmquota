@@ -22,8 +22,9 @@ ImGui client.
   - One-line toolbar: Threadbull logo link, the list/cards **expand** button,
     **Settings** (gear: order `A→Z` / `Most available` / `Most
     underutilized` / `Use it or lose it` / `Custom order`, Hide unavailable
-    cards, Theme, Always on top, global refresh, graph view and alert (each
-    with a Custom… number box), smart quiet and alerts, Reload
+    cards, Theme (an icon and three icon buttons), Always on top, refresh,
+    graph view and alert as drop-down lists (each with Custom…), smart quiet
+    and alerts as checkboxes, Reload
     data, version and fetch age) and **Cards**, which the Cards view swaps
     for **Dashboard**.
   - The compact list (default): one row per card with the provider's logo
@@ -31,8 +32,15 @@ ImGui client.
     when there is none), name (`★` on the next pick), pulse sparkline with its
     chart popup, and the 5h + weekly/monthly used % or the metered headline
     (`src/compact.rs`, mirroring `src/ui/lib/compactRow.ts`; amber from 70%,
-    red from 90%). Hovering a row shows the full card beside it, or under it in
-    a narrow window. Cards with no usable window sit at the bottom, greyed.
+    red from 90%). Hovering a row shows the full card in its own borderless
+    window beside the list (an immediate egui viewport; inside the window where
+    the system gives no window position), one at a time and without the
+    console line: the row's logo opens the console. The window takes the
+    list's height and grows while Settings is open; the list and the full
+    cards each keep their own window size. Cards with no usable window sit at
+    the bottom, greyed.
+  - The title mark animates on hover like the mark on threadbull.com
+    (`theme::logo_paths`).
   - Themes: every color is a dark-theme Tailwind shade; `src/palette.rs` swaps
     each for its mirror shade in the light theme (the web UI's
     `tailwind.config.js` rule), and egui's own visuals follow.
@@ -73,7 +81,8 @@ ImGui client.
   atomically). Persists `custom_order`, `sort_mode`, `layout` (`list` or
   `cards`), `theme` (`system`, `light`, `dark`), `hide_unavailable` and
   `on_top` (`list`, the default: above other windows in the compact list;
-  `always`; `off`) across
+  `always`; `off`) and the window sizes `list_width`, `cards_width` and
+  `cards_height` (points; the small list's height follows the list) across
   restarts (falling back to `alpha` if `sort_mode` is `custom` with an empty
   `custom_order`).
 
