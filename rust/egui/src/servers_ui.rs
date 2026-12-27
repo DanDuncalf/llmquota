@@ -103,7 +103,7 @@ impl ServerDialog {
         }
         let mut out = DialogOutcome::Open;
         let title = if self.editing.is_some() { "Edit server" } else { "Add server" };
-        egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(300.0).show(ctx, |ui| {
+        crate::settings_menu::show_dialog(ctx, title, 300.0, |ui| {
             ui.label("Alias");
             ui.add(egui::TextEdit::singleline(&mut self.alias).hint_text("Office").desired_width(280.0));
             ui.add_space(6.0);
@@ -230,7 +230,7 @@ impl Confirm {
     /// Some(true) on yes, Some(false) on Cancel, None while open.
     pub fn show(&self, ctx: &egui::Context) -> Option<bool> {
         let mut out = None;
-        egui::Window::new(&self.title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(300.0).show(ctx, |ui| {
+        crate::settings_menu::show_dialog(ctx, &self.title, 300.0, |ui| {
             ui.add(egui::Label::new(&self.body).wrap());
             ui.add_space(8.0);
             ui.horizontal(|ui| {

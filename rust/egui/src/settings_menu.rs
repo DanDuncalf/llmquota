@@ -80,6 +80,9 @@ pub enum SettingsAction {
     CopyServerLink(String),
     CopyText(String),
     ToggleShowLinks,
+    /// Open the Servers or Remote access dialog.
+    OpenServers,
+    OpenRemoteAccess,
     SetLan(bool),
     SetTls(bool),
     ResetKey(String),
@@ -113,7 +116,6 @@ pub struct LocalSettings<'a> {
     pub servers: Vec<ServerRow>,
     /// This machine's `GET /api/access`, while it is the server on screen.
     pub access: Option<&'a serde_json::Value>,
-    pub show_links: bool,
 }
 
 const SORT_OPTIONS: [(&str, &str, &str); 5] = [
@@ -185,25 +187,15 @@ pub fn settings_menu(
         let mut action: Option<SettingsAction> = None;
         egui::Frame::default().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-            ui.add_space(4.0);
-            if let Some(a) = servers_section(ui, &local.servers) {
-                action = Some(a);
-            }
-            if let Some(access) = local.access {
-                if let Some(a) = remote_access_section(ui, access, local.show_links) {
-                    action = Some(a);
-                }
-            }
-            if let Some(t) = theme_row(ui, local.theme) {
-                action = Some(SettingsAction::Theme(t));
-            }
-
+            // Most used first: how the list looks, how often it updates, alerts,
+            // the window; servers and remote access open dialogs, last.
+            section_label(ui, "VIEW");
             let orders: Vec<(&str, &str)> = SORT_OPTIONS
                 .iter()
                 .filter(|(mode, _, _)| *mode != "custom" || local.has_custom_order)
                 .map(|(mode, label, _)| (*mode, *label))
                 .collect();
-            if let Some(m) = name_field(ui, &mut st, 10, "ORDER", &orders, local.sort_mode) {
+            if let Some(m) = name_field(ui, &mut st, 10, "Order", &orders, local.sort_mode) {
                 action = Some(SettingsAction::Sort(m));
             }
             ui.add_space(6.0);
@@ -211,26 +203,25 @@ pub fn settings_menu(
                 "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)") {
                 action = Some(SettingsAction::HideUnavailable(!local.hide_unavailable));
             }
-            let on_top: Vec<(&str, &str)> = ON_TOP_OPTIONS.iter().map(|(v, l, _)| (*v, *l)).collect();
-            if let Some(v) = name_field(ui, &mut st, 11, "ALWAYS ON TOP", &on_top, local.on_top) {
-                action = Some(SettingsAction::OnTop(v));
-            }
 
+            section_divider(ui, "UPDATES");
             let refresh_fmt = |v: i64| format_pulse_refresh(v);
-            if let Some(Some(v)) = choice_field(ui, &mut st, 0, "REFRESH RATE", "", &PULSE_REFRESH_OPTIONS, &refresh_fmt, Some(settings.refresh_seconds), busy) {
+            if let Some(Some(v)) = choice_field(ui, &mut st, 0, "Refresh rate", "", &PULSE_REFRESH_OPTIONS, &refresh_fmt, Some(settings.refresh_seconds), busy) {
                 cmd = Some(Command::PutSettings(json!({ "refresh_seconds": v })));
+            }
+            let view_fmt = |v: i64| format_pulse_view(v);
+            if let Some(Some(v)) = choice_field(ui, &mut st, 1, "Graph view", "", &PULSE_VIEW_OPTIONS, &view_fmt, Some(settings.view_seconds), busy) {
+                cmd = Some(Command::PutSettings(json!({ "view_seconds": v })));
             }
             ui.add_space(6.0);
             if pane_check(ui, "Smart quiet (5 min when idle)", settings.smart_quiet, busy,
                 "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh.") {
                 cmd = Some(Command::PutSettings(json!({ "smart_quiet": !settings.smart_quiet })));
             }
-            let view_fmt = |v: i64| format_pulse_view(v);
-            if let Some(Some(v)) = choice_field(ui, &mut st, 1, "GRAPH VIEW", "", &PULSE_VIEW_OPTIONS, &view_fmt, Some(settings.view_seconds), busy) {
-                cmd = Some(Command::PutSettings(json!({ "view_seconds": v })));
-            }
+
+            section_divider(ui, "ALERTS");
             let pct_fmt = |v: i64| format!("{v}%");
-            if let Some(Some(v)) = choice_field(ui, &mut st, 2, "ALERT AT", "", &ALERT_THRESHOLD_OPTIONS, &pct_fmt, Some(alerts.used_pct_threshold), busy) {
+            if let Some(Some(v)) = choice_field(ui, &mut st, 2, "Alert at", "", &ALERT_THRESHOLD_OPTIONS, &pct_fmt, Some(alerts.used_pct_threshold), busy) {
                 cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": v } })));
             }
             ui.add_space(6.0);
@@ -243,17 +234,34 @@ pub fn settings_menu(
                 cmd = Some(Command::PutSettings(json!({ "alerts": { "notify_unavailable": !alerts.notify_unavailable } })));
             }
             if pane_check(ui, "System notification", alerts.toast, busy,
-                "Toggle alerts.toast for new alerts (shown by the web dashboard tab via Web Notification API when open).") {
+                "Show a system notification for each new alert, on every connected device.") {
                 cmd = Some(Command::PutSettings(json!({ "alerts": { "toast": !alerts.toast } })));
             }
-            ui.add_space(10.0);
-            if ui
-                .add(egui::Button::new(egui::RichText::new("↻ Reload data").size(12.0)))
-                .on_hover_text("Reload quota state from the daemon — use a card's menu → Refresh to re-poll a provider")
-                .clicked()
-            {
-                action = Some(SettingsAction::Reload);
+
+            section_divider(ui, "WINDOW");
+            let on_top: Vec<(&str, &str)> = ON_TOP_OPTIONS.iter().map(|(v, l, _)| (*v, *l)).collect();
+            if let Some(v) = name_field(ui, &mut st, 11, "Always on top", &on_top, local.on_top) {
+                action = Some(SettingsAction::OnTop(v));
             }
+            ui.add_space(8.0);
+            if let Some(t) = theme_row(ui, local.theme) {
+                action = Some(SettingsAction::Theme(t));
+            }
+
+            section_divider(ui, "");
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                let servers = if local.servers.len() > 1 { format!("Servers ({})\u{2026}", local.servers.len()) } else { "Servers\u{2026}".to_string() };
+                if small_button(ui, &servers, "Add, switch, rename or remove llmquota servers") {
+                    action = Some(SettingsAction::OpenServers);
+                }
+                if local.access.is_some() && small_button(ui, "Remote access\u{2026}", "Let other devices use this computer: LAN, HTTPS, links and keys") {
+                    action = Some(SettingsAction::OpenRemoteAccess);
+                }
+                if small_button(ui, "\u{21bb} Reload data", "Reload quota state from the daemon \u{2014} use a card's menu \u{2192} Refresh to re-poll a provider") {
+                    action = Some(SettingsAction::Reload);
+                }
+            });
             ui.add_space(6.0);
             for line in &local.footer {
                 ui.label(egui::RichText::new(line).size(10.0).color(ZINC_600()));
@@ -264,6 +272,28 @@ pub fn settings_menu(
     });
     ui.data_mut(|d| d.insert_temp(state_id, st));
     out
+}
+
+/// A list's title: a small caps label in the card's pane ("REFRESH RATE"), a
+/// plain label under a group heading in Settings ("Refresh rate").
+fn field_title(ui: &mut egui::Ui, title: &str) {
+    let caps = !title.chars().any(|c| c.is_lowercase());
+    ui.add_space(if caps { 8.0 } else { 6.0 });
+    let text = if caps { egui::RichText::new(title).size(10.0).color(ZINC_500()) } else { egui::RichText::new(title).size(12.0).color(ZINC_300()) };
+    ui.label(text);
+    ui.add_space(2.0);
+}
+
+/// A thin rule between groups, then the next group's label.
+fn section_divider(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(8.0);
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+    ui.painter().hline(r.x_range(), r.center().y, egui::Stroke::new(1.0_f32, SURFACE_700()));
+    if text.is_empty() {
+        ui.add_space(8.0);
+    } else {
+        section_label(ui, text);
+    }
 }
 
 fn section_label(ui: &mut egui::Ui, text: &str) {
@@ -277,9 +307,8 @@ fn small_button(ui: &mut egui::Ui, text: &str, tip: &str) -> bool {
 }
 
 /// SERVERS: this computer and every added server; a click switches.
-fn servers_section(ui: &mut egui::Ui, rows: &[ServerRow]) -> Option<SettingsAction> {
+pub fn servers_list(ui: &mut egui::Ui, rows: &[ServerRow]) -> Option<SettingsAction> {
     let mut out = None;
-    section_label(ui, "SERVERS");
     for row in rows {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -321,9 +350,8 @@ fn servers_section(ui: &mut egui::Ui, rows: &[ServerRow]) -> Option<SettingsActi
 }
 
 /// REMOTE ACCESS (this computer only): the LAN switch, both links, both resets.
-fn remote_access_section(ui: &mut egui::Ui, access: &serde_json::Value, show: bool) -> Option<SettingsAction> {
+pub fn remote_access_body(ui: &mut egui::Ui, access: &serde_json::Value, show: bool) -> Option<SettingsAction> {
     let mut out = None;
-    section_label(ui, "REMOTE ACCESS");
     let lan = access["lan"].as_bool().unwrap_or(false);
     if pane_check(ui, "Allow LAN connections", lan, false, "Let other devices on your network use this computer's links") {
         out = Some(SettingsAction::SetLan(!lan));
@@ -433,9 +461,7 @@ fn pane_check(ui: &mut egui::Ui, label: &str, on: bool, busy: bool, tip: &str) -
 fn name_field(ui: &mut egui::Ui, st: &mut PaneState, idx: usize, title: &str, options: &[(&str, &str)], current: &str) -> Option<String> {
     let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| *l).unwrap_or("");
     let mut pick = None;
-    ui.add_space(8.0);
-    ui.label(egui::RichText::new(title).size(10.0).color(ZINC_500()));
-    ui.add_space(2.0);
+    field_title(ui, title);
     let open = st.open_list == Some(idx);
     if list_button(ui, shown, open, false).clicked() {
         st.open_list = if open { None } else { Some(idx) };
@@ -551,9 +577,7 @@ fn choice_field(
         Some(v) => format(v),
     };
     let mut pick = None;
-    ui.add_space(8.0);
-    ui.label(egui::RichText::new(title).size(10.0).color(ZINC_500()));
-    ui.add_space(2.0);
+    field_title(ui, title);
     let open = st.open_list == Some(idx);
     let resp = list_button(ui, &shown, open, busy);
     if resp.clicked() && !busy {
@@ -812,6 +836,29 @@ pub fn begin_viewport_frame(ctx: &egui::Context, grow: bool) {
         d.insert_temp(grow_id(vp), grow);
         d.insert_temp(bottom_id(vp), 0.0_f32);
     });
+}
+
+/// A dialog over the window, under its toolbar (not centred, so the small
+/// list grows to fit it rather than cutting it off).
+pub fn show_dialog<R>(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
+    let resp = egui::Window::new(title)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_TOP, [0.0, 40.0])
+        .default_width(width)
+        .show(ctx, |ui| {
+            let w = width.min(ctx.screen_rect().width() - 40.0).max(160.0);
+            ui.set_min_width(w);
+            ui.set_max_width(w);
+            add(ui)
+        })?;
+    let vp = ctx.viewport_id();
+    let bottom = resp.response.rect.bottom();
+    ctx.data_mut(|d| {
+        let b: f32 = d.get_temp(bottom_id(vp)).unwrap_or(0.0);
+        d.insert_temp(bottom_id(vp), b.max(bottom));
+    });
+    resp.inner
 }
 
 /// How far down open panes reach in a viewport (0 when none is open).

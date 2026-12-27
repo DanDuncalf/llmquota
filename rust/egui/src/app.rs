@@ -389,6 +389,9 @@ pub struct LlmQuotaApp {
     access: Option<serde_json::Value>,
     access_asked: bool,
     show_links: bool,
+    /// The Servers and Remote access dialogs (from Settings).
+    servers_open: bool,
+    access_open: bool,
     dialog: Option<servers_ui::ServerDialog>,
     confirm: Option<servers_ui::Confirm>,
     title: String,
@@ -443,6 +446,8 @@ impl LlmQuotaApp {
             access: None,
             access_asked: false,
             show_links: false,
+            servers_open: false,
+            access_open: false,
             dialog: None,
             confirm: None,
             title: String::new(),
@@ -564,6 +569,8 @@ impl LlmQuotaApp {
                 self.notice = "Link copied".into();
             }
             SettingsAction::ToggleShowLinks => self.show_links = !self.show_links,
+            SettingsAction::OpenServers => self.servers_open = true,
+            SettingsAction::OpenRemoteAccess => self.access_open = true,
             SettingsAction::SetLan(on) => {
                 let _ = self.handle.tx.send(Command::SetLan(on));
             }
@@ -575,6 +582,48 @@ impl LlmQuotaApp {
 
     /// The dialogs over the window: Add or Edit server, and the yes/no box.
     fn draw_dialogs(&mut self, ctx: &egui::Context) {
+        // Servers and Remote access sit under the toolbar; an Add, Edit or
+        // confirm box they open is drawn after them, so it shows on top.
+        if self.servers_open {
+            let rows = self.server_rows();
+            let mut close = false;
+            let picked = settings_menu::show_dialog(ctx, "Servers", 300.0, |ui| {
+                let a = settings_menu::servers_list(ui, &rows);
+                ui.add_space(8.0);
+                close = ui.button("Done").clicked();
+                a
+            })
+            .flatten();
+            if close {
+                self.servers_open = false;
+            }
+            if let Some(a) = picked {
+                self.handle_server_action(ctx, a);
+            }
+        }
+        if self.access_open {
+            let on_this_computer = self.prefs.active().is_none() && self.has_local;
+            let mut close = !on_this_computer;
+            let picked = match (&self.access, on_this_computer) {
+                (Some(access), true) => {
+                    let access = access.clone();
+                    let show = self.show_links;
+                    settings_menu::show_dialog(ctx, "Remote access", 320.0, |ui| {
+                        let a = settings_menu::remote_access_body(ui, &access, show);
+                        close = ui.button("Done").clicked();
+                        a
+                    })
+                    .flatten()
+                }
+                _ => None,
+            };
+            if close {
+                self.access_open = false;
+            }
+            if let Some(a) = picked {
+                self.handle_server_action(ctx, a);
+            }
+        }
         if let Some(d) = &mut self.dialog {
             match d.show(ctx, &self.prefs) {
                 servers_ui::DialogOutcome::Open => {}
@@ -855,7 +904,6 @@ impl LlmQuotaApp {
                     footer,
                     servers: self.server_rows(),
                     access: if on_this_computer { self.access.as_ref() } else { None },
-                    show_links: self.show_links,
                 };
                 action = settings_menu::settings_menu(ui, pulse_view, self.settings_pending || self.read_only(), &local);
 
@@ -908,6 +956,10 @@ impl LlmQuotaApp {
             Some(SettingsAction::Reload) => {}
             Some(other) => {
                 let ctx = ui.ctx().clone();
+                if matches!(other, SettingsAction::OpenServers | SettingsAction::OpenRemoteAccess) {
+                    // The dialog takes the pane's place.
+                    ui.memory_mut(|m| m.close_popup());
+                }
                 self.handle_server_action(&ctx, other);
             }
             None => {}
