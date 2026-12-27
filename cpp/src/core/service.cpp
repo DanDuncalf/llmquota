@@ -5,6 +5,10 @@
 #include <charconv>
 #include <chrono>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
+
+#include <nlohmann/json.hpp>
 
 #include "core/process.hpp"
 
@@ -215,6 +219,24 @@ std::optional<std::filesystem::path> daemon_data_dir(const std::filesystem::path
     const std::string line = trim(*out);
     if (line.empty() || line.find('\n') != std::string::npos) return std::nullopt;
     return std::filesystem::path(std::u8string(line.begin(), line.end()));
+}
+
+std::optional<std::uint16_t> endpoint_port(const std::filesystem::path& data) {
+    std::ifstream in(data / "endpoint.json", std::ios::binary);
+    if (!in) return std::nullopt;
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object() || !j.contains("port") || !j["port"].is_number_unsigned()) return std::nullopt;
+    const auto p = j["port"].get<std::uint64_t>();
+    if (p == 0 || p > 65535) return std::nullopt;
+    return static_cast<std::uint16_t>(p);
+}
+
+BaseUrl with_port(BaseUrl b, std::uint16_t port) {
+    b.port = port;
+    const std::string host = b.host.find(':') != std::string::npos ? "[" + b.host + "]" : b.host;
+    b.url = (b.https ? "https://" : "http://") + host + ":" + std::to_string(port);
+    return b;
 }
 
 }  // namespace lq

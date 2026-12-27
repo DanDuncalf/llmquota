@@ -62,9 +62,13 @@ struct SetLan {
 struct ResetKey {
     std::string role;  // "read" or "admin"
 };
+// The port dialog's OK: keep this port, or move the daemon to it.
+struct SetPort {
+    std::uint16_t port;
+};
 }  // namespace cmd
 using Command = std::variant<cmd::FetchNow, cmd::RefreshCard, cmd::RetryService, cmd::PutSettings, cmd::SetCardShown,
-                             cmd::SetTarget, cmd::FetchAccess, cmd::SetLan, cmd::SetTls, cmd::ResetKey>;
+                             cmd::SetTarget, cmd::FetchAccess, cmd::SetLan, cmd::SetTls, cmd::ResetKey, cmd::SetPort>;
 
 namespace ev {
 struct Status {
@@ -87,8 +91,18 @@ struct Remote {
 struct Access {
     Json data;  // GET /api/access on this machine
 };
+// The daemon on this machine moved port (from endpoint.json).
+struct LocalBase {
+    BaseUrl base;
+};
+// The daemon rolled off `wanted` (another program holds it) onto `port`, and
+// this client is the one to show the port dialog.
+struct PortPrompt {
+    std::uint16_t wanted;
+    std::uint16_t port;
+};
 }  // namespace ev
-using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone, ev::Remote, ev::Access>;
+using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone, ev::Remote, ev::Access, ev::LocalBase, ev::PortPrompt>;
 
 // Both ends of the worker's queues; the UI holds one, the worker another.
 struct WorkerLink {
@@ -100,6 +114,9 @@ struct WorkerConfig {
     BaseUrl base;
     std::optional<std::filesystem::path> daemon;
     std::optional<std::string> daemon_error;
+    // The daemon's data folder, whose endpoint.json says which port the local
+    // daemon serves on (unset when --base-url fixed the address).
+    std::optional<std::filesystem::path> follow;
     std::function<void()> wake;  // called after each event, to wake the UI loop
 };
 

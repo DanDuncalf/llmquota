@@ -52,6 +52,7 @@ void attach_console() {
 struct Args {
     std::optional<std::string> daemon;
     std::string base = "http://127.0.0.1:8787";
+    bool base_given = false;  // --base-url: used as is, never endpoint.json
 };
 
 Args parse_args(int argc, char** argv) {
@@ -64,6 +65,7 @@ Args parse_args(int argc, char** argv) {
             a.daemon = argv[++i];
         } else if (arg == "--base-url" && i + 1 < argc) {
             a.base = argv[++i];
+            a.base_given = true;
         } else if (arg == "--help" || arg == "-h") {
             attach_console();
             std::puts("llmquota-imgui [--daemon <path>] [--base-url http://127.0.0.1:8787]\n"
@@ -165,7 +167,7 @@ int fail(const std::string& message) {
 
 int main(int argc, char** argv) {
     const Args args = parse_args(argc, argv);
-    const lq::BaseUrlResult base = lq::validate_base_url(args.base);
+    lq::BaseUrlResult base = lq::validate_base_url(args.base);
     if (!base.value) return fail("invalid --base-url '" + args.base + "': " + base.error);
 
     const auto daemon = lq::find_daemon(args.daemon, lq::sibling_exe("llmquotad"),
@@ -180,8 +182,16 @@ int main(int argc, char** argv) {
 
     // Preferences live in the daemon's data folder, beside egui's.
     std::optional<std::filesystem::path> prefs_path;
+    std::optional<std::filesystem::path> follow;  // endpoint.json's folder
     if (daemon)
-        if (auto dir = lq::daemon_data_dir(*daemon)) prefs_path = *dir / lq::kPrefsFileName;
+        if (auto dir = lq::daemon_data_dir(*daemon)) {
+            prefs_path = *dir / lq::kPrefsFileName;
+            // With no --base-url, the daemon's port is in endpoint.json.
+            if (!args.base_given) {
+                follow = *dir;
+                if (auto p = lq::endpoint_port(*dir)) base.value = lq::with_port(*base.value, *p);
+            }
+        }
 
     glfwSetErrorCallback([](int code, const char* desc) { std::fprintf(stderr, "GLFW error %d: %s\n", code, desc); });
     if (!glfwInit()) return fail("could not initialise GLFW (no display?)");
@@ -249,7 +259,7 @@ int main(int argc, char** argv) {
 
     {
         lq::WorkerLink link;
-        lq::Worker worker(lq::WorkerConfig{*base.value, daemon, daemon_error, [] { glfwPostEmptyEvent(); }}, link);
+        lq::Worker worker(lq::WorkerConfig{*base.value, daemon, daemon_error, follow, [] { glfwPostEmptyEvent(); }}, link);
         lq::Controller controller(link, prefs_path);
         // A client-only install (no llmquotad beside it) lists only added servers.
         controller.init_servers(*base.value, daemon.has_value());

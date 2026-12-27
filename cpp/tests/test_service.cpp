@@ -1,3 +1,4 @@
+#include <fstream>
 #include <doctest.h>
 
 #include <set>
@@ -56,4 +57,28 @@ TEST_CASE("browser command blocks anything but http(s) URLs") {
 TEST_CASE("current exe is known") {
     CHECK_FALSE(current_exe().empty());
     CHECK_FALSE(sibling_exe("definitely-not-here-llmquota"));
+}
+
+TEST_CASE("endpoint.json gives the local daemon's port; with_port swaps it") {
+    const auto dir = std::filesystem::temp_directory_path() / "lq-endpoint-test";
+    std::filesystem::create_directories(dir);
+    CHECK_FALSE(lq::endpoint_port(dir / "missing").has_value());
+    {
+        std::ofstream(dir / "endpoint.json") << "{\n  \"port\": 8788,\n  \"pid\": 42\n}\n";
+    }
+    CHECK(lq::endpoint_port(dir) == std::optional<std::uint16_t>{8788});
+    {
+        std::ofstream(dir / "endpoint.json") << "{\"port\": 0}";
+    }
+    CHECK_FALSE(lq::endpoint_port(dir).has_value());
+    std::filesystem::remove_all(dir);
+
+    const auto b = lq::validate_base_url("http://127.0.0.1:8787").value;
+    REQUIRE(b);
+    const auto m = lq::with_port(*b, 8790);
+    CHECK(m.url == "http://127.0.0.1:8790");
+    CHECK(m.port == 8790);
+    const auto v6 = lq::validate_base_url("http://[::1]:8787").value;
+    REQUIRE(v6);
+    CHECK(lq::with_port(*v6, 8791).url == "http://[::1]:8791");
 }

@@ -32,6 +32,12 @@ struct BaseUrlResult {
 // path, query or fragment, so the write token never leaves loopback.
 BaseUrlResult validate_base_url(std::string_view raw);
 
+// The port the local daemon serves on, from `<data>/endpoint.json` (it may
+// have rolled off a port another program holds).
+std::optional<std::uint16_t> endpoint_port(const std::filesystem::path& data);
+// `b` on another port.
+BaseUrl with_port(BaseUrl b, std::uint16_t port);
+
 using IsFile = std::function<bool(const std::filesystem::path&)>;
 
 // --daemon / LLMQUOTAD first (must exist), else the llmquotad beside this exe.

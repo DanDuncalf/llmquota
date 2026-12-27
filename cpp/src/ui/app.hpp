@@ -5,6 +5,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <array>
 #include <optional>
 #include <string>
 #include <utility>
@@ -85,6 +86,9 @@ private:
     // an Add, Edit or confirm box it opened is up, then comes back.
     enum class SidePanel { None, Servers, RemoteAccess } panel_ = SidePanel::None;
     bool panel_opened_ = false;
+    // The port dialog's box and whether its popup is open.
+    std::array<char, 8> port_text_{};
+    bool port_opened_ = false;
     std::map<std::string, std::unique_ptr<ImTextureData>> logo_tex_;
     std::map<std::string, float> natural_heights_;  // card key -> height its content wants
     std::map<std::string, ImRect> card_rects_;      // last frame, for the drop target

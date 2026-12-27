@@ -3,6 +3,8 @@
 // refuses this computer, and the switcher beside the title.
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <format>
 #include <future>
@@ -111,6 +113,42 @@ void App::server_action(SettingsAction a) {
 }
 
 void App::dialogs() {
+    // The daemon rolled off a port another program holds: keep the new port
+    // (OK) or type another, which restarts the daemon on it.
+    if (const auto& pp = c_.port_prompt(); pp && !dialog_ && !confirm_ && panel_ == SidePanel::None) {
+        const auto [wanted, port] = *pp;
+        if (!port_opened_) std::snprintf(port_text_.data(), port_text_.size(), "%u", static_cast<unsigned>(port));
+        if (begin_dialog("Port in use###port", port_opened_)) {
+            ImGui::PushTextWrapPos(0.0f);
+            text(std::format("Another program is using port {}, so llmquota is using port {}. It will keep this port from now on, so "
+                             "links you share keep working. You can change it here.",
+                             wanted, port),
+                 12.0f, col::zinc300);
+            ImGui::PopTextWrapPos();
+            vspace(6.0f);
+            text("Port", 12.0f, col::zinc400);
+            ImGui::SameLine(0, 8);
+            char* end = nullptr;
+            const long n = std::strtol(port_text_.data(), &end, 10);
+            const bool valid = end && *end == '\0' && n >= 1024 && n <= 65535;
+            if (!valid) ImGui::PushStyleColor(ImGuiCol_Text, col::red500.vec4());
+            ImGui::SetNextItemWidth(80.0f);
+            if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+            bool ok = ImGui::InputText("##port", port_text_.data(), port_text_.size(),
+                                       ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue);
+            if (!valid) ImGui::PopStyleColor();
+            vspace(8.0f);
+            ImGui::BeginDisabled(!valid);
+            ok |= ImGui::Button("OK");
+            ImGui::EndDisabled();
+            if (ok && valid) {
+                ImGui::CloseCurrentPopup();
+                port_opened_ = false;
+                c_.set_port(static_cast<std::uint16_t>(n));
+            }
+            ImGui::EndPopup();
+        }
+    }
     const bool sub = dialog_.has_value() || confirm_.has_value();
     if (panel_ != SidePanel::None && !sub) {
         const bool servers = panel_ == SidePanel::Servers;

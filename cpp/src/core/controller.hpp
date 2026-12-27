@@ -83,6 +83,12 @@ public:
     void set_tls(bool on) { link_.commands->push(cmd::SetTls{on}); }
     void reset_key(std::string role) { link_.commands->push(cmd::ResetKey{std::move(role)}); }
     void retry() { link_.commands->push(cmd::RetryService{}); }
+    // The port dialog: {wanted port, port in use now} while it should show.
+    const std::optional<std::pair<std::uint16_t, std::uint16_t>>& port_prompt() const { return port_prompt_; }
+    void set_port(std::uint16_t port) {
+        port_prompt_.reset();
+        link_.commands->push(cmd::SetPort{port});
+    }
     // Shows new alerts; unset in tests.
     std::function<void(const std::string&)> notifier;
 
@@ -114,6 +120,7 @@ private:
     std::optional<std::string> remote_problem_;
     std::optional<Json> access_;
     bool access_asked_ = false;
+    std::optional<std::pair<std::uint16_t, std::uint16_t>> port_prompt_;
 };
 
 }  // namespace lq

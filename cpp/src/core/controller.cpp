@@ -63,6 +63,11 @@ void Controller::drain_events() {
             }
         } else if (auto* acc = std::get_if<ev::Access>(&e)) {
             access_ = std::move(acc->data);
+        } else if (auto* lb = std::get_if<ev::LocalBase>(&e)) {
+            local_base_ = std::move(lb->base);
+            if (!prefs_.active()) target_ = cmd::SetTarget{local_base_, std::nullopt};
+        } else if (auto* pp = std::get_if<ev::PortPrompt>(&e)) {
+            port_prompt_ = std::pair{pp->wanted, pp->port};
         } else if (auto* done = std::get_if<ev::ActionDone>(&e)) {
             if (done->card_id)
                 inflight_.erase(*done->card_id);

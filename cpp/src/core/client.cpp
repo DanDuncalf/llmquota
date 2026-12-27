@@ -250,6 +250,7 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
     std::optional<std::string> last_status;
     std::vector<ev::ActionDone> pending_actions;
     auto next_poll = Clock::now();
+    bool port_checked = false;
 
     auto emit = [&](WorkerEvent e) {
         const bool ok = link_.events->push(std::move(e));
@@ -332,6 +333,19 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                             Json j = Json::parse(a.body, nullptr, false);
                             if (a.status == 200 && j.is_object()) emit(ev::Access{std::move(j)});
                             alive = emit(ev::ActionDone{std::nullopt, std::move(msg)});
+                        } else if constexpr (std::is_same_v<T, cmd::SetPort>) {
+                            const auto r = session.call("PUT", "/api/access", Json{{"port", v.port}}.dump());
+                            std::string msg;
+                            if (!r)
+                                msg = std::string("Port: ") + kNoToken;
+                            else if (r->status == 200)
+                                msg = v.port == http.base().port ? std::format("Keeping port {}", v.port) : std::format("llmquota now uses port {}", v.port);
+                            else if (r->status == 409)
+                                msg = std::format("Port {} is in use by another program", v.port);
+                            else
+                                msg = format_write_result("Port", "Port saved", r->status, r->retry_after);
+                            next_poll = Clock::now() + milliseconds(1500);
+                            alive = emit(ev::ActionDone{std::nullopt, std::move(msg)});
                         } else if constexpr (std::is_same_v<T, cmd::SetCardShown>) {
                             auto [ok, msg] = set_card_shown(session, v.card_id, v.body);
                             if (ok) {
@@ -347,6 +361,16 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
             }
         }
         if (Clock::now() < next_poll) continue;
+        // The local daemon says in endpoint.json which port it serves on.
+        if (config_.follow && !http.key()) {
+            if (auto p = endpoint_port(*config_.follow); p && *p != http.base().port) {
+                const BaseUrl moved = with_port(http.base(), *p);
+                http.retarget(moved, std::nullopt);
+                session.reset();
+                last_status.reset();
+                if (!emit(ev::LocalBase{moved})) return;
+            }
+        }
 
         const HttpResult res = http.get("/api/quota-state?format=json", kPollTimeout);
         if (http.key()) {
@@ -374,6 +398,19 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                 last_spawn_ms.reset();
                 first_spawn_ms.reset();
                 if (!emit(ev::Snapshot{std::make_shared<const DashboardResponse>(std::move(*outcome.data))})) return;
+                // Once per run: did the local daemon roll off a busy port?
+                if (!http.key() && !port_checked) {
+                    port_checked = true;
+                    const HttpResult a = http.get("/api/access?claim=1", kPollTimeout);
+                    const Json j = Json::parse(a.body, nullptr, false);
+                    const auto num = [&](const char* k) -> std::optional<std::uint16_t> {
+                        if (!j.contains(k) || !j[k].is_number_unsigned() || j[k].get<std::uint64_t>() > 65535) return std::nullopt;
+                        return static_cast<std::uint16_t>(j[k].get<std::uint64_t>());
+                    };
+                    if (a.status == 200 && j.is_object() && j.value("port_prompt", false))
+                        if (auto w = num("port_wanted"), p = num("port"); w && p)
+                            if (!emit(ev::PortPrompt{*w, *p})) return;
+                }
                 if (!send_status(std::format("Connected ({})", http.base().url), true)) return;
                 delay = seconds(15);
                 break;
@@ -406,10 +443,8 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                             "API offline - llmquotad not found (pass --daemon or set LLMQUOTAD)");
                     }
                 } else if (first_spawn_ms && now_ms() - *first_spawn_ms > 45'000) {
-                    text = std::format(
-                        "Service did not answer on :{} after 45s - check llmquotad.log in the data folder (port may "
-                        "be occupied)",
-                        http.base().port);
+                    text = std::format("Service did not answer on {} after 45s - check llmquotad.log in the data folder",
+                                       http.base().url);
                 } else {
                     text = std::format("Waiting for llmquota API on {} ...", http.base().url);
                 }
