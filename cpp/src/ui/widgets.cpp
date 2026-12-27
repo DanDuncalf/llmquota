@@ -340,34 +340,38 @@ void draw_threadbull_logo(ImDrawList* dl, ImRect r) {
     dl->AddCircleFilled(pts.back(), w * 0.5f, c);
 }
 
-void draw_refresh_icon(ImDrawList* dl, ImRect r, ImU32 color) {
+void draw_layout_icon(ImDrawList* dl, ImRect r, bool expand, ImU32 color) {
     const float s = r.GetWidth() / 24.0f;
-    auto map = [&](float x, float y) { return ImVec2(r.Min.x + x * s, r.Min.y + y * s); };
-    const float w = 2.0f * s;
-    const float a0 = std::atan2(17.5f - 12.0f, 19.1f - 12.0f);
-    const float a1 = std::atan2(3.0f - 12.0f, 12.3f - 12.0f) + 2.0f * std::numbers::pi_v<float>;
-    std::vector<ImVec2> arc;
-    for (int i = 0; i <= 20; ++i) {
-        const float a = a0 + (a1 - a0) * (i / 20.0f);
-        arc.push_back(map(12 + 9 * std::cos(a), 12 + 9 * std::sin(a)));
+    auto p = [&](float x, float y) { return ImVec2(r.Min.x + x * s, r.Min.y + y * s); };
+    const float t = 2.0f * s;
+    if (expand) {
+        const ImVec2 a[] = {p(15, 3), p(21, 3), p(21, 9)}, b[] = {p(9, 21), p(3, 21), p(3, 15)};
+        for (const ImVec2* q : {a, b}) {
+            dl->AddLine(q[0], q[1], color, t);
+            dl->AddLine(q[1], q[2], color, t);
+        }
+        dl->AddLine(p(21, 3), p(14, 10), color, t);
+        dl->AddLine(p(3, 21), p(10, 14), color, t);
+    } else {
+        const ImVec2 a[] = {p(14, 4), p(14, 10), p(20, 10)}, b[] = {p(4, 14), p(10, 14), p(10, 20)};
+        for (const ImVec2* q : {a, b}) {
+            dl->AddLine(q[0], q[1], color, t);
+            dl->AddLine(q[1], q[2], color, t);
+        }
+        dl->AddLine(p(14, 10), p(21, 3), color, t);
+        dl->AddLine(p(10, 14), p(3, 21), color, t);
     }
-    dl->AddPolyline(arc.data(), static_cast<int>(arc.size()), color, w);
-    const ImVec2 head[] = {map(21, 3), map(21, 9), map(15, 9)};
-    dl->AddPolyline(head, 3, color, w);
 }
 
-void draw_density_icon(ImDrawList* dl, ImRect r, bool compact, ImU32 color) {
-    const float s = r.GetWidth() / 24.0f;
-    auto tile = [&](float x, float y, float w, float h, float rr) {
-        dl->AddRectFilled(ImVec2(r.Min.x + x * s, r.Min.y + y * s), ImVec2(r.Min.x + (x + w) * s, r.Min.y + (y + h) * s),
-                          color, std::max(1.0f, rr * s));
-    };
-    if (compact) {
-        for (float y : {3.0f, 9.5f, 16.0f})
-            for (float x : {3.0f, 9.5f, 16.0f}) tile(x, y, 5, 5, 1);
-    } else {
-        for (float y : {3.0f, 13.0f})
-            for (float x : {3.0f, 13.0f}) tile(x, y, 8, 8, 1.5f);
+void draw_gear_icon(ImDrawList* dl, ImRect r, ImU32 color) {
+    const ImVec2 c = r.GetCenter();
+    const float k = r.GetWidth() / 14.0f;
+    dl->AddCircle(c, 3.2f * k, color, 0, 1.6f * k);
+    for (int i = 0; i < 8; ++i) {
+        const float a = static_cast<float>(i) * 0.7853982f;
+        const ImVec2 d(std::cos(a), std::sin(a));
+        dl->AddLine(ImVec2(c.x + d.x * 4.8f * k, c.y + d.y * 4.8f * k), ImVec2(c.x + d.x * 6.6f * k, c.y + d.y * 6.6f * k), color,
+                    2.0f * k);
     }
 }
 

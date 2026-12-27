@@ -43,10 +43,15 @@ UiPrefs load_prefs(const std::filesystem::path& path) {
         if (!it->is_string()) return {};
         p.sort_mode = it->get<std::string>();
     }
-    if (auto it = j.find("compact"); it != j.end()) {
-        if (!it->is_boolean()) return {};
-        p.compact = it->get<bool>();
-    }
+    auto choice = [&](const char* key, std::initializer_list<const char*> allowed, std::string& out) {
+        auto it = j.find(key);
+        if (it == j.end() || !it->is_string()) return;
+        for (const char* a : allowed)
+            if (*it == a) out = a;
+    };
+    choice("layout", {"list", "cards"}, p.layout);
+    choice("theme", {"system", "light", "dark"}, p.theme);
+    if (auto it = j.find("hide_unavailable"); it != j.end() && it->is_boolean()) p.hide_unavailable = it->get<bool>();
     p.sort_mode = normalize_sort_mode(p.sort_mode, !p.custom_order.empty());
     return p;
 }
@@ -55,7 +60,8 @@ void save_prefs(const std::filesystem::path& path, const UiPrefs& prefs) {
     namespace fs = std::filesystem;
     if (path.has_parent_path()) fs::create_directories(path.parent_path());
     const nlohmann::json j = {{"custom_order", prefs.custom_order}, {"sort_mode", prefs.sort_mode},
-                              {"compact", prefs.compact}};
+                              {"layout", prefs.layout},           {"theme", prefs.theme},
+                              {"hide_unavailable", prefs.hide_unavailable}};
     const fs::path tmp = path.parent_path() / ("." + path.filename().string() + ".tmp." + std::to_string(LQ_GETPID()));
     {
         std::ofstream out(tmp, std::ios::binary | std::ios::trunc);

@@ -72,16 +72,6 @@ std::size_t grid_column_count(float avail_w, bool compact) {
     return column_count(avail_w);
 }
 
-std::size_t status_panel_columns(float avail_w) {
-    if (!std::isfinite(avail_w) || avail_w < 640.0f) return 2;
-    return avail_w >= 1460.0f ? 7 : 4;
-}
-
-std::size_t legend_column_count(float avail_w) {
-    if (!std::isfinite(avail_w) || avail_w < 580.0f) return 1;
-    return avail_w >= 980.0f ? 5 : 2;
-}
-
 std::string plural_word(std::size_t n, std::string_view word) {
     return n == 1 ? std::format("{} {}", n, word) : std::format("{} {}s", n, word);
 }

@@ -28,7 +28,9 @@ public:
     void drain_events();
 
     void set_sort_mode(SortMode mode);
-    void toggle_density();
+    void toggle_layout();
+    void set_theme(std::string theme);
+    void set_hide_unavailable(bool hide);
     // Drop `source` card onto `target`: switches to the custom order.
     void move_card(const std::string& source, const std::string& target);
     void rebuild_groups();

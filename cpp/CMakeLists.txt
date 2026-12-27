@@ -40,10 +40,12 @@ add_library(llmquota_core STATIC
   src/core/settings.cpp
   src/core/layout.cpp
   src/core/controller.cpp
+  src/core/compact.cpp
+  src/core/logos.cpp
 )
 target_include_directories(llmquota_core PUBLIC src)
 target_compile_definitions(llmquota_core PUBLIC LLMQUOTA_VERSION="${LQ_VERSION}")
-target_link_libraries(llmquota_core PUBLIC nlohmann_json::nlohmann_json lq_httplib Threads::Threads)
+target_link_libraries(llmquota_core PUBLIC nlohmann_json::nlohmann_json lq_httplib Threads::Threads PRIVATE lq_stb)
 if(MSVC)
   target_compile_options(llmquota_core PUBLIC /W4 /utf-8 /permissive- /Zc:__cplusplus)
   target_compile_definitions(llmquota_core PUBLIC _CRT_SECURE_NO_WARNINGS)  # std::getenv is fine here
@@ -67,6 +69,9 @@ if(LLMQUOTA_IMGUI_APP)
     ${LQ_FONT_SOURCES}
   )
   target_link_libraries(llmquota-imgui PRIVATE llmquota_core lq_imgui)
+  if(WIN32)
+    target_link_libraries(llmquota-imgui PRIVATE advapi32)  # RegGetValueW for the System theme
+  endif()
   if(NOT MSVC)
     target_compile_options(llmquota-imgui PRIVATE -Wall -Wextra -Wshadow)
   endif()
@@ -91,6 +96,8 @@ if(LLMQUOTA_IMGUI_TESTS)
     tests/test_settings.cpp
     tests/test_layout.cpp
     tests/test_controller.cpp
+    tests/test_compact.cpp
+    tests/test_logos.cpp
   )
   target_link_libraries(llmquota-imgui-tests PRIVATE llmquota_core lq_doctest)
   add_test(NAME unit COMMAND llmquota-imgui-tests)

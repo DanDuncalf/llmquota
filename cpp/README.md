@@ -15,11 +15,22 @@ README's feature list and scope limits apply here too.
   15 s), which starts the daemon the way its Launch at Login entry would, or
   detached when there is none. `llmquotad` is found next to this executable
   (`bin/` holds both), or at `--daemon <path>` / `LLMQUOTAD`.
-- Draws the header (logo, version, live/mock badge, `Dashboard | Cards (N)`,
-  refresh, sort, density, global `☰` menu), the seven status panels, the
-  next pick, the card grid with drag-and-drop ordering, pulse sparklines with
-  their chart popups, per-card `☰` menus, the status legend and the Cards
-  registry with filter and Show/Hide.
+- Draws a one-line header (logo and name, the list/cards layout button, the
+  Settings gear and `Cards`, or `Dashboard` inside Cards) over the compact
+  list: one row per card with its provider logo, name, pulse sparkline (its
+  chart popup still opens on hover) and two used percentages (5h plus weekly,
+  else monthly) or a balance. Hovering the rest of a row shows the whole card
+  beside or below it. The layout button swaps the list for the card grid with
+  drag-and-drop ordering and per-card `☰` menus. The Cards registry keeps its
+  filter and Show/Hide. There are no status panels, next-pick banner or legend.
+- Settings holds the order, Hide unavailable cards, the theme (System, Light,
+  Dark), global refresh, graph view, smart quiet, alerts and Reload data.
+  System follows the Windows app theme (`AppsUseLightTheme`, checked every
+  2 s) and means Dark on macOS and Linux. Light mode mirrors each Tailwind
+  shade (50 and 950, 100 and 900, and so on), like the web page and egui.
+- Provider logos are the card footer's favicons, fetched once per card from
+  `GET {base}/api/cards/{id}/logo` and decoded with stb_image; until one
+  arrives, or when there is none, the row shows a letter tile.
 - Writes (`POST /api/cards/{id}/refresh`, `PUT /api/settings`,
   `PUT /api/cards/{id}`) fetch a Bearer token lazily from `GET /api/session`,
   send no `Origin` header, follow no redirects, retry once on 401 and report
@@ -27,7 +38,7 @@ README's feature list and scope limits apply here too.
 - Closing the window does not stop the daemon.
 - Honors display scaling like egui: the UI is laid out in points and drawn at
   the monitor's content scale (175% on Windows makes a point 1.75 pixels), with
-  fonts rasterized at full pixel density. The window opens at 1360x900 points
+  fonts rasterized at full pixel density. The window opens at 460x600 points
   and rescales when it moves to a monitor with another scale. Windows gets a
   per-monitor v2 DPI manifest; on macOS the Retina factor is used as is.
 - Font sizes are the web UI's CSS pixels: ImGui sizes a font by its
@@ -40,14 +51,15 @@ README's feature list and scope limits apply here too.
 `native-imgui-ui.json` in the daemon's data folder (`llmquotad
 --print-data-dir`; in a checkout, `<repo>/data/`), written atomically. Same
 fields as egui's `native-egui-ui.json`: `custom_order`, `sort_mode`,
-`compact`.
+`layout` (`list` or `cards`), `theme` (`system`, `light` or `dark`) and
+`hide_unavailable`. Unknown values fall back to `list` and `system`.
 
 ## Build and test
 
 CMake 3.24 or newer and a C++20 compiler (MSVC 2022, GCC 12, Clang 15 or
 Xcode 15). Dependencies are downloaded at configure time and checked by
 SHA-256 (`cmake/Dependencies.cmake`, `cmake/Gui.cmake`): Dear ImGui, GLFW,
-cpp-httplib, nlohmann/json, doctest and the DejaVu fonts, which are embedded
+cpp-httplib, nlohmann/json, stb_image, doctest and the DejaVu fonts, which are embedded
 in the executable.
 
 ```bash
@@ -86,7 +98,7 @@ tests on Windows, macOS and Linux and uploads the executables.
 
 | Path | What |
 |---|---|
-| `src/core/` | Everything without a window, linked into the tests: `model` (JSON, statuses, grouping, sorting, formatting), `dates`, `pulse`, `prefs`, `service` (finding and starting `llmquotad`, opening links), `process`, `client` (the worker thread), `settings`, `layout`, `controller` (state between frames) |
+| `src/core/` | Everything without a window, linked into the tests: `model` (JSON, statuses, grouping, sorting, formatting), `dates`, `pulse`, `prefs`, `service` (finding and starting `llmquotad`, opening links), `process`, `client` (the worker thread), `settings`, `layout`, `compact` (row values), `logos` (fetch and decode), `controller` (state between frames) |
 | `src/ui/` | ImGui drawing: `theme`, `fonts`, `widgets`, `menus`, `pulse_widget`, `card`, `app` |
 | `tests/` | doctest unit tests, ported from the egui tests, plus a loopback HTTP test of the worker |
 

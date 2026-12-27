@@ -21,8 +21,6 @@ const char* sort_mode_title(SortMode mode);
 
 std::size_t column_count(float avail_w);
 std::size_t grid_column_count(float avail_w, bool compact);
-std::size_t status_panel_columns(float avail_w);
-std::size_t legend_column_count(float avail_w);
 
 std::string plural_word(std::size_t n, std::string_view word);
 std::string format_time_since_secs(std::optional<std::int64_t> elapsed_secs);

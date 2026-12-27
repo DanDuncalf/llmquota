@@ -1,5 +1,9 @@
 #include "core/controller.hpp"
 
+#include <algorithm>
+
+#include "core/compact.hpp"
+
 namespace lq {
 
 Controller::Controller(WorkerLink link, std::optional<std::filesystem::path> prefs_path)
@@ -63,6 +67,9 @@ void Controller::rebuild_groups() {
     }
     groups_ = build_groups(snapshot_->cards, snapshot_->state.buckets);
     sort_groups(groups_, sort_mode(), prefs_.custom_order, snapshot_->cards, now_epoch());
+    // Cards with no usable window sit at the bottom, or leave if asked.
+    auto dead = std::stable_partition(groups_.begin(), groups_.end(), [](const CardGroup& g) { return !fully_unavailable(g); });
+    if (prefs_.hide_unavailable) groups_.erase(dead, groups_.end());
 }
 
 void Controller::set_sort_mode(SortMode mode) {
@@ -72,9 +79,22 @@ void Controller::set_sort_mode(SortMode mode) {
     rebuild_groups();
 }
 
-void Controller::toggle_density() {
-    prefs_.compact = !prefs_.compact;
+void Controller::toggle_layout() {
+    prefs_.layout = prefs_.list_layout() ? "cards" : "list";
     save();
+}
+
+void Controller::set_theme(std::string theme) {
+    if (prefs_.theme == theme) return;
+    prefs_.theme = std::move(theme);
+    save();
+}
+
+void Controller::set_hide_unavailable(bool hide) {
+    if (prefs_.hide_unavailable == hide) return;
+    prefs_.hide_unavailable = hide;
+    save();
+    rebuild_groups();
 }
 
 void Controller::move_card(const std::string& source, const std::string& target) {

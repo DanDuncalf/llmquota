@@ -16,12 +16,6 @@ TEST_CASE("column counts") {
     CHECK(grid_column_count(1312.0f, false) == 3);
     CHECK(grid_column_count(1312.0f, true) == 5);
     CHECK(grid_column_count(200.0f, true) == 1);
-    CHECK(status_panel_columns(500.0f) == 2);
-    CHECK(status_panel_columns(1200.0f) == 4);
-    CHECK(status_panel_columns(1500.0f) == 7);
-    CHECK(legend_column_count(400.0f) == 1);
-    CHECK(legend_column_count(700.0f) == 2);
-    CHECK(legend_column_count(1200.0f) == 5);
 }
 
 TEST_CASE("time since and version labels") {

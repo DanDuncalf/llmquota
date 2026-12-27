@@ -152,10 +152,11 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 #endif
-    // 1360x900 points, like egui: sized by the monitor's scale on Windows and
-    // X11, and resized by GLFW when the window moves to a monitor with another.
+    // 460x600 points, like egui (the compact list): sized by the monitor's
+    // scale on Windows and X11, and resized by GLFW when the window moves to a
+    // monitor with another.
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
-    GLFWwindow* window = glfwCreateWindow(1360, 900, "LLMQuota", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(460, 600, "LLMQuota", nullptr, nullptr);
     if (!window) {
         glfwTerminate();
         return fail("could not open a window (OpenGL 3 needed)");
@@ -169,7 +170,7 @@ int main(int argc, char** argv) {
     io.IniFilename = nullptr;  // window state is not worth a file
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     lq::ui::load_fonts();
-    lq::ui::apply_style();
+    lq::ui::apply_style(false);
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     glfwSetCursorPosCallback(window, cursor_pos_callback);  // replaces the backend's, which it forwards to
     ImGui_ImplOpenGL3_Init(glsl);
@@ -178,7 +179,7 @@ int main(int argc, char** argv) {
         lq::WorkerLink link;
         lq::Worker worker(lq::WorkerConfig{*base.value, daemon, daemon_error, [] { glfwPostEmptyEvent(); }}, link);
         lq::Controller controller(link, prefs_path);
-        lq::ui::App app(controller);
+        lq::ui::App app(controller, *base.value);
 
         while (!glfwWindowShouldClose(window)) {
             // Sleep until input, a worker event or the next timed redraw.

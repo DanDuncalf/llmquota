@@ -1,16 +1,42 @@
-// The ☰ menus: global refresh/graph/alert defaults in the header, and the
-// per-card menu (refresh now, hide, per-card overrides).
+// The toolbar's Settings menu (order, hide unavailable, theme, global
+// refresh/graph/alert defaults, reload) and the per-card ☰ menu (refresh
+// now, hide, per-card overrides).
 #pragma once
 
 #include <optional>
+#include <string>
 #include <string_view>
+#include <variant>
+#include <vector>
 
 #include "core/client.hpp"
 #include "core/model.hpp"
 
 namespace lq::ui {
 
-std::optional<Command> global_menu(const PulseSettingsView& pulse, bool busy);
+// The local (per-client) choices the Settings menu shows.
+struct LocalSettings {
+    std::string sort_mode;
+    bool has_custom_order = false;
+    bool hide_unavailable = false;
+    std::string theme;
+    std::vector<std::string> footer;  // version, data source, fetch age
+};
+namespace act {
+struct Sort {
+    std::string mode;
+};
+struct HideUnavailable {
+    bool hide;
+};
+struct Theme {
+    std::string theme;
+};
+struct Reload {};
+}  // namespace act
+using SettingsAction = std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::Reload>;
+
+std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local);
 std::optional<Command> card_menu(std::string_view provider, const CardSpec* card, const PulseSettingsView& pulse,
                                  bool busy);
 

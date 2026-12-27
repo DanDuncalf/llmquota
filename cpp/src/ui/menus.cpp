@@ -3,6 +3,7 @@
 #include <format>
 #include <string>
 
+#include "core/layout.hpp"
 #include "core/pulse.hpp"
 #include "core/settings.hpp"
 #include "ui/widgets.hpp"
@@ -13,8 +14,8 @@ namespace {
 constexpr float kTickColumnPad = 28.0f;
 constexpr float kTextRightPad = 12.0f;
 
-// The trigger button: 28x28 in the header, 24x22 on a card.
-bool trigger(ImVec2 size, bool busy, bool open, bool framed, std::string_view tip, ImRect& rect) {
+// The trigger button: 30x28 (gear) in the toolbar, 24x22 (☰) on a card.
+bool trigger(ImVec2 size, bool busy, bool open, bool framed, std::string_view tip, ImRect& rect, bool gear = false) {
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(busy);
     const bool clicked = ImGui::InvisibleButton("##trigger", size);
@@ -30,7 +31,9 @@ bool trigger(ImVec2 size, bool busy, bool open, bool framed, std::string_view ti
     dl->AddRectFilled(rect.Min, rect.Max, bg.u32(), rounding);
     dl->AddRect(rect.Min, rect.Max, border.u32(), rounding);
     const ImVec2 c = rect.GetCenter();
-    if (busy)
+    if (gear)
+        draw_gear_icon(dl, ImRect(ImVec2(c.x - 7, c.y - 7), ImVec2(c.x + 7, c.y + 7)), fg.u32());
+    else if (busy)
         draw_text_clipped(dl, rect, "\xE2\x80\xA6", 14.0f, fg, Face::Regular, 0.5f);
     else
         draw_menu_icon(dl, ImRect(ImVec2(c.x - 6, c.y - 6), ImVec2(c.x + 6, c.y + 6)), fg.u32());
@@ -132,16 +135,30 @@ void numeric_options(std::optional<Command>& cmd, std::int64_t current, bool has
 std::string pct_label(std::int64_t v) { return std::format("{}%", v); }
 }  // namespace
 
-std::optional<Command> global_menu(const PulseSettingsView& pulse, bool busy) {
-    ImGui::PushID("global_menu");
+std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local) {
+    ImGui::PushID("settings_menu");
     const bool open = ImGui::IsPopupOpen("menu");
     ImRect r;
-    if (trigger(ImVec2(28, 28), busy, open, true, "Global refresh rate, graph view and smart quiet", r))
+    // The local choices stay usable while a settings write is in flight.
+    if (trigger(ImVec2(30, 28), false, open, true, "Settings: order, theme, refresh, graph view and alerts", r, true))
         ImGui::OpenPopup("menu");
     std::optional<Command> cmd;
+    std::optional<SettingsAction> action;
     if (begin_menu_popup("menu", r)) {
         const PulseSettings& s = pulse.settings;
         const AlertSettings& a = s.alerts;
+        section("ORDER");
+        for (SortMode m : available_sort_modes(local.has_custom_order))
+            if (option(sort_mode_label(m), local.sort_mode == sort_mode_str(m), true, false, sort_mode_title(m)))
+                action = act::Sort{std::string(sort_mode_str(m))};
+        if (option("Hide unavailable cards", local.hide_unavailable, true, false,
+                   "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
+            action = act::HideUnavailable{!local.hide_unavailable};
+        divider();
+        section("THEME");
+        for (const auto& [value, label] : {std::pair{"system", "System"}, std::pair{"light", "Light"}, std::pair{"dark", "Dark"}})
+            if (option(label, local.theme == value, true, false)) action = act::Theme{value};
+        divider();
         section("GLOBAL REFRESH");
         numeric_options(cmd, s.refresh_seconds, true, kPulseRefreshOptions, busy, format_pulse_refresh,
                         [](std::int64_t v) { return Json{{"refresh_seconds", v}}; }, "Refresh rate set in data/settings.json");
@@ -170,11 +187,17 @@ std::optional<Command> global_menu(const PulseSettingsView& pulse, bool busy) {
                    "Toggle alerts.toast for new alerts (shown by the web dashboard tab via Web Notification API when "
                    "open)."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"toast", !a.toast}}}}};
-        if (cmd) ImGui::CloseCurrentPopup();
+        divider();
+        if (option("Reload data", false, false, false,
+                   "Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider"))
+            action = act::Reload{};
+        for (const std::string& line : local.footer) footer(line);
+        if (cmd && !action) action = std::move(*cmd);
+        if (action) ImGui::CloseCurrentPopup();
         end_menu_popup();
     }
     ImGui::PopID();
-    return cmd;
+    return action;
 }
 
 std::optional<Command> card_menu(std::string_view provider, const CardSpec* card, const PulseSettingsView& pulse,

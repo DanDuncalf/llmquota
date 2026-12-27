@@ -1,4 +1,4 @@
-// Client-side view preferences (custom card order, sort mode, density),
+// Client-side view preferences (custom card order, sort mode, layout, theme),
 // stored as JSON in the daemon's data folder.
 #pragma once
 
@@ -11,7 +11,11 @@ namespace lq {
 struct UiPrefs {
     std::vector<std::string> custom_order;
     std::string sort_mode = "alpha";
-    bool compact = false;
+    std::string layout = "list";   // "list" (the compact list) or "cards" (the grid of narrow cards)
+    std::string theme = "system";  // "system", "light" or "dark"
+    bool hide_unavailable = false;  // leave cards with no usable window out
+
+    bool list_layout() const { return layout != "cards"; }
 
     bool operator==(const UiPrefs&) const = default;
 };
@@ -19,7 +23,8 @@ struct UiPrefs {
 inline constexpr const char* kPrefsFileName = "native-imgui-ui.json";
 
 // A missing or unreadable file gives the defaults; "custom" with no saved
-// order falls back to "alpha".
+// order falls back to "alpha"; unknown layout/theme values (and the old
+// `compact` flag) give the defaults.
 UiPrefs load_prefs(const std::filesystem::path& path);
 // Atomic write (temp file, then rename). Throws std::filesystem::filesystem_error.
 void save_prefs(const std::filesystem::path& path, const UiPrefs& prefs);

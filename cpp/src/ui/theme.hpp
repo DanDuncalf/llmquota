@@ -1,4 +1,7 @@
-// Colours and ImGui style for the dark dashboard (the web UI's palette).
+// Colours and ImGui style for the dashboard (the web UI's palette). Every
+// colour is written as its dark-theme Tailwind shade; in the light theme
+// u32()/vec4() swap it for the mirror shade (100 <-> 900, 300 <-> 700), the
+// rule tailwind.config.js applies to the web page.
 #pragma once
 
 #include <cstdint>
@@ -59,7 +62,13 @@ inline constexpr Color blue300 = hex(0x93C5FD);
 inline constexpr Color black = hex(0x000000);
 }  // namespace col
 
-void apply_style();
+// Switch the light theme on or off, and restyle ImGui to match.
+void apply_style(bool light);
+bool light_theme();
+// The light twin of a dark-theme colour (unchanged when it is no Tailwind shade).
+Color mirror(Color c);
+// The operating system's app theme: true for light (Windows and macOS; else false).
+bool system_prefers_light();
 
 // The hovered row of an open dropdown, as Chrome draws a <select>'s list:
 // the system selection color (Windows' Highlight / HighlightText), else

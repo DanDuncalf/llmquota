@@ -15,19 +15,20 @@ TEST_CASE("prefs: missing or corrupt files give defaults, saves round-trip") {
     const fs::path path = dir / "nested" / kPrefsFileName;
 
     CHECK(load_prefs(path) == UiPrefs{});
-    const UiPrefs saved{{"claude:", "openai:"}, "custom", true};
+    const UiPrefs saved{{"claude:", "openai:"}, "custom", "cards", "light", true};
     save_prefs(path, saved);
     CHECK(load_prefs(path) == saved);
 
     std::ofstream(path) << "{not-json";
     CHECK(load_prefs(path) == UiPrefs{});
 
-    save_prefs(path, UiPrefs{{}, "custom", false});
+    save_prefs(path, UiPrefs{{}, "custom"});
     CHECK(load_prefs(path).sort_mode == "alpha");
-    save_prefs(path, UiPrefs{{}, "bogus", false});
+    save_prefs(path, UiPrefs{{}, "bogus"});
     CHECK(load_prefs(path).sort_mode == "alpha");
 
-    std::ofstream(path) << R"({"compact": true})";
-    CHECK(load_prefs(path) == UiPrefs{{}, "alpha", true});
+    // The old density flag and unknown values load as the defaults.
+    std::ofstream(path) << R"({"compact": true, "layout": "wide", "theme": "blue"})";
+    CHECK(load_prefs(path) == UiPrefs{});
     fs::remove_all(dir);
 }

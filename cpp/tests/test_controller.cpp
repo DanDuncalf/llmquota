@@ -56,12 +56,20 @@ TEST_CASE("controller: sorting and drag-and-drop order") {
         return out;
     };
     CHECK(keys() == std::vector<std::string>{"claude:", "gemini:a@example.com", "orphan:"});
-    app.move_card("orphan:", "claude:");
+    app.move_card("gemini:a@example.com", "claude:");
     CHECK(app.sort_mode() == SortMode::Custom);
-    CHECK(keys() == std::vector<std::string>{"orphan:", "claude:", "gemini:a@example.com"});
+    CHECK(keys() == std::vector<std::string>{"gemini:a@example.com", "claude:", "orphan:"});
     app.set_sort_mode(SortMode::Alpha);
     CHECK(keys() == std::vector<std::string>{"claude:", "gemini:a@example.com", "orphan:"});
     CHECK(app.prefs().custom_order.size() == 3);
-    app.toggle_density();
-    CHECK(app.prefs().compact);
+    CHECK(app.prefs().list_layout());
+    app.toggle_layout();
+    CHECK(app.prefs().layout == "cards");
+    app.set_theme("light");
+    CHECK(app.prefs().theme == "light");
+    // The unavailable orphan sits at the bottom, or leaves.
+    app.set_hide_unavailable(true);
+    CHECK(keys() == std::vector<std::string>{"claude:", "gemini:a@example.com"});
+    app.set_hide_unavailable(false);
+    CHECK(keys().back() == "orphan:");
 }
