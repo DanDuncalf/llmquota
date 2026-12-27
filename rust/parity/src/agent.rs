@@ -1,6 +1,7 @@
 //! Agent CLI parity (spec M5): run `llmquota [query] [flags]` against a
 //! fixture snapshot with the dashboard API down and auto-refresh off, and
-//! compare stdout, stderr and the exit code with the TypeScript CLI.
+//! compare stdout, stderr and the exit code with the goldens (first recorded
+//! from the TypeScript CLI).
 
 use crate::normalize;
 use crate::sandbox::{Sandbox, PARITY_NOW_MS};
@@ -16,13 +17,13 @@ pub struct Case {
     pub later_s: i64,
     /// Extra environment for this case.
     pub env: &'static [(&'static str, &'static str)],
-    /// The TypeScript script, and the Rust `llmquota` words before `args`.
-    pub tool: (&'static str, &'static [&'static str]),
+    /// The `llmquota` words before `args`.
+    pub tool: &'static [&'static str],
 }
 
-const QUERY: (&str, &[&str]) = ("src/agent/cli.ts", &[]);
-const CARDS_CHECK: (&str, &[&str]) = ("src/scripts/cards-check.ts", &["cards", "check"]);
-const RESET_STATE: (&str, &[&str]) = ("src/scripts/reset-state.ts", &["reset-state"]);
+const QUERY: &[&str] = &[];
+const CARDS_CHECK: &[&str] = &["cards", "check"];
+const RESET_STATE: &[&str] = &["reset-state"];
 
 const fn c(id: &'static str, fixture: &'static str, args: &'static [&'static str]) -> Case {
     Case { id, fixture, args, later_s: 0, env: &[], tool: QUERY }
@@ -68,27 +69,13 @@ pub const CASES: &[Case] = &[
     Case { id: "reset-state", fixture: "full", args: &["--keep"], later_s: 0, env: &[("PARITY_SEED", "3")], tool: RESET_STATE },
 ];
 
-/// Run one case; `rust_cli` is the Rust `llmquota`, else the TypeScript CLI.
-pub fn run(repo: &Path, case: &Case, rust_cli: Option<&Path>) -> Result<Value, String> {
+/// Run one case with `cli`, the `llmquota` binary.
+pub fn run(repo: &Path, case: &Case, cli: &Path) -> Result<Value, String> {
     let sb = Sandbox::new(repo, &repo.join("rust/parity/fixtures").join(case.fixture)).map_err(|e| e.to_string())?;
     let clock = sb.root().join("clock");
     std::fs::write(&clock, (PARITY_NOW_MS + case.later_s * 1000).to_string()).map_err(|e| e.to_string())?;
-    let seam = |f: &str| {
-        let p = repo.join("rust/parity/seams").join(f).to_string_lossy().replace('\\', "/");
-        if p.starts_with('/') { format!("file://{p}") } else { format!("file:///{p}") }
-    };
-    let mut cmd = match rust_cli {
-        Some(bin) => {
-            let mut c = Command::new(bin);
-            c.args(case.tool.1);
-            c
-        }
-        None => {
-            let mut c = Command::new("node");
-            c.args(["--import", &seam("fake-clock.mjs"), "--import", "tsx", case.tool.0]);
-            c
-        }
-    };
+    let mut cmd = Command::new(cli);
+    cmd.args(case.tool);
     cmd.args(case.args).current_dir(sb.root()).env_clear();
     for key in ["PATH", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"] {
         if let Ok(v) = std::env::var(key) {

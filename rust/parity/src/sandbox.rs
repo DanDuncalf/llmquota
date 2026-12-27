@@ -1,10 +1,5 @@
-//! A throwaway copy of the TypeScript runtime with a fixture as its `data/`.
-//!
-//! The TS server resolves `data/`, `config/cards/` and `dist-ui/` relative to
-//! its own source files, so the only way to point it at a fixture without a
-//! source change is to give it its own root. `src/` is copied (not linked):
-//! Node resolves ESM through real paths, and a symlinked `src/` would send it
-//! back to the repo's own `data/`.
+//! A throwaway app root with a fixture as its `data/`: copies of `config/`,
+//! `dist-ui/` and `package.json`, an empty `.env` and an empty home folder.
 
 use std::collections::BTreeMap;
 use std::fs::{self, FileTimes};
@@ -33,22 +28,15 @@ impl Sandbox {
             fs::remove_dir_all(&root)?;
         }
         fs::create_dir_all(&root)?;
-        for dir in ["src", "config", "dist-ui"] {
+        for dir in ["config", "dist-ui"] {
             copy_dir(&repo.join(dir), &root.join(dir))?;
         }
-        for file in ["package.json", "tsconfig.json"] {
-            fs::copy(repo.join(file), root.join(file))?;
-        }
+        fs::copy(repo.join("package.json"), root.join("package.json"))?;
         fs::write(root.join(".env"), "")?;
         fs::create_dir_all(root.join("home"))?;
         // Pinned mtimes make express.static's Last-Modified and mtime-based ETag
         // the same on every machine and every run.
         pin_mtimes(&root.join("dist-ui"), PARITY_NOW_MS)?;
-        // Only the TypeScript oracle needs node_modules (golden CI runs without Node).
-        let nm = repo.join("node_modules");
-        if nm.exists() {
-            link_dir(&nm, &root.join("node_modules"))?;
-        }
         let sb = Sandbox { root, fixture: fixture.to_path_buf() };
         sb.restore_data()?;
         Ok(sb)
@@ -85,11 +73,6 @@ impl Sandbox {
 
 impl Drop for Sandbox {
     fn drop(&mut self) {
-        // The node_modules link is removed as a link, never followed.
-        let nm = self.root.join("node_modules");
-        if nm.symlink_metadata().is_ok() {
-            let _ = remove_link(&nm);
-        }
         let _ = fs::remove_dir_all(&self.root);
     }
 }
@@ -135,24 +118,4 @@ fn pin_mtimes(dir: &Path, ms: i64) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-#[cfg(unix)]
-fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
-    std::os::unix::fs::symlink(target, link)
-}
-
-#[cfg(windows)]
-fn link_dir(target: &Path, link: &Path) -> io::Result<()> {
-    std::os::windows::fs::symlink_dir(target, link)
-}
-
-#[cfg(unix)]
-fn remove_link(link: &Path) -> io::Result<()> {
-    fs::remove_file(link)
-}
-
-#[cfg(windows)]
-fn remove_link(link: &Path) -> io::Result<()> {
-    fs::remove_dir(link)
 }

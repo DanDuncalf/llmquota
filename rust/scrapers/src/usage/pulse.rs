@@ -125,8 +125,8 @@ pub fn build(events: &[PulseEvent], now: i64, last_activity: &[(String, i64)]) -
 mod tests {
     use super::*;
 
-    /// Shared vectors recorded from the TypeScript `buildUsagePulse`
-    /// (rust/parity/tools/pulse-vectors.mts).
+    /// Vectors recorded from the TypeScript `buildUsagePulse` before the
+    /// TypeScript scraper was removed; now a fixed fixture.
     #[test]
     fn matches_typescript_vectors() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../parity/vectors/pulse.json");

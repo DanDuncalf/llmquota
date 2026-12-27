@@ -91,9 +91,8 @@ fn pin_mtimes(base: &Path, dir: &Path, default_ms: i64, overrides: &Value) {
     }
 }
 
-/// Run one scrape for `name` (the TypeScript scraper, or `rust_cli`'s
-/// `scrape --once`); returns the comparable result.
-pub fn run(repo: &Path, name: &str, rust_cli: Option<&Path>) -> Result<Value, String> {
+/// Run one `llmquota scrape --once` for scenario `name` with `cli`.
+pub fn run(repo: &Path, name: &str, cli: &Path) -> Result<Value, String> {
     let dir = scenario_dir(repo, name);
     let fixture = if dir.join("data").is_dir() { dir.join("data") } else { repo.join("rust/parity/fixtures/empty") };
     let sb = Sandbox::new(repo, &fixture).map_err(|e| e.to_string())?;
@@ -118,22 +117,8 @@ pub fn run(repo: &Path, name: &str, rust_cli: Option<&Path>) -> Result<Value, St
     let out = sb.root().join("out.json");
     let (data_before, home_before) = (snapshot(&sb.data()), snapshot(&sb.home()));
 
-    let seam = |f: &str| {
-        let p = repo.join("rust/parity/seams").join(f).to_string_lossy().replace('\\', "/");
-        if p.starts_with('/') { format!("file://{p}") } else { format!("file:///{p}") }
-    };
-    let mut cmd = match rust_cli {
-        Some(bin) => {
-            let mut c = Command::new(bin);
-            c.args(["scrape", "--once"]);
-            c
-        }
-        None => {
-            let mut c = Command::new("node");
-            c.args(["--import", &seam("fake-clock.mjs"), "--import", &seam("fetch-replay.mjs"), "--import", "tsx", "src/scraper/index.ts", "--once"]);
-            c
-        }
-    };
+    let mut cmd = Command::new(cli);
+    cmd.args(["scrape", "--once"]);
     // `args.json`: extra scraper flags (e.g. ["--mock"]); `prev-state.json`:
     // the snapshot a previous tick left at the output path.
     for a in read_json(&dir.join("args.json")).as_array().into_iter().flatten() {
@@ -143,9 +128,7 @@ pub fn run(repo: &Path, name: &str, rust_cli: Option<&Path>) -> Result<Value, St
         std::fs::copy(dir.join("prev-state.json"), &out).map_err(|e| e.to_string())?;
     }
     cmd.arg(format!("--out={}", out.display())).current_dir(sb.root()).env_clear();
-    if rust_cli.is_some() {
-        cmd.env("LLMQUOTA_ROOT", sb.root()).env("LLMQUOTA_DATA", sb.data());
-    }
+    cmd.env("LLMQUOTA_ROOT", sb.root()).env("LLMQUOTA_DATA", sb.data());
     for key in ["SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"] {
         if let Ok(v) = std::env::var(key) {
             cmd.env(key, v);

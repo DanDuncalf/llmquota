@@ -8,7 +8,7 @@
 //! - HTTPS_PROXY / HTTP_PROXY / NO_PROXY from the Ctx environment are honored
 //!   (spec decision; Node ignores them).
 //! - With the `parity` feature, PARITY_UPSTREAM rewrites the wire URL to the
-//!   replay server, exactly as rust/parity/seams/fetch-replay.mjs does.
+//!   replay server as `<upstream>/<scheme>/<host><path><query>`.
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{redirect, Client, Method, Url};

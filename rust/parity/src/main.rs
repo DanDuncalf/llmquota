@@ -1,12 +1,13 @@
-//! `parity` — record TypeScript goldens and check a server against them.
+//! `parity` — check the Rust binaries against the committed goldens.
 //!
-//!   parity record [--tz <tz>]... [--only <scenario>]
-//!   parity check  [--target ts|rust:<bin>] [--tz <tz>]... [--only <scenario>] [--match <id substring>]
-//!   parity scrape record|check [--target ts|rust:<bin>] [--only <scenario>]
-//!   parity agent  record|check [--target ts|rust:<bin>] [--only <case>]
-//!   parity diff   [--a ts] [--b ts|rust:<bin>] [--tz <tz>]... [--repeat N] [--only <scenario>]
+//!   parity check  [--target <llmquotad>] [--tz <tz>]... [--only <scenario>] [--match <id substring>]
+//!   parity record [--target <llmquotad>] [--tz <tz>]... [--only <scenario>]
+//!   parity scrape check|record [--target <llmquota>] [--only <scenario>]
+//!   parity agent  check|record [--target <llmquota>] [--only <case>]
 //!
-//! Default time zones: America/Los_Angeles and UTC. See README.md.
+//! The goldens were first recorded from the TypeScript implementation, which
+//! is gone; `record` now re-records from the Rust binary after an intended
+//! change. Default time zones: America/Los_Angeles and UTC. See README.md.
 
 mod agent;
 mod corpus;
@@ -32,19 +33,16 @@ struct Args {
     only: Option<String>,
     matching: Option<String>,
     skip: Vec<String>,
-    target: String,
-    a: String,
-    b: String,
-    repeat: usize,
+    target: Option<String>,
     /// Sub-command for `scrape` (record|check).
     cmd2: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
-    let cmd = it.next().ok_or("usage: parity record|check|diff|scrape [options]")?;
+    let cmd = it.next().ok_or("usage: parity check|record|scrape|agent|count [options]")?;
     let cmd2 = if cmd == "scrape" || cmd == "agent" { it.next() } else { None };
-    let mut a = Args { cmd, tzs: vec![], only: None, matching: None, skip: vec![], target: "ts".into(), a: "ts".into(), b: "ts".into(), repeat: 1, cmd2 };
+    let mut a = Args { cmd, tzs: vec![], only: None, matching: None, skip: vec![], target: None, cmd2 };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or(format!("{flag} needs a value"));
         match flag.as_str() {
@@ -52,10 +50,7 @@ fn parse_args() -> Result<Args, String> {
             "--only" => a.only = Some(val()?),
             "--match" => a.matching = Some(val()?),
             "--skip" => a.skip.push(val()?),
-            "--target" => a.target = val()?,
-            "--a" => a.a = val()?,
-            "--b" => a.b = val()?,
-            "--repeat" => a.repeat = val()?.parse().map_err(|_| "--repeat needs a number")?,
+            "--target" => a.target = Some(val()?),
             other => return Err(format!("unknown option {other}")),
         }
     }
@@ -88,20 +83,16 @@ fn scenarios(only: &Option<String>, skip: &[String]) -> Vec<corpus::Scenario> {
         .collect()
 }
 
-fn check_node_version(repo: &Path) -> Result<(), String> {
-    let want = std::fs::read_to_string(repo.join("rust/parity/NODE_VERSION")).map_err(|e| e.to_string())?;
-    let out = std::process::Command::new("node").arg("--version").output().map_err(|e| e.to_string())?;
-    let have = String::from_utf8_lossy(&out.stdout);
-    let major = have.trim().trim_start_matches('v').split('.').next().unwrap_or("").to_string();
-    if major != want.trim() {
-        return Err(format!("goldens are recorded with Node {} but node is {}", want.trim(), have.trim()));
+/// `--target`, or the debug build of `bin` under `rust/target`.
+fn target(args: &Args, repo: &Path, bin: &str) -> Result<Target, String> {
+    match &args.target {
+        Some(t) => Target::parse(t),
+        None => Target::parse(&repo.join("rust/target/debug").join(format!("{bin}{}", std::env::consts::EXE_SUFFIX)).to_string_lossy()),
     }
-    Ok(())
 }
 
 fn record(args: &Args, repo: &Path) -> Result<(), String> {
-    check_node_version(repo)?;
-    let target = Target::Ts { repo: repo.to_path_buf() };
+    let target = target(args, repo, "llmquotad")?;
     std::fs::create_dir_all(blob_dir(repo)).map_err(|e| e.to_string())?;
     for tz in &args.tzs {
         let dir = golden_dir(repo, tz);
@@ -177,7 +168,7 @@ fn compare(name: &str, expected: &[Value], actual: &[Recorded], repo: &Path) -> 
 }
 
 fn check(args: &Args, repo: &Path) -> Result<usize, String> {
-    let target = Target::parse(&args.target, repo)?;
+    let target = target(args, repo, "llmquotad")?;
     let mut bad = 0;
     for tz in &args.tzs {
         for sc in scenarios(&args.only, &args.skip) {
@@ -198,44 +189,16 @@ fn check(args: &Args, repo: &Path) -> Result<usize, String> {
     Ok(bad)
 }
 
-fn diff(args: &Args, repo: &Path) -> Result<usize, String> {
-    let (a, b) = (Target::parse(&args.a, repo)?, Target::parse(&args.b, repo)?);
-    let mut bad = 0;
-    for round in 1..=args.repeat {
-        for tz in &args.tzs {
-            for sc in scenarios(&args.only, &args.skip) {
-                let ra = record::run(&a, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
-                let rb = record::run(&b, repo, &sc, tz).map_err(|e| format!("{}: {e}", sc.name))?;
-                let expected: Vec<Value> = ra.into_iter().map(|r| r.value).collect();
-                let n = compare(&format!("round {round} {tz}/{}", sc.name), &expected, &rb, repo);
-                if n > 0 {
-                    println!("FAIL round {round} {tz} {}", sc.name);
-                }
-                bad += n;
-            }
-        }
-        println!("round {round}: {} mismatches so far", bad);
-    }
-    Ok(bad)
-}
-
-/// `parity scrape record|check [--only <scenario>]` (TypeScript side for now).
+/// `parity scrape check|record [--only <scenario>]`: one replayed scrape per scenario.
 fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
-    let mode = args.target.as_str();
-    let rust_cli = match server::Target::parse(mode, repo)? {
-        server::Target::Rust { bin } => Some(bin),
-        server::Target::Ts { .. } => None,
-    };
-    if rust_cli.is_some() && args.cmd2.as_deref() == Some("record") {
-        return Err("goldens are recorded from the TypeScript scraper only (--target ts)".into());
-    }
+    let cli = target(args, repo, "llmquota")?.bin;
     let mut bad = 0;
     for name in scrape::scenarios(repo) {
         if args.only.as_ref().is_some_and(|o| o != &name) {
             continue;
         }
         let before = bad;
-        let got = scrape::run(repo, &name, rust_cli.as_deref())?;
+        let got = scrape::run(repo, &name, &cli)?;
         let golden = scrape::scenario_dir(repo, &name).join("golden.json");
         let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
         if args.cmd2.as_deref() == Some("record") {
@@ -251,7 +214,7 @@ fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
                     print_first_diffs(want.get(key), got.get(key));
                 }
             }
-            println!("{} scrape {name} ({mode})", if bad == before { "ok  " } else { "FAIL" });
+            println!("{} scrape {name}", if bad == before { "ok  " } else { "FAIL" });
             if bad != before && std::env::var_os("PARITY_VERBOSE").is_some() {
                 println!("{}", serde_json::to_string_pretty(&got).unwrap());
             }
@@ -262,15 +225,8 @@ fn scrape_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
 
 /// `parity agent record|check [--only <case>]`: the agent query CLI.
 fn agent_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
-    let mode = args.target.as_str();
-    let rust_cli = match server::Target::parse(mode, repo)? {
-        server::Target::Rust { bin } => Some(bin),
-        server::Target::Ts { .. } => None,
-    };
+    let cli = target(args, repo, "llmquota")?.bin;
     let record = args.cmd2.as_deref() == Some("record");
-    if rust_cli.is_some() && record {
-        return Err("goldens are recorded from the TypeScript CLI only (--target ts)".into());
-    }
     let dir = repo.join("rust/parity/agent");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let mut bad = 0;
@@ -278,7 +234,7 @@ fn agent_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
         if args.only.as_ref().is_some_and(|o| o != case.id) {
             continue;
         }
-        let got = agent::run(repo, case, rust_cli.as_deref())?;
+        let got = agent::run(repo, case, &cli)?;
         let golden = dir.join(format!("{}.json", case.id));
         if record {
             std::fs::write(&golden, serde_json::to_string_pretty(&got).unwrap() + "\n").map_err(|e| e.to_string())?;
@@ -296,7 +252,7 @@ fn agent_cmd(args: &Args, repo: &Path) -> Result<usize, String> {
                 }
             }
         }
-        println!("{} agent {} ({mode})", if bad == before { "ok  " } else { "FAIL" }, case.id);
+        println!("{} agent {}", if bad == before { "ok  " } else { "FAIL" }, case.id);
     }
     Ok(bad)
 }
@@ -314,7 +270,6 @@ fn main() -> ExitCode {
     let result = match args.cmd.as_str() {
         "record" => record(&args, &repo).map(|_| 0),
         "check" => check(&args, &repo),
-        "diff" => diff(&args, &repo),
         "scrape" => scrape_cmd(&args, &repo),
         "agent" => agent_cmd(&args, &repo),
         "count" => {

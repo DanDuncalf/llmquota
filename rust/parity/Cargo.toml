@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 publish = false
 default-run = "parity"
-description = "Black-box HTTP parity harness: TypeScript server goldens vs the Rust server"
+description = "Black-box parity harness: the Rust server, scraper and CLI against goldens first recorded from the TypeScript implementation"
 
 [[bin]]
 name = "parity"

@@ -1,36 +1,52 @@
 # llmquota parity harness
 
-Black-box checks that the Rust server answers every request exactly like the
-TypeScript server. Spec: `docs/superpowers/specs/2026-12-26-rust-server-port-design.md`
-("Parity test strategy"). Plan: `docs/superpowers/plans/2026-12-26-rust-port-m0a-http-parity-harness.md`.
+Black-box checks that the Rust binaries answer exactly as the committed
+goldens say. The goldens were recorded from the TypeScript implementation
+while it existed (spec: `docs/superpowers/specs/2026-12-26-rust-server-port-design.md`,
+"Parity test strategy"); that code is gone, so the goldens are now the
+contract. CI runs every check on Windows, macOS and Linux.
 
 ## Run it
 
-From `rust/` (the TypeScript side needs `npm ci` at the repo root and Node 22):
+From `rust/`, build the binaries with the `parity` feature (it adds the
+fake-clock and replay hooks), then check:
 
 ```bash
-cargo run -p llmquota-parity -- check                       # TS server vs the committed goldens
-cargo run -p llmquota-parity -- check --target rust:target/debug/llmquotad
-cargo run -p llmquota-parity -- diff --b rust:target/debug/llmquotad   # live, side by side
-cargo run -p llmquota-parity -- diff --repeat 20             # TS vs TS stability
-cargo run -p llmquota-parity -- record                       # re-record goldens (Node 22 only)
+cargo build -p llmquotad -p llmquota-cli --features llmquotad/parity,llmquota-cli/parity
+cargo run -p llmquota-parity -- check            # server: 18 scenarios x 2 time zones
+cargo run -p llmquota-parity -- scrape check     # scrapers against replayed upstreams
+cargo run -p llmquota-parity -- agent check      # llmquota query, cards check, reset-state
 cargo run -p llmquota-parity -- count
 ```
 
+`--target <path>` picks another binary (the default is `rust/target/debug/llmquotad`
+for `check` and `rust/target/debug/llmquota` for `scrape` and `agent`).
 Options: `--tz <zone>` (repeatable; default `America/Los_Angeles` and `UTC`),
-`--only <scenario>`. Set `PARITY_VERBOSE=1` to see server output.
+`--only <scenario>`, `--match <id substring>`. Set `PARITY_VERBOSE=1` to see
+the binary's output.
+
+## After an intended change
+
+Re-record from the Rust binary and commit the new goldens with the change:
+
+```bash
+cargo run -p llmquota-parity -- record --only http-surface   # after a web UI rebuild (dist-ui/)
+cargo run -p llmquota-parity -- record                       # every server scenario
+cargo run -p llmquota-parity -- scrape record --only <scenario>
+cargo run -p llmquota-parity -- agent record --only <case>
+```
+
+Read the golden diff before committing: a change you did not intend is a bug.
 
 ## How it works
 
-- `src/sandbox.rs` copies `src/`, `config/` and `dist-ui/` into a temp root
-  (the TS server resolves `data/` from its own source path), links
-  `node_modules`, copies a fixture into `data/`, and pins `dist-ui/` mtimes to
-  `PARITY_NOW` (2026-12-20T18:00:00Z) so static `ETag` and `Last-Modified`
-  are stable.
-- `src/server.rs` starts the server with an empty environment (plus `PATH`,
-  an empty `HOME`, `TZ`, `LANG=en_US.UTF-8`, `API_PORT`), the fake clock
-  preload `seams/fake-clock.mjs` and `PARITY_CLOCK_FILE`. A Rust target gets
-  the same environment plus `LLMQUOTA_DATA` and `LLMQUOTA_ROOT`.
+- `src/sandbox.rs` makes a temp app root with copies of `config/`, `dist-ui/`
+  and `package.json`, a fixture as `data/` and an empty home folder, and pins
+  `dist-ui/` mtimes to `PARITY_NOW` (2026-12-20T18:00:00Z) so static `ETag`
+  and `Last-Modified` are stable.
+- `src/server.rs` starts `llmquotad --server-only` with an empty environment
+  (plus `PATH`, the empty home, `TZ`, `LANG=en_US.UTF-8`, `API_PORT`,
+  `LLMQUOTA_DATA`, `LLMQUOTA_ROOT`) and `PARITY_CLOCK_FILE`, the fake clock.
 - `src/corpus.rs` is the request table (about 430 requests in 18 scenarios).
   `fresh_each` scenarios restore the fixture before each request without
   restarting the server, so in-memory state (the refresh rate limiter) carries
@@ -39,20 +55,17 @@ Options: `--tz <zone>` (repeatable; default `America/Los_Angeles` and `UTC`),
   the body, plus a file-by-file data-dir diff after every mutating request.
 - `src/normalize.rs` holds the only normalizations: the sandbox root path
   becomes `<ROOT>`, and Node stack-frame paths up to `node_modules` become
-  `<NM>`. An `ETag` that equals Express's weak ETag of the body is recorded
-  as `<express-etag-of-body>`, because bodies that embed the sandbox path
-  change on every run.
+  `<NM>` (the Rust server copies Express's error pages, frames included). An
+  `ETag` that equals Express's weak ETag of the body is recorded as
+  `<express-etag-of-body>`.
+- `src/scrape.rs` runs `llmquota scrape --once` per scenario in `scrape/`
+  against `src/replay.rs`, a local server that replays `cassette.json`;
+  `parity-shim` stands in for `curl` and `gh`.
+- `src/agent.rs` runs `llmquota` against the fixture snapshots with the API down.
 
-## Goldens
+## Goldens and fixtures
 
 `golden/<zone>/<scenario>.json` holds one record per request; bodies over
 2 KB live in `golden/blobs/<sha256>.txt`, and large static files are stored as
-a hash only. `NODE_VERSION` pins the Node major the goldens came from, because
-V8's `JSON.parse` messages appear in Express's 400 page.
-
-Fixtures come from `tools/build-fixtures.ts` (`npx tsx rust/parity/tools/build-fixtures.ts`),
-which is deterministic. After an intended TypeScript change, rebuild fixtures
-if needed, run `record`, and commit fixtures and goldens with the change.
-A UI rebuild (`npm run ui:build`) changes `dist-ui/`, so it needs
-`record --only http-surface`; that scenario requests the built bundles under
-the stable ids `<built css>` and `<built js>`.
+a hash only. `fixtures/` (data folders), `scrape/` (cassettes, homes, goldens),
+`agent/` and `vectors/` are plain files: edit them by hand and re-record.

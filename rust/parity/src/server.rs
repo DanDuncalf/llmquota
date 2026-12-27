@@ -9,25 +9,20 @@ use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+/// The binary under test (`llmquotad` for the server, `llmquota` for the
+/// scraper and agent checks). It runs with `LLMQUOTA_DATA` and `LLMQUOTA_ROOT`
+/// pointing into the sandbox.
 #[derive(Clone, Debug)]
-pub enum Target {
-    /// The TypeScript oracle, run from a sandbox copy of `repo`.
-    Ts { repo: PathBuf },
-    /// A Rust server binary (from M1 on). It gets the same env plus
-    /// `LLMQUOTA_DATA` and `LLMQUOTA_ROOT`.
-    Rust { bin: PathBuf },
+pub struct Target {
+    pub bin: PathBuf,
 }
 
 impl Target {
-    pub fn parse(s: &str, repo: &std::path::Path) -> Result<Target, String> {
-        match s.split_once(':') {
-            None if s == "ts" => Ok(Target::Ts { repo: repo.to_path_buf() }),
-            Some(("rust", bin)) => {
-                let bin = PathBuf::from(bin).canonicalize().map_err(|e| format!("{bin}: {e}"))?;
-                Ok(Target::Rust { bin })
-            }
-            _ => Err(format!("unknown target {s:?} (use ts or rust:<path>)")),
-        }
+    /// `rust:<path>` (the older spelling) or a plain path.
+    pub fn parse(s: &str) -> Result<Target, String> {
+        let bin = s.strip_prefix("rust:").unwrap_or(s);
+        let bin = PathBuf::from(bin).canonicalize().map_err(|e| format!("{bin}: {e} (build it first, see README.md)"))?;
+        Ok(Target { bin })
     }
 }
 
@@ -49,21 +44,8 @@ impl Running {
         let port = free_port()?;
         let clock_file = sb.root().join("clock");
         std::fs::write(&clock_file, PARITY_NOW_MS.to_string())?;
-        let mut cmd = match target {
-            Target::Ts { repo } => {
-                let seam = repo.join("rust/parity/seams/fake-clock.mjs");
-                let path = seam.to_string_lossy().replace('\\', "/");
-                let seam_url = if path.starts_with('/') { format!("file://{path}") } else { format!("file:///{path}") };
-                let mut c = Command::new("node");
-                c.args(["--import", &seam_url, "--import", "tsx", "src/server/index.ts"]);
-                c
-            }
-            Target::Rust { bin } => {
-                let mut c = Command::new(bin);
-                c.arg("--server-only");
-                c
-            }
-        };
+        let mut cmd = Command::new(&target.bin);
+        cmd.arg("--server-only");
         cmd.current_dir(sb.root()).env_clear();
         for key in ["PATH", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "LLMQUOTA_LAN"] {
             if let Ok(v) = std::env::var(key) {
@@ -75,10 +57,9 @@ impl Running {
             .env("LANG", "en_US.UTF-8")
             .env("TZ", "UTC")
             .env("API_PORT", port.to_string())
-            .env("PARITY_CLOCK_FILE", &clock_file);
-        if let Target::Rust { .. } = target {
-            cmd.env("LLMQUOTA_DATA", sb.data()).env("LLMQUOTA_ROOT", sb.root());
-        }
+            .env("PARITY_CLOCK_FILE", &clock_file)
+            .env("LLMQUOTA_DATA", sb.data())
+            .env("LLMQUOTA_ROOT", sb.root());
         for (k, v) in env {
             cmd.env(k, v);
         }
@@ -126,35 +107,5 @@ impl Drop for Running {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn repo() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
-    }
-
-    #[test]
-    #[ignore = "needs Node and npm ci; run with --ignored"]
-    fn ts_server_boots_in_sandbox() {
-        let repo = repo();
-        let sb = Sandbox::new(&repo, &repo.join("rust/parity/fixtures/empty")).unwrap();
-        let srv = Running::start(&Target::Ts { repo: repo.clone() }, &sb, &[]).unwrap();
-        let r = http::send(
-            srv.port(),
-            &Request {
-                method: "GET".into(),
-                path: "/api/health".into(),
-                headers: vec![("Host".into(), format!("127.0.0.1:{}", srv.port()))],
-                body: vec![],
-            },
-        )
-        .unwrap();
-        assert_eq!(r.status, 200);
-        let body = String::from_utf8(r.body).unwrap();
-        assert!(body.contains("\"state_present\":false"), "{body}");
     }
 }
