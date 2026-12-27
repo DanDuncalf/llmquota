@@ -250,12 +250,13 @@ export function Dashboard() {
   const canManage = role === 'owner';
   const canWriteRef = useRef(canWrite);
   canWriteRef.current = canWrite;
-  // The tray's Remote Access… opens this page at #remote-access.
-  const [settingsOpen, setSettingsOpen] = useState(0);
+  // Remote access opens as a dialog from Settings; the tray's Remote Access…
+  // opens this page at #remote-access.
+  const [remoteOpen, setRemoteOpen] = useState(false);
   useEffect(() => {
     if (window.location.hash !== '#remote-access') return;
     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-    setSettingsOpen((n) => n + 1);
+    setRemoteOpen(true);
   }, []);
   useEffect(() => {
     fetchAccess()
@@ -810,9 +811,7 @@ export function Dashboard() {
             busy={globalBusy}
             locked={!canWrite}
             role={role}
-            access={access && access.local ? access : null}
-            onAccessChange={setAccess}
-            openRequest={settingsOpen}
+            onOpenRemoteAccess={access && access.local ? () => setRemoteOpen(true) : undefined}
             onRefreshChange={(seconds) => void handleGlobalSettings({ refresh_seconds: seconds })}
             onViewChange={(seconds) => void handleGlobalSettings({ view_seconds: seconds })}
             onSmartQuietChange={() =>
@@ -822,6 +821,12 @@ export function Dashboard() {
           />
         }
       />
+
+      {remoteOpen && access && access.local && (
+        <Dialog title="Remote access" onClose={() => setRemoteOpen(false)}>
+          <RemoteAccessSection access={access} onChange={setAccess} />
+        </Dialog>
+      )}
 
       {state.error && (
         <div className="mt-2 card !p-3 border-red-500/40 bg-red-500/10">
@@ -1042,9 +1047,7 @@ function SettingsMenu({
   busy,
   locked,
   role,
-  access,
-  onAccessChange,
-  openRequest,
+  onOpenRemoteAccess,
   onRefreshChange,
   onViewChange,
   onSmartQuietChange,
@@ -1072,10 +1075,8 @@ function SettingsMenu({
   /** A read-only link: the server's settings show but can't change. */
   locked: boolean;
   role: 'owner' | 'admin' | 'read' | null;
-  /** This machine's remote access, when the page runs on it. */
-  access: Extract<AccessView, { local: true }> | null;
-  onAccessChange: (view: AccessView) => void;
-  openRequest: number;
+  /** Opens the Remote access dialog; absent unless the page runs on the server's machine. */
+  onOpenRemoteAccess?: () => void;
   onRefreshChange: (seconds: number) => void;
   onViewChange: (seconds: number) => void;
   onSmartQuietChange: (enabled: boolean) => void;
@@ -1089,7 +1090,6 @@ function SettingsMenu({
       icon={<SlidersIcon />}
       width={248}
       buttonClassName={TOOL_BTN}
-      openRequest={openRequest}
     >
       {(close) => {
         const fieldBusy = busy || locked;
@@ -1107,33 +1107,8 @@ function SettingsMenu({
               <p className="text-[10px] leading-snug text-amber-400">Opened with the admin link. {ADMIN_WARNING}</p>
             )}
             {role === 'read' && <p className="text-[10px] leading-snug text-zinc-500">{READ_ONLY_HINT}</p>}
-            {access && <RemoteAccessSection access={access} onChange={onAccessChange} />}
-            <div className="flex items-center gap-1.5">
-              <span className="mr-1 text-zinc-400" title="Theme" aria-label="Theme">
-                <ThemeIcon />
-              </span>
-              {THEME_CHOICES.map(({ value, label, icon }) => {
-                const active = theme === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    aria-label={label}
-                    title={label}
-                    onClick={() => onThemeChange(value)}
-                    className={`flex h-[26px] w-[34px] items-center justify-center rounded-[5px] border transition-colors ${
-                      active
-                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300'
-                        : 'border-surface-600 bg-surface-900 text-zinc-400 hover:bg-surface-700 hover:text-zinc-100'
-                    }`}
-                  >
-                    {icon}
-                  </button>
-                );
-              })}
-            </div>
+            {/* Most used first: how the list looks, how often it updates, alerts, the window. */}
+            <Group first label="View" />
             <NameField
               label="Order"
               value={sortMode}
@@ -1147,15 +1122,7 @@ function SettingsMenu({
               title="Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"
               onChange={onHideUnavailableChange}
             />
-            {onTop && (
-              <NameField
-                label="Always on top"
-                value={onTop === 'always' ? 'always' : 'off'}
-                options={ON_TOP_CHOICES}
-                title="Keep this window above other windows"
-                onChange={onOnTopChange}
-              />
-            )}
+            <Group label="Updates" />
             <ChoiceField
               label="Refresh rate"
               busy={fieldBusy}
@@ -1164,13 +1131,6 @@ function SettingsMenu({
               format={formatPulseRefresh}
               custom={REFRESH_CUSTOM}
               onChange={(v) => v !== null && onRefreshChange(v)}
-            />
-            <CheckField
-              label="Smart quiet (5 min when idle)"
-              checked={smartQuiet}
-              busy={fieldBusy}
-              title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
-              onChange={onSmartQuietChange}
             />
             <ChoiceField
               label="Graph view"
@@ -1181,6 +1141,14 @@ function SettingsMenu({
               custom={VIEW_CUSTOM}
               onChange={(v) => v !== null && onViewChange(v)}
             />
+            <CheckField
+              label="Smart quiet (5 min when idle)"
+              checked={smartQuiet}
+              busy={fieldBusy}
+              title="Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."
+              onChange={onSmartQuietChange}
+            />
+            <Group label="Alerts" />
             <ChoiceField
               label="Alert at"
               busy={fieldBusy}
@@ -1216,7 +1184,58 @@ function SettingsMenu({
                 }}
               />
             </div>
-            <button
+            <Group label="Window" />
+            {onTop && (
+              <NameField
+                label="Always on top"
+                value={onTop === 'always' ? 'always' : 'off'}
+                options={ON_TOP_CHOICES}
+                title="Keep this window above other windows"
+                onChange={onOnTopChange}
+              />
+            )}
+            <div className="flex items-center gap-1.5">
+              <span className="mr-1 text-zinc-400" title="Theme" aria-label="Theme">
+                <ThemeIcon />
+              </span>
+              {THEME_CHOICES.map(({ value, label, icon }) => {
+                const active = theme === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => onThemeChange(value)}
+                    className={`flex h-[26px] w-[34px] items-center justify-center rounded-[5px] border transition-colors ${
+                      active
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300'
+                        : 'border-surface-600 bg-surface-900 text-zinc-400 hover:bg-surface-700 hover:text-zinc-100'
+                    }`}
+                  >
+                    {icon}
+                  </button>
+                );
+              })}
+            </div>
+            <Group />
+            <div className="flex flex-wrap gap-1.5">
+              {onOpenRemoteAccess && (
+                <button
+                  type="button"
+                  className={SMALL_BTN}
+                  title="Let other devices use this computer: LAN, HTTPS, links and keys"
+                  onClick={() => {
+                    close();
+                    onOpenRemoteAccess();
+                  }}
+                >
+                  Remote access…
+                </button>
+              )}
+              <button
               type="button"
               className="rounded border border-surface-600 px-2 py-1 text-[11px] text-zinc-300 transition-colors hover:bg-surface-700 hover:text-zinc-100"
               title="Reload displayed data — use a card's menu → Refresh to re-poll a provider"
@@ -1225,8 +1244,9 @@ function SettingsMenu({
                 onReload();
               }}
             >
-              ↻ Reload data
+              ↻ Reload
             </button>
+            </div>
             <div className="text-[10px] leading-relaxed text-zinc-500">
               <div>
                 {APP_TITLE} {APP_VERSION_LABEL} · {source === 'mock' ? 'mock data' : 'live data'}
@@ -1285,8 +1305,7 @@ function RemoteAccessSection({
     { role: 'admin', label: 'Admin link' },
   ];
   return (
-    <div className="space-y-1.5 border-b border-surface-700 pb-2.5">
-      <p className="text-[10px] uppercase tracking-wider text-zinc-500">Remote access</p>
+    <div className="space-y-1.5">
       <CheckField
         label="Allow LAN connections"
         checked={access.lan}
@@ -1360,6 +1379,38 @@ function RemoteAccessSection({
         ))}
       </div>
       {message && <p className="text-[10px] text-zinc-400">{message}</p>}
+    </div>
+  );
+}
+
+/** A group in Settings: a thin rule (not above the first), then its heading. */
+function Group({ label, first }: { label?: string; first?: boolean }) {
+  return (
+    <div className={first ? '' : 'border-t border-surface-700 pt-2.5'}>
+      {label && <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">{label}</p>}
+    </div>
+  );
+}
+
+/** A dialog over the page: Escape or Done closes it. */
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-3 pt-16"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div role="dialog" aria-label={title} className="card w-full max-w-sm space-y-3">
+        <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
+        {children}
+        <button type="button" className={SMALL_BTN} onClick={onClose}>
+          Done
+        </button>
+      </div>
     </div>
   );
 }
