@@ -1,6 +1,8 @@
 #include "ui/menus.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
 #include <format>
 #include <string>
@@ -117,9 +119,9 @@ void group(const char* heading, bool first = false) {
     }
 }
 
-// One drop-down list: Default, the presets, Custom. A pick returns the new
-// override (nullopt = Default); Custom opens a number box that applies on
-// Enter or when it loses focus.
+// One drop-down list: Default, the presets, Custom…. A pick returns the new
+// override (nullopt = Default). Custom… opens a small pop-up under the list
+// that says which values are valid; the list then reads "Custom (value)".
 template <std::size_t N, class Fmt>
 std::optional<std::optional<std::int64_t>> choice(const char* id, const char* title, PaneState& st, std::size_t idx,
                                                   const std::string& default_label, const std::array<std::int64_t, N>& presets,
@@ -127,10 +129,6 @@ std::optional<std::optional<std::int64_t>> choice(const char* id, const char* ti
                                                   bool busy) {
     std::optional<std::optional<std::int64_t>> pick;
     const bool is_custom = current && std::ranges::find(presets, *current) == presets.end();
-    if (is_custom && !st.custom_open[idx]) {
-        st.custom_open[idx] = true;
-        std::snprintf(st.custom[idx].data(), st.custom[idx].size(), "%lld", static_cast<long long>(*current / limits.per_unit));
-    }
     const std::string shown = !current ? default_label : is_custom ? "Custom (" + fmt(*current) + ")" : fmt(*current);
     label(title);
     ImGui::PushID(id);
@@ -141,33 +139,56 @@ std::optional<std::optional<std::int64_t>> choice(const char* id, const char* ti
         for (std::int64_t v : presets)
             if (ImGui::Selectable(fmt(v).c_str(), current == v)) pick = std::optional<std::int64_t>{v};
         if (ImGui::Selectable("Custom\xE2\x80\xA6", is_custom)) {
-            st.custom_open[idx] = true;
             if (current) std::snprintf(st.custom[idx].data(), st.custom[idx].size(), "%lld", static_cast<long long>(*current / limits.per_unit));
             else st.custom[idx][0] = '\0';
-            st.focus_custom[idx] = true;
+            st.custom_open[idx] = true;  // opened below, once the list has closed
         }
         ImGui::EndCombo();
     }
-    if (pick) st.custom_open[idx] = false;
+    const ImVec2 under(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 4.0f);
+    ImGui::EndDisabled();
     if (st.custom_open[idx]) {
+        ImGui::OpenPopup("custom");
+        st.custom_open[idx] = false;
+        st.focus_custom[idx] = true;
+    }
+    ImGui::SetNextWindowPos(under, ImGuiCond_Appearing);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 10));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 6.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    if (ImGui::BeginPopup("custom")) {
+        std::string heading = std::string("Custom ") + title;
+        std::ranges::transform(heading, heading.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        heading[0] = 'C';
+        text(heading, 12.5f, col::zinc100);
+        text(std::format("A whole number of {}, {} to {}.", limits.unit, limits.min, limits.max), 11.0f, col::zinc400);
         vspace(4.0f);
-        const bool ok = st.custom[idx][0] == '\0' || parse_custom(st.custom[idx].data(), limits).has_value();
-        if (!ok) ImGui::PushStyleColor(ImGuiCol_Text, col::red500.vec4());
-        ImGui::SetNextItemWidth(64.0f);
+        const auto parsed = parse_custom(st.custom[idx].data(), limits);
+        const bool red = st.custom[idx][0] != '\0' && !parsed;
+        if (red) ImGui::PushStyleColor(ImGuiCol_Text, col::red500.vec4());
+        ImGui::SetNextItemWidth(70.0f);
         if (st.focus_custom[idx]) {
             ImGui::SetKeyboardFocusHere();
             st.focus_custom[idx] = false;
         }
-        const bool enter = ImGui::InputText("##custom", st.custom[idx].data(), st.custom[idx].size(),
-                                            ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue);
-        const bool done = enter || ImGui::IsItemDeactivatedAfterEdit();
-        if (!ok) ImGui::PopStyleColor();
+        bool set = ImGui::InputText("##custom", st.custom[idx].data(), st.custom[idx].size(),
+                                    ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue);
+        if (red) ImGui::PopStyleColor();
         ImGui::SameLine(0, 6);
-        text(std::format("{} ({}\xE2\x80\x93{})", limits.unit, limits.min, limits.max), 10.5f, col::zinc500);
-        if (done)
-            if (auto v = parse_custom(st.custom[idx].data(), limits); v && v != current) pick = std::optional<std::int64_t>{*v};
+        text(limits.unit, 11.0f, col::zinc500);
+        vspace(4.0f);
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+        ImGui::SameLine(0, 6);
+        ImGui::BeginDisabled(!parsed || busy);
+        set |= ImGui::Button("Set");
+        ImGui::EndDisabled();
+        if (set && parsed) {
+            if (parsed != current) pick = std::optional<std::int64_t>{*parsed};
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
-    ImGui::EndDisabled();
+    ImGui::PopStyleVar(3);
     ImGui::PopID();
     return pick;
 }
@@ -401,9 +422,13 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         const AlertSettings& a = s.alerts;
         push_pane_style();
 
-        // Most used first: how the list looks, how often it updates, alerts,
-        // the window; servers and remote access open dialogs, last.
-        group("VIEW", true);
+        // Reload on top; then the lists, most used first; every checkbox
+        // together; servers and remote access open dialogs, last.
+        vspace(6.0f);
+        if (ImGui::SmallButton("\xE2\x86\xBB Reload data")) action = act::Reload{};
+        tooltip("Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider");
+
+        group("VIEW");
         {
             label("Order");
             ImGui::PushID("order");
@@ -422,28 +447,30 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
             }
             ImGui::PopID();
         }
-        vspace(2.0f);
-        if (pane_check("Hide unavailable cards", local.hide_unavailable, false,
-                       "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
-            action = act::HideUnavailable{!local.hide_unavailable};
+        if (auto v = name_choice("on_top", "Always on top",
+                                 {{"list", "In the small list"}, {"always", "Always"}, {"off", "Off"}}, local.on_top))
+            action = act::OnTop{*v};
+        vspace(4.0f);
+        if (auto t = theme_row(local.theme)) action = act::Theme{*t};
 
-        group("UPDATES");
+        group("UPDATES AND ALERTS");
         if (auto v = choice("refresh", "Refresh rate", st, 0, "", kPulseRefreshOptions, format_pulse_refresh,
                             std::optional<std::int64_t>{s.refresh_seconds}, kRefreshCustom, busy); v && *v)
             cmd = cmd::PutSettings{Json{{"refresh_seconds", **v}}};
         if (auto v = choice("view", "Graph view", st, 1, "", kPulseViewOptions, format_pulse_view,
                             std::optional<std::int64_t>{s.view_seconds}, kViewCustom, busy); v && *v)
             cmd = cmd::PutSettings{Json{{"view_seconds", **v}}};
-        vspace(2.0f);
-        if (pane_check("Smart quiet (5 min when idle)", s.smart_quiet, busy,
-                       "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."))
-            cmd = cmd::PutSettings{Json{{"smart_quiet", !s.smart_quiet}}};
-
-        group("ALERTS");
         if (auto v = choice("alert", "Alert at", st, 2, "", kAlertThresholdOptions, pct_label,
                             std::optional<std::int64_t>{a.used_pct_threshold}, kAlertCustom, busy); v && *v)
             cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", **v}}}}};
-        vspace(2.0f);
+
+        group("OPTIONS");
+        if (pane_check("Hide unavailable cards", local.hide_unavailable, false,
+                       "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
+            action = act::HideUnavailable{!local.hide_unavailable};
+        if (pane_check("Smart quiet (5 min when idle)", s.smart_quiet, busy,
+                       "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."))
+            cmd = cmd::PutSettings{Json{{"smart_quiet", !s.smart_quiet}}};
         if (pane_check("Alerts enabled", a.enabled, busy,
                        "Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"enabled", !a.enabled}}}}};
@@ -452,12 +479,6 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
             cmd = cmd::PutSettings{Json{{"alerts", {{"notify_unavailable", !a.notify_unavailable}}}}};
         if (pane_check("System notification", a.toast, busy, "Show a system notification for each new alert, on every connected device."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"toast", !a.toast}}}}};
-
-        group("WINDOW");
-        if (auto v = name_choice("on_top", "Always on top",
-                                 {{"list", "In the small list"}, {"always", "Always"}, {"off", "Off"}}, local.on_top))
-            action = act::OnTop{*v};
-        if (auto t = theme_row(local.theme)) action = act::Theme{*t};
 
         group("");
         const std::string servers =
@@ -469,9 +490,6 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
             if (ImGui::SmallButton("Remote access\xE2\x80\xA6")) action = act::OpenRemoteAccess{};
             tooltip("Let other devices use this computer: LAN, HTTPS, links and keys");
         }
-        ImGui::SameLine(0, 6);
-        if (ImGui::SmallButton("\xE2\x86\xBB Reload")) action = act::Reload{};
-        tooltip("Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider");
         vspace(6.0f);
         for (const std::string& line : local.footer) text(line, 10.0f, col::zinc600);
         vspace(8.0f);
