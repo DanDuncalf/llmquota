@@ -848,7 +848,7 @@ impl LlmQuotaApp {
             egui::Frame::default()
                 .fill(egui::Color32::from_rgba_unmultiplied(0xEF, 0x44, 0x44, 26))
                 .stroke(egui::Stroke::new(
-                    1.0,
+                    1.0_f32,
                     egui::Color32::from_rgba_unmultiplied(0xEF, 0x44, 0x44, 102),
                 ))
                 .corner_radius(egui::CornerRadius::same(12))
@@ -1591,7 +1591,7 @@ impl LlmQuotaApp {
                                     egui::RichText::new(btn_text).size(11.0).color(fg),
                                 )
                                 .fill(bg)
-                                .stroke(egui::Stroke::new(1.0, border))
+                                .stroke(egui::Stroke::new(1.0_f32, border))
                                 .corner_radius(egui::CornerRadius::same(6));
                                 let resp = ui
                                     .scope(|ui| {

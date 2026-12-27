@@ -10,13 +10,14 @@ ImGui client.
 - Polls `GET {base}/api/quota-state?format=json` every 15 s on a background
   thread (every 3 s while waiting for `state.json`, every 2 s while offline).
   The UI thread never blocks on network or process spawning.
-- If `:8787` refuses connections, runs `llmquotad --launch` (at most one
-  launch per 15 s), which starts the Rust daemon through its Launch at Login
-  entry when one is installed, or detached otherwise. The daemon runs the
-  scrapers and the API on `:8787` and exits without starting a duplicate if
-  `:8787` is already served. No Node is needed. `llmquotad` is found next to
-  this executable, then in a checkout's `rust/target/{release,debug}` (the
-  newer build), or at `--daemon <path>` / `LLMQUOTAD`.
+- If `:8787` refuses connections, starts `llmquotad` (at most once per 15 s)
+  with the same code the desktop viewer uses (`llmquota_platform::launch_daemon`):
+  through its Launch at Login entry when one is installed, detached
+  otherwise. The daemon runs the scrapers and the API on `:8787` and exits
+  without starting a duplicate if `:8787` is already served. No Node is
+  needed. `llmquotad` is found next to this executable (`bin/`, a release
+  zip and `rust/target/<profile>/` all hold both), or at `--daemon <path>` /
+  `LLMQUOTAD`.
 - Renders a dark web-parity dashboard:
   - Header with Threadbull logo link, version/live/mock badges,
     `Dashboard | Cards (N)` view switcher, manual **Refresh**, sort selector
@@ -48,9 +49,10 @@ ImGui client.
 
 ## UI preferences
 
-- Stored in the daemon's data folder as `native-egui-ui.json` (in a checkout
-  that is `<repo_root>/data/`, as before; `llmquotad --print-data-dir` shows
-  it; gitignored, written
+- Stored in the daemon's data folder as `native-egui-ui.json`, resolved with
+  the daemon's own rule (`llmquota_core::paths`; in a checkout that is
+  `<repo_root>/data/`, as before; `llmquotad --print-data-dir` shows it;
+  gitignored, written
   atomically). Persists `custom_order`, `sort_mode`, and `compact` density across
   restarts (falling back to `alpha` if `sort_mode` is `custom` with an empty
   `custom_order`).
@@ -59,34 +61,33 @@ ImGui client.
 
 - Rust stable via <https://rustup.rs/> (MSVC toolchain on Windows requires
   Visual Studio 2022 Build Tools with the C++ desktop workload).
-- Node.js >= 18.17 on `PATH` (or `%ProgramFiles%\nodejs\node.exe` on Windows)
-  plus installed production dependencies (`npm install` or
-  `npm install --omit=dev` — `tsx` is a runtime dependency). A web build
-  (`dist-ui`) is NOT required by the native client, though the API can still
-  serve it to browsers.
 - Linux build libraries (Ubuntu/Debian):
 
   ```bash
   sudo apt-get update
   sudo apt-get install -y libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxext-dev \
     libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev \
-    libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config
+    libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config libwebkit2gtk-4.1-dev
   ```
+
+  (WebKitGTK is for `llmquota-app`, which builds in the same workspace.)
 
 - macOS: Xcode Command Line Tools (`xcode-select --install`) plus Rust. No
   Homebrew libraries needed for `glow`/winit.
 
 ## Build and test
 
-All release executables are staged into `<repo>/bin/` (gitignored except
-`.gitkeep`); Cargo intermediates stay in `native/egui/target/`. The build script
+The client is a member of the Rust workspace in `rust/`. All four release
+executables (`llmquotad`, `llmquota`, `llmquota-app`, `llmquota-egui`) are
+staged together into `<repo>/bin/` (gitignored except `.gitkeep`); Cargo
+intermediates stay in `rust/target/`. The build script
 (`scripts/build-native.mjs`) finds Cargo on `PATH` or in `~/.cargo/bin` (Git Bash
 shells here often lack `~/.cargo/bin` in `PATH`; for raw `cargo` commands prefix
 `export PATH="$HOME/.cargo/bin:$PATH"`) and copies only the final executable to `bin/`:
 
 ```bash
-npm run native:build   # cargo build --release --locked → bin/llmquota-egui[.exe]
-npm run native:test    # cargo test --locked
+npm run native:build   # cargo build --release --locked → bin/ (all four executables)
+npm run native:test    # cargo test --locked -p llmquota-egui -p llmquota-platform
 ```
 
 Prebuilt per-OS binaries are also produced as GitHub Actions artifacts by the
@@ -95,19 +96,19 @@ Prebuilt per-OS binaries are also produced as GitHub Actions artifacts by the
 ## Run
 
 ```bash
-# Auto-detect repo root by walking up from current dir / executable location:
+# Starts the llmquotad beside it when the API is offline:
 ./bin/llmquota-egui
 
-# Explicit repo root and/or custom loopback port:
-./bin/llmquota-egui --repo-root /path/to/llmquota --base-url http://127.0.0.1:8787
+# Another daemon binary and/or custom loopback port:
+./bin/llmquota-egui --daemon /path/to/llmquotad --base-url http://127.0.0.1:8787
 ```
 
 (On Windows run `bin\llmquota-egui.exe`.)
 
 Environment variables:
 
-- `LLMQUOTA_ROOT` — default for `--repo-root`.
-- `LLMQUOTA_NODE` — explicit `node` executable path when `node` is not on PATH.
+- `LLMQUOTAD` — default for `--daemon`.
+- `LLMQUOTA_DATA` — the data folder (where the preferences file lives), as for the daemon.
 
 Security: `--base-url` accepts only `http://` on `127.0.0.1`, `localhost` or
 `[::1]` (no userinfo, no path). Redirects and environment HTTP proxies are
@@ -133,7 +134,7 @@ disabled in the client so the write token cannot be forwarded off loopback.
   it never reads or writes `data/state.json` directly and never re-scrapes
   providers itself.
 - Two separate UI codebases coexist by design: the React web UI (`src/ui/`)
-  and this Rust/egui UI (`native/egui/`). Components and rendering helpers are
+  and this Rust/egui UI (`rust/egui/`). Components and rendering helpers are
   purposefully redundant across them (no shared cross-language UI layer);
   parity comes from mirroring shared semantics, not unifying UI code.
 - Display/status/routing semantics must mirror the shared TypeScript rules

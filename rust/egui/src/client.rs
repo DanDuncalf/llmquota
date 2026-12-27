@@ -1,5 +1,5 @@
 use crate::model::DashboardResponse;
-use crate::service::{launch_daemon, now_ms, should_spawn};
+use crate::service::{now_ms, should_spawn};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
@@ -382,7 +382,7 @@ fn run_loop(
                         Some(exe) => {
                             let now = now_ms();
                             last_spawn_ms = Some(now);
-                            match launch_daemon(exe) {
+                            match llmquota_platform::launch_daemon(exe, None) {
                                 Ok(()) => {
                                     if first_spawn_ms.is_none() {
                                         first_spawn_ms = Some(now);

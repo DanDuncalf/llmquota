@@ -6,8 +6,7 @@ mod settings_menu;
 mod theme;
 
 use llmquota_egui::client::spawn_worker;
-use llmquota_egui::service::{current_os, daemon_data_dir, find_daemon, validate_base_url};
-use std::path::PathBuf;
+use llmquota_egui::service::{find_daemon, validate_base_url};
 
 #[cfg(windows)]
 fn attach_parent_console_if_needed() {
@@ -51,21 +50,16 @@ fn attach_parent_console_if_needed() {
 
 struct Args {
     daemon: Option<String>,
-    repo_root: Option<String>,
     base: String,
 }
 
 fn parse_args() -> Args {
     let mut daemon: Option<String> = std::env::var("LLMQUOTAD").ok().filter(|s| !s.trim().is_empty());
-    let mut root: Option<String> = std::env::var("LLMQUOTA_ROOT")
-        .ok()
-        .filter(|s| !s.trim().is_empty());
     let mut base = String::from("http://127.0.0.1:8787");
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
             "--daemon" => daemon = it.next(),
-            "--repo-root" => root = it.next(),
             "--base-url" => {
                 if let Some(v) = it.next() {
                     base = v;
@@ -75,9 +69,8 @@ fn parse_args() -> Args {
                 #[cfg(windows)]
                 attach_parent_console_if_needed();
                 println!(
-                    "llmquota-egui [--daemon <path>] [--repo-root <path>] [--base-url http://127.0.0.1:8787]\n\
+                    "llmquota-egui [--daemon <path>] [--base-url http://127.0.0.1:8787]\n\
                      \x20 --daemon     llmquotad to start when the API is offline (or env LLMQUOTAD; default: next to this exe)\n\
-                     \x20 --repo-root  LLMQuota checkout whose rust/target build to use (or env LLMQUOTA_ROOT)\n\
                      \x20 --base-url   loopback API base URL (host must be 127.0.0.1, localhost or [::1])"
                 );
                 std::process::exit(0);
@@ -85,7 +78,7 @@ fn parse_args() -> Args {
             _ => {}
         }
     }
-    Args { daemon, repo_root: root, base }
+    Args { daemon, base }
 }
 
 fn main() -> eframe::Result<()> {
@@ -100,24 +93,19 @@ fn main() -> eframe::Result<()> {
             std::process::exit(2);
         }
     };
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let exe = std::env::current_exe().unwrap_or_else(|_| cwd.join("llmquota-egui"));
-    let daemon = find_daemon(args.daemon.as_deref(), args.repo_root.as_deref(), &cwd, &exe, current_os(), &|p| p.is_file());
+    let daemon = find_daemon(args.daemon.as_deref(), llmquota_platform::sibling_exe("llmquotad"), &|p| p.is_file());
     let daemon_error = if daemon.is_none() {
         Some(match &args.daemon {
             Some(d) => format!("llmquotad not found at '{d}' - auto-start disabled"),
-            None => "llmquotad not found next to this app or in a checkout build (pass --daemon or set LLMQUOTAD) - auto-start disabled".into(),
+            None => "llmquotad not found next to this app (pass --daemon or set LLMQUOTAD) - auto-start disabled".into(),
         })
     } else {
         None
     };
 
-    // Preferences live in the daemon's data folder (in a checkout that is
-    // <repo>/data, where they were before).
-    let prefs_path = daemon
-        .as_deref()
-        .and_then(daemon_data_dir)
-        .map(|dir| dir.join("native-egui-ui.json"));
+    // Preferences live in the daemon's data folder, resolved the same way
+    // (in a checkout that is <repo>/data, where they were before).
+    let prefs_path = Some(llmquota_core::paths::Layout::current().data.join("native-egui-ui.json"));
     let handle = spawn_worker(base_url, daemon, daemon_error);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_inner_size([1360.0, 900.0]),

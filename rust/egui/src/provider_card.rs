@@ -179,7 +179,7 @@ fn draw_chip_box(
     );
     ui.painter().set(
         border_idx,
-        Shape::rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, border), StrokeKind::Inside),
+        Shape::rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0_f32, border), StrokeKind::Inside),
     );
     resp
 }
@@ -337,7 +337,7 @@ fn draw_provider_chip(ui: &mut Ui, view: &CardView<'_>) -> Rect {
     ui.painter().set(bg_idx, Shape::rect_filled(rect, CornerRadius::same(6), bg));
     ui.painter().set(
         border_idx,
-        Shape::rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, border), StrokeKind::Inside),
+        Shape::rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0_f32, border), StrokeKind::Inside),
     );
 
     if let Some(target) = url {
@@ -508,7 +508,7 @@ fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detai
             Pos2::new(track_rect.right() - 0.5, track_rect.top()),
             Pos2::new(track_rect.right() - 0.5, track_rect.bottom()),
         ],
-        Stroke::new(1.0, c4(ZINC_600_80)),
+        Stroke::new(1.0_f32, c4(ZINC_600_80)),
     );
 
     // Elapsed needle + triangle marker
@@ -530,7 +530,7 @@ fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detai
 
         ui.painter().line_segment(
             [Pos2::new(mx, track_rect.top()), Pos2::new(mx, track_rect.bottom())],
-            Stroke::new(3.0, shadow),
+            Stroke::new(3.0_f32, shadow),
         );
         ui.painter().add(Shape::convex_polygon(
             vec![
@@ -543,7 +543,7 @@ fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detai
         ));
         ui.painter().line_segment(
             [Pos2::new(mx, track_rect.top()), Pos2::new(mx, track_rect.bottom())],
-            Stroke::new(1.0, mc),
+            Stroke::new(1.0_f32, mc),
         );
         ui.painter().add(Shape::convex_polygon(
             vec![
@@ -846,7 +846,7 @@ fn draw_window_row(
         let x0 = ui.max_rect().left();
         let x1 = ui.max_rect().right();
         ui.painter()
-            .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0, c4(SURFACE_700_50)));
+            .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0_f32, c4(SURFACE_700_50)));
         ui.add_space(10.0);
     }
 
@@ -969,7 +969,7 @@ fn draw_metered_line(
         let x0 = ui.max_rect().left();
         let x1 = ui.max_rect().right();
         ui.painter()
-            .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0, c4(SURFACE_700_50)));
+            .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0_f32, c4(SURFACE_700_50)));
         ui.add_space(if compact { 8.0 } else { 10.0 });
     }
 
@@ -1046,7 +1046,7 @@ fn draw_section_divider(ui: &mut Ui) {
     let x0 = ui.max_rect().left();
     let x1 = ui.max_rect().right();
     ui.painter()
-        .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0, c4(SURFACE_700_50)));
+        .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0_f32, c4(SURFACE_700_50)));
     ui.add_space(10.0);
 }
 
@@ -1295,7 +1295,7 @@ fn draw_usage_table(
             if !header {
                 ui.painter().line_segment(
                     [row_rect.left_top(), row_rect.right_top()],
-                    Stroke::new(1.0, c4(SURFACE_700_40)),
+                    Stroke::new(1.0_f32, c4(SURFACE_700_40)),
                 );
             }
             let x_model = row_rect.left();
@@ -1526,7 +1526,7 @@ fn draw_footer(ui: &mut Ui, rect: Rect, view: &CardView<'_>) -> Vec<Rect> {
     let mut link_rects = Vec::new();
     ui.painter().line_segment(
         [rect.left_top(), rect.right_top()],
-        Stroke::new(1.0, c4(SURFACE_700_50)),
+        Stroke::new(1.0_f32, c4(SURFACE_700_50)),
     );
     let content_rect = Rect::from_min_max(
         Pos2::new(rect.left(), rect.top() + 8.0),
@@ -1714,11 +1714,11 @@ pub fn draw_card(
             .rect_filled(card_rect, CornerRadius::same(12), c3(accent_rgb));
 
         let border_stroke = if view.drop_target {
-            Stroke::new(2.0, c4(EMERALD_400_70))
+            Stroke::new(2.0_f32, c4(EMERALD_400_70))
         } else if any_next {
-            Stroke::new(2.0, c4(AMBER_400_70))
+            Stroke::new(2.0_f32, c4(AMBER_400_70))
         } else {
-            Stroke::new(1.0, c4(SURFACE_700_60))
+            Stroke::new(1.0_f32, c4(SURFACE_700_60))
         };
         card_ui.painter().rect_stroke(
             card_rect,

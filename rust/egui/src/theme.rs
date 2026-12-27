@@ -129,41 +129,41 @@ pub fn setup_fonts_and_theme(ctx: &egui::Context) {
     visuals.window_fill = SURFACE_800;
     visuals.extreme_bg_color = SURFACE_900;
     visuals.faint_bg_color = SURFACE_850;
-    visuals.window_stroke = egui::Stroke::new(1.0, SURFACE_600);
+    visuals.window_stroke = egui::Stroke::new(1.0_f32, SURFACE_600);
     visuals.window_corner_radius = egui::CornerRadius::same(8);
     visuals.menu_corner_radius = egui::CornerRadius::same(8);
 
     visuals.widgets.noninteractive.bg_fill = SURFACE_850;
     visuals.widgets.noninteractive.weak_bg_fill = SURFACE_850;
-    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, SURFACE_700);
-    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, ZINC_400);
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, SURFACE_700);
+    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, ZINC_400);
 
     visuals.widgets.inactive.bg_fill = SURFACE_800;
     visuals.widgets.inactive.weak_bg_fill = SURFACE_800;
-    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, SURFACE_700);
-    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, ZINC_300);
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, SURFACE_700);
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, ZINC_300);
     visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(6);
 
     visuals.widgets.hovered.bg_fill = SURFACE_700;
     visuals.widgets.hovered.weak_bg_fill = SURFACE_700;
-    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, SURFACE_600);
-    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, ZINC_100);
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, SURFACE_600);
+    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, ZINC_100);
     visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(6);
 
     visuals.widgets.active.bg_fill = SURFACE_700;
     visuals.widgets.active.weak_bg_fill = SURFACE_700;
-    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, ACCENT_500);
-    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0, ZINC_100);
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT_500);
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0_f32, ZINC_100);
     visuals.widgets.active.corner_radius = egui::CornerRadius::same(6);
 
     visuals.selection.bg_fill = egui::Color32::from_rgba_unmultiplied(0x22, 0xD3, 0xEE, 50);
-    visuals.selection.stroke = egui::Stroke::new(1.0, ACCENT_500);
+    visuals.selection.stroke = egui::Stroke::new(1.0_f32, ACCENT_500);
     ctx.set_visuals(visuals);
 }
 
 pub fn card_border_stroke() -> egui::Stroke {
     egui::Stroke::new(
-        1.0,
+        1.0_f32,
         egui::Color32::from_rgba_unmultiplied(0x23, 0x27, 0x2E, 153),
     )
 }
@@ -222,7 +222,7 @@ fn paint_chip(
     };
     ui.painter().rect_filled(rect, egui::CornerRadius::same(6), brighten(bg));
     ui.painter().rect_stroke(
-        rect, egui::CornerRadius::same(6), egui::Stroke::new(1.0, brighten(border)),
+        rect, egui::CornerRadius::same(6), egui::Stroke::new(1.0_f32, brighten(border)),
         egui::StrokeKind::Inside,
     );
     ui.painter().galley(rect.min + padding, galley, fg);
@@ -288,7 +288,7 @@ pub fn web_text_button(
     };
     let btn = egui::Button::new(egui::RichText::new(text).size(12.0).color(fg))
         .fill(bg)
-        .stroke(egui::Stroke::new(1.0, border))
+        .stroke(egui::Stroke::new(1.0_f32, border))
         .corner_radius(egui::CornerRadius::same(corner_radius));
     let resp = ui
         .scope(|ui| {
@@ -347,7 +347,7 @@ pub fn web_icon_button(
     ui.painter()
         .rect_filled(rect, egui::CornerRadius::same(6), fill);
     // Paint inner border via thin inset segments so we keep egui 0.31 compatibility concise.
-    let stroke = egui::Stroke::new(1.0, border);
+    let stroke = egui::Stroke::new(1.0_f32, border);
     let b = rect.shrink(0.5);
     ui.painter().line_segment([b.left_top(), b.right_top()], stroke);
     ui.painter().line_segment([b.right_top(), b.right_bottom()], stroke);

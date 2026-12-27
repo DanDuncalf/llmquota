@@ -47,7 +47,7 @@ pub fn global_menu(ui: &mut egui::Ui, pulse: &PulseSettingsView, busy: bool) -> 
         ui.painter().rect_stroke(
             rect,
             egui::CornerRadius::same(6),
-            egui::Stroke::new(1.0, border),
+            egui::Stroke::new(1.0_f32, border),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -199,7 +199,7 @@ pub fn card_menu(
         ui.painter().rect_stroke(
             rect,
             egui::CornerRadius::same(4),
-            egui::Stroke::new(1.0, border),
+            egui::Stroke::new(1.0_f32, border),
             egui::StrokeKind::Inside,
         );
         ui.painter().text(
@@ -420,7 +420,7 @@ fn show_menu_popup(
         .show(ui.ctx(), |ui| {
             egui::Frame::default()
                 .fill(SURFACE_800)
-                .stroke(egui::Stroke::new(1.0, SURFACE_600))
+                .stroke(egui::Stroke::new(1.0_f32, SURFACE_600))
                 .corner_radius(egui::CornerRadius::same(6))
                 .inner_margin(egui::Margin::symmetric(0, 4))
                 .shadow(ui.style().visuals.popup_shadow)
@@ -576,7 +576,7 @@ fn menu_divider(ui: &mut egui::Ui) {
         ui.painter().hline(
             rect.left()..=rect.right(),
             rect.center().y,
-            egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(0x23, 0x27, 0x2E, 153)),
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_unmultiplied(0x23, 0x27, 0x2E, 153)),
         );
     }
     ui.add_space(4.0);

@@ -33,12 +33,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgl1-mesa-dev libegl1-mesa-dev libx11-dev \
             libxkbcommon-dev libwayland-dev xorg-dev pkg-config
-      - name: Build llmquotad, llmquota and llmquota-app
+      - name: Build llmquotad, llmquota, llmquota-app and llmquota-egui
         working-directory: rust
-        run: cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app
-      - name: Build llmquota-egui
-        working-directory: native/egui
-        run: cargo build --release
+        run: cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app -p llmquota-egui
       - name: Package
         shell: bash
         run: |
@@ -46,8 +43,7 @@ jobs:
           version=$(node -p "require('./package.json').version")
           dir="llmquota-$version-${{ matrix.name }}"
           mkdir "$dir"
-          for b in llmquotad llmquota llmquota-app; do cp "rust/target/release/$b$ext" "$dir/"; done
-          cp "native/egui/target/release/llmquota-egui$ext" "$dir/"
+          for b in llmquotad llmquota llmquota-app llmquota-egui; do cp "rust/target/release/$b$ext" "$dir/"; done
           cp LICENSE* README.md "$dir/" 2>/dev/null || true
           if [ "$RUNNER_OS" = "Windows" ]; then
             7z a "$dir.zip" "$dir" > /dev/null; echo "ASSET=$dir.zip" >> "$GITHUB_ENV"

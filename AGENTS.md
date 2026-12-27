@@ -14,9 +14,9 @@ Product overview and user-facing install: [`README.md`](README.md).
   `127.0.0.1:8787` serves the HTTP API, committed prebuilt web UI (`dist-ui/`)
   and agent CLI (`llmquota`, `src/agent/cli.ts`). Two UIs coexist by design
   with purposefully redundant presentation code: the React web UI (`src/ui/`)
-  and the native Rust/egui desktop client (`native/egui/`, mirror rules in
-  `native/egui/README.md`) both consume the same HTTP API; the native client
-  can auto-launch `scripts/service.mjs`.
+  and the native Rust/egui desktop client (`rust/egui/`, mirror rules in
+  `rust/egui/README.md`) both consume the same HTTP API; the native client
+  is a member of the Rust workspace and auto-launches `llmquotad`.
 - Runtime installs use `npm install --omit=dev`: `tsx` is a production
   dependency and runs TypeScript directly; Vite/Tailwind/TypeScript are dev-only.
   `package.json` `version` is the single version source (`src/version.ts` derives).
@@ -69,9 +69,10 @@ Product overview and user-facing install: [`README.md`](README.md).
    `server.watch.usePolling: true` in `vite.config.ts` (native fs events miss
    tool writes; removing it caused blank UIs with stale `?t=` exports).
 7. **Release executables go in `bin/`.** `npm run native:build` builds the Rust
-   release and stages `llmquota-egui[.exe]` into `<repo>/bin/` via
+   workspace release and stages `llmquotad`, `llmquota`, `llmquota-app` and
+   `llmquota-egui` (`.exe` on Windows) together into `<repo>/bin/` via
    `scripts/build-native.mjs` (Cargo intermediates stay in
-   `native/egui/target/`). `bin/` binaries are gitignored — never commit them.
+   `rust/target/`). `bin/` binaries are gitignored — never commit them.
    `dist-ui/` is a web bundle and remains committed.
 8. **Alerts are derived, not stored in state.** Active set comes from
    `computeActiveAlerts()` (`src/lib/alerts.ts`) used by dashboard, daemon and
@@ -109,7 +110,7 @@ Product overview and user-facing install: [`README.md`](README.md).
         │                  ▲
  docs/usage.md ────────────┘        docs/api.md (HTTP, security, alerts)
  (token logs, tracker, pulse data,  docs/operations.md (scripts, verify, release, service)
-  catalogs)                         native/egui/README.md (Rust client, bin/ build, scope)
+  catalogs)                         rust/egui/README.md (Rust client, bin/ build, scope)
 ```
 
 Cross-links run **from** each topic's owner doc to related owners (edges in the
@@ -125,8 +126,8 @@ Find your primary role and read only the listed docs/sections before editing:
 | **Agent CLI** (`src/agent/`, `src/lib/` rankings) | `docs/agent.md` (contract, freshness, `src/agent/` invariants) + `docs/dashboard.md#window-semantics-and-shared-routing-rules` | `skills/llmquota/SKILL.md` only when changing CLI flags or JSON fields (keep it in sync) |
 | **HTTP API / server / alerts** (`src/server/`) | `docs/api.md` (security model, endpoints, `#alerts`) | `docs/dashboard.md#1-status-panels-that-name-providers` (summary rules) and `#window-semantics-and-shared-routing-rules` |
 | **Token usage / logs / pulse / catalogs** (`src/scraper/usage/`, pulse settings) | `docs/usage.md` + `docs/architecture.md#extending` (`SOURCES` single-list rule) | `docs/dashboard.md` refresh-rate/pulse UI sections if changing schedules/settings; Antigravity catalog specifics in `docs/setup.md` (linked from `usage.md`) |
-| **Native Rust client** (`native/egui/`) | `native/egui/README.md` (build → `bin/`, run, scope, mirror rules) | `docs/dashboard.md#window-semantics-and-shared-routing-rules` and shared `src/lib/` modules when mirroring status/pool/order logic |
-| **Ops / release / tooling** (`scripts/`, `package.json`, CI) | `docs/operations.md` | `docs/setup.md#secrets` and `#operational-tuning` (scoped sections only); `native/egui/README.md` for native build |
+| **Native Rust client** (`rust/egui/`) | `rust/egui/README.md` (build → `bin/`, run, scope, mirror rules) | `docs/dashboard.md#window-semantics-and-shared-routing-rules` and shared `src/lib/` modules when mirroring status/pool/order logic |
+| **Ops / release / tooling** (`scripts/`, `package.json`, CI) | `docs/operations.md` | `docs/setup.md#secrets` and `#operational-tuning` (scoped sections only); `rust/egui/README.md` for native build |
 | **Pure quota math / availability** (`src/lib/`, `calculator.ts`) | `docs/dashboard.md` (Waste Risk + shared window rules) | `docs/agent.md` and `docs/api.md` (consumers of shared helpers — never let `src/lib/` import `src/scraper/`) |
 
 **Never load for general context** (open only when explicitly given a reason):
@@ -154,4 +155,4 @@ never patch two summaries separately.
 | Project layout, data flow, how to extend (cards, scrapers, `SOURCES`, windows, billing), cross-provider scraper conventions | `docs/architecture.md` |
 | Token log source formats/locations, incremental `UsageTracker` rules, attribution, pulse grid/storage internals, model catalog sources | `docs/usage.md` |
 | npm scripts, verification matrix, release/tag/push runbook, service definitions, Windows logon task restart/ops, Vite polling troubleshooting | `docs/operations.md` |
-| Native Rust client features, loopback security, `bin/` build/run, scope limits and Rust-side mirror conventions | `native/egui/README.md` |
+| Native Rust client features, loopback security, `bin/` build/run, scope limits and Rust-side mirror conventions | `rust/egui/README.md` |

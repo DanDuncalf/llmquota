@@ -30,9 +30,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: WebKitGTK for the desktop viewer (Linux only)
+      - name: WebKitGTK and window libraries for the two desktop clients (Linux only)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config
       - name: Unit tests
         run: cargo test --workspace
       - name: Build the daemon with the parity clock seam, and the harness with its shim

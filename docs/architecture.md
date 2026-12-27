@@ -31,7 +31,7 @@ llmquota/
 ├── data/cards/*.json           ← card specifications (yours, gitignored)
 ├── dist-ui/                    ← prebuilt React UI (committed; served by Express)
 ├── bin/                        ← release executables staged by `npm run native:build` (gitignored)
-├── native/egui/                ← Rust/egui desktop client (see native/egui/README.md)
+├── rust/egui/                ← Rust/egui desktop client (see rust/egui/README.md)
 ├── llmquota.cmd                ← PATH wrapper for the agent CLI
 ├── scripts/build-native.mjs    ← cross-platform native release build → bin/
 ├── test/agent-smoke.mjs        ← CLI query smoke test (live data)

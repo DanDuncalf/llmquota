@@ -19,8 +19,8 @@ npm run dev                   # all three, REAL data
 npm run dev:mock              # all three, mock data
 npm run reset-state           # wipe state.json, regenerate mock snapshot
 npm run cards:check           # validate card JSON + cross-check state.json
-npm run native:build          # release Rust client → bin/llmquota-egui[.exe]
-npm run native:test           # Rust client unit tests (cargo test --locked)
+npm run native:build          # Rust release → bin/ (llmquotad, llmquota, llmquota-app, llmquota-egui)
+npm run native:test           # egui client and platform unit tests (cargo test --locked)
 npm run query -- kimi         # agent CLI, text (same as llmquota.cmd kimi)
 npm run query -- --json       # every vendor, JSON (add --json to any query)
 npm run test:agent            # CLI query smoke test (live data)
@@ -48,7 +48,7 @@ Verification for any non-trivial change: `npm run typecheck` must pass.
 | Card JSON | `npm run cards:check` |
 | Pure logic (`src/lib/`, `src/scraper/calculator.ts`, `src/cards/renewal.ts`, …) | `npm test` |
 | `src/agent/` | `npm run test:agent` (live-data smoke test — see [`agent.md`](agent.md#environment)) |
-| Native Rust client (`native/egui/**`) | `npm run native:test` and `npm run native:build` (stages `bin/`) |
+| Native Rust client (`rust/egui/**`) | `npm run native:test` and `npm run native:build` (stages `bin/`) |
 | Any card-related code | `npm run typecheck && npm run cards:check && npm run ui:build` |
 
 ## Releasing and pushing

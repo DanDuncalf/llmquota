@@ -204,7 +204,7 @@ pub fn draw_sparkline(
             painter.rect_stroke(
                 rect,
                 CornerRadius::same(2),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(0x71, 0x71, 0x7A, 153)),
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(0x71, 0x71, 0x7A, 153)),
                 StrokeKind::Outside,
             );
         }
@@ -251,7 +251,7 @@ pub fn draw_sparkline(
             .show(ui.ctx(), |ui| {
                 egui::Frame::default()
                     .fill(SURFACE_800)
-                    .stroke(Stroke::new(1.0, SURFACE_600))
+                    .stroke(Stroke::new(1.0_f32, SURFACE_600))
                     .corner_radius(CornerRadius::same(8))
                     .inner_margin(Margin::same(POPUP_INNER_PAD))
                     .shadow(ui.style().visuals.popup_shadow)
@@ -411,7 +411,7 @@ fn draw_popup_contents(
                 Pos2::new(div_rect.left(), div_rect.top()),
                 Pos2::new(div_rect.right(), div_rect.top()),
             ],
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(0x23, 0x27, 0x2E, 153)),
+            Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(0x23, 0x27, 0x2E, 153)),
         );
         ui.add_space(8.0);
 
@@ -469,12 +469,12 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
             if frac > 0.0 {
                 painter.line_segment(
                     [Pos2::new(ox + AXIS_LEFT, y), Pos2::new(ox + AXIS_LEFT + CHART_W, y)],
-                    Stroke::new(0.75, GRID_800),
+                    Stroke::new(0.75_f32, GRID_800),
                 );
             }
             painter.line_segment(
                 [Pos2::new(ox + AXIS_LEFT - 3.0, y), Pos2::new(ox + AXIS_LEFT, y)],
-                Stroke::new(0.75, TICK_600),
+                Stroke::new(0.75_f32, TICK_600),
             );
             painter.text(
                 Pos2::new(ox + AXIS_LEFT - 5.0, y),
@@ -498,12 +498,12 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
         if t.frac > 0.0 && t.frac < 1.0 {
             painter.line_segment(
                 [Pos2::new(x, oy + CHART_TOP), Pos2::new(x, oy + CHART_BOTTOM)],
-                Stroke::new(0.75, GRID_800),
+                Stroke::new(0.75_f32, GRID_800),
             );
         }
         painter.line_segment(
             [Pos2::new(x, oy + CHART_BOTTOM), Pos2::new(x, oy + CHART_BOTTOM + 2.0)],
-            Stroke::new(0.75, TICK_600),
+            Stroke::new(0.75_f32, TICK_600),
         );
         let anchor = match t.anchor {
             XTickAnchor::Start => Align2::LEFT_BOTTOM,
@@ -526,7 +526,7 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
             Pos2::new(ox + AXIS_LEFT, oy + CHART_BOTTOM),
             Pos2::new(ox + AXIS_LEFT + CHART_W, oy + CHART_BOTTOM),
         ],
-        Stroke::new(0.75, AXIS_700),
+        Stroke::new(0.75_f32, AXIS_700),
     );
 }
 

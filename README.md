@@ -206,7 +206,7 @@ highest becomes `recommended_next`
 | [`docs/operations.md`](docs/operations.md) | npm scripts, running as a service (systemd, launchd, cron, Windows logon task), verification, native `bin/` build |
 | [`docs/architecture.md`](docs/architecture.md) | Data flow, module layout, state contract, adding scrapers |
 | [`docs/rust.md`](docs/rust.md) | The Rust daemon preview: install, tray, LAN mode, data folder, switching over from Node |
-| [`native/egui/README.md`](native/egui/README.md) | Native Rust/egui desktop client: build to `bin/` (`npm run native:build`), run, scope |
+| [`rust/egui/README.md`](rust/egui/README.md) | Native Rust/egui desktop client: build to `bin/` (`npm run native:build`), run, scope |
 | [`AGENTS.md`](AGENTS.md) | Agent hub: universal invariants and role-based doc graph (coding agents start here and read only their role's docs) |
 
 ## Version history

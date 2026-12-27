@@ -2,7 +2,7 @@
 
 What the dashboard shows and how to read it, plus the shared window/routing
 rules mirrored by the server, CLI and native client. A native Rust/egui desktop
-client implements the same semantics (see [`../native/egui/README.md`](../native/egui/README.md)).
+client implements the same semantics (see [`../rust/egui/README.md`](../rust/egui/README.md)).
 For the product overview and documentation index, see [`../README.md`](../README.md).
 
 ## 1. Status panels that name providers
@@ -276,7 +276,7 @@ them locally:
   cents, ChatGPT credits and prepaid wallets).
 - **Pool order.** Antigravity Claude pool rows sort after Gemini pool rows
   (`poolOrderRank` in `src/lib/windows.ts`, mirrored by `pool_order_rank` in
-  `native/egui/src/model.rs`).
+  `rust/egui/src/model.rs`).
 
 ## Card order (drag & drop)
 
