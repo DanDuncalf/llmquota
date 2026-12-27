@@ -124,18 +124,71 @@ void divider() {
     vspace(4.0f);
 }
 
-std::string settings_json_label(const std::string& value) { return value + " (settings.json)"; }
-
-// The options of one numeric setting: a value only settings.json holds, then the presets.
+// The presets of one numeric setting.
 template <std::size_t N, class Fmt, class Patch>
-void numeric_options(std::optional<Command>& cmd, std::int64_t current, bool has_current,
-                     const std::array<std::int64_t, N>& options, bool busy, Fmt fmt, Patch patch,
-                     std::string_view custom_tip) {
-    if (has_current)
-        if (auto custom = custom_option(current, options))
-            if (option(settings_json_label(fmt(*custom)), true, true, busy, custom_tip)) cmd = cmd::PutSettings{patch(*custom)};
+void preset_options(std::optional<Command>& cmd, std::int64_t current, const std::array<std::int64_t, N>& options, bool busy,
+                    Fmt fmt, Patch patch) {
     for (std::int64_t v : options)
-        if (option(fmt(v), has_current && current == v, true, busy)) cmd = cmd::PutSettings{patch(v)};
+        if (option(fmt(v), current == v, true, busy)) cmd = cmd::PutSettings{patch(v)};
+}
+
+// Custom… in the Settings menu: checked when the value is none of the presets;
+// pressing it opens a number box under it, applied on Enter or when it loses
+// focus.
+struct CustomRowState {
+    bool open = false, focus = false;
+    std::array<char, 12> text{};
+};
+std::unordered_map<ImGuiID, CustomRowState> g_custom_rows;
+
+template <std::size_t N, class Fmt>
+std::optional<std::int64_t> custom_menu_row(const char* id, std::int64_t value, const std::array<std::int64_t, N>& presets,
+                                            Fmt fmt, const CustomLimits& limits, bool busy) {
+    const bool active = std::ranges::find(presets, value) == presets.end();
+    CustomRowState& st = g_custom_rows[ImGui::GetID(id)];
+    std::optional<std::int64_t> pick;
+    ImGui::PushID(id);
+    if (option(active ? "Custom (" + fmt(value) + ")" : std::string("Custom\xE2\x80\xA6"), active, true, busy,
+               std::format("Type any value from {} to {} {}", limits.min, limits.max, limits.unit))) {
+        st.open = !st.open;
+        st.focus = st.open;
+        std::snprintf(st.text.data(), st.text.size(), "%lld", static_cast<long long>(value / limits.per_unit));
+    }
+    if (st.open) {
+        ImGui::PushFont(font(Face::Regular), font_size(Face::Regular, 12.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 3));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, col::surface850.vec4());
+        ImGui::PushStyleColor(ImGuiCol_Border, col::surface600.vec4());
+        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + 12, ImGui::GetCursorScreenPos().y + 2));
+        const bool ok = st.text[0] == '\0' || parse_custom(st.text.data(), limits).has_value();
+        if (!ok) ImGui::PushStyleColor(ImGuiCol_Text, col::red500.vec4());
+        ImGui::SetNextItemWidth(64.0f);
+        if (st.focus) {
+            ImGui::SetKeyboardFocusHere();
+            st.focus = false;
+        }
+        ImGui::BeginDisabled(busy);
+        const bool enter = ImGui::InputText("##v", st.text.data(), st.text.size(),
+                                            ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue |
+                                                ImGuiInputTextFlags_AutoSelectAll);
+        const bool done = enter || ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::EndDisabled();
+        if (!ok) ImGui::PopStyleColor();
+        ImGui::SameLine(0, 6);
+        text(std::format("{} ({}\xE2\x80\x93{})", limits.unit, limits.min, limits.max), 10.5f, col::zinc500);
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(2);
+        ImGui::PopFont();
+        vspace(4.0f);
+        if (done)
+            if (auto v = parse_custom(st.text.data(), limits); v && *v != value) {
+                pick = *v;
+                st.open = false;
+            }
+    }
+    ImGui::PopID();
+    return pick;
 }
 
 std::string pct_label(std::int64_t v) { return std::format("{}%", v); }
@@ -165,13 +218,24 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         for (const auto& [value, label] : {std::pair{"system", "System"}, std::pair{"light", "Light"}, std::pair{"dark", "Dark"}})
             if (option(label, local.theme == value, true, false)) action = act::Theme{value};
         divider();
+        section("ALWAYS ON TOP");
+        for (const auto& [value, label, tip] :
+             {std::tuple{"list", "In the small list", "Keep the window above others while it shows the compact list"},
+              std::tuple{"always", "Always", "Keep the window above others in every view"},
+              std::tuple{"off", "Off", "A normal window"}})
+            if (option(label, local.on_top == value, true, false, tip)) action = act::OnTop{value};
+        divider();
         section("GLOBAL REFRESH");
-        numeric_options(cmd, s.refresh_seconds, true, kPulseRefreshOptions, busy, format_pulse_refresh,
-                        [](std::int64_t v) { return Json{{"refresh_seconds", v}}; }, "Refresh rate set in data/settings.json");
+        preset_options(cmd, s.refresh_seconds, kPulseRefreshOptions, busy, format_pulse_refresh,
+                       [](std::int64_t v) { return Json{{"refresh_seconds", v}}; });
+        if (auto v = custom_menu_row("custom_refresh", s.refresh_seconds, kPulseRefreshOptions, format_pulse_refresh, kRefreshCustom, busy))
+            cmd = cmd::PutSettings{Json{{"refresh_seconds", *v}}};
         divider();
         section("GLOBAL GRAPH VIEW");
-        numeric_options(cmd, s.view_seconds, true, kPulseViewOptions, busy, format_pulse_view,
-                        [](std::int64_t v) { return Json{{"view_seconds", v}}; }, "Graph view set in data/settings.json");
+        preset_options(cmd, s.view_seconds, kPulseViewOptions, busy, format_pulse_view,
+                       [](std::int64_t v) { return Json{{"view_seconds", v}}; });
+        if (auto v = custom_menu_row("custom_view", s.view_seconds, kPulseViewOptions, format_pulse_view, kViewCustom, busy))
+            cmd = cmd::PutSettings{Json{{"view_seconds", *v}}};
         divider();
         if (option("Smart quiet (5 min when idle)", s.smart_quiet, true, busy,
                    "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual "
@@ -183,9 +247,10 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
                    "and the CLI JSON."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"enabled", !a.enabled}}}}};
         section("ALERT AT USED %");
-        numeric_options(cmd, a.used_pct_threshold, true, kAlertThresholdOptions, busy, pct_label,
-                        [](std::int64_t v) { return Json{{"alerts", {{"used_pct_threshold", v}}}}; },
-                        "Alert threshold set in data/settings.json");
+        preset_options(cmd, a.used_pct_threshold, kAlertThresholdOptions, busy, pct_label,
+                       [](std::int64_t v) { return Json{{"alerts", {{"used_pct_threshold", v}}}}; });
+        if (auto v = custom_menu_row("custom_alert", a.used_pct_threshold, kAlertThresholdOptions, pct_label, kAlertCustom, busy))
+            cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", *v}}}}};
         if (option("Alert when provider unavailable", a.notify_unavailable, true, busy,
                    "Alert when a shown provider has no usable window at all."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"notify_unavailable", !a.notify_unavailable}}}}};

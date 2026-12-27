@@ -30,6 +30,7 @@ public:
     void set_sort_mode(SortMode mode);
     void toggle_layout();
     void set_theme(std::string theme);
+    void set_on_top(std::string on_top);
     void set_hide_unavailable(bool hide);
     // Drop `source` card onto `target`: switches to the custom order.
     void move_card(const std::string& source, const std::string& target);

@@ -90,6 +90,12 @@ void Controller::set_theme(std::string theme) {
     save();
 }
 
+void Controller::set_on_top(std::string on_top) {
+    if (prefs_.on_top == on_top) return;
+    prefs_.on_top = std::move(on_top);
+    save();
+}
+
 void Controller::set_hide_unavailable(bool hide) {
     if (prefs_.hide_unavailable == hide) return;
     prefs_.hide_unavailable = hide;

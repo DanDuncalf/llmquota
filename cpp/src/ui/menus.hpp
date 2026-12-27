@@ -20,6 +20,7 @@ struct LocalSettings {
     bool has_custom_order = false;
     bool hide_unavailable = false;
     std::string theme;
+    std::string on_top;  // "list", "always" or "off"
     std::vector<std::string> footer;  // version, data source, fetch age
 };
 namespace act {
@@ -32,9 +33,12 @@ struct HideUnavailable {
 struct Theme {
     std::string theme;
 };
+struct OnTop {
+    std::string on_top;
+};
 struct Reload {};
 }  // namespace act
-using SettingsAction = std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::Reload>;
+using SettingsAction = std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::OnTop, act::Reload>;
 
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local);
 // The card's ☰ pane: the account's name (alias), Refresh rate, Graph view

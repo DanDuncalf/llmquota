@@ -180,8 +180,14 @@ int main(int argc, char** argv) {
         lq::Worker worker(lq::WorkerConfig{*base.value, daemon, daemon_error, [] { glfwPostEmptyEvent(); }}, link);
         lq::Controller controller(link, prefs_path);
         lq::ui::App app(controller, *base.value);
+        int floating = -1;  // the GLFW_FLOATING value last set
 
         while (!glfwWindowShouldClose(window)) {
+            // Always on top: on in the small list by default (Settings).
+            if (const int want = controller.prefs().on_top_now() ? 1 : 0; want != floating) {
+                glfwSetWindowAttrib(window, GLFW_FLOATING, want ? GLFW_TRUE : GLFW_FALSE);
+                floating = want;
+            }
             // Sleep until input, a worker event or the next timed redraw.
             glfwWaitEventsTimeout(lq::ui::take_frame_request(0.5));
             ImGui_ImplOpenGL3_NewFrame();

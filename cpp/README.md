@@ -35,7 +35,9 @@ README's feature list and scope limits apply here too.
   plus Refresh and Hide. Picks apply at once and keep the pane open. A custom
   graph length crops the next longer pulse grid.
 - Settings holds the order, Hide unavailable cards, the theme (System, Light,
-  Dark), global refresh, graph view, smart quiet, alerts and Reload data.
+  Dark), Always on top (In the small list, the default; Always; Off, via
+  `GLFW_FLOATING`), global refresh, graph view and alert (each with a Custom…
+  number box), smart quiet, alerts and Reload data.
   System follows the Windows app theme (`AppsUseLightTheme`, checked every
   2 s) and means Dark on macOS and Linux. Light mode mirrors each Tailwind
   shade (50 and 950, 100 and 900, and so on), like the web page and egui.
@@ -62,8 +64,9 @@ README's feature list and scope limits apply here too.
 `native-imgui-ui.json` in the daemon's data folder (`llmquotad
 --print-data-dir`; in a checkout, `<repo>/data/`), written atomically. Same
 fields as egui's `native-egui-ui.json`: `custom_order`, `sort_mode`,
-`layout` (`list` or `cards`), `theme` (`system`, `light` or `dark`) and
-`hide_unavailable`. Unknown values fall back to `list` and `system`.
+`layout` (`list` or `cards`), `theme` (`system`, `light` or `dark`),
+`hide_unavailable` and `on_top` (`list`, `always` or `off`). Unknown values
+fall back to `list`, `system` and `list`.
 
 ## Build and test
 

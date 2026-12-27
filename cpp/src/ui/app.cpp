@@ -119,12 +119,13 @@ void App::header(float content_w) {
     else
         footer.push_back("fetched " + fetched);
     const LocalSettings local{c_.prefs().sort_mode, !c_.prefs().custom_order.empty(), c_.prefs().hide_unavailable,
-                              c_.prefs().theme, std::move(footer)};
+                              c_.prefs().theme, c_.prefs().on_top, std::move(footer)};
     if (auto action = settings_menu(pulse, c_.settings_pending(), local)) {
         if (auto* cmd = std::get_if<Command>(&*action)) c_.send(std::move(*cmd));
         else if (auto* sort = std::get_if<act::Sort>(&*action)) c_.set_sort_mode(sort_mode_from(sort->mode));
         else if (auto* hide = std::get_if<act::HideUnavailable>(&*action)) c_.set_hide_unavailable(hide->hide);
         else if (auto* theme = std::get_if<act::Theme>(&*action)) c_.set_theme(theme->theme);
+        else if (auto* top = std::get_if<act::OnTop>(&*action)) c_.set_on_top(top->on_top);
         else if (std::holds_alternative<act::Reload>(*action)) c_.send(cmd::FetchNow{});
     }
 
