@@ -1,6 +1,7 @@
 //! Cursor plan usage and prepaid credits. Port of src/scraper/providers/cursor.ts.
 
-use crate::base::{decode_jwt, js_round, jwt_exp_seconds, metered_bucket, plan_window_bucket, round_money, round_pct, strict_number, timestamp_ms_from, Bucket, Row, Spec};
+use super::util::{rec, ts};
+use crate::base::{decode_jwt, js_round, jwt_exp_seconds, metered_bucket, plan_window_bucket, round_money, round_pct, strict_number, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{Body, Error, Request};
 use crate::providers::chatgpt::{decode_uri_component, encode_uri_component};
@@ -21,14 +22,6 @@ static QUOTA: Mutex<Option<HashMap<String, (i64, Vec<Bucket>)>>> = Mutex::new(No
 
 fn sha_hex(s: &str) -> String {
     Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
-}
-
-fn ts(v: Option<&Value>) -> Option<f64> {
-    timestamp_ms_from(v.unwrap_or(&Value::Null))
 }
 
 #[allow(clippy::too_many_arguments)]

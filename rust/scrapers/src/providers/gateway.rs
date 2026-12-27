@@ -1,16 +1,13 @@
 //! OpenCode Go plan windows and Vercel AI Gateway credits / Token Pass.
 //! Port of src/scraper/providers/{opencode-zen,vercel-ai}.ts.
 
+use super::util::{rec};
 use crate::base::{account_model_suffix, js_round, key_account_name, keyed_accounts, metered_bucket, plan_window_bucket, round_money, round_pct, strict_number, timestamp_ms_from, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{Error, Request};
 use crate::providers::util::describe_http_failure;
 use llmquota_core::text::{iso, to_fixed};
 use serde_json::Value;
-
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
-}
 
 fn failing(ctx: &Ctx, id: String, provider: &str, display: &str, label: &str, tier: &str, reason: &str, account: Option<&str>) -> Bucket {
     Spec { account: account.map(str::to_string), ..Spec::new(&id, provider, display, Some(label), tier) }.unavailable(ctx, reason)

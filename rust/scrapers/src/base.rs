@@ -2,6 +2,7 @@
 //! HTTP helpers, which live in http.rs).
 
 use crate::ctx::Ctx;
+pub use llmquota_core::json::{js_round, num};
 use llmquota_core::text::{iso, parse_ms};
 use serde_json::{json, Map, Value};
 
@@ -13,10 +14,6 @@ pub fn round_pct(n: f64) -> f64 {
 }
 
 /// `Math.round`: halves go up (towards +inf).
-pub fn js_round(n: f64) -> f64 {
-    (n + 0.5).floor()
-}
-
 pub fn round_money(n: f64, digits: i32) -> f64 {
     let f = 10f64.powi(digits);
     js_round(n * f) / f
@@ -363,7 +360,8 @@ fn tail(ctx: &Ctx, r: &Row, m: &mut Map<String, Value>) {
     }
 }
 
-fn opt(cap: &mut Map<String, Value>, k: &str, v: Option<Value>) {
+/// Insert `k` only when there is a value (an optional JS field).
+pub(crate) fn opt(cap: &mut Map<String, Value>, k: &str, v: Option<Value>) {
     if let Some(v) = v {
         cap.insert(k.into(), v);
     }
@@ -416,17 +414,6 @@ pub fn info_bucket(ctx: &Ctx, r: &Row) -> Bucket {
     m.insert("capacity".into(), Value::Object(cap));
     tail(ctx, r, &mut m);
     Value::Object(m)
-}
-
-/// A JS number as JSON (integers stay integers, NaN/inf become null).
-pub fn num(f: f64) -> Value {
-    if !f.is_finite() {
-        Value::Null
-    } else if f == f.trunc() && f.abs() < 9.007_199_254_740_992e15 {
-        json!(f as i64)
-    } else {
-        json!(f)
-    }
 }
 
 #[cfg(test)]

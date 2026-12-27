@@ -70,6 +70,27 @@ pub fn spawn_detached(exe: &Path, args: &[&str]) -> std::io::Result<()> {
     cmd.spawn().map(drop)
 }
 
+/// Start `llmquotad` without waiting for it: through the Launch at Login
+/// entry when there is one (so its restart policy applies), else detached
+/// with `--background`. A custom data folder always starts directly, because
+/// the OS entry would start the default one.
+pub fn launch_daemon(daemon: &Path, data_dir: Option<&Path>) -> std::io::Result<()> {
+    if data_dir.is_none() && autostart::start_now() {
+        return Ok(());
+    }
+    let data = data_dir.map(|d| d.to_string_lossy().into_owned());
+    let mut args = vec!["--background"];
+    if let Some(d) = &data {
+        args.extend(["--data-dir", d.as_str()]);
+    }
+    spawn_detached(daemon, &args)
+}
+
+/// `API_PORT`, default 8787, from an environment lookup.
+pub fn api_port(var: &dyn Fn(&str) -> Option<String>) -> u16 {
+    var("API_PORT").and_then(|p| p.trim().parse().ok()).unwrap_or(8787)
+}
+
 /// A sibling executable of the running one (`llmquota-app` next to `llmquotad`).
 pub fn sibling_exe(name: &str) -> Option<std::path::PathBuf> {
     let me = std::env::current_exe().ok()?;

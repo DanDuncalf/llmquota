@@ -1,5 +1,6 @@
 //! Gemini App consumer usage pools (web cookie). Port of src/scraper/providers/gemini-app.ts.
 
+use super::util::{rec};
 use crate::base::{js_round, plan_window_bucket, round_pct, strict_number, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{parse_retry_after, Error, Request};
@@ -12,10 +13,6 @@ const TARGETS: &[(&str, &str, &str, &str, f64)] = &[
     ("gemini-app-5h", "GXU_FIVE_HOURLY", "5h session", "rolling_window", 5.0),
     ("gemini-app-weekly", "GXU_WEEKLY", "Weekly", "periodic_fixed", 168.0),
 ];
-
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
-}
 
 fn unavailable(ctx: &Ctx, reason: &str, id: &str, label: &str, tier: &str) -> Bucket {
     Spec::new(id, "gemini-app", "Gemini App", Some(label), tier).unavailable(ctx, reason)

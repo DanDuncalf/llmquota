@@ -1,6 +1,7 @@
 //! Kiro monthly credits and overage. Port of src/scraper/providers/kiro.ts.
 
-use crate::base::{js_round, metered_bucket, plan_window_bucket, round_money, round_pct, strict_number, Bucket, Row, Spec};
+use super::util::{rec, nn, sn};
+use crate::base::{js_round, metered_bucket, plan_window_bucket, round_money, round_pct, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{Body, Error, Request};
 use llmquota_core::json::number;
@@ -11,20 +12,8 @@ fn unavailable(ctx: &Ctx, reason: &str) -> Vec<Bucket> {
     vec![Spec::new("kiro-usage", "kiro", "Kiro", Some("Usage"), "periodic_fixed").unavailable(ctx, reason)]
 }
 
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
-}
-
-fn sn(v: Option<&Value>) -> Option<f64> {
-    strict_number(v.unwrap_or(&Value::Null))
-}
-
 fn prec(b: &Value, p: &str, i: &str) -> Option<f64> {
     sn(b.get(p)).or_else(|| sn(b.get(i)))
-}
-
-fn nn<'a>(a: Option<&'a Value>, b: Option<&'a Value>) -> Option<&'a Value> {
-    a.filter(|v| !v.is_null()).or(b)
 }
 
 fn bonus_summary(bonuses: Option<&Value>) -> Option<String> {

@@ -1,5 +1,6 @@
 //! Risk enrichment. Port of src/scraper/calculator.ts (thresholds live only here).
 
+use crate::base::num;
 use serde_json::{json, Value};
 
 pub const PRIORITY_CRITICAL: f64 = 1.0;
@@ -41,10 +42,6 @@ pub fn classify_risk(used: f64, reset: f64, tier: &str, reset_unknown: bool) -> 
         return ("LOW", PRIORITY_LOW, score);
     }
     ("MODERATE", PRIORITY_MODERATE, score)
-}
-
-fn num(f: f64) -> Value {
-    if f.fract() == 0.0 && f.abs() < 9.007e15 { json!(f as i64) } else { json!(f) }
 }
 
 fn with_risk(mut b: Value, risk: &str, priority: f64, score: f64) -> Value {

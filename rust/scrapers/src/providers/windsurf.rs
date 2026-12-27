@@ -1,6 +1,7 @@
 //! Windsurf / Devin quota windows and on-demand credits.
 //! Port of src/scraper/providers/windsurf.ts.
 
+use super::util::{rec};
 use crate::base::{js_round, metered_bucket, plan_window_bucket, round_money, round_pct, strict_number, timestamp_ms_from, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{Body, Error, Request};
@@ -9,10 +10,6 @@ use serde_json::{json, Map, Value};
 
 const ROUTE_A_HOST: &str = "https://app.devin.ai";
 const ROUTE_B_URL: &str = "https://server.codeium.com/exa.seat_management_pb.SeatManagementService/GetUserStatus";
-
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
-}
 
 /// `/([zZ]|[+-]\d{2}:?\d{2})$/`
 fn has_tz(s: &str) -> bool {

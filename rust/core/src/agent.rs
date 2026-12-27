@@ -3,7 +3,7 @@
 //! renderer in src/agent/cli.ts.
 
 use crate::cards::{locale_compare, Registry};
-use crate::json::number;
+use crate::json::{js_round, number};
 use crate::rules::{self, PRIORITY_EXHAUSTED};
 use crate::text::{format_credits, format_duration, format_reset_label, format_usd, parse_ms, reset_seconds, resolve_renewal};
 use serde_json::{json, Map, Value};
@@ -86,10 +86,6 @@ pub fn alias_matches(query: &str, alias: &str) -> bool {
         return false;
     }
     q.contains(&a) || a.contains(q)
-}
-
-fn js_round(x: f64) -> f64 {
-    (x + 0.5).floor()
 }
 
 /// `round(n, digits)`.

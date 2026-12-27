@@ -45,11 +45,8 @@ fn save_state(path: &Path, s: &WindowState) {
 
 /// Start the daemon: through the OS entry when installed, else detached.
 fn start_daemon() -> Result<(), String> {
-    if llmquota_platform::autostart::start_now() {
-        return Ok(());
-    }
     let exe = llmquota_platform::sibling_exe("llmquotad").ok_or("llmquotad is not next to llmquota-app")?;
-    llmquota_platform::spawn_detached(&exe, &["--background"]).map_err(|e| format!("cannot start {}: {e}", exe.display()))
+    llmquota_platform::launch_daemon(&exe, None).map_err(|e| format!("cannot start {}: {e}", exe.display()))
 }
 
 /// Wait for the daemon: 100 ms doubling to 1 s, for up to `limit`.
@@ -102,7 +99,7 @@ fn main() {
     let layout = llmquota_core::paths::Layout::current();
     let _ = std::fs::create_dir_all(&layout.data);
     let env = layout.env();
-    let port: u16 = env.get("API_PORT").and_then(|p| p.parse().ok()).unwrap_or(8787);
+    let port = llmquota_platform::api_port(&|k| env.get(k).cloned());
 
     // Single instance: the first copy holds viewer.lock and watches for
     // viewer.focus, which a second copy touches before it exits.

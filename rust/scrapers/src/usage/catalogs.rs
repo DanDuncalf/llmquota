@@ -1,6 +1,7 @@
 //! Provider model catalogs and DeepInfra monthly token usage.
 //! Port of src/scraper/usage/catalogs.ts.
 
+use super::sorted_unique;
 use crate::credentials::read_json;
 use crate::ctx::Ctx;
 use crate::http::Request;
@@ -37,12 +38,6 @@ fn by_display_name(row: &Value) -> Option<String> {
     row.get("display_name").and_then(Value::as_str).map(str::to_string)
 }
 
-fn sorted_unique(mut v: Vec<String>) -> Vec<String> {
-    // [...new Set(x)].sort(): UTF-16 code unit order.
-    v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    v.dedup();
-    v
-}
 
 async fn list_models(ctx: &Ctx, url: &str, headers: &[(&str, String)], label: bool) -> Catalog {
     let mut req = Request::get(url);

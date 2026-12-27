@@ -1,6 +1,7 @@
 //! Grok (xAI consumer) billing pools and prepaid wallet.
 //! Port of src/scraper/providers/xai.ts.
 
+use super::util::{rec};
 use crate::base::{js_round, metered_bucket, plan_window_bucket, round_money, round_pct, strict_number, timestamp_ms_from, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{Error, Request};
@@ -13,10 +14,6 @@ const FALLBACK_TTL_MS: f64 = 30.0 * 24.0 * 3600.0 * 1000.0;
 
 fn placeholder(ctx: &Ctx, reason: &str) -> Vec<Bucket> {
     vec![Spec::new("xai-billing", "xai", "Grok", Some("Billing"), "periodic_fixed").unavailable(ctx, reason)]
-}
-
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
 }
 
 /// `extractGrokOauthToken`.

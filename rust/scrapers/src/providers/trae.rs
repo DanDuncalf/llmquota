@@ -1,6 +1,7 @@
 //! Trae plan allowance (intl JWT or CN cookie). Port of src/scraper/providers/trae.ts.
 
-use crate::base::{base64url, info_bucket, js_round, plan_window_bucket, round_pct, strict_number, timestamp_ms_from, Bucket, Row, Spec};
+use super::util::{rec, nn, sn, ts};
+use crate::base::{base64url, info_bucket, js_round, plan_window_bucket, round_pct, strict_number, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{Body, Error, Request};
 use crate::providers::claude::truthy;
@@ -17,15 +18,6 @@ const CN_SESSION: &str = "Trae CN session expired — re-paste TRAE_COOKIE";
 const INTL_SESSION: &str = "Trae intl token expired — re-paste TRAE_ACCESS_TOKEN";
 const DEVICE: &str = "Trae entitlement request rejected (code 4014) — check token or TRAE_DEVICE_ID";
 
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
-}
-fn sn(v: Option<&Value>) -> Option<f64> {
-    strict_number(v.unwrap_or(&Value::Null))
-}
-fn ts(v: Option<&Value>) -> Option<f64> {
-    timestamp_ms_from(v.unwrap_or(&Value::Null))
-}
 fn non_blank(v: Option<&Value>) -> Option<String> {
     v.and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
@@ -155,10 +147,6 @@ fn cn_row(ctx: &Ctx, used: f64, total: f64, dollar: bool, notes: Option<String>)
             ..Default::default()
         },
     )
-}
-
-fn nn<'a>(a: Option<&'a Value>, b: Option<&'a Value>) -> Option<&'a Value> {
-    a.filter(|v| !v.is_null()).or(b)
 }
 
 /// `parseTraeCnEntitlements`.

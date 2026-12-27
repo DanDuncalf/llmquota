@@ -39,23 +39,20 @@ fn scrape(args: &[String]) -> ExitCode {
     let env = layout.env();
     let once = args.iter().any(|a| a == "--once");
     let mock = args.iter().any(|a| a == "--mock") || (!args.iter().any(|a| a == "--real") && env.get("USE_REAL_SCRAPERS").is_some_and(|v| v == "0"));
-    let out = args
-        .iter()
-        .find_map(|a| a.strip_prefix("--out="))
-        .map(str::to_string)
-        .or_else(|| env.get("SCRAPE_OUT").cloned())
-        .map(|p| std::path::absolute(&p).unwrap_or_else(|_| PathBuf::from(p)))
-        .unwrap_or_else(|| data.join("state.json"));
     let ctx = Ctx::new(env, root, data);
+    let out = match args.iter().find_map(|a| a.strip_prefix("--out=")) {
+        Some(p) => std::path::absolute(p).unwrap_or_else(|_| PathBuf::from(p)),
+        None => ctx.state_out(),
+    };
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     if !once {
-        let engine = if mock { Engine { mock: Some(llmquota_scrapers::mock::Rng::from_env(&ctx)), ..Default::default() } } else { Engine::default() };
+        let engine = if mock { Engine::mock(&ctx) } else { Engine::default() };
         rt.block_on(llmquota_scrapers::daemon::run(std::sync::Arc::new(ctx), out, engine));
         return ExitCode::SUCCESS;
     }
     // One-shot scrapes still need the usage tables: a throwaway tracker.
     let mut engine = if mock {
-        Engine { mock: Some(llmquota_scrapers::mock::Rng::from_env(&ctx)), ..Default::default() }
+        Engine::mock(&ctx)
     } else {
         Engine::with_tracker(Tracker::new())
     };

@@ -1,6 +1,7 @@
 //! Per-provider model catalogs + usage rollups for the state file.
 //! Port of src/scraper/usage/build.ts.
 
+use super::sorted_unique;
 use super::catalogs::{labels_json, Catalog, Catalogs, MonthlyUsage};
 use super::deepseek_platform::PlatformUsage;
 use super::local::{model_key, rollup, LocalUsage, ModelRollup, LOG_SOURCE_LABEL};
@@ -54,11 +55,6 @@ fn usage_rows(rolls: &[ModelRollup], keys: &HashSet<String>) -> Value {
     )
 }
 
-fn sorted_unique(mut v: Vec<String>) -> Vec<String> {
-    v.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    v.dedup();
-    v
-}
 
 /// `buildProviderModels`.
 pub fn build(reg: &Registry, input: &Input) -> Vec<Value> {

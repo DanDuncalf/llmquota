@@ -96,7 +96,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let from = args.iter().position(|a| a == "--from").and_then(|i| args.get(i + 1)).map(String::as_str);
     let layout = llmquota_core::paths::Layout::current();
     let env = layout.env();
-    let port: u16 = env.get("API_PORT").and_then(|p| p.parse().ok()).unwrap_or(8787);
+    let port = llmquota_platform::api_port(&|k| env.get(k).cloned());
     let say = |m: &str| println!("{}{m}", if dry { "[dry run] " } else { "" });
 
     // 1. The old service must be stopped first.
@@ -157,7 +157,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 }
                 say(&format!("Launch at Login: {} --background", exe.display()));
                 if !dry {
-                    let _ = llmquota_platform::spawn_detached(&exe, &["--launch"]);
+                    let _ = llmquota_platform::launch_daemon(&exe, None);
                 }
                 say("started llmquotad");
             }

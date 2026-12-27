@@ -67,36 +67,15 @@ async fn collect_card_buckets(ctx: &Ctx, reg: &Registry) -> Vec<Bucket> {
     futures_join_all(futs).await.into_iter().flatten().collect()
 }
 
-/// `Promise.all` over a list of futures, results in input order.
-pub async fn futures_join_all<F: std::future::Future>(futs: impl IntoIterator<Item = F>) -> Vec<F::Output> {
-    let futs: Vec<_> = futs.into_iter().map(Box::pin).collect();
-    let mut out = Vec::with_capacity(futs.len());
-    // Drive all concurrently: poll them through a JoinSet-free select loop.
-    let mut pending: Vec<Option<std::pin::Pin<Box<F>>>> = futs.into_iter().map(Some).collect();
-    let mut results: Vec<Option<F::Output>> = (0..pending.len()).map(|_| None).collect();
-    std::future::poll_fn(|cx| {
-        let mut done = true;
-        for (i, slot) in pending.iter_mut().enumerate() {
-            if let Some(f) = slot {
-                match f.as_mut().poll(cx) {
-                    std::task::Poll::Ready(v) => {
-                        results[i] = Some(v);
-                        *slot = None;
-                    }
-                    std::task::Poll::Pending => done = false,
-                }
-            }
-        }
-        if done { std::task::Poll::Ready(()) } else { std::task::Poll::Pending }
-    })
-    .await;
-    for r in results {
-        out.push(r.expect("future finished"));
-    }
-    out
-}
+/// `Promise.all` over a list of futures: all run at once, results in input order.
+pub use futures_util::future::join_all as futures_join_all;
 
 impl Engine {
+    /// The mock generator instead of real scrapers (`--mock`).
+    pub fn mock(ctx: &Ctx) -> Engine {
+        Engine { mock: Some(crate::mock::Rng::from_env(ctx)), ..Default::default() }
+    }
+
     /// An engine that reads local transcripts (`new UsageTracker()`).
     pub fn with_tracker(tracker: Tracker) -> Engine {
         let e = Engine::default();

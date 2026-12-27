@@ -3,7 +3,7 @@
 //! src/cards/renewal.ts.
 
 use crate::cards::Registry;
-use crate::json::number;
+use crate::json::{js_round, number};
 use crate::rules::{self, provider, spec_for};
 use jiff::{civil::Date, tz::TimeZone, Timestamp};
 use serde_json::Value;
@@ -125,10 +125,6 @@ pub fn format_duration(seconds: Option<f64>) -> String {
 }
 
 /// JS `Math.round` (half toward +infinity).
-fn js_round(x: f64) -> f64 {
-    (x + 0.5).floor()
-}
-
 /// JS `Date.parse` for the ISO strings the snapshot carries.
 pub fn parse_ms(iso: &str) -> Option<i64> {
     iso.parse::<Timestamp>().ok().map(|t| t.as_millisecond()).or_else(|| {

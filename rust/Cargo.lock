@@ -1641,6 +1641,7 @@ dependencies = [
 name = "llmquota-scrapers"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "jiff",
  "llmquota-core",
  "regex-lite",

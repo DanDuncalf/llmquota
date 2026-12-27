@@ -1,6 +1,8 @@
 //! Shared failure text and TTL caches. Port of failure-reason.ts and ttl-cache.ts.
 
 use crate::http::Error;
+use crate::base::{strict_number, timestamp_ms_from};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -57,4 +59,24 @@ impl<T: Clone> TtlCache<T> {
     pub fn set(&self, key: &str, v: T, expires: i64) {
         self.map.lock().unwrap().insert(key.to_string(), (v, expires));
     }
+}
+
+/// The value if it is a JSON object (TS `isRecord`).
+pub fn rec(v: Option<&Value>) -> Option<&Value> {
+    v.filter(|x| x.is_object())
+}
+
+/// `a ?? b` for optional JSON fields.
+pub fn nn<'a>(a: Option<&'a Value>, b: Option<&'a Value>) -> Option<&'a Value> {
+    a.filter(|v| !v.is_null()).or(b)
+}
+
+/// A strict number field (TS `strictNumber`).
+pub fn sn(v: Option<&Value>) -> Option<f64> {
+    strict_number(v.unwrap_or(&Value::Null))
+}
+
+/// A timestamp field in epoch ms (TS `timestampMsFrom`).
+pub fn ts(v: Option<&Value>) -> Option<f64> {
+    timestamp_ms_from(v.unwrap_or(&Value::Null))
 }

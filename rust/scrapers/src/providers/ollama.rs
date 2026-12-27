@@ -1,6 +1,7 @@
 //! Ollama Cloud included credits and purchased balance.
 //! Port of src/scraper/providers/ollama-cloud.ts.
 
+use super::util::{rec};
 use crate::base::{js_round, metered_bucket, plan_window_bucket, round_money, round_pct, strict_number, timestamp_ms_from, Bucket, Row, Spec};
 use crate::ctx::Ctx;
 use crate::http::{Error, Request};
@@ -13,10 +14,6 @@ static BALANCES: OnceLock<TtlCache<Vec<Bucket>>> = OnceLock::new();
 
 fn placeholder(ctx: &Ctx, reason: &str) -> Bucket {
     Spec::new("ollama-balance", "ollama-cloud", "Ollama Cloud", Some("Balance"), "periodic_fixed").unavailable(ctx, reason)
-}
-
-fn rec(v: Option<&Value>) -> Option<&Value> {
-    v.filter(|x| x.is_object())
 }
 
 fn num(v: Option<&Value>) -> Option<f64> {

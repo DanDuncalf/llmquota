@@ -5,6 +5,23 @@
 use serde_json::Value;
 use std::fmt::Write;
 
+/// JS `Math.round`: halves round up (toward +infinity).
+pub fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// A JS number as a JSON value: integers stay integers, NaN and the
+/// infinities become null (as `JSON.stringify` writes them).
+pub fn num(f: f64) -> Value {
+    if !f.is_finite() {
+        Value::Null
+    } else if f == f.trunc() && f.abs() < 9.007_199_254_740_992e15 {
+        Value::from(f as i64)
+    } else {
+        Value::from(f)
+    }
+}
+
 /// Compact `JSON.stringify(v)`.
 pub fn stringify(v: &Value) -> String {
     let mut out = String::new();

@@ -2,6 +2,7 @@
 //! `PARITY_SEED` swaps `Math.random` for the same seeded mulberry32 the TS
 //! test seam uses.
 
+use crate::base::{js_round, num, opt};
 use crate::calculator::enrich;
 use crate::cards::{gate_blocked_plan_windows, synthesize_unavailable};
 use crate::ctx::Ctx;
@@ -107,9 +108,6 @@ const TEMPLATES: &[T] = &[
     t("deepinfra-spend", "deepinfra", None, "DeepInfra · Metered (month to date)", "balance & spend", MT, 0.0, "Pay-as-you-go · month to date", 0.0, 0.0, 0.0, Mode::Both, 15.5),
 ];
 
-fn js_round(x: f64) -> f64 {
-    crate::base::js_round(x)
-}
 fn clamp(n: f64) -> f64 {
     n.min(100.0).max(0.0)
 }
@@ -235,16 +233,6 @@ impl Gen<'_> {
         }
         St { used, reset: reset.max(0.0), ..Default::default() }
     }
-}
-
-fn opt(m: &mut Map<String, Value>, k: &str, v: Option<Value>) {
-    if let Some(v) = v {
-        m.insert(k.into(), v);
-    }
-}
-
-fn num(f: f64) -> Value {
-    crate::base::num(f)
 }
 
 /// `generateMockState(OUTPUT_PATH)`.

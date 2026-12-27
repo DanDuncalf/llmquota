@@ -208,15 +208,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if args.launch {
-        if llmquota_platform::autostart::start_now() {
-            return ExitCode::SUCCESS;
-        }
-        let data = layout.data.to_string_lossy().into_owned();
-        let mut a = vec!["--background"];
-        if args.data_dir.is_some() {
-            a.extend(["--data-dir", data.as_str()]);
-        }
-        return match llmquota_platform::spawn_detached(&exe, &a) {
+        return match llmquota_platform::launch_daemon(&exe, args.data_dir.as_ref().map(|_| layout.data.as_path())) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("llmquotad: cannot start {}: {e}", exe.display());
@@ -252,7 +244,7 @@ fn main() -> ExitCode {
         println!("llmquotad: another llmquotad already runs for {}", layout.data.display());
         return ExitCode::SUCCESS;
     }
-    let port: u16 = std::env::var("API_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8787);
+    let port = llmquota_platform::api_port(&|k| std::env::var(k).ok());
     let host = std::env::var("API_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     if llmquota_platform::probe(port, Duration::from_millis(1500)) == llmquota_platform::Probe::Ours {
         println!("llmquotad: :{port} is already served — leaving it alone");
@@ -340,12 +332,9 @@ async fn serve_and_scrape(host: String, port: u16, layout: paths::Layout, mock_f
     let env = llmquota_core::env::load(&layout.root);
     let mock = mock_flag || (env.get("USE_REAL_SCRAPERS").map(String::as_str) == Some("0"));
     let ctx = llmquota_scrapers::ctx::Ctx::new(env, layout.root.clone(), layout.data.clone());
-    let out = ctx
-        .var("SCRAPE_OUT")
-        .map(|p| std::path::absolute(p).unwrap_or_else(|_| PathBuf::from(p)))
-        .unwrap_or_else(|| layout.data.join("state.json"));
+    let out = ctx.state_out();
     let engine = if mock {
-        llmquota_scrapers::tick::Engine { mock: Some(llmquota_scrapers::mock::Rng::from_env(&ctx)), ..Default::default() }
+        llmquota_scrapers::tick::Engine::mock(&ctx)
     } else {
         llmquota_scrapers::tick::Engine::default()
     };

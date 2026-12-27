@@ -30,6 +30,14 @@ impl Ctx {
         self.env.get(k).map(String::as_str)
     }
 
+    /// Where the scraper writes the snapshot: `SCRAPE_OUT`, else `<data>/state.json`.
+    pub fn state_out(&self) -> std::path::PathBuf {
+        match self.var("SCRAPE_OUT") {
+            Some(p) => std::path::absolute(p).unwrap_or_else(|_| std::path::PathBuf::from(p)),
+            None => self.data.join("state.json"),
+        }
+    }
+
     /// JS truthiness of `process.env[k]`.
     pub fn var_set(&self, k: &str) -> Option<&str> {
         self.var(k).filter(|v| !v.is_empty())
