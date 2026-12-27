@@ -4,6 +4,11 @@ use std::collections::HashMap;
 pub const PULSE_BUCKET_MS: u64 = 15_000;
 pub const PULSE_BUCKETS: usize = 60;
 pub const PULSE_VIEW_OPTIONS: [i64; 4] = [900, 3600, 28_800, 86_400];
+/// Custom graph views: 5 minutes to the 24 hours of history kept.
+pub const PULSE_VIEW_MIN: i64 = 300;
+pub const PULSE_VIEW_MAX: i64 = 86_400;
+pub const PULSE_REFRESH_MIN: i64 = 10;
+pub const PULSE_REFRESH_MAX: i64 = 300;
 pub const PULSE_REFRESH_OPTIONS: [i64; 5] = [10, 20, 60, 120, 300];
 
 pub const PULSE_STACK_SPECS: [(&str, &str, [u8; 3]); 3] = [
@@ -72,12 +77,12 @@ pub fn pulse_key(provider: &str, account: Option<&str>) -> String {
 }
 
 pub fn format_pulse_view(seconds: i64) -> String {
-    if seconds < 3600 {
+    if seconds < 3600 || seconds % 3600 != 0 {
         format!("{} min", ((seconds as f64) / 60.0).round() as i64)
     } else if seconds == 3600 {
         "1 hour".to_string()
     } else {
-        format!("{} hours", ((seconds as f64) / 3600.0).round() as i64)
+        format!("{} hours", seconds / 3600)
     }
 }
 
@@ -96,15 +101,6 @@ pub fn format_pulse_refresh(seconds: i64) -> String {
         format!("{} min", seconds / 60)
     } else {
         format!("{:.1} min", seconds as f64 / 60.0)
-    }
-}
-
-pub fn pulse_range_for(view_seconds: i64) -> (u64, u64, usize) {
-    match view_seconds {
-        3600 => (3_600_000, 60_000, 60),
-        28_800 => (28_800_000, 480_000, 60),
-        86_400 => (86_400_000, 1_440_000, 60),
-        _ => (900_000, PULSE_BUCKET_MS, PULSE_BUCKETS),
     }
 }
 
@@ -182,24 +178,40 @@ pub fn build_pulse_view(
     }
 }
 
+/// The series a graph view draws (`pulseFrame` in src/lib/pulse.ts): a preset
+/// uses its own grid; any other length takes the shortest stored grid that
+/// covers it and keeps its newest buckets.
 pub fn select_pulse_view(pulse: &UsagePulseProvider, view_seconds: i64) -> PulseView {
-    let (range_ms, default_bucket_ms, bucket_count) = pulse_range_for(view_seconds);
-    let mut view = if range_ms == 900_000 {
-        build_pulse_view(&pulse.models, PULSE_BUCKET_MS, PULSE_BUCKETS)
+    const RANGES: [(u64, u64, usize); 4] =
+        [(900_000, PULSE_BUCKET_MS, PULSE_BUCKETS), (3_600_000, 60_000, 60), (28_800_000, 480_000, 60), (86_400_000, 1_440_000, 60)];
+    let wanted = view_seconds.clamp(PULSE_VIEW_MIN, PULSE_VIEW_MAX) as u64 * 1000;
+    let (range_ms, default_bucket_ms, bucket_count) =
+        RANGES.iter().copied().find(|r| r.0 >= wanted).unwrap_or(RANGES[3]);
+    let (models, bucket_ms): (&[UsagePulseModel], u64) = if range_ms == 900_000 {
+        (&pulse.models, PULSE_BUCKET_MS)
     } else {
         match pulse.views.iter().find(|v| v.range_ms == range_ms) {
-            Some(frame) => {
-                let bms = if frame.bucket_ms > 0 {
-                    frame.bucket_ms
-                } else {
-                    default_bucket_ms
-                };
-                build_pulse_view(&frame.models, bms, bucket_count)
-            }
-            None => build_pulse_view(&[], default_bucket_ms, bucket_count),
+            Some(frame) => (&frame.models, if frame.bucket_ms > 0 { frame.bucket_ms } else { default_bucket_ms }),
+            None => (&[], default_bucket_ms),
         }
     };
-    view.range_seconds = (range_ms / 1000).max(1) as i64;
+    let keep = ((wanted as f64 / bucket_ms as f64).round() as usize).clamp(1, bucket_count);
+    let mut view = if keep == bucket_count {
+        build_pulse_view(models, bucket_ms, bucket_count)
+    } else {
+        let tail = |xs: &[f64]| xs[xs.len().saturating_sub(keep)..].to_vec();
+        let cropped: Vec<UsagePulseModel> = models
+            .iter()
+            .map(|m| UsagePulseModel {
+                model: m.model.clone(),
+                cached: tail(&m.cached),
+                output: tail(&m.output),
+                uncached: tail(&m.uncached),
+            })
+            .collect();
+        build_pulse_view(&cropped, bucket_ms, keep)
+    };
+    view.range_seconds = ((keep as u64 * bucket_ms) / 1000).max(1) as i64;
     view
 }
 
@@ -495,5 +507,33 @@ mod tests {
         assert_eq!(format_pulse_view(v1h.range_seconds), "1 hour");
         let ticks_1h: Vec<String> = x_axis_ticks(v1h.range_seconds).into_iter().map(|t| t.label).collect();
         assert_eq!(ticks_1h, vec!["-1h", "-45m", "-30m", "-15m", "now"]);
+    }
+
+    #[test]
+    fn custom_views_crop_the_next_longer_grid() {
+        let series = |n: usize| (1..=n).map(|i| i as f64).collect::<Vec<_>>();
+        let model = |n| UsagePulseModel { model: "m".into(), cached: series(n), output: series(n), uncached: series(n) };
+        let p = UsagePulseProvider {
+            provider: "x".into(),
+            account: None,
+            end_ms: 0,
+            last_activity_ms: None,
+            models: vec![model(60)],
+            views: vec![UsagePulseView { range_ms: 28_800_000, bucket_ms: 480_000, end_ms: 0, models: vec![model(60)] }],
+        };
+        let five = select_pulse_view(&p, 300);
+        assert_eq!(five.buckets.len(), 20);
+        assert_eq!(five.range_seconds, 300);
+        assert_eq!(five.buckets[0].output, 41.0);
+        let two_h = select_pulse_view(&p, 7200);
+        assert_eq!(two_h.buckets.len(), 15);
+        assert_eq!(two_h.bucket_ms, 480_000);
+        assert_eq!(two_h.buckets[14].cached, 60.0);
+        assert_eq!(format_pulse_view(5400), "90 min");
+        assert_eq!(format_pulse_view(7200), "2 hours");
+        // No 24-hour grid: an empty view, cropped to 30 bars of 24 minutes.
+        let half_day = select_pulse_view(&p, 43_200);
+        assert_eq!(half_day.buckets.len(), 30);
+        assert_eq!(half_day.totals.total, 0.0);
     }
 }

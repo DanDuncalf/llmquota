@@ -3,12 +3,14 @@ use eframe::egui;
 use llmquota_egui::client::Command;
 use llmquota_egui::model::{build_card_shown_body, CardSpec, PulseSettingsView};
 use llmquota_egui::pulse::{
-    format_pulse_refresh, format_pulse_view, PULSE_REFRESH_OPTIONS, PULSE_VIEW_OPTIONS,
+    format_pulse_refresh, format_pulse_view, PULSE_REFRESH_MAX, PULSE_REFRESH_MIN, PULSE_REFRESH_OPTIONS,
+    PULSE_VIEW_MAX, PULSE_VIEW_MIN, PULSE_VIEW_OPTIONS,
 };
 use serde_json::{json, Value};
 
 const ALERT_THRESHOLD_OPTIONS: [i64; 6] = [50, 75, 80, 90, 95, 99];
 const MENU_WIDTH: f32 = 208.0;
+const PANE_WIDTH: f32 = 248.0;
 const MENU_MAX_HEIGHT: f32 = 520.0;
 const MENU_FRAME_MARGIN_Y: f32 = 8.0;
 const VIEWPORT_MARGIN: f32 = 8.0;
@@ -16,6 +18,14 @@ const TRIGGER_GAP: f32 = 4.0;
 const TICK_COLUMN_PAD: f32 = 28.0;
 const TEXT_RIGHT_PAD: f32 = 12.0;
 
+#[allow(non_snake_case)]
+fn SURFACE_850() -> egui::Color32 {
+    palette::rgb(0x15, 0x18, 0x1D)
+}
+#[allow(non_snake_case)]
+fn ZINC_400() -> egui::Color32 {
+    palette::rgb(0xA1, 0xA1, 0xAA)
+}
 #[allow(non_snake_case)]
 fn SURFACE_800() -> egui::Color32 {
     palette::rgb(0x1B, 0x1F, 0x25)
@@ -284,9 +294,158 @@ fn draw_gear(painter: &egui::Painter, c: egui::Pos2, col: egui::Color32) {
     }
 }
 
+/// Per-pane state kept between frames while the pane is open.
+#[derive(Clone, Default)]
+struct PaneState {
+    /// Which list is dropped down (0 refresh, 1 graph view, 2 alert).
+    open_list: Option<usize>,
+    /// The alias box's text (None until the pane first draws).
+    alias: Option<String>,
+    /// Custom boxes: shown, and their text.
+    custom_open: [bool; 3],
+    custom_text: [String; 3],
+    /// A custom box that was just opened and takes the keyboard.
+    focus_custom: Option<usize>,
+}
+
+/// A typed value's limits, in the unit the box shows.
+struct CustomSpec {
+    unit: &'static str,
+    min: i64,
+    max: i64,
+    /// Stored value (seconds or percent) per shown unit.
+    per_unit: i64,
+}
+
+const CUSTOM_SPECS: [CustomSpec; 3] = [
+    CustomSpec { unit: "seconds", min: PULSE_REFRESH_MIN, max: PULSE_REFRESH_MAX, per_unit: 1 },
+    CustomSpec { unit: "minutes", min: PULSE_VIEW_MIN / 60, max: PULSE_VIEW_MAX / 60, per_unit: 60 },
+    CustomSpec { unit: "% used", min: 1, max: 100, per_unit: 1 },
+];
+
+/// The value a custom box holds, if it is a whole number within its limits.
+fn parse_custom(text: &str, spec: &CustomSpec) -> Option<i64> {
+    let v: i64 = text.trim().parse().ok()?;
+    (spec.min..=spec.max).contains(&v).then_some(v * spec.per_unit)
+}
+
+/// One drop-down field: a button with the current choice that opens a list
+/// of Default, the presets and Custom inside the pane (no nested popup, which
+/// would close the pane). Returns `Some(choice)` when the user picks one.
+#[allow(clippy::too_many_arguments)]
+fn choice_field(
+    ui: &mut egui::Ui,
+    st: &mut PaneState,
+    idx: usize,
+    title: &str,
+    default_label: &str,
+    presets: &[i64],
+    format: &dyn Fn(i64) -> String,
+    current: Option<i64>,
+    busy: bool,
+) -> Option<Option<i64>> {
+    let spec = &CUSTOM_SPECS[idx];
+    let is_custom = current.is_some_and(|v| !presets.contains(&v));
+    let shown = match current {
+        None => default_label.to_string(),
+        Some(v) if is_custom => format!("Custom ({})", format(v)),
+        Some(v) => format(v),
+    };
+    let mut pick = None;
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new(title).size(10.0).color(ZINC_500()));
+    ui.add_space(2.0);
+    let sense = if busy { egui::Sense::hover() } else { egui::Sense::click() };
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), sense);
+    let open = st.open_list == Some(idx);
+    if ui.is_rect_visible(rect) {
+        let hovered = resp.hovered() && !busy;
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(4), if hovered || open { SURFACE_700() } else { SURFACE_850() });
+        ui.painter().rect_stroke(rect, egui::CornerRadius::same(4), egui::Stroke::new(1.0_f32, SURFACE_600()), egui::StrokeKind::Inside);
+        let fg = if busy { ZINC_300().gamma_multiply(0.5) } else { ZINC_100() };
+        ui.painter().text(rect.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, &shown, egui::FontId::proportional(12.0), fg);
+        let cx = rect.right() - 12.0;
+        let cy = rect.center().y;
+        let pts = if open {
+            vec![egui::pos2(cx - 4.0, cy + 2.0), egui::pos2(cx + 4.0, cy + 2.0), egui::pos2(cx, cy - 2.5)]
+        } else {
+            vec![egui::pos2(cx - 4.0, cy - 2.0), egui::pos2(cx + 4.0, cy - 2.0), egui::pos2(cx, cy + 2.5)]
+        };
+        ui.painter().add(egui::Shape::convex_polygon(pts, ZINC_400(), egui::Stroke::NONE));
+    }
+    if resp.hovered() && !busy {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked() && !busy {
+        st.open_list = if open { None } else { Some(idx) };
+    }
+    if st.open_list == Some(idx) {
+        egui::Frame::default()
+            .fill(SURFACE_800())
+            .stroke(egui::Stroke::new(1.0_f32, SURFACE_600()))
+            .corner_radius(egui::CornerRadius::same(4))
+            .inner_margin(egui::Margin::symmetric(0, 2))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                if menu_option(ui, default_label, current.is_none(), true, busy, None) {
+                    pick = Some(None);
+                }
+                for &p in presets {
+                    if menu_option(ui, &format(p), current == Some(p), true, busy, None) {
+                        pick = Some(Some(p));
+                    }
+                }
+                if menu_option(ui, "Custom…", is_custom, true, busy, None) {
+                    st.custom_open[idx] = true;
+                    st.focus_custom = Some(idx);
+                    st.custom_text[idx] = current.map(|v| (v / spec.per_unit).to_string()).unwrap_or_default();
+                    st.open_list = None;
+                }
+            });
+        if pick.is_some() {
+            st.open_list = None;
+            st.custom_open[idx] = false;
+        }
+    }
+    if is_custom && !st.custom_open[idx] && st.custom_text[idx].is_empty() {
+        st.custom_open[idx] = true;
+        st.custom_text[idx] = current.map(|v| (v / spec.per_unit).to_string()).unwrap_or_default();
+    }
+    if st.custom_open[idx] {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let ok = parse_custom(&st.custom_text[idx], spec).is_some() || st.custom_text[idx].is_empty();
+            let edit = egui::TextEdit::singleline(&mut st.custom_text[idx])
+                .desired_width(64.0)
+                .font(egui::FontId::proportional(12.0))
+                .text_color(if ok { ZINC_100() } else { palette::rgb(0xF8, 0x71, 0x71) });
+            let r = ui.add_enabled(!busy, edit);
+            if st.focus_custom == Some(idx) {
+                r.request_focus();
+                st.focus_custom = None;
+            }
+            let hint = format!("{} ({}–{})", spec.unit, spec.min, spec.max);
+            ui.label(egui::RichText::new(hint).size(10.5).color(ZINC_500()));
+            if r.lost_focus() {
+                if let Some(v) = parse_custom(&st.custom_text[idx], spec) {
+                    if Some(v) != current {
+                        pick = Some(Some(v));
+                    }
+                }
+            }
+        });
+    }
+    pick
+}
+
+/// The card's ☰ pane: the account's name, drop-down lists for refresh rate,
+/// graph view and alert threshold (each with Default, presets and Custom),
+/// and the card actions. Picks apply at once and leave the pane open.
 pub fn card_menu(
     ui: &mut egui::Ui,
     provider: &str,
+    account: Option<&str>,
     card: Option<&CardSpec>,
     pulse: &PulseSettingsView,
     busy: bool,
@@ -295,6 +454,7 @@ pub fn card_menu(
     let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(24.0, 22.0), sense);
     // Salting by widget ID keeps multi-account cards (same provider) from sharing one popup.
     let popup_id = resp.id.with("popup");
+    let state_id = popup_id.with("state");
     let open = ui.memory(|m| m.is_popup_open(popup_id));
 
     if ui.is_rect_visible(rect) {
@@ -329,8 +489,9 @@ pub fn card_menu(
     }
     if resp.clicked() && !busy {
         ui.memory_mut(|m| m.toggle_popup(popup_id));
+        ui.data_mut(|d| d.remove::<PaneState>(state_id));
     }
-    resp = resp.on_hover_text("Card actions");
+    resp = resp.on_hover_text("Card options");
 
     let (global_refresh, override_refresh, effective_refresh, quiet) =
         card_refresh_state(provider, pulse);
@@ -338,125 +499,191 @@ pub fn card_menu(
     let override_view = pulse.settings.card_views.get(provider).copied().flatten();
     let global_threshold = pulse.settings.alerts.used_pct_threshold;
     let override_threshold = pulse.settings.alerts.cards.get(provider).copied().flatten();
+    let alias_now = pulse.settings.alias(provider, account).unwrap_or("").to_string();
+    let placeholder = account.unwrap_or(card.map(|c| c.label.as_str()).unwrap_or(provider)).to_string();
 
-    show_menu_popup(ui, popup_id, &resp, |ui| {
+    let mut st: PaneState = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
+    let out = show_pane_popup(ui, popup_id, &resp, PANE_WIDTH, |ui| {
         let mut cmd: Option<Command> = None;
+        let mut close = false;
+        egui::Frame::default().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+            ui.label(egui::RichText::new("NAME").size(10.0).color(ZINC_500()));
+            ui.add_space(2.0);
+            let text = st.alias.get_or_insert_with(|| alias_now.clone());
+            let r = ui.add_enabled(
+                !busy,
+                egui::TextEdit::singleline(text)
+                    .char_limit(40)
+                    .hint_text(placeholder.as_str())
+                    .desired_width(f32::INFINITY)
+                    .font(egui::FontId::proportional(12.0)),
+            );
+            let r = r.on_hover_text("A short name shown in place of the account, like Work or Personal");
+            if r.lost_focus() {
+                let next = text.trim().to_string();
+                if next != alias_now {
+                    let value = if next.is_empty() { Value::Null } else { json!(next) };
+                    cmd = Some(Command::PutSettings(json!({ "account_aliases": { provider: { account.unwrap_or(""): value } } })));
+                }
+            }
 
-        if menu_option(
-            ui,
-            "↻ Refresh",
-            false,
-            false,
-            busy,
-            Some("Re-scrape this provider now"),
-        ) {
-            cmd = Some(Command::RefreshCard(provider.to_string()));
+            let refresh_fmt = |v: i64| format_pulse_refresh(v);
+            if let Some(v) = choice_field(
+                ui,
+                &mut st,
+                0,
+                if quiet { "REFRESH RATE · QUIET" } else { "REFRESH RATE" },
+                &format!("Default ({})", format_pulse_refresh(global_refresh)),
+                &PULSE_REFRESH_OPTIONS,
+                &refresh_fmt,
+                override_refresh,
+                busy,
+            ) {
+                cmd = Some(Command::PutSettings(card_refresh_patch(provider, v)));
+            }
+            if quiet {
+                ui.add_space(2.0);
+                ui.label(
+                    egui::RichText::new(format!("Quiet, so every {} for now", format_pulse_refresh(effective_refresh)))
+                        .size(10.0)
+                        .color(ZINC_600()),
+                );
+            }
+            let view_fmt = |v: i64| format_pulse_view(v);
+            if let Some(v) = choice_field(
+                ui,
+                &mut st,
+                1,
+                "GRAPH VIEW",
+                &format!("Default ({})", format_pulse_view(global_view)),
+                &PULSE_VIEW_OPTIONS,
+                &view_fmt,
+                override_view,
+                busy,
+            ) {
+                cmd = Some(Command::PutSettings(card_view_patch(provider, v)));
+            }
+            let pct_fmt = |v: i64| format!("{v}%");
+            if let Some(v) = choice_field(
+                ui,
+                &mut st,
+                2,
+                "ALERT AT",
+                &format!("Default ({global_threshold}%)"),
+                &ALERT_THRESHOLD_OPTIONS,
+                &pct_fmt,
+                override_threshold,
+                busy,
+            ) {
+                cmd = Some(Command::PutSettings(card_alert_patch(provider, v)));
+            }
+
+            ui.add_space(8.0);
+            menu_divider(ui);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let button = |ui: &mut egui::Ui, label: &str, enabled: bool| {
+                    ui.add_enabled(enabled && !busy, egui::Button::new(egui::RichText::new(label).size(11.0)))
+                };
+                if button(ui, "↻ Refresh", true).on_hover_text("Re-scrape this provider now").clicked() {
+                    cmd = Some(Command::RefreshCard(provider.to_string()));
+                    close = true;
+                }
+                let hide_body = card.and_then(|c| build_card_shown_body(provider, c, false));
+                let hide_tip = if hide_body.is_some() {
+                    "Hide this card from the dashboard (re-enable in the Cards tab)"
+                } else {
+                    "No valid card spec available to hide"
+                };
+                if button(ui, "Hide", hide_body.is_some()).on_hover_text(hide_tip).clicked() {
+                    if let Some(body) = hide_body {
+                        cmd = Some(Command::SetCardShown { card_id: provider.to_string(), body });
+                        close = true;
+                    }
+                }
+            });
+        });
+        (cmd, close)
+    });
+    if ui.memory(|m| m.is_popup_open(popup_id)) {
+        ui.data_mut(|d| d.insert_temp(state_id, st));
+    }
+    out
+}
+
+/// `show_menu_popup` for a pane: picks don't close it, only `close`, Escape
+/// or a click outside it (with a list or a box inside it open, a click on the
+/// pane itself stays inside).
+fn show_pane_popup<T>(
+    ui: &mut egui::Ui,
+    popup_id: egui::Id,
+    trigger_resp: &egui::Response,
+    width: f32,
+    add_contents: impl FnOnce(&mut egui::Ui) -> (Option<T>, bool),
+) -> Option<T> {
+    if !ui.memory(|m| m.is_popup_open(popup_id)) {
+        return None;
+    }
+    let screen_rect = ui.ctx().screen_rect();
+    let height_id = popup_id.with("height");
+    let prev_height = ui.ctx().data_mut(|d| d.get_temp::<f32>(height_id));
+    let mut placement = compute_popup_placement(trigger_resp.rect, screen_rect, prev_height);
+    if !placement.open_up {
+        // Opening a list makes the pane taller: keep it on screen.
+        let bottom = placement.pos.y + prev_height.unwrap_or(0.0);
+        if bottom > screen_rect.bottom() - VIEWPORT_MARGIN {
+            placement.pos.y = (screen_rect.bottom() - VIEWPORT_MARGIN - prev_height.unwrap_or(0.0)).max(screen_rect.top() + VIEWPORT_MARGIN);
         }
+    }
+    let min_x = screen_rect.left() + VIEWPORT_MARGIN;
+    let w = width.min((screen_rect.width() - VIEWPORT_MARGIN * 2.0).max(1.0));
+    placement.pos.x = (trigger_resp.rect.right() - w).clamp(min_x, (screen_rect.right() - w - VIEWPORT_MARGIN).max(min_x));
 
-        let hide_body = card.and_then(|c| build_card_shown_body(provider, c, false));
-        let hide_tip = if hide_body.is_some() {
-            "Hide this card from the dashboard (re-enable in the Cards tab)"
-        } else {
-            "No valid card spec available to hide"
-        };
-        if menu_option(ui, "Hide", false, false, busy || hide_body.is_none(), Some(hide_tip)) {
-            if let Some(body) = hide_body {
-                cmd = Some(Command::SetCardShown {
-                    card_id: provider.to_string(),
-                    body,
+    let mut out: (Option<T>, bool) = (None, false);
+    let area_resp = egui::Area::new(popup_id)
+        .order(egui::Order::Foreground)
+        .fixed_pos(placement.pos)
+        .interactable(true)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::default()
+                .fill(SURFACE_800())
+                .stroke(egui::Stroke::new(1.0_f32, SURFACE_600()))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::symmetric(0, 4))
+                .shadow(ui.style().visuals.popup_shadow)
+                .show(ui, |ui| {
+                    ui.set_min_width(w);
+                    ui.set_max_width(w);
+                    // No scroll area: the pane is short, and a scroll area
+                    // kept the height it had before a list was opened.
+                    out = add_contents(ui);
                 });
-            }
-        }
+        });
 
-        menu_divider(ui);
-        menu_section(ui, if quiet { "REFRESH RATE · QUIET" } else { "REFRESH RATE" });
-        let default_refresh_label = format!("Default ({})", format_pulse_refresh(global_refresh));
-        if menu_option(
-            ui,
-            &default_refresh_label,
-            override_refresh.is_none(),
-            true,
-            busy,
-            Some("Use the global default refresh rate"),
-        ) {
-            cmd = Some(Command::PutSettings(card_refresh_patch(provider, None)));
+    let actual_height = area_resp.response.rect.height();
+    if actual_height > 0.0 {
+        ui.ctx().data_mut(|d| d.insert_temp(height_id, actual_height));
+        if prev_height.is_none_or(|h| (h - actual_height).abs() > 0.5) {
+            ui.ctx().request_repaint();
         }
-        if let Some(custom) = override_refresh.and_then(|v| custom_option(v, &PULSE_REFRESH_OPTIONS)) {
-            let label = format!("{} (settings.json)", format_pulse_refresh(custom));
-            if menu_option(ui, &label, true, true, busy, Some("Refresh rate set in data/settings.json")) {
-                cmd = Some(Command::PutSettings(card_refresh_patch(provider, Some(custom))));
-            }
-        }
-        for &seconds in &PULSE_REFRESH_OPTIONS {
-            let active = override_refresh == Some(seconds);
-            let label = format_pulse_refresh(seconds);
-            if menu_option(ui, &label, active, true, busy, None) {
-                cmd = Some(Command::PutSettings(card_refresh_patch(provider, Some(seconds))));
-            }
-        }
-        let timing_line = if quiet {
-            format!("Quiet → every {}", format_pulse_refresh(effective_refresh))
-        } else {
-            format!("Every {}", format_pulse_refresh(effective_refresh))
-        };
-        menu_footer(ui, &timing_line);
+    }
 
-        menu_divider(ui);
-        menu_section(ui, "GRAPH VIEW");
-        let default_view_label = format!("Default ({})", format_pulse_view(global_view));
-        if menu_option(
-            ui,
-            &default_view_label,
-            override_view.is_none(),
-            true,
-            busy,
-            Some("Use the global default graph range"),
-        ) {
-            cmd = Some(Command::PutSettings(card_view_patch(provider, None)));
-        }
-        if let Some(custom) = override_view.and_then(|v| custom_option(v, &PULSE_VIEW_OPTIONS)) {
-            let label = format!("{} (settings.json)", format_pulse_view(custom));
-            if menu_option(ui, &label, true, true, busy, Some("Graph view set in data/settings.json")) {
-                cmd = Some(Command::PutSettings(card_view_patch(provider, Some(custom))));
-            }
-        }
-        for &seconds in &PULSE_VIEW_OPTIONS {
-            let active = override_view == Some(seconds);
-            let label = format_pulse_view(seconds);
-            if menu_option(ui, &label, active, true, busy, None) {
-                cmd = Some(Command::PutSettings(card_view_patch(provider, Some(seconds))));
-            }
-        }
+    let esc_pressed = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let clicked_outside = !trigger_resp.clicked()
+        && ui.input(|i| {
+            i.pointer.any_click()
+                && i.pointer
+                    .interact_pos()
+                    .or_else(|| i.pointer.latest_pos())
+                    .is_some_and(|p| !area_resp.response.rect.contains(p))
+        });
 
-        menu_divider(ui);
-        menu_section(ui, "ALERT AT");
-        let default_alert_label = format!("Default ({global_threshold}%)");
-        if menu_option(
-            ui,
-            &default_alert_label,
-            override_threshold.is_none(),
-            true,
-            busy,
-            Some("Use the global alert threshold"),
-        ) {
-            cmd = Some(Command::PutSettings(card_alert_patch(provider, None)));
-        }
-        if let Some(custom) = override_threshold.and_then(|v| custom_option(v, &ALERT_THRESHOLD_OPTIONS)) {
-            let label = format!("{custom}% (settings.json)");
-            if menu_option(ui, &label, true, true, busy, Some("Alert threshold set in data/settings.json")) {
-                cmd = Some(Command::PutSettings(card_alert_patch(provider, Some(custom))));
-            }
-        }
-        for &pct in &ALERT_THRESHOLD_OPTIONS {
-            let active = override_threshold == Some(pct);
-            let label = format!("{pct}%");
-            if menu_option(ui, &label, active, true, busy, None) {
-                cmd = Some(Command::PutSettings(card_alert_patch(provider, Some(pct))));
-            }
-        }
-
-        cmd
-    })
+    let (cmd, close) = out;
+    if close || esc_pressed || clicked_outside {
+        ui.memory_mut(|m| m.close_popup());
+    }
+    cmd
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -741,6 +968,19 @@ fn card_alert_patch(provider: &str, threshold: Option<i64>) -> Value {
 mod tests {
     use super::*;
     use llmquota_egui::model::PulseCardSchedule;
+
+    #[test]
+    fn custom_values_respect_each_lists_limits() {
+        assert_eq!(parse_custom("45", &CUSTOM_SPECS[0]), Some(45));
+        assert_eq!(parse_custom("9", &CUSTOM_SPECS[0]), None);
+        assert_eq!(parse_custom("301", &CUSTOM_SPECS[0]), None);
+        assert_eq!(parse_custom(" 90 ", &CUSTOM_SPECS[1]), Some(5400));
+        assert_eq!(parse_custom("4", &CUSTOM_SPECS[1]), None);
+        assert_eq!(parse_custom("1440", &CUSTOM_SPECS[1]), Some(86_400));
+        assert_eq!(parse_custom("100", &CUSTOM_SPECS[2]), Some(100));
+        assert_eq!(parse_custom("0", &CUSTOM_SPECS[2]), None);
+        assert_eq!(parse_custom("7.5", &CUSTOM_SPECS[2]), None);
+    }
 
     #[test]
     fn nested_card_alert_and_per_card_patches_match_api_shape() {

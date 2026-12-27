@@ -6,14 +6,14 @@ use llmquota_egui::logos::LogoFetcher;
 use eframe::egui;
 use llmquota_egui::client::{Command, WorkerEvent, WorkerHandle};
 use llmquota_egui::model::{
-    build_card_shown_body, build_groups, display_of, has_plan_buckets, lead_bucket,
+    build_card_shown_body, build_groups, display_of, lead_bucket,
     move_key, now_epoch, resolve_renewal, sort_groups, today_naive_date, Bucket,
     CardGroup, CardSpec, DashboardResponse, ProviderModels, PulseSettingsView, SortMode,
     UsagePulseProvider,
 };
 use llmquota_egui::prefs::{self, UiPrefs};
 use llmquota_egui::provider_card::{self, CardView};
-use llmquota_egui::pulse::{format_pulse_refresh, model_key, pulse_key, select_pulse_view};
+use llmquota_egui::pulse::{format_pulse_refresh, pulse_key, select_pulse_view};
 use llmquota_egui::service::open_url_detached;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
@@ -140,24 +140,21 @@ pub fn estimate_card_height(
     models: Option<&ProviderModels>,
     compact: bool,
     card_w: f32,
-    catalog_open: bool,
+    has_alias: bool,
 ) -> f32 {
     let pad = if compact { 12.0 } else { 16.0 };
     let body_w = (card_w - 2.0 * pad).max(120.0);
     let mut h = 2.0 * pad + 32.0 + 27.0;
 
-    let has_plans = has_plan_buckets(&group.all_buckets);
-    if lead_bucket(&group.all_buckets).is_some() && has_plans {
+    if lead_bucket(&group.all_buckets).is_some() {
         h += 29.0;
     }
-    if group.account.as_deref().is_some_and(|s| !s.is_empty()) {
+    if group.account.as_deref().is_some_and(|s| !s.is_empty()) || has_alias {
         h += 21.0;
     }
     let billing = spec.and_then(|s| s.billing.as_ref());
     if resolve_renewal(&group.all_buckets, billing, today_naive_date()).is_some() {
         h += if body_w < 210.0 { 30.0 } else { 22.0 };
-    } else if has_plans {
-        h += 21.0;
     }
     h += 15.0;
 
@@ -194,7 +191,8 @@ pub fn estimate_card_height(
                 if !first {
                     win_h += 19.0;
                 }
-                win_h += 30.0;
+                let lone_balance = !has_non_currency && group.rows.len() == 1;
+                win_h += if lone_balance { 4.0 } else { 30.0 };
                 if b.unavailable {
                     let reason = b
                         .unavailable_reason
@@ -240,29 +238,13 @@ pub fn estimate_card_height(
         h += 51.0 + (credit_ids.len() as f32) * 20.0;
     }
 
-    if let Some(m) = models {
+    if let Some(m) = models.filter(|m| !m.usage.is_empty() || m.monthly.is_some()) {
         h += 41.0;
-        if m.usage.is_empty() {
-            h += 24.0;
-        } else {
+        if !m.usage.is_empty() {
             h += 25.0 + (m.usage.len() as f32) * 23.0;
         }
         if m.monthly.is_some() {
             h += if body_w < 240.0 { 38.0 } else { 24.0 };
-        }
-        let used_keys: HashSet<String> = m.usage.iter().map(|u| model_key(&u.model)).collect();
-        let no_traffic = m
-            .catalog
-            .iter()
-            .filter(|id| !used_keys.contains(&model_key(id)))
-            .count();
-        if no_traffic > 0 {
-            h += 24.0;
-            if catalog_open {
-                let per_row = (body_w / 76.0).floor().max(1.0);
-                let rows = (m.catalog.len() as f32 / per_row).ceil().max(1.0);
-                h += 4.0 + (rows * 22.0).min(160.0);
-            }
         }
         if !m.usage.is_empty() {
             if let Some(note) = m.note.as_deref().filter(|s| !s.is_empty()) {
@@ -568,6 +550,14 @@ impl LlmQuotaApp {
                 let _ = open_url_detached("https://threadbull.com");
             }
             title.on_hover_text("LLMQuota by Threadbull — threadbull.com");
+            // The one update time on screen: when the scraper last wrote state.json.
+            if let Some(age) = time_since_rfc3339(generated_at, now_epoch()) {
+                ui.add(
+                    egui::Label::new(egui::RichText::new(format!("updated {age}")).size(10.0).color(theme::ZINC_500()))
+                        .selectable(false),
+                )
+                .on_hover_text("When the data was last written");
+            }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -854,8 +844,10 @@ impl LlmQuotaApp {
                     let np = ui.painter_at(name_rect);
                     let r = np.text(egui::pos2(name_left, cy), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(12.0), fade(theme::ZINC_200()));
                     let mut nx = r.right();
-                    if let Some(a) = g.account.as_deref().filter(|a| !a.is_empty()) {
-                        let r = np.text(egui::pos2(nx, cy), egui::Align2::LEFT_CENTER, format!(" · {a}"), egui::FontId::proportional(12.0), theme::ZINC_500());
+                    let alias = pulse_view_settings.settings.alias(&g.provider, g.account.as_deref());
+                    if let Some(a) = alias.or(g.account.as_deref().filter(|a| !a.is_empty())) {
+                        let col = if alias.is_some() { theme::ZINC_300() } else { theme::ZINC_500() };
+                        let r = np.text(egui::pos2(nx, cy), egui::Align2::LEFT_CENTER, format!(" · {a}"), egui::FontId::proportional(12.0), col);
                         nx = r.right();
                     }
                     if g.all_buckets.iter().any(|b| llmquota_egui::model::is_next_pick(b, top)) {
@@ -909,7 +901,8 @@ impl LlmQuotaApp {
                 let models = models_by_key.get(&key).copied();
                 let screen = ui.ctx().screen_rect();
                 let card_w = 264.0_f32.min(screen.width() - 16.0);
-                let card_h = estimate_card_height(g, spec, models, true, card_w, self.catalog_open.contains(&g.key))
+                let alias = pulse_view_settings.settings.alias(&g.provider, g.account.as_deref());
+                let card_h = estimate_card_height(g, spec, models, true, card_w, alias.is_some())
                     .min(screen.height() - 16.0);
                 let pos = hover_card_pos(anchor, egui::vec2(card_w, card_h), screen);
                 let mut cat_open = self.catalog_open.contains(&g.key);
@@ -936,6 +929,7 @@ impl LlmQuotaApp {
                                 height: card_h,
                                 dragging: false,
                                 drop_target: false,
+                                alias,
                             },
                             &mut cat_open,
                             |ui| {
@@ -945,7 +939,7 @@ impl LlmQuotaApp {
                                         pulse_widget::draw_sparkline(ui, pv, &refresh_note, labels.unwrap_or(&empty_labels));
                                     });
                                 }
-                                if let Some(cmd) = settings_menu::card_menu(ui, &g.provider, spec, pulse_view_settings, busy) {
+                                if let Some(cmd) = settings_menu::card_menu(ui, &g.provider, g.account.as_deref(), spec, pulse_view_settings, busy) {
                                     pending_cmds.push(cmd);
                                 }
                             },
@@ -1145,7 +1139,7 @@ impl LlmQuotaApp {
                                 models,
                                 true,
                                 card_w,
-                                self.catalog_open.contains(&g.key),
+                                pulse_view_settings.settings.alias(&g.provider, g.account.as_deref()).is_some(),
                             )
                         })
                         .fold(0.0_f32, f32::max)
@@ -1185,6 +1179,7 @@ impl LlmQuotaApp {
                                 height: row_h,
                                 dragging: is_dragging,
                                 drop_target: is_drop_target,
+                                alias: pulse_view_settings.settings.alias(&g.provider, g.account.as_deref()),
                             },
                             &mut cat_open,
                             |ui| {
@@ -1202,6 +1197,7 @@ impl LlmQuotaApp {
                                 if let Some(cmd) = settings_menu::card_menu(
                                     ui,
                                     &g.provider,
+                                    g.account.as_deref(),
                                     spec,
                                     pulse_view_settings,
                                     busy,
@@ -1781,12 +1777,13 @@ mod tests {
             ..Default::default()
         };
         let base_h = estimate_card_height(&group, None, None, false, 340.0, false);
-        let with_models_closed =
-            estimate_card_height(&group, None, Some(&models), false, 340.0, false);
-        let with_models_open =
-            estimate_card_height(&group, None, Some(&models), false, 340.0, true);
-        assert!(with_models_closed > base_h);
-        assert!(with_models_open > with_models_closed);
+        let with_models = estimate_card_height(&group, None, Some(&models), false, 340.0, false);
+        let with_alias = estimate_card_height(&group, None, Some(&models), false, 340.0, true);
+        assert!(with_models > base_h);
+        assert!(with_alias > with_models);
+        // A card with no traffic in 24h and no monthly total shows no token section.
+        let idle = ProviderModels { provider: "claude".into(), catalog: vec!["m1".into()], ..Default::default() };
+        assert_eq!(estimate_card_height(&group, None, Some(&idle), false, 340.0, false), base_h);
     }
 
     #[test]

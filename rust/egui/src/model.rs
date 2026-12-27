@@ -351,6 +351,19 @@ pub struct PulseSettings {
     pub cards: HashMap<String, Option<i64>>,
     pub card_views: HashMap<String, Option<i64>>,
     pub alerts: AlertSettings,
+    /// Display names: card id -> account ("" for none) -> alias.
+    pub account_aliases: HashMap<String, HashMap<String, String>>,
+}
+
+impl PulseSettings {
+    /// The account's alias, if one is set and not blank.
+    pub fn alias(&self, provider: &str, account: Option<&str>) -> Option<&str> {
+        self.account_aliases
+            .get(provider)
+            .and_then(|m| m.get(account.unwrap_or("")))
+            .map(String::as_str)
+            .filter(|a| !a.trim().is_empty())
+    }
 }
 
 impl Default for PulseSettings {
@@ -362,6 +375,7 @@ impl Default for PulseSettings {
             cards: HashMap::new(),
             card_views: HashMap::new(),
             alerts: AlertSettings::default(),
+            account_aliases: HashMap::new(),
         }
     }
 }
@@ -689,8 +703,27 @@ fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [u8; 3] {
     [to_u8(r1), to_u8(g1), to_u8(b1)]
 }
 
+/// Capacity-bar stops for a window's status (`StatusMeta.bar` in
+/// src/ui/lib/meta.ts): the bar's color carries the status.
+pub fn status_bar_stops(s: StatusKind) -> ([u8; 3], [u8; 3]) {
+    match s {
+        StatusKind::Cooldown => (hex3(0xdc2626), hex3(0xef4444)),
+        StatusKind::Metered => (hex3(0x2563eb), hex3(0x3b82f6)),
+        StatusKind::Info => (hex3(0x71717a), hex3(0xa1a1aa)),
+        StatusKind::Critical => (hex3(0xf59e0b), hex3(0xfbbf24)),
+        StatusKind::High => (hex3(0xf97316), hex3(0xfb923c)),
+        StatusKind::Moderate => (hex3(0x10b981), hex3(0x34d399)),
+        StatusKind::Low => (hex3(0x64748b), hex3(0x94a3b8)),
+        StatusKind::Unavailable | StatusKind::None => (hex3(0x52525b), hex3(0x71717a)),
+    }
+}
+
 pub fn marker_color(used_pct: f64) -> [u8; 3] {
-    let (s0, s1) = band_fill_stops(used_pct);
+    marker_color_for(band_fill_stops(used_pct))
+}
+
+/// The elapsed marker: the bar's average color turned a third of the wheel.
+pub fn marker_color_for((s0, s1): ([u8; 3], [u8; 3])) -> [u8; 3] {
     let avg = [
         (s0[0] as f64 + s1[0] as f64) / 2.0,
         (s0[1] as f64 + s1[1] as f64) / 2.0,
@@ -1369,6 +1402,22 @@ pub fn format_usd(n: f64) -> String {
     }
 }
 
+/// `fmtTokensShort` (src/ui/lib/meta.ts): at most three significant digits
+/// ("170M", not "170.03M") so narrow token columns never run together.
+pub fn fmt_tokens_short(n: f64) -> String {
+    if !n.is_finite() || n < 1_000_000.0 {
+        return fmt_tokens(n);
+    }
+    let (v, unit) = if n < 1_000_000_000.0 { (n / 1_000_000.0, "M") } else { (n / 1_000_000_000.0, "B") };
+    if v >= 100.0 {
+        format!("{}{unit}", v.round() as i64)
+    } else if v >= 10.0 {
+        format!("{v:.1}{unit}")
+    } else {
+        format!("{v:.2}{unit}")
+    }
+}
+
 pub fn fmt_tokens(n: f64) -> String {
     if !n.is_finite() || n <= 0.0 {
         return "—".into();
@@ -1786,6 +1835,20 @@ pub fn fixture_json() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_tokens_keep_three_digits_and_aliases_ignore_blanks() {
+        assert_eq!(fmt_tokens_short(170_030_000.0), "170M");
+        assert_eq!(fmt_tokens_short(18_970_000.0), "19.0M");
+        assert_eq!(fmt_tokens_short(1_210_000.0), "1.21M");
+        assert_eq!(fmt_tokens_short(483_000.0), fmt_tokens(483_000.0));
+        let mut s = PulseSettings::default();
+        s.account_aliases.entry("gemini".into()).or_default().insert("you@example.com".into(), "Work".into());
+        s.account_aliases.entry("deepseek".into()).or_default().insert("".into(), "  ".into());
+        assert_eq!(s.alias("gemini", Some("you@example.com")), Some("Work"));
+        assert_eq!(s.alias("gemini", Some("other@example.com")), None);
+        assert_eq!(s.alias("deepseek", None), None);
+    }
 
     fn parse_fixture() -> DashboardResponse {
         serde_json::from_str(fixture_json()).expect("fixture parses")

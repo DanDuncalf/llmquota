@@ -37,18 +37,26 @@ ImGui client.
     `tailwind.config.js` rule), and egui's own visuals follow.
   - The card grid (expand): equal-height-per-row narrow cards (one per `(provider, account)`) with
     bounded scrolling body, left status accent stripe, `★ NEXT` golden ring,
-    lead status chip, renewal dates, banked reset credits, gradient capacity
-    bars with elapsed-clock needles, live countdowns (`reset unknown` honored),
-    metered/currency/info-only rows, `TOKEN USAGE` tables with expandable model
-    catalogs, and footer console/company links.
-  - Account-specific token-rate pulse sparklines (`15m`, `1h`, `8h`, `24h`) with
+    one lead status chip under the name (drawn icons; a stale card adds its
+    age), the account alias or email, renewal dates when known, banked reset
+    credits, capacity bars colored by each window's status with elapsed-clock
+    needles, live countdowns (`reset unknown` honored), metered/currency/
+    info-only rows (a lone balance has no heading and says BALANCE),
+    `TOKEN USAGE` tables only when there was traffic or a monthly total, and
+    footer console/company links. The title bar shows one `updated` time.
+  - Account-specific token-rate pulse sparklines (`15m`, `1h`, `8h`, `24h`, or a
+    custom 5 min to 24 h length cropped from the next longer grid) with
     150 ms hover-grace chart popups, Okabe-Ito stack totals, model labels, and
     refresh/quiet status notes (omitted when activity in the selected range is
     zero).
   - Drag-and-drop card reordering from the `⠿` handle or header whitespace,
     with grab/grabbing cursor, source dimming, emerald drop-target ring, and
     custom order persistence.
-  - Settings and per-card `☰` menus (`PUT /api/settings`, `POST /api/cards/{id}/refresh`,
+  - The Settings menu and the per-card `☰` pane: a Name box (the account alias,
+    `account_aliases`) and Refresh rate, Graph view and Alert at lists, each
+    with Default, the presets and Custom (refresh 10–300 s, graph 5–1440 min,
+    alert 1–100 %), opened inside the pane so picking one keeps it open; plus
+    Refresh and Hide (`PUT /api/settings`, `POST /api/cards/{id}/refresh`,
     and `PUT /api/cards/{id}` hide/show) plus the `Cards` registry view with
     search filter and reversible `Show` / `Hide` controls. All writes fetch
     a Bearer token lazily from `GET /api/session`, send no `Origin` header,

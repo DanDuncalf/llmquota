@@ -1,20 +1,20 @@
 use crate::palette;
 use crate::model::{
-    band_fill_stops, bar_elapsed_pct, catalog_source_label, countdown_kind, describe_window,
-    display_of, fmt_pct, fmt_tokens, format_credits, format_hms, format_usd, has_plan_buckets,
-    host_of, is_next_pick, lead_bucket, marker_color, now_epoch, palette_chip_style,
-    reset_seconds, resolve_renewal, status_kind, status_meta, tally_title, today_naive_date,
+    bar_elapsed_pct, catalog_source_label, countdown_kind, describe_window,
+    display_of, fmt_pct, fmt_tokens, fmt_tokens_short, format_credits, format_hms, format_usd,
+    host_of, is_next_pick, lead_bucket, marker_color_for, now_epoch, palette_chip_style,
+    reset_seconds, resolve_renewal, status_bar_stops, status_kind, status_meta, tally_title, today_naive_date,
     trim_num, Bucket, Capacity, CardGroup, CardSpec, CardWindow, ProviderModels, ResolvedRenewal,
     StatusMetaView, UsageResetCredit,
 };
-use crate::pulse::{catalog_label_for, model_key};
+use crate::pulse::catalog_label_for;
 use crate::service::open_url_detached;
 use chrono::{Datelike, Local, NaiveDate};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, CursorIcon, Layout, Margin, Mesh, Pos2, Rect, Response,
     RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
 };
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 #[allow(non_snake_case)]
 fn SURFACE_850() -> Color32 {
@@ -64,10 +64,6 @@ fn AMBER_300() -> Color32 {
 }
 const AMBER_300_80: [u8; 4] = [0xFC, 0xD3, 0x4D, 204];
 const AMBER_400_70: [u8; 4] = [0xFB, 0xBF, 0x24, 179];
-#[allow(non_snake_case)]
-fn EMERALD_300() -> Color32 {
-    palette::rgb(0x6E, 0xE7, 0xB7)
-}
 const EMERALD_400_70: [u8; 4] = [0x34, 0xD3, 0x99, 179];
 #[allow(non_snake_case)]
 fn BLUE_300() -> Color32 {
@@ -86,6 +82,8 @@ pub struct CardView<'a> {
     pub height: f32,
     pub dragging: bool,
     pub drop_target: bool,
+    /// The account's display name (settings `account_aliases`), if any.
+    pub alias: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -169,10 +167,28 @@ fn reset_credits_of(buckets: &[Bucket]) -> Vec<&UsageResetCredit> {
     list
 }
 
-fn days_ago_label(iso: &str, now_secs: i64) -> Option<String> {
-    let ts = chrono::DateTime::parse_from_rfc3339(iso).ok()?.timestamp();
-    let days = ((now_secs - ts) / 86_400).max(0);
-    Some(format!("{days}d ago"))
+/// The age of the card's oldest reading when it is cached or 5+ minutes old
+/// (`readingFreshness` in src/lib/freshness.ts); fresh cards say nothing.
+fn stale_age(buckets: &[Bucket], now_secs: i64) -> Option<String> {
+    let mut worst: Option<(i64, bool)> = None;
+    for b in buckets.iter().filter(|b| !b.unavailable) {
+        let Some(ts) = chrono::DateTime::parse_from_rfc3339(&b.last_updated).ok().map(|d| d.timestamp()) else { continue };
+        let cached = b.notes.as_deref().is_some_and(|n| n.len() >= 6 && n[..6].eq_ignore_ascii_case("cached"));
+        let stale = cached || now_secs - ts >= 300;
+        if stale && worst.is_none_or(|(w, _)| ts < w) {
+            worst = Some((ts, cached));
+        }
+    }
+    let (ts, cached) = worst?;
+    let secs = (now_secs - ts).max(0);
+    let age = if secs < 60 {
+        format!("{secs}s ago")
+    } else if secs < 3600 {
+        format!("{}m ago", secs / 60)
+    } else {
+        format!("{}h ago", secs / 3600)
+    };
+    Some(if cached { format!("cached · {age}") } else { age })
 }
 
 fn format_short_duration(secs: i64) -> String {
@@ -241,8 +257,11 @@ fn draw_status_chip(ui: &mut Ui, status: &StatusMetaView, detail: Option<&str>) 
                         let (icon, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
                         ui.painter().rect_filled(icon.shrink(1.0), CornerRadius::same(1), accent);
                     }
+                    // Drawn, not typed: the coin and the others are missing
+                    // from some emoji fonts and showed as an empty box.
                     emoji => {
-                        ui.add(egui::Label::new(RichText::new(emoji).size(11.5).color(accent)).selectable(false));
+                        let (icon, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
+                        draw_status_glyph(ui.painter(), icon, emoji, accent);
                     }
                 }
                 ui.add(
@@ -257,6 +276,33 @@ fn draw_status_chip(ui: &mut Ui, status: &StatusMetaView, detail: Option<&str>) 
         None => status.description.to_string(),
     };
     resp.on_hover_text(tip);
+}
+
+/// The 🪙 ⚡ ⚠️ ℹ️ status icons, drawn in a 12 px box.
+fn draw_status_glyph(p: &egui::Painter, r: Rect, emoji: &str, accent: Color32) {
+    let c = r.center();
+    let at = |x: f32, y: f32| Pos2::new(r.left() + x, r.top() + y);
+    match emoji {
+        "🪙" => {
+            p.circle_filled(c, 5.0, palette::rgb(0xFB, 0xBF, 0x24));
+            p.circle_stroke(c, 3.0, Stroke::new(1.0_f32, palette::rgba(0, 0, 0, 90)));
+        }
+        "⚡" => {
+            let pts = [at(7.0, 0.5), at(1.8, 7.0), at(5.2, 7.0), at(4.6, 11.5), at(10.2, 5.0), at(6.6, 5.0)];
+            p.add(Shape::convex_polygon(vec![pts[0], pts[1], pts[2], pts[5]], accent, Stroke::NONE));
+            p.add(Shape::convex_polygon(vec![pts[5], pts[2], pts[3], pts[4]], accent, Stroke::NONE));
+        }
+        "⚠️" => {
+            p.add(Shape::convex_polygon(vec![at(6.0, 0.8), at(11.4, 10.7), at(0.6, 10.7)], accent, Stroke::NONE));
+            p.rect_filled(Rect::from_min_max(at(5.4, 4.2), at(6.6, 7.6)), CornerRadius::ZERO, SURFACE_850());
+            p.rect_filled(Rect::from_min_max(at(5.4, 8.4), at(6.6, 9.6)), CornerRadius::ZERO, SURFACE_850());
+        }
+        _ => {
+            p.circle_filled(c, 5.5, accent);
+            p.rect_filled(Rect::from_min_max(at(5.4, 5.0), at(6.6, 9.0)), CornerRadius::ZERO, SURFACE_850());
+            p.rect_filled(Rect::from_min_max(at(5.4, 2.8), at(6.6, 4.0)), CornerRadius::ZERO, SURFACE_850());
+        }
+    }
 }
 
 fn mono_semibold_font(ui: &Ui, size: f32) -> egui::FontId {
@@ -470,7 +516,7 @@ fn draw_renewal_line(ui: &mut Ui, r: &ResolvedRenewal, today: NaiveDate) {
     resp.response.on_hover_text(parts.join(" · "));
 }
 
-fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detail: &str) {
+fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detail: &str, stops: ([u8; 3], [u8; 3])) {
     let pct = used_pct.clamp(0.0, 100.0);
     let elapsed = elapsed_pct.map(|e| e.clamp(0.0, 100.0));
     let bar_w = ui.available_width().max(20.0);
@@ -486,7 +532,7 @@ fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detai
     // Gradient fill with CSS brightness(0.8) parity
     let fill_w = (track_rect.width() * (pct as f32 / 100.0)).min(track_rect.width());
     if fill_w > 0.5 {
-        let (s0, s1) = band_fill_stops(pct);
+        let (s0, s1) = stops;
         let c0 = scale_rgb(s0, 0.8);
         let c1 = scale_rgb(s1, 0.8);
         let fill_right = track_rect.left() + fill_w;
@@ -552,7 +598,7 @@ fn draw_capacity_bar(ui: &mut Ui, used_pct: f64, elapsed_pct: Option<f64>, detai
     let marker_hovered = if let Some(el) = elapsed {
         let mx = (track_rect.left() + track_rect.width() * (el as f32 / 100.0))
             .clamp(track_rect.left(), track_rect.right());
-        let mc = c3(marker_color(pct));
+        let mc = c3(marker_color_for(stops));
         let shadow = palette::rgba(0, 0, 0, 200);
 
         let hit_rect = Rect::from_min_max(
@@ -644,7 +690,7 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
         (Some(b_usd), Some(s_usd)) => {
             let val_txt = format_usd(b_usd);
             let left_w = text_width(ui, &val_txt, num_font.clone());
-            let right_w = text_width(ui, "PREPAID CREDITS", egui::FontId::proportional(10.0));
+            let right_w = text_width(ui, "BALANCE", egui::FontId::proportional(10.0));
             draw_split_row(
                 ui,
                 left_w,
@@ -661,7 +707,7 @@ fn draw_currency_body(ui: &mut Ui, b: &Bucket, caption: Option<&str>, compact: b
                 |ui, _| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new("PREPAID CREDITS").size(10.0).color(ZINC_500()),
+                            RichText::new("BALANCE").size(10.0).color(ZINC_500()),
                         )
                         .selectable(false),
                     );
@@ -776,7 +822,9 @@ fn draw_percent_body(
     now_secs: i64,
 ) {
     let elapsed = bar_elapsed_pct(spec, b, now_secs);
-    draw_capacity_bar(ui, b.capacity.used_pct, elapsed, detail);
+    let kind = status_kind(b);
+    let tip = format!("{} · {detail}", status_meta(kind).label.to_lowercase());
+    draw_capacity_bar(ui, b.capacity.used_pct, elapsed, &tip, status_bar_stops(kind));
     ui.add_space(if compact { 4.0 } else { 6.0 });
 
     let num_size = if compact { 20.0 } else { 24.0 };
@@ -867,6 +915,7 @@ fn draw_percent_body(
     draw_caption(ui, caption, compact);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_window_row(
     ui: &mut Ui,
     spec: Option<&CardSpec>,
@@ -876,6 +925,7 @@ fn draw_window_row(
     compact: bool,
     now_secs: i64,
     first: bool,
+    hide_label: bool,
 ) {
     if !first {
         ui.add_space(6.0);
@@ -892,64 +942,49 @@ fn draw_window_row(
         .or_else(|| spec_window(spec, b).and_then(|w| non_empty(w.limit_label.as_deref())));
 
     ui.push_id(&b.model_id, |ui| {
+        // Status is said once, under the card name: a window shows its own
+        // status as its bar color and in the hover text.
         let st = status_meta(status_kind(b));
-        let status_txt = format!("{} {}", st.emoji, st.label);
-        let left_w = text_width(ui, label, egui::FontId::proportional(12.0));
-        let mut right_w =
-            text_width(ui, &status_txt, egui::FontId::proportional(11.5)) + 16.0;
-        if is_next {
-            right_w += 6.0 + text_width(ui, "★ NEXT", egui::FontId::proportional(10.5)) + 12.0;
+        let hover = format!("{label} — {} — {detail}", st.label.to_lowercase());
+        let draw_next = |ui: &mut Ui| {
+            draw_chip_box(
+                ui,
+                palette::rgba(0xFB, 0xBF, 0x24, 51),
+                palette::rgba(0xFB, 0xBF, 0x24, 128),
+                Margin::symmetric(6, 1),
+                Sense::hover(),
+                |ui| {
+                    ui.add(egui::Label::new(RichText::new("★ NEXT").size(10.5).color(AMBER_200())).selectable(false));
+                },
+            )
+            .on_hover_text("Next pick: the window to use next");
+        };
+        if !hide_label {
+            let left_w = text_width(ui, label, egui::FontId::proportional(12.0));
+            let right_w = if is_next { text_width(ui, "★ NEXT", egui::FontId::proportional(10.5)) + 12.0 } else { 0.0 };
+            draw_split_row(
+                ui,
+                left_w,
+                right_w,
+                Align::Center,
+                |ui| {
+                    ui.add(egui::Label::new(RichText::new(label).size(12.0).color(ZINC_200())).truncate().selectable(false))
+                        .on_hover_cursor(CursorIcon::Help)
+                        .on_hover_text(hover.as_str());
+                },
+                |ui, _| {
+                    if is_next {
+                        draw_next(ui);
+                    }
+                },
+            );
+        } else if is_next {
+            ui.horizontal(|ui| draw_next(ui));
         }
 
-        draw_split_row(
-            ui,
-            left_w,
-            right_w,
-            Align::Center,
-            |ui| {
-                ui.add(
-                    egui::Label::new(RichText::new(label).size(12.0).color(ZINC_200()))
-                        .truncate()
-                        .selectable(false),
-                )
-                .on_hover_cursor(CursorIcon::Help)
-                .on_hover_text(format!("{label} — {detail}"));
-            },
-            |ui, wrapped| {
-                ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
-                let draw_next = |ui: &mut Ui| {
-                    draw_chip_box(
-                        ui,
-                        palette::rgba(0xFB, 0xBF, 0x24, 51),
-                        palette::rgba(0xFB, 0xBF, 0x24, 128),
-                        Margin::symmetric(6, 1),
-                        Sense::hover(),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new("★ NEXT").size(10.5).color(AMBER_200()),
-                                )
-                                .selectable(false),
-                            );
-                        },
-                    )
-                    .on_hover_text("Highest routing priority right now");
-                };
-                if wrapped {
-                    if is_next {
-                        draw_next(ui);
-                    }
-                    draw_status_chip(ui, &st, Some(&detail));
-                } else {
-                    draw_status_chip(ui, &st, Some(&detail));
-                    if is_next {
-                        draw_next(ui);
-                    }
-                }
-            },
-        );
-
-        ui.add_space(8.0);
+        if !hide_label || is_next {
+            ui.add_space(8.0);
+        }
         if b.unavailable {
             ui.add(
                 egui::Label::new(
@@ -1259,9 +1294,13 @@ fn draw_usage_table(
     ui: &mut Ui,
     models: &ProviderModels,
     compact: bool,
-    catalog_open: &mut bool,
-    now_secs: i64,
+    _catalog_open: &mut bool,
+    _now_secs: i64,
 ) -> Option<Rect> {
+    // Nothing used in 24h and no monthly total: the section would only say so.
+    if models.usage.is_empty() && models.monthly.is_none() {
+        return None;
+    }
     draw_section_divider(ui);
     let n_models = models.catalog.len();
     let plural_models = if n_models == 1 { "1 model".into() } else { format!("{n_models} models") };
@@ -1294,26 +1333,6 @@ fn draw_usage_table(
     );
 
     if models.usage.is_empty() {
-        ui.add_space(6.0);
-        let mut msg = String::from("no usage in the last 24h");
-        if let Some(ago) = models
-            .last_activity
-            .as_deref()
-            .and_then(|s| days_ago_label(s, now_secs))
-        {
-            msg.push_str(&format!(" · logs last written {ago}"));
-        }
-        if let Some(note) = non_empty(models.note.as_deref()) {
-            msg.push_str(&format!(" · {note}"));
-        }
-        let resp = ui.add(
-            egui::Label::new(RichText::new(msg).size(11.0).italics().color(ZINC_500()))
-                .truncate()
-                .selectable(false),
-        );
-        if let Some(note) = non_empty(models.note.as_deref()) {
-            resp.on_hover_text(note);
-        }
     } else {
         ui.add_space(6.0);
         let (total_w, w_model, w1, w5, w24) = table_col_widths(ui.available_width(), compact);
@@ -1400,9 +1419,9 @@ fn draw_usage_table(
 
         for u in &models.usage {
             let label = catalog_label_for(&models.catalog_labels, &u.model);
-            let t1 = fmt_tokens(u.windows.h1.total);
-            let t5 = fmt_tokens(u.windows.h5.total);
-            let t24 = fmt_tokens(u.windows.h24.total);
+            let t1 = fmt_tokens_short(u.windows.h1.total);
+            let t5 = fmt_tokens_short(u.windows.h5.total);
+            let t24 = fmt_tokens_short(u.windows.h24.total);
             draw_row_cells(
                 ui,
                 &label,
@@ -1458,94 +1477,7 @@ fn draw_usage_table(
             .on_hover_text(format!("Total tokens recorded in {}", monthly.period));
     }
 
-    let used_keys: HashSet<String> = models.usage.iter().map(|u| model_key(&u.model)).collect();
-    let no_traffic = models
-        .catalog
-        .iter()
-        .filter(|m| !used_keys.contains(&model_key(m)))
-        .count();
-
-    let mut toggle_rect = None;
-    if no_traffic > 0 {
-        ui.add_space(6.0);
-        let toggle_txt = format!(
-            "{} {} all {} models ({no_traffic} no traffic)",
-            if *catalog_open { "▾" } else { "▸" },
-            if *catalog_open { "Hide" } else { "Show" },
-            models.catalog.len()
-        );
-        let toggle_resp = ui
-            .add(
-                egui::Label::new(RichText::new(toggle_txt).size(11.0).color(ZINC_500()))
-                    .selectable(false)
-                    .sense(Sense::click()),
-            )
-            .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(if *catalog_open {
-                "Hide the full model catalog"
-            } else {
-                "Show every model the provider offers"
-            });
-        toggle_rect = Some(toggle_resp.rect);
-        if toggle_resp.clicked() {
-            *catalog_open = !*catalog_open;
-        }
-
-        if *catalog_open {
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-                for m in &models.catalog {
-                    let label = catalog_label_for(&models.catalog_labels, m);
-                    let used = used_keys.contains(&model_key(m));
-                    let (bg, border, text) = if used {
-                        (
-                            palette::rgba(0x10, 0xB9, 0x81, 38),
-                            palette::rgba(0x10, 0xB9, 0x81, 102),
-                            EMERALD_300(),
-                        )
-                    } else {
-                        (
-                            palette::rgba(0x3F, 0x3F, 0x46, 77),
-                            palette::rgba(0x52, 0x52, 0x5B, 102),
-                            ZINC_400(),
-                        )
-                    };
-                    let chip_resp = draw_chip_box(
-                        ui,
-                        bg,
-                        border,
-                        Margin::symmetric(6, 1),
-                        Sense::hover(),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(label.as_str()).size(10.0).color(text),
-                                )
-                                .selectable(false),
-                            );
-                        },
-                    );
-                    let tip = if label != *m {
-                        format!(
-                            "{label} · {m} · {}",
-                            if used {
-                                "used in the last 24h"
-                            } else {
-                                "no traffic in the last 24h"
-                            }
-                        )
-                    } else if used {
-                        "used in the last 24h".into()
-                    } else {
-                        "no traffic in the last 24h".into()
-                    };
-                    chip_resp.on_hover_text(tip);
-                }
-            });
-        }
-    }
-
+    let toggle_rect = None;
     if !models.usage.is_empty() {
         if let Some(note) = non_empty(models.note.as_deref()) {
             ui.add_space(6.0);
@@ -1726,7 +1658,6 @@ pub fn draw_card(
 
         let lead = lead_bucket(&view.group.all_buckets);
         let lead_status = lead.map(|b| status_meta(status_kind(b)));
-        let has_plans = has_plan_buckets(&view.group.all_buckets);
         let any_next = view
             .group
             .all_buckets
@@ -1921,35 +1852,35 @@ pub fn draw_card(
             .auto_shrink([false, true])
             .drag_to_scroll(false)
             .show(&mut body_ui, |ui| {
-                if let (Some(ls), true) = (lead_status, has_plans) {
+                // One status chip, directly under the name (metered cards
+                // too), with the age of the oldest reading when it is stale.
+                if let Some(ls) = lead_status {
                     ui.add_space(6.0);
-                    draw_status_chip(ui, &ls, None);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        draw_status_chip(ui, &ls, None);
+                        if let Some(age) = stale_age(&view.group.all_buckets, now_secs) {
+                            ui.add(egui::Label::new(RichText::new(age).size(10.0).color(AMBER_300())).selectable(false))
+                                .on_hover_text("The newest reading on this card is this old");
+                        }
+                    });
                 }
 
-                if let Some(acct) = non_empty(view.group.account.as_deref()) {
+                let acct = non_empty(view.group.account.as_deref());
+                if let Some(shown) = non_empty(view.alias).or(acct) {
                     ui.add_space(4.0);
-                    ui.add(
-                        egui::Label::new(RichText::new(acct).size(10.0).color(ZINC_400()))
-                            .truncate()
-                            .selectable(false),
-                    )
-                    .on_hover_text(acct);
+                    let named = non_empty(view.alias).is_some();
+                    let text = RichText::new(shown).size(10.0);
+                    let text = if named { text.strong().color(ZINC_200()) } else { text.color(ZINC_400()) };
+                    let resp = ui.add(egui::Label::new(text).truncate().selectable(false));
+                    if let Some(a) = acct {
+                        resp.on_hover_text(a);
+                    }
                 }
 
                 if let Some(r) = resolve_renewal(&view.group.all_buckets, billing, today) {
                     ui.add_space(4.0);
                     draw_renewal_line(ui, &r, today);
-                } else if has_plans {
-                    ui.add_space(4.0);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new("⟳ renewal date not set")
-                                .size(10.0)
-                                .color(ZINC_600()),
-                        )
-                        .selectable(false),
-                    )
-                    .on_hover_text("Set the billing date in Cards → Edit");
                 }
 
                 ui.add_space(12.0);
@@ -1981,6 +1912,7 @@ pub fn draw_card(
                                 view.compact,
                                 now_secs,
                                 first,
+                                !has_non_currency && view.group.rows.len() == 1,
                             );
                         }
                     }
@@ -2185,6 +2117,7 @@ mod tests {
                     height: 220.0,
                     dragging: false,
                     drop_target: false,
+                    alias: None,
                 };
                 let resp = draw_card(ui, view, &mut catalog_open, |ui| {
                     let _ = ui.allocate_exact_size(egui::vec2(72.0, 20.0), Sense::click());
