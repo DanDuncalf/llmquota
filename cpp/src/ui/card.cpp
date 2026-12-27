@@ -596,7 +596,8 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
     drag_source(v);
 
     const ImRect inner(ImVec2(card.Min.x + pad, card.Min.y + pad), ImVec2(card.Max.x - pad, card.Max.y - pad));
-    const ImRect foot(ImVec2(inner.Min.x, std::max(inner.Max.y - kFooterHeight, inner.Min.y)), inner.Max);
+    const float foot_h = v.footer ? kFooterHeight : 0.0f;
+    const ImRect foot(ImVec2(inner.Min.x, std::max(inner.Max.y - foot_h, inner.Min.y)), inner.Max);
 
     // Header: grip, provider chip, then the controls on the right.
     const ImRect header(inner.Min, ImVec2(inner.Max.x, inner.Min.y + kHeaderHeight));
@@ -692,11 +693,11 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
         ImGui::EndGroup();
         const float content_h = ImGui::GetItemRectSize().y;
         g_body_heights[bid] = content_h;
-        out.natural_height = pad + kHeaderHeight + content_h + 6.0f + kFooterHeight + pad;
+        out.natural_height = pad + kHeaderHeight + content_h + 6.0f + foot_h + pad;
     }
     ImGui::EndChild();
 
-    footer(v, foot);
+    if (v.footer) footer(v, foot);
 
     // Border: emerald while another card hovers here, amber around the next pick.
     const Color border = v.drop_target ? col::emerald400.with_alpha(179)

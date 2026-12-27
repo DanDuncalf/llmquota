@@ -32,6 +32,7 @@ Panel panel(float width, bool compact = true) {
 void App::draw() {
     c_.drain_events();
     apply_theme();
+    set_popups_grow_window(small());
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
     ImGui::SetNextWindowSize(vp->WorkSize);
@@ -65,6 +66,11 @@ void App::draw() {
     }
     ImGui::EndGroup();
     vspace(12);
+    float bottom = ImGui::GetCursorScreenPos().y;
+    // An open pane (Settings) may reach below the list: the window grows for it.
+    for (const ImGuiPopupData& pd : ImGui::GetCurrentContext()->OpenPopupStack)
+        if (pd.Window && pd.Window->WasActive) bottom = std::max(bottom, pd.Window->Rect().Max.y + 8.0f);
+    wanted_height_ = bottom - vp->WorkPos.y;
     ImGui::End();
     // Countdowns tick every second.
     request_frame_after(1.0 - std::fmod(ImGui::GetTime(), 1.0));
@@ -83,9 +89,11 @@ void App::header(float content_w) {
     const ImVec2 title = text_size("LLMQuota", 14.0f, Face::Bold);
     const ImVec2 logo_sz(18 + 6 + title.x + 4, row_h);
     if (ImGui::InvisibleButton("##logo", logo_sz)) open_url_detached("https://threadbull.com");
+    const LogoMotion motion = logo_anim_.update(ImGui::IsItemHovered(), ImGui::GetTime());
+    if (motion.animating) request_frame_after(0.0);
     hand_cursor();
     tooltip("LLMQuota by Threadbull \xE2\x80\x94 threadbull.com");
-    draw_threadbull_logo(dl, ImRect(ImVec2(start.x, start.y + 5), ImVec2(start.x + 18, start.y + 23)));
+    draw_threadbull_logo(dl, ImRect(ImVec2(start.x, start.y + 5), ImVec2(start.x + 18, start.y + 23)), motion.loop, motion.wave);
     draw_text(dl, ImVec2(start.x + 24, start.y + (row_h - title.y) / 2), "LLMQuota", 14.0f, col::zinc100, Face::Bold);
     // The one update time on screen: when the scraper last wrote state.json.
     if (auto age = d ? time_since_rfc3339(d->state.generated_at, now_epoch()) : std::nullopt) {
@@ -96,12 +104,15 @@ void App::header(float content_w) {
         request_frame_after(1.0);
     }
 
-    // Right to left: Cards (or Dashboard), Settings, expand.
+    // Right to left: Cards (or Dashboard), Settings, expand. The small list
+    // has no Cards button: it is reached from the full cards.
+    const bool show_view = !(list && c_.view == View::Dashboard);
     const char* view_label = c_.view == View::Dashboard ? "Cards" : "Dashboard";
-    const float view_w = text_size(view_label, 12.0f).x + 20;
+    const float view_w = show_view ? text_size(view_label, 12.0f).x + 20 : -6.0f;
     float x = start.x + content_w - view_w;
     ImGui::SetCursorScreenPos(ImVec2(x, start.y + 1));
-    if (c_.view == View::Dashboard) {
+    if (!show_view) {
+    } else if (c_.view == View::Dashboard) {
         if (text_button("view_cards", view_label, false, true, 6, ImVec2(10, 5),
                         std::format("Card registry ({}) \xE2\x80\x94 show or hide card specs", card_count)))
             c_.view = View::Cards, hover_.reset();
@@ -218,7 +229,6 @@ void App::compact_list(float content_w) {
     std::unordered_map<std::string, const UsagePulseProvider*> pulses;
     if (d->state.usage_pulse)
         for (const auto& pp : d->state.usage_pulse->providers) pulses[pulse_key(pp.provider, pp.account)] = &pp;
-    const PulseSettingsView& pulse_settings = d->pulse_settings ? *d->pulse_settings : kDefaultPulse;
     const Bucket* top = d->summary.top_recommendation ? &*d->summary.top_recommendation : nullptr;
     static const std::map<std::string, std::string> no_labels;
     const std::int64_t now = now_epoch();
@@ -249,6 +259,16 @@ void App::compact_list(float content_w) {
             // Logo, or a letter tile.
             const ImRect logo(ImVec2(rect.Min.x + 10, cy - 8), ImVec2(rect.Min.x + 26, cy + 8));
             const std::string label = spec && !spec->label.empty() ? spec->label : g.sort_label;
+            // The logo opens the provider's console (the hover card has no footer here).
+            std::optional<std::string> console;
+            if (spec && spec->url && !spec->url->empty()) console = *spec->url;
+            else if (!spec && g.console_url && !g.console_url->empty()) console = *g.console_url;
+            const bool over_logo = console && ImRect(ImVec2(logo.Min.x - 3, rect.Min.y), ImVec2(logo.Max.x + 3, rect.Max.y)).Contains(mouse) && row_hovered;
+            if (over_logo) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::SetTooltip("Open the %s console", label.c_str());
+                if (row_clicked) open_url_detached(*console);
+            }
             if (ImTextureData* tex = logo_texture(g.provider)) {
                 dl->AddImage(tex->GetTexRef(), logo.Min, logo.Max, ImVec2(0, 0), ImVec2(1, 1),
                              IM_COL32(255, 255, 255, summary.unavailable ? 153 : 255));
@@ -310,11 +330,11 @@ void App::compact_list(float content_w) {
                 draw_text(dl, ImVec2(nx + 4, cy - text_size("\xE2\x98\x85", 10.0f).y / 2), "\xE2\x98\x85", 10.0f, col::amber300);
             dl->PopClipRect();
 
-            const bool in_spark = spark.Contains(mouse);
+            const bool in_spark = pulses.contains(key) && spark.Contains(mouse);  // no graph drawn, no graph tooltip
             if ((row_hovered || row_clicked) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup) == false) {
                 // A popup over the list: leave the hover card as it is.
             } else if (row_hovered || row_clicked) {
-                if (in_spark)
+                if (in_spark || over_logo)
                     over_spark = true;
                 else
                     row_hit = std::pair{g.key, rect};
@@ -325,17 +345,18 @@ void App::compact_list(float content_w) {
         }
     }
 
-    // Hover card: open on a row, stay while the pointer is on the card or a
-    // menu it opened, close shortly after leaving both.
-    const bool on_card = hover_card_rect_ && hover_card_rect_->Contains(mouse);
+    // Hover card: open on a row, stay while the pointer is on the card (its
+    // own window) or a pane it opened, close shortly after leaving both.
+    const bool on_card = overlay_ && overlay_hovered_;
     const bool menu_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     if (row_hit) {
+        if (!hover_ || hover_->first != row_hit->first) overlay_extent_ = ImVec2(0, 0);
         hover_ = row_hit;
         hover_left_at_.reset();
-    } else if (over_spark || (!on_card && !menu_open)) {
+    } else if (over_spark || (!on_card && !overlay_menu_open_ && !menu_open)) {
         if (hover_) {
             if (!hover_left_at_) hover_left_at_ = ImGui::GetTime();
-            if (over_spark || ImGui::GetTime() - *hover_left_at_ > 0.18) {
+            if (over_spark || ImGui::GetTime() - *hover_left_at_ > 0.25) {
                 hover_.reset();
                 hover_left_at_.reset();
             }
@@ -346,47 +367,65 @@ void App::compact_list(float content_w) {
     }
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) hover_.reset();
 
-    hover_card_rect_.reset();
-    if (!hover_) return;
+    overlay_.reset();
+    if (!hover_ || std::ranges::find_if(groups, [&](const CardGroup& g) { return g.key == hover_->first; }) == groups.end()) {
+        hover_.reset();
+        return;
+    }
+    constexpr float kCardW = 264.0f;
+    auto nh = natural_heights_.find(hover_->first);
+    const ImVec2 card(kCardW, nh == natural_heights_.end() ? 300.0f : nh->second);
+    overlay_ = OverlayRequest{hover_->second.Min.y - ImGui::GetMainViewport()->WorkPos.y, ImVec2(std::max(card.x, overlay_extent_.x), std::max(card.y, overlay_extent_.y))};
+}
+
+void App::draw_overlay() {
+    const DashboardResponse* d = c_.snapshot();
+    if (!hover_ || !d) return;
+    const auto& groups = c_.groups();
     const auto git = std::ranges::find_if(groups, [&](const CardGroup& g) { return g.key == hover_->first; });
     if (git == groups.end()) return;
+    apply_theme();
+    set_popups_grow_window(true);
     const CardGroup& g = *git;
     const CardSpec* spec = d->card(g.provider);
     const std::string key = pulse_key(g.provider, g.account);
-    const auto mi = models.find(key);
-    const ProviderModels* pm = mi == models.end() ? nullptr : mi->second;
-    const auto pi = pulses.find(key);
+    const ProviderModels* pm = nullptr;
+    for (const auto& m : d->state.provider_models)
+        if (pulse_key(m.provider, m.account) == key) pm = &m;
+    const UsagePulseProvider* pp = nullptr;
+    if (d->state.usage_pulse)
+        for (const auto& p : d->state.usage_pulse->providers)
+            if (pulse_key(p.provider, p.account) == key) pp = &p;
+    const PulseSettingsView& pulse_settings = d->pulse_settings ? *d->pulse_settings : kDefaultPulse;
+    const Bucket* top = d->summary.top_recommendation ? &*d->summary.top_recommendation : nullptr;
+    static const std::map<std::string, std::string> no_labels;
     const PulseViewNote vn = pulse_view_and_note(g.provider, d->pulse_settings ? &*d->pulse_settings : nullptr);
     const bool busy = c_.card_busy(g.provider) || c_.settings_pending();
+
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImRect screen(vp->WorkPos, ImVec2(vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y));
-    const float card_w = std::min(264.0f, screen.GetWidth() - 16.0f);
+    constexpr float kCardW = 264.0f;
     auto nh = natural_heights_.find(g.key);
-    const float card_h = std::min(nh == natural_heights_.end() ? 300.0f : nh->second, screen.GetHeight() - 16.0f);
-    const ImVec2 pos = hover_card_pos(hover_->second, ImVec2(card_w, card_h), screen);
-    ImGui::SetNextWindowPos(pos);
-    ImGui::SetNextWindowSize(ImVec2(card_w, card_h));
+    const float card_h = nh == natural_heights_.end() ? 300.0f : nh->second;
+    ImGui::SetNextWindowPos(vp->WorkPos);
+    ImGui::SetNextWindowSize(ImVec2(kCardW, card_h));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, col::surface950.vec4());
     ImGui::Begin("##hover_card", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                     ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-    // Over the list, but under the card's own ☰ pane when that is open.
-    if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+                     ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav);
     bool catalog_open = c_.catalog_open.contains(g.key);
     std::optional<Command> menu_cmd;
-    const CardOutcome out = draw_card(CardView{g, spec, top, pm, true, card_w, card_h, false, false,
-                                               pulse_settings.settings.alias(g.provider, g.account)},
+    const CardOutcome out = draw_card(CardView{g, spec, top, pm, true, kCardW, card_h, false, false,
+                                               pulse_settings.settings.alias(g.provider, g.account), false},
                                       catalog_open, [&] {
-        if (pi != pulses.end())
-            draw_sparkline(select_pulse_view(*pi->second, vn.view_seconds), vn.note, pm ? pm->catalog_labels : no_labels);
-        if (pi != pulses.end() && select_pulse_view(*pi->second, vn.view_seconds).totals.total > 0.0) ImGui::SameLine();
+        if (pp) draw_sparkline(select_pulse_view(*pp, vn.view_seconds), vn.note, pm ? pm->catalog_labels : no_labels);
+        if (pp && select_pulse_view(*pp, vn.view_seconds).totals.total > 0.0) ImGui::SameLine();
         menu_cmd = card_menu(g.provider, g.account, spec, pulse_settings, busy);
     });
     ImGui::End();
     ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
-    hover_card_rect_ = ImRect(pos, ImVec2(pos.x + card_w, pos.y + card_h));
+    ImGui::PopStyleVar(2);
     if (catalog_open)
         c_.catalog_open.insert(g.key);
     else
@@ -394,6 +433,16 @@ void App::compact_list(float content_w) {
     if (menu_cmd) c_.send(std::move(*menu_cmd));
     if (std::abs(natural_heights_[g.key] - out.natural_height) > 0.5f) {
         natural_heights_[g.key] = out.natural_height;
+        request_frame_after(0.0);
+    }
+    // The window grows to hold the card's ☰ pane and its lists.
+    ImVec2 extent(kCardW, card_h);
+    for (const ImGuiPopupData& pd : ImGui::GetCurrentContext()->OpenPopupStack)
+        if (pd.Window && pd.Window->WasActive)
+            extent = ImVec2(std::max(extent.x, pd.Window->Rect().Max.x - vp->WorkPos.x + 4.0f),
+                            std::max(extent.y, pd.Window->Rect().Max.y - vp->WorkPos.y + 4.0f));
+    if (std::abs(extent.x - overlay_extent_.x) > 0.5f || std::abs(extent.y - overlay_extent_.y) > 0.5f) {
+        overlay_extent_ = extent;
         request_frame_after(0.0);
     }
 }

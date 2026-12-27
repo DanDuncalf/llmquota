@@ -83,10 +83,14 @@ bool icon_button(const char* id, bool active, bool enabled, std::string_view tip
                  const std::function<void(ImDrawList*, ImRect, ImU32)>& icon);
 
 void draw_status_icon(ImDrawList* dl, StatusMeta::Icon icon, ImVec2 center, float size, Color accent);
-void draw_threadbull_logo(ImDrawList* dl, ImRect r);
+void draw_threadbull_logo(ImDrawList* dl, ImRect r, float loop = 0.0f, float wave = 0.0f);
 // Expand (list -> cards: arrows out) or collapse (cards -> list: arrows in).
 void draw_layout_icon(ImDrawList* dl, ImRect r, bool expand, ImU32 color);
-void draw_gear_icon(ImDrawList* dl, ImRect r, ImU32 color);
+void draw_settings_icon(ImDrawList* dl, ImRect r, ImU32 color, ImU32 knob_fill);
+void draw_theme_icon(ImDrawList* dl, ImRect r, ImU32 color);
+void draw_monitor_icon(ImDrawList* dl, ImRect r, ImU32 color);
+void draw_sun_icon(ImDrawList* dl, ImRect r, ImU32 color);
+void draw_moon_icon(ImDrawList* dl, ImRect r, ImU32 color);
 void draw_menu_icon(ImDrawList* dl, ImRect r, ImU32 color);
 
 // Ask the main loop for another frame within `seconds` (animations, timers).

@@ -19,6 +19,7 @@ struct CardView {
     bool dragging;     // this card is being dragged
     bool drop_target;  // another card is held over this one
     std::optional<std::string> alias = std::nullopt;  // the account's display name
+    bool footer = true;  // the company / open console line (the small list's row logo opens the console instead)
 };
 
 inline constexpr const char* kCardPayload = "LQ_CARD";

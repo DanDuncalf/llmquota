@@ -1,5 +1,7 @@
 #include "ui/widgets.hpp"
 
+#include "core/logo.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -314,29 +316,21 @@ void draw_status_icon(ImDrawList* dl, StatusMeta::Icon icon, ImVec2 c, float siz
     }
 }
 
-namespace {
-ImVec2 cubic(ImVec2 p0, ImVec2 p1, ImVec2 p2, ImVec2 p3, float t) {
-    const float u = 1.0f - t;
-    return {u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-            u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y};
-}
-}  // namespace
 
-void draw_threadbull_logo(ImDrawList* dl, ImRect r) {
+void draw_threadbull_logo(ImDrawList* dl, ImRect r, float loop, float wave) {
     const float s = r.GetWidth() / 24.0f;
-    auto map = [&](float x, float y) { return ImVec2(r.Min.x + x * s, r.Min.y + y * s); };
     const float w = 2.2f * s;
-    const ImU32 mid = col::accent400.with_alpha(140).u32();
-    dl->AddLine(map(3, 12), map(21, 12), mid, w);
-    dl->AddCircleFilled(map(3, 12), w * 0.5f, mid);
-    dl->AddCircleFilled(map(21, 12), w * 0.5f, mid);
-    std::vector<ImVec2> pts;
-    for (int i = 0; i <= 20; ++i) pts.push_back(cubic(map(3, 7), map(8, 7), map(9, 17), map(14, 17), i / 20.0f));
-    for (int i = 1; i <= 12; ++i) pts.push_back(cubic(map(14, 17), map(17, 17), map(18, 14), map(21, 14), i / 12.0f));
-    const ImU32 c = col::accent400.u32();
-    dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), c, w);
-    dl->AddCircleFilled(pts.front(), w * 0.5f, c);
-    dl->AddCircleFilled(pts.back(), w * 0.5f, c);
+    const LogoPaths paths = logo_paths(loop, wave);
+    auto stroke = [&](const std::vector<LogoPoint>& pts, ImU32 c) {
+        std::vector<ImVec2> v;
+        v.reserve(pts.size());
+        for (const auto& [x, y] : pts) v.emplace_back(r.Min.x + x * s, r.Min.y + y * s);
+        dl->AddPolyline(v.data(), static_cast<int>(v.size()), c, w);
+        dl->AddCircleFilled(v.front(), w * 0.5f, c);
+        dl->AddCircleFilled(v.back(), w * 0.5f, c);
+    };
+    stroke(paths.line, col::accent400.with_alpha(140).u32());
+    stroke(paths.curve, col::accent400.u32());
 }
 
 void draw_layout_icon(ImDrawList* dl, ImRect r, bool expand, ImU32 color) {
@@ -362,16 +356,70 @@ void draw_layout_icon(ImDrawList* dl, ImRect r, bool expand, ImU32 color) {
     }
 }
 
-void draw_gear_icon(ImDrawList* dl, ImRect r, ImU32 color) {
+// Settings: three slider tracks, each broken by its knob at a different
+// place (a cog at this size reads as a brightness sun).
+void draw_settings_icon(ImDrawList* dl, ImRect r, ImU32 color, ImU32 /*knob_fill*/) {
+    const float k = r.GetWidth() / 14.0f;
+    const float knobs[3] = {0.7f, 0.3f, 0.55f};
+    for (int i = 0; i < 3; ++i) {
+        const float y = std::round(r.Min.y + r.GetHeight() * (0.18f + 0.32f * i)) + 0.5f;
+        const float x = std::round(r.Min.x + r.GetWidth() * knobs[i]) + 0.5f;
+        dl->AddLine(ImVec2(r.Min.x + k, y), ImVec2(x - 2.0f * k, y), color, 1.3f * k);
+        dl->AddLine(ImVec2(x + 2.0f * k, y), ImVec2(r.Max.x - k, y), color, 1.3f * k);
+        dl->AddLine(ImVec2(x, y - 2.2f * k), ImVec2(x, y + 2.2f * k), color, 1.8f * k);
+    }
+}
+
+// Theme: a circle, its right half filled.
+void draw_theme_icon(ImDrawList* dl, ImRect r, ImU32 color) {
+    const ImVec2 c = r.GetCenter();
+    const float rad = r.GetWidth() * 0.42f;
+    dl->PathArcTo(c, rad, -IM_PI * 0.5f, IM_PI * 0.5f, 16);
+    dl->PathFillConvex(color);
+    dl->AddCircle(c, rad, color, 0, 1.4f);
+}
+
+void draw_monitor_icon(ImDrawList* dl, ImRect r, ImU32 color) {
+    const float w = r.GetWidth(), h = r.GetHeight();
+    const ImRect screen(ImVec2(r.Min.x + w * 0.06f, r.Min.y + h * 0.12f), ImVec2(r.Max.x - w * 0.06f, r.Min.y + h * 0.7f));
+    dl->AddRect(screen.Min, screen.Max, color, 1.5f, 1.4f);
+    const float cx = r.GetCenter().x;
+    dl->AddLine(ImVec2(cx, screen.Max.y), ImVec2(cx, r.Max.y - h * 0.1f), color, 1.4f);
+    dl->AddLine(ImVec2(cx - w * 0.22f, r.Max.y - h * 0.1f), ImVec2(cx + w * 0.22f, r.Max.y - h * 0.1f), color, 1.4f);
+}
+
+void draw_sun_icon(ImDrawList* dl, ImRect r, ImU32 color) {
     const ImVec2 c = r.GetCenter();
     const float k = r.GetWidth() / 14.0f;
-    dl->AddCircle(c, 3.2f * k, color, 0, 1.6f * k);
+    dl->AddCircle(c, 2.8f * k, color, 0, 1.4f);
     for (int i = 0; i < 8; ++i) {
         const float a = static_cast<float>(i) * 0.7853982f;
         const ImVec2 d(std::cos(a), std::sin(a));
-        dl->AddLine(ImVec2(c.x + d.x * 4.8f * k, c.y + d.y * 4.8f * k), ImVec2(c.x + d.x * 6.6f * k, c.y + d.y * 6.6f * k), color,
-                    2.0f * k);
+        dl->AddLine(ImVec2(c.x + d.x * 4.6f * k, c.y + d.y * 4.6f * k), ImVec2(c.x + d.x * 6.2f * k, c.y + d.y * 6.2f * k), color, 1.4f);
     }
+}
+
+// A crescent: a circle with a second one cut out of its upper right.
+void draw_moon_icon(ImDrawList* dl, ImRect r, ImU32 color) {
+    const ImVec2 c = r.GetCenter();
+    const float rad = r.GetWidth() * 0.4f;
+    const ImVec2 cut(c.x + rad * 0.55f, c.y - rad * 0.45f);
+    const float cut_r = rad * 0.8f;
+    constexpr int n = 40;
+    for (int i = 0; i <= n; ++i) {
+        const float a = IM_PI * 2.0f * static_cast<float>(i) / n;
+        const ImVec2 p(c.x + std::cos(a) * rad, c.y + std::sin(a) * rad);
+        const float dx = p.x - cut.x, dy = p.y - cut.y;
+        if (dx * dx + dy * dy >= cut_r * cut_r) dl->PathLineTo(p);
+    }
+    // Back along the inner edge of the cut, inside the moon.
+    for (int i = n; i >= 0; --i) {
+        const float a = IM_PI * 2.0f * static_cast<float>(i) / n;
+        const ImVec2 p(cut.x + std::cos(a) * cut_r, cut.y + std::sin(a) * cut_r);
+        const float dx = p.x - c.x, dy = p.y - c.y;
+        if (dx * dx + dy * dy <= rad * rad) dl->PathLineTo(p);
+    }
+    dl->PathStroke(color, 1.4f, ImDrawFlags_Closed);
 }
 
 void draw_menu_icon(ImDrawList* dl, ImRect r, ImU32 color) {

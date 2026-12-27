@@ -1,6 +1,8 @@
 // llmquota-imgui: the Dear ImGui dashboard. Talks to llmquotad on loopback
 // and starts it when the API is offline, like llmquota-egui.
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
@@ -29,6 +31,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
 #endif
 
 namespace {
@@ -111,6 +115,45 @@ void apply_points_scale(GLFWwindow* window) {
     }
 }
 
+struct WorkArea {
+    int x = 0, y = 0, w = 1920, h = 1080;
+};
+
+// The work area of the monitor holding a point (the primary one if none does).
+WorkArea work_area_at(int px, int py) {
+    int count = 0;
+    GLFWmonitor** monitors = glfwGetMonitors(&count);
+    WorkArea first;
+    for (int i = 0; i < count; ++i) {
+        WorkArea a;
+        glfwGetMonitorWorkarea(monitors[i], &a.x, &a.y, &a.w, &a.h);
+        if (i == 0) first = a;
+        if (px >= a.x && px < a.x + a.w && py >= a.y && py < a.y + a.h) return a;
+    }
+    return first;
+}
+
+// The hover card's window: borderless, above others, never taking focus
+// when it shows, with an ImGui context of its own sharing the fonts.
+struct Overlay {
+    GLFWwindow* window = nullptr;
+    ImGuiContext* ctx = nullptr;
+    bool shown = false;
+    int x = 0, y = 0, w = 0, h = 0;
+};
+
+void render_frame(GLFWwindow* window) {
+    ImGui::Render();
+    int w = 0, h = 0;
+    glfwGetFramebufferSize(window, &w, &h);
+    glViewport(0, 0, w, h);
+    const ImVec4 bg = lq::ui::col::surface950.vec4();
+    glClearColor(bg.x, bg.y, bg.z, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    glfwSwapBuffers(window);
+}
+
 int fail(const std::string& message) {
     attach_console();
     std::fprintf(stderr, "%s\n", message.c_str());
@@ -156,7 +199,7 @@ int main(int argc, char** argv) {
     // scale on Windows and X11, and resized by GLFW when the window moves to a
     // monitor with another.
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
-    GLFWwindow* window = glfwCreateWindow(460, 600, "LLMQuota", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(360, 400, "LLMQuota", nullptr, nullptr);
     if (!window) {
         glfwTerminate();
         return fail("could not open a window (OpenGL 3 needed)");
@@ -174,6 +217,34 @@ int main(int argc, char** argv) {
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     glfwSetCursorPosCallback(window, cursor_pos_callback);  // replaces the backend's, which it forwards to
     ImGui_ImplOpenGL3_Init(glsl);
+    ImGuiContext* main_ctx = ImGui::GetCurrentContext();
+
+    Overlay overlay;
+    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+    glfwWindowHint(GLFW_FLOATING, GLFW_TRUE);
+    glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
+    glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    overlay.window = glfwCreateWindow(264, 300, "LLMQuota card", nullptr, window);
+    if (overlay.window) {
+#ifdef _WIN32
+        // No taskbar button for the card.
+        HWND hwnd = glfwGetWin32Window(overlay.window);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW);
+#endif
+        overlay.ctx = ImGui::CreateContext(io.Fonts);
+        ImGui::SetCurrentContext(overlay.ctx);
+        ImGui::GetIO().IniFilename = nullptr;
+        lq::ui::apply_style(false);
+        glfwMakeContextCurrent(overlay.window);
+        glfwSwapInterval(0);
+        ImGui_ImplGlfw_InitForOpenGL(overlay.window, true);
+        glfwSetCursorPosCallback(overlay.window, cursor_pos_callback);
+        ImGui_ImplOpenGL3_Init(glsl);
+        ImGui::SetCurrentContext(main_ctx);
+        glfwMakeContextCurrent(window);
+    }
 
     {
         lq::WorkerLink link;
@@ -181,6 +252,18 @@ int main(int argc, char** argv) {
         lq::Controller controller(link, prefs_path);
         lq::ui::App app(controller, *base.value);
         int floating = -1;  // the GLFW_FLOATING value last set
+        std::optional<bool> was_small;  // the view the window was last sized for
+        int locked_h = -1;              // the small list's height, held fixed
+        auto save_sizes = [&](bool small_now) {
+            const float k = points_scale(window);
+            int ww = 0, wh = 0;
+            glfwGetWindowSize(window, &ww, &wh);
+            const lq::UiPrefs& p = controller.prefs();
+            if (small_now)
+                controller.set_window_sizes(ww / k, p.cards_width, p.cards_height);
+            else
+                controller.set_window_sizes(p.list_width, ww / k, wh / k);
+        };
 
         while (!glfwWindowShouldClose(window)) {
             // Always on top: on in the small list by default (Settings).
@@ -195,23 +278,104 @@ int main(int argc, char** argv) {
             apply_points_scale(window);
             ImGui::NewFrame();
             app.draw();
-            ImGui::Render();
-            int w = 0, h = 0;
-            glfwGetFramebufferSize(window, &w, &h);
-            glViewport(0, 0, w, h);
-            const ImVec4 bg = lq::ui::col::surface950.vec4();
-            glClearColor(bg.x, bg.y, bg.z, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-            glfwSwapBuffers(window);
+            render_frame(window);
+
+            // The small list takes its list's height; each view keeps its own size.
+            {
+                const float k = points_scale(window);
+                const bool small = app.small();
+                int ww = 0, wh = 0;
+                glfwGetWindowSize(window, &ww, &wh);
+                if (small != was_small) {
+                    if (was_small) save_sizes(*was_small);
+                    const lq::UiPrefs& p = controller.prefs();
+                    glfwSetWindowSizeLimits(window, GLFW_DONT_CARE, GLFW_DONT_CARE, GLFW_DONT_CARE, GLFW_DONT_CARE);
+                    if (small) {
+                        ww = static_cast<int>(std::lround((p.list_width > 0 ? p.list_width : 360.0f) * k));
+                    } else {
+                        ww = static_cast<int>(std::lround((p.cards_width > 0 ? p.cards_width : 900.0f) * k));
+                        wh = static_cast<int>(std::lround((p.cards_height > 0 ? p.cards_height : 680.0f) * k));
+                        glfwSetWindowSizeLimits(window, static_cast<int>(300 * k), static_cast<int>(200 * k), GLFW_DONT_CARE, GLFW_DONT_CARE);
+                        glfwSetWindowSize(window, ww, wh);
+                    }
+                    locked_h = -1;
+                    was_small = small;
+                }
+                if (small) {
+                    const int h = static_cast<int>(std::ceil(app.wanted_height() * k));
+                    if (h > 0 && h != locked_h) {
+                        glfwSetWindowSizeLimits(window, static_cast<int>(240 * k), h, GLFW_DONT_CARE, h);
+                        glfwSetWindowSize(window, ww, h);
+                        locked_h = h;
+                        lq::ui::request_frame_after(0.0);
+                    }
+                }
+            }
+
+            // The hover card, in its own window beside the main one.
+            if (overlay.ctx && app.small() && app.overlay()) {
+                const lq::ui::OverlayRequest req = *app.overlay();
+                const float k = points_scale(window);
+                int wx = 0, wy = 0, ww = 0, wh = 0, fl = 0, ft = 0, fr = 0, fb = 0;
+                glfwGetWindowPos(window, &wx, &wy);
+                glfwGetWindowSize(window, &ww, &wh);
+                glfwGetWindowFrameSize(window, &fl, &ft, &fr, &fb);
+                const int ow = static_cast<int>(std::ceil(req.size.x * k)), oh = static_cast<int>(std::ceil(req.size.y * k));
+                const WorkArea wa = work_area_at(wx + ww / 2, wy + wh / 2);
+                int ox = wx + ww + fr + 4;
+                if (ox + ow > wa.x + wa.w) ox = wx - fl - 4 - ow;
+                ox = std::clamp(ox, wa.x, std::max(wa.x, wa.x + wa.w - ow));
+                int oy = wy + static_cast<int>(std::lround((req.anchor_y - 8.0f) * k));
+                oy = std::clamp(oy, wa.y, std::max(wa.y, wa.y + wa.h - oh));
+                if (ow != overlay.w || oh != overlay.h) glfwSetWindowSize(overlay.window, ow, oh);
+                if (ox != overlay.x || oy != overlay.y) glfwSetWindowPos(overlay.window, ox, oy);
+                overlay.x = ox, overlay.y = oy, overlay.w = ow, overlay.h = oh;
+                if (!overlay.shown) {
+                    glfwShowWindow(overlay.window);
+                    overlay.shown = true;
+                }
+                ImGui::SetCurrentContext(overlay.ctx);
+                glfwMakeContextCurrent(overlay.window);
+                lq::ui::apply_style(lq::ui::light_theme());
+                ImGui_ImplOpenGL3_NewFrame();
+                ImGui_ImplGlfw_NewFrame();
+                apply_points_scale(overlay.window);
+                ImGui::NewFrame();
+                app.draw_overlay();
+                const bool menu_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+                const ImGuiIO& oio = ImGui::GetIO();
+                const bool busy = ImGui::IsAnyItemActive() || oio.MouseDelta.x != 0.0f || oio.MouseDelta.y != 0.0f ||
+                                  oio.InputQueueCharacters.Size > 0;
+                render_frame(overlay.window);
+                const bool hovered = glfwGetWindowAttrib(overlay.window, GLFW_HOVERED) == GLFW_TRUE;
+                ImGui::SetCurrentContext(main_ctx);
+                glfwMakeContextCurrent(window);
+                app.set_overlay_state(hovered, menu_open);
+                if (busy) lq::ui::request_frame_after(0.0);
+            } else if (overlay.shown) {
+                glfwHideWindow(overlay.window);
+                overlay.shown = false;
+                app.set_overlay_state(false, false);
+            }
             // Input often needs a second frame to settle (hover, popups).
             if (ImGui::IsAnyItemActive() || io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || io.InputQueueCharacters.Size > 0)
                 lq::ui::request_frame_after(0.0);
         }
+        if (was_small) save_sizes(*was_small);
         glfwHideWindow(window);
         worker.stop(std::chrono::seconds(2));
     }
 
+    if (overlay.ctx) {
+        ImGui::SetCurrentContext(overlay.ctx);
+        glfwMakeContextCurrent(overlay.window);
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext(overlay.ctx);
+        glfwDestroyWindow(overlay.window);
+        ImGui::SetCurrentContext(main_ctx);
+        glfwMakeContextCurrent(window);
+    }
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

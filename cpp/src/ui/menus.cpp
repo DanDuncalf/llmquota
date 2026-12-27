@@ -15,8 +15,6 @@
 namespace lq::ui {
 
 namespace {
-constexpr float kTickColumnPad = 28.0f;
-constexpr float kTextRightPad = 12.0f;
 constexpr float kPaneWidth = 248.0f;
 
 // The trigger button: 30x28 (gear) in the toolbar, 24x22 (☰) on a card.
@@ -37,7 +35,7 @@ bool trigger(ImVec2 size, bool busy, bool open, bool framed, std::string_view ti
     dl->AddRect(rect.Min, rect.Max, border.u32(), rounding);
     const ImVec2 c = rect.GetCenter();
     if (gear)
-        draw_gear_icon(dl, ImRect(ImVec2(c.x - 7, c.y - 7), ImVec2(c.x + 7, c.y + 7)), fg.u32());
+        draw_settings_icon(dl, ImRect(ImVec2(c.x - 7, c.y - 7), ImVec2(c.x + 7, c.y + 7)), fg.u32(), bg.a ? bg.u32() : col::surface800.u32());
     else if (busy)
         draw_text_clipped(dl, rect, "\xE2\x80\xA6", 14.0f, fg, Face::Regular, 0.5f);
     else
@@ -49,15 +47,19 @@ bool trigger(ImVec2 size, bool busy, bool open, bool framed, std::string_view ti
 
 // Opens the popup right-aligned to the trigger, flipping above it when
 // there is more room there.
+bool g_popups_grow_window = false;
+
 bool begin_menu_popup(const char* id, ImRect trigger_rect, float width = 0.0f) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const Rect screen{vp->WorkPos.x, vp->WorkPos.y, vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y};
+    // A window that grows to fit its panes lets them open downward at full height.
+    const float room = g_popups_grow_window ? 4000.0f : 0.0f;
+    const Rect screen{vp->WorkPos.x, vp->WorkPos.y, vp->WorkPos.x + vp->WorkSize.x, vp->WorkPos.y + vp->WorkSize.y + room};
     const Rect trig{trigger_rect.Min.x, trigger_rect.Min.y, trigger_rect.Max.x, trigger_rect.Max.y};
     PopupPlacement p = compute_popup_placement(trig, screen, std::nullopt);
     if (width > 0.0f) p.width = std::min(width, screen.width() - kViewportMargin * 2.0f);
     const ImVec2 anchor(trigger_rect.Max.x, p.open_up ? trigger_rect.Min.y - kTriggerGap : trigger_rect.Max.y + kTriggerGap);
     ImGui::SetNextWindowPos(anchor, ImGuiCond_Always, ImVec2(1.0f, p.open_up ? 1.0f : 0.0f));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(p.width, 0), ImVec2(p.width, p.max_scroll_height + kMenuFrameMarginY));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(p.width, 0), ImVec2(p.width, g_popups_grow_window ? 4000.0f : p.max_scroll_height + kMenuFrameMarginY));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 4));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     const bool open = ImGui::BeginPopup(id, ImGuiWindowFlags_NoSavedSettings);
@@ -70,206 +72,8 @@ void end_menu_popup() {
     ImGui::PopStyleVar(2);
 }
 
-void row_text(ImRect row, std::string_view s, float size, Color color, float right_pad) {
-    const ImRect box(ImVec2(row.Min.x + 12.0f, row.Min.y), ImVec2(std::max(row.Min.x + 12.0f, row.Max.x - right_pad), row.Max.y));
-    if (box.GetWidth() > 0) draw_text_clipped(ImGui::GetWindowDrawList(), box, s, size, color, Face::Regular);
-}
-
-ImRect full_row(float h) {
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    return ImRect(p, ImVec2(p.x + ImGui::GetContentRegionAvail().x, p.y + h));
-}
-
-bool option(const std::string& label, bool active, bool show_check, bool disabled, std::string_view tip = {}) {
-    const ImRect r = full_row(22.0f);
-    ImGui::PushID(label.c_str());
-    ImGui::BeginDisabled(disabled);
-    const bool clicked = ImGui::InvisibleButton("##opt", r.GetSize());
-    ImGui::EndDisabled();
-    ImGui::PopID();
-    const bool hovered = !disabled && ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (hovered) dl->AddRectFilled(r.Min, r.Max, col::surface700.u32());
-    Color fg = active ? col::emerald300 : hovered ? col::zinc100 : col::zinc300;
-    if (disabled) fg = fg.with_alpha(100);
-    row_text(r, label, 11.0f, fg, show_check ? kTickColumnPad : kTextRightPad);
-    if (active && show_check) {
-        const ImVec2 sz = text_size("\xE2\x9C\x93", 11.0f);
-        draw_text(dl, ImVec2(r.Max.x - kTextRightPad - sz.x, r.Min.y + (r.GetHeight() - sz.y) * 0.5f), "\xE2\x9C\x93",
-                  11.0f, disabled ? col::emerald300.with_alpha(100) : col::emerald300);
-    }
-    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    tooltip(tip);
-    return clicked && !disabled;
-}
-
-void section(std::string_view title) {
-    const ImRect r = full_row(20.0f);
-    ImGui::Dummy(r.GetSize());
-    row_text(r, title, 10.0f, col::zinc500, kTextRightPad);
-}
-
-void footer(std::string_view s) {
-    const ImRect r = full_row(18.0f);
-    ImGui::Dummy(r.GetSize());
-    row_text(r, s, 10.0f, col::zinc600, kTextRightPad);
-}
-
-void divider() {
-    vspace(4.0f);
-    const ImRect r = full_row(1.0f);
-    ImGui::Dummy(r.GetSize());
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(r.Min.x, r.Min.y + 0.5f), ImVec2(r.Max.x, r.Min.y + 0.5f),
-                                        col::surface700.with_alpha(153).u32());
-    vspace(4.0f);
-}
-
-// The presets of one numeric setting.
-template <std::size_t N, class Fmt, class Patch>
-void preset_options(std::optional<Command>& cmd, std::int64_t current, const std::array<std::int64_t, N>& options, bool busy,
-                    Fmt fmt, Patch patch) {
-    for (std::int64_t v : options)
-        if (option(fmt(v), current == v, true, busy)) cmd = cmd::PutSettings{patch(v)};
-}
-
-// Custom… in the Settings menu: checked when the value is none of the presets;
-// pressing it opens a number box under it, applied on Enter or when it loses
-// focus.
-struct CustomRowState {
-    bool open = false, focus = false;
-    std::array<char, 12> text{};
-};
-std::unordered_map<ImGuiID, CustomRowState> g_custom_rows;
-
-template <std::size_t N, class Fmt>
-std::optional<std::int64_t> custom_menu_row(const char* id, std::int64_t value, const std::array<std::int64_t, N>& presets,
-                                            Fmt fmt, const CustomLimits& limits, bool busy) {
-    const bool active = std::ranges::find(presets, value) == presets.end();
-    CustomRowState& st = g_custom_rows[ImGui::GetID(id)];
-    std::optional<std::int64_t> pick;
-    ImGui::PushID(id);
-    if (option(active ? "Custom (" + fmt(value) + ")" : std::string("Custom\xE2\x80\xA6"), active, true, busy,
-               std::format("Type any value from {} to {} {}", limits.min, limits.max, limits.unit))) {
-        st.open = !st.open;
-        st.focus = st.open;
-        std::snprintf(st.text.data(), st.text.size(), "%lld", static_cast<long long>(value / limits.per_unit));
-    }
-    if (st.open) {
-        ImGui::PushFont(font(Face::Regular), font_size(Face::Regular, 12.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 3));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, col::surface850.vec4());
-        ImGui::PushStyleColor(ImGuiCol_Border, col::surface600.vec4());
-        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + 12, ImGui::GetCursorScreenPos().y + 2));
-        const bool ok = st.text[0] == '\0' || parse_custom(st.text.data(), limits).has_value();
-        if (!ok) ImGui::PushStyleColor(ImGuiCol_Text, col::red500.vec4());
-        ImGui::SetNextItemWidth(64.0f);
-        if (st.focus) {
-            ImGui::SetKeyboardFocusHere();
-            st.focus = false;
-        }
-        ImGui::BeginDisabled(busy);
-        const bool enter = ImGui::InputText("##v", st.text.data(), st.text.size(),
-                                            ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue |
-                                                ImGuiInputTextFlags_AutoSelectAll);
-        const bool done = enter || ImGui::IsItemDeactivatedAfterEdit();
-        ImGui::EndDisabled();
-        if (!ok) ImGui::PopStyleColor();
-        ImGui::SameLine(0, 6);
-        text(std::format("{} ({}\xE2\x80\x93{})", limits.unit, limits.min, limits.max), 10.5f, col::zinc500);
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(2);
-        ImGui::PopFont();
-        vspace(4.0f);
-        if (done)
-            if (auto v = parse_custom(st.text.data(), limits); v && *v != value) {
-                pick = *v;
-                st.open = false;
-            }
-    }
-    ImGui::PopID();
-    return pick;
-}
-
 std::string pct_label(std::int64_t v) { return std::format("{}%", v); }
 }  // namespace
-
-std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local) {
-    ImGui::PushID("settings_menu");
-    const bool open = ImGui::IsPopupOpen("menu");
-    ImRect r;
-    // The local choices stay usable while a settings write is in flight.
-    if (trigger(ImVec2(30, 28), false, open, true, "Settings: order, theme, refresh, graph view and alerts", r, true))
-        ImGui::OpenPopup("menu");
-    std::optional<Command> cmd;
-    std::optional<SettingsAction> action;
-    if (begin_menu_popup("menu", r)) {
-        const PulseSettings& s = pulse.settings;
-        const AlertSettings& a = s.alerts;
-        section("ORDER");
-        for (SortMode m : available_sort_modes(local.has_custom_order))
-            if (option(sort_mode_label(m), local.sort_mode == sort_mode_str(m), true, false, sort_mode_title(m)))
-                action = act::Sort{std::string(sort_mode_str(m))};
-        if (option("Hide unavailable cards", local.hide_unavailable, true, false,
-                   "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
-            action = act::HideUnavailable{!local.hide_unavailable};
-        divider();
-        section("THEME");
-        for (const auto& [value, label] : {std::pair{"system", "System"}, std::pair{"light", "Light"}, std::pair{"dark", "Dark"}})
-            if (option(label, local.theme == value, true, false)) action = act::Theme{value};
-        divider();
-        section("ALWAYS ON TOP");
-        for (const auto& [value, label, tip] :
-             {std::tuple{"list", "In the small list", "Keep the window above others while it shows the compact list"},
-              std::tuple{"always", "Always", "Keep the window above others in every view"},
-              std::tuple{"off", "Off", "A normal window"}})
-            if (option(label, local.on_top == value, true, false, tip)) action = act::OnTop{value};
-        divider();
-        section("GLOBAL REFRESH");
-        preset_options(cmd, s.refresh_seconds, kPulseRefreshOptions, busy, format_pulse_refresh,
-                       [](std::int64_t v) { return Json{{"refresh_seconds", v}}; });
-        if (auto v = custom_menu_row("custom_refresh", s.refresh_seconds, kPulseRefreshOptions, format_pulse_refresh, kRefreshCustom, busy))
-            cmd = cmd::PutSettings{Json{{"refresh_seconds", *v}}};
-        divider();
-        section("GLOBAL GRAPH VIEW");
-        preset_options(cmd, s.view_seconds, kPulseViewOptions, busy, format_pulse_view,
-                       [](std::int64_t v) { return Json{{"view_seconds", v}}; });
-        if (auto v = custom_menu_row("custom_view", s.view_seconds, kPulseViewOptions, format_pulse_view, kViewCustom, busy))
-            cmd = cmd::PutSettings{Json{{"view_seconds", *v}}};
-        divider();
-        if (option("Smart quiet (5 min when idle)", s.smart_quiet, true, busy,
-                   "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual "
-                   "Refresh."))
-            cmd = cmd::PutSettings{Json{{"smart_quiet", !s.smart_quiet}}};
-        divider();
-        if (option("Alerts enabled", a.enabled, true, busy,
-                   "Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state "
-                   "and the CLI JSON."))
-            cmd = cmd::PutSettings{Json{{"alerts", {{"enabled", !a.enabled}}}}};
-        section("ALERT AT USED %");
-        preset_options(cmd, a.used_pct_threshold, kAlertThresholdOptions, busy, pct_label,
-                       [](std::int64_t v) { return Json{{"alerts", {{"used_pct_threshold", v}}}}; });
-        if (auto v = custom_menu_row("custom_alert", a.used_pct_threshold, kAlertThresholdOptions, pct_label, kAlertCustom, busy))
-            cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", *v}}}}};
-        if (option("Alert when provider unavailable", a.notify_unavailable, true, busy,
-                   "Alert when a shown provider has no usable window at all."))
-            cmd = cmd::PutSettings{Json{{"alerts", {{"notify_unavailable", !a.notify_unavailable}}}}};
-        if (option("System notification", a.toast, true, busy,
-                   "Toggle alerts.toast for new alerts (shown by the web dashboard tab via Web Notification API when "
-                   "open)."))
-            cmd = cmd::PutSettings{Json{{"alerts", {{"toast", !a.toast}}}}};
-        divider();
-        if (option("Reload data", false, false, false,
-                   "Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider"))
-            action = act::Reload{};
-        for (const std::string& line : local.footer) footer(line);
-        if (cmd && !action) action = std::move(*cmd);
-        if (action) ImGui::CloseCurrentPopup();
-        end_menu_popup();
-    }
-    ImGui::PopID();
-    return action;
-}
 
 namespace {
 // What a pane keeps between frames while it is open.
@@ -308,7 +112,7 @@ std::optional<std::optional<std::int64_t>> choice(const char* id, const char* ti
     ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
     ImGui::BeginDisabled(busy);
     if (ImGui::BeginCombo("##list", shown.c_str())) {
-        if (ImGui::Selectable(default_label.c_str(), !current)) pick = std::optional<std::int64_t>{};
+        if (!default_label.empty() && ImGui::Selectable(default_label.c_str(), !current)) pick = std::optional<std::int64_t>{};
         for (std::int64_t v : presets)
             if (ImGui::Selectable(fmt(v).c_str(), current == v)) pick = std::optional<std::int64_t>{v};
         if (ImGui::Selectable("Custom\xE2\x80\xA6", is_custom)) {
@@ -342,7 +146,190 @@ std::optional<std::optional<std::int64_t>> choice(const char* id, const char* ti
     ImGui::PopID();
     return pick;
 }
+
+// The panes' look: framed list boxes on the menu surface.
+void push_pane_style() {
+    ImGui::PushFont(font(Face::Regular), font_size(Face::Regular, 12.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 4));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, col::surface850.vec4());
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Border, col::surface600.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Button, col::surface850.vec4());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, col::surface800.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Header, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Text, col::zinc100.vec4());
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, col::zinc500.vec4());
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, col::emerald300.vec4());
+    ImGui::Indent(12.0f);
+    ImGui::BeginGroup();
+}
+
+void pop_pane_style() {
+    ImGui::EndGroup();
+    ImGui::Unindent(12.0f);
+    ImGui::PopStyleColor(13);
+    ImGui::PopStyleVar(4);
+    ImGui::PopFont();
+}
+
+// A drop-down list of named values; returns the picked value.
+std::optional<std::string> name_choice(const char* id, const char* title,
+                                       std::initializer_list<std::tuple<std::string_view, std::string_view>> options,
+                                       std::string_view current) {
+    std::optional<std::string> pick;
+    std::string shown;
+    for (const auto& [value, name] : options)
+        if (value == current) shown = name;
+    label(title);
+    ImGui::PushID(id);
+    ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
+    if (ImGui::BeginCombo("##list", shown.c_str())) {
+        for (const auto& [value, name] : options)
+            if (ImGui::Selectable(std::string(name).c_str(), value == current)) pick = std::string(value);
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+    return pick;
+}
+
+bool pane_check(const char* name, bool on, bool busy, std::string_view tip) {
+    ImGui::BeginDisabled(busy);
+    bool v = on;
+    const bool changed = ImGui::Checkbox(name, &v);
+    ImGui::EndDisabled();
+    tooltip(tip);
+    return changed;
+}
+
+// The theme row: its icon, then System, Light and Dark as icon buttons.
+std::optional<std::string> theme_row(std::string_view current) {
+    vspace(10.0f);
+    std::optional<std::string> pick;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(22, 26));
+    draw_theme_icon(dl, ImRect(ImVec2(p.x + 2, p.y + 6), ImVec2(p.x + 16, p.y + 20)), col::zinc400.u32());
+    tooltip("Theme");
+    using IconFn = void (*)(ImDrawList*, ImRect, ImU32);
+    const std::tuple<const char*, const char*, IconFn> opts[] = {
+        {"system", "System: follow the computer's light or dark setting", draw_monitor_icon},
+        {"light", "Light", draw_sun_icon},
+        {"dark", "Dark", draw_moon_icon}};
+    for (const auto& [value, tip, icon] : opts) {
+        ImGui::SameLine(0, 6);
+        const bool active = current == value;
+        const ImVec2 bp = ImGui::GetCursorScreenPos();
+        ImGui::PushID(value);
+        const bool clicked = ImGui::InvisibleButton("##theme", ImVec2(34, 26));
+        ImGui::PopID();
+        const bool hovered = ImGui::IsItemHovered();
+        const ImRect r(bp, ImVec2(bp.x + 34, bp.y + 26));
+        dl->AddRectFilled(r.Min, r.Max, (active ? col::emerald500.with_alpha(40) : hovered ? col::surface700 : col::surface850).u32(), 5.0f);
+        dl->AddRect(r.Min, r.Max, (active ? col::emerald400.with_alpha(150) : col::surface600).u32(), 5.0f);
+        const ImVec2 c = r.GetCenter();
+        icon(dl, ImRect(ImVec2(c.x - 7, c.y - 7), ImVec2(c.x + 7, c.y + 7)), (active ? col::emerald300 : hovered ? col::zinc100 : col::zinc400).u32());
+        if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        tooltip(tip);
+        if (clicked && !active) pick = value;
+    }
+    return pick;
+}
 }  // namespace
+
+void set_popups_grow_window(bool grow) { g_popups_grow_window = grow; }
+
+std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local) {
+    ImGui::PushID("settings_menu");
+    const bool open = ImGui::IsPopupOpen("menu");
+    ImRect r;
+    const ImGuiID pane_id = ImGui::GetID("pane");
+    // The local choices stay usable while a settings write is in flight.
+    if (trigger(ImVec2(30, 28), false, open, true, "Settings: order, theme, refresh, graph view and alerts", r, true)) {
+        ImGui::OpenPopup("menu");
+        g_panes.erase(pane_id);
+    }
+    std::optional<Command> cmd;
+    std::optional<SettingsAction> action;
+    if (begin_menu_popup("menu", r, kPaneWidth)) {
+        PaneState& st = g_panes[pane_id];
+        const PulseSettings& s = pulse.settings;
+        const AlertSettings& a = s.alerts;
+        push_pane_style();
+
+        if (auto t = theme_row(local.theme)) action = act::Theme{*t};
+
+        {
+            label("ORDER");
+            ImGui::PushID("order");
+            std::string shown;
+            const auto modes = available_sort_modes(local.has_custom_order);
+            for (SortMode m : modes)
+                if (local.sort_mode == sort_mode_str(m)) shown = sort_mode_label(m);
+            ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
+            if (ImGui::BeginCombo("##list", shown.c_str())) {
+                for (SortMode m : modes) {
+                    if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), local.sort_mode == sort_mode_str(m)))
+                        action = act::Sort{std::string(sort_mode_str(m))};
+                    tooltip(sort_mode_title(m));
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopID();
+        }
+        vspace(2.0f);
+        if (pane_check("Hide unavailable cards", local.hide_unavailable, false,
+                       "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
+            action = act::HideUnavailable{!local.hide_unavailable};
+
+        if (auto v = name_choice("on_top", "ALWAYS ON TOP",
+                                 {{"list", "In the small list"}, {"always", "Always"}, {"off", "Off"}}, local.on_top))
+            action = act::OnTop{*v};
+
+        if (auto v = choice("refresh", "REFRESH RATE", st, 0, "", kPulseRefreshOptions, format_pulse_refresh,
+                            std::optional<std::int64_t>{s.refresh_seconds}, kRefreshCustom, busy); v && *v)
+            cmd = cmd::PutSettings{Json{{"refresh_seconds", **v}}};
+        vspace(2.0f);
+        if (pane_check("Smart quiet (5 min when idle)", s.smart_quiet, busy,
+                       "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."))
+            cmd = cmd::PutSettings{Json{{"smart_quiet", !s.smart_quiet}}};
+        if (auto v = choice("view", "GRAPH VIEW", st, 1, "", kPulseViewOptions, format_pulse_view,
+                            std::optional<std::int64_t>{s.view_seconds}, kViewCustom, busy); v && *v)
+            cmd = cmd::PutSettings{Json{{"view_seconds", **v}}};
+        if (auto v = choice("alert", "ALERT AT", st, 2, "", kAlertThresholdOptions, pct_label,
+                            std::optional<std::int64_t>{a.used_pct_threshold}, kAlertCustom, busy); v && *v)
+            cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", **v}}}}};
+        vspace(2.0f);
+        if (pane_check("Alerts enabled", a.enabled, busy,
+                       "Compute alerts at all. Off silences notifications; the active set still rides in /api/quota-state and the CLI JSON."))
+            cmd = cmd::PutSettings{Json{{"alerts", {{"enabled", !a.enabled}}}}};
+        if (pane_check("Alert when provider unavailable", a.notify_unavailable, busy,
+                       "Alert when a shown provider has no usable window at all."))
+            cmd = cmd::PutSettings{Json{{"alerts", {{"notify_unavailable", !a.notify_unavailable}}}}};
+        if (pane_check("System notification", a.toast, busy,
+                       "Toggle alerts.toast for new alerts (shown by the web dashboard tab via Web Notification API when open)."))
+            cmd = cmd::PutSettings{Json{{"alerts", {{"toast", !a.toast}}}}};
+
+        vspace(10.0f);
+        if (ImGui::Button("\xE2\x86\xBB Reload data")) action = act::Reload{};
+        tooltip("Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider");
+        vspace(6.0f);
+        for (const std::string& line : local.footer) text(line, 10.0f, col::zinc600);
+        vspace(8.0f);
+        pop_pane_style();
+        if (cmd && !action) action = std::move(*cmd);
+        // Picks apply at once and keep the pane open, like the card's ☰.
+        end_menu_popup();
+    }
+    ImGui::PopID();
+    return action;
+}
 
 std::optional<Command> card_menu(std::string_view provider, const std::optional<std::string>& account,
                                  const CardSpec* card, const PulseSettingsView& pulse, bool busy) {
@@ -364,26 +351,8 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
     const std::string alias_now = pulse.settings.alias(provider, account).value_or("");
     bool close = false;
 
-    ImGui::PushFont(font(Face::Regular), font_size(Face::Regular, 12.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 4));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 4));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, col::surface850.vec4());
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, col::surface700.vec4());
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, col::surface700.vec4());
-    ImGui::PushStyleColor(ImGuiCol_Border, col::surface600.vec4());
-    ImGui::PushStyleColor(ImGuiCol_Button, col::surface850.vec4());
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, col::surface700.vec4());
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, col::surface700.vec4());
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, col::surface800.vec4());
-    ImGui::PushStyleColor(ImGuiCol_Header, col::surface700.vec4());
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, col::surface700.vec4());
-    ImGui::PushStyleColor(ImGuiCol_Text, col::zinc100.vec4());
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, col::zinc500.vec4());
-    ImGui::Indent(12.0f);
+    push_pane_style();
     ImGui::PushItemWidth(-12.0f);
-    ImGui::BeginGroup();
     {
         label("NAME");
         if (!st.alias_loaded) {
@@ -440,12 +409,8 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
         ImGui::EndDisabled();
         vspace(8.0f);
     }
-    ImGui::EndGroup();
     ImGui::PopItemWidth();
-    ImGui::Unindent(12.0f);
-    ImGui::PopStyleColor(12);
-    ImGui::PopStyleVar(4);
-    ImGui::PopFont();
+    pop_pane_style();
 
     if (close) {
         ImGui::CloseCurrentPopup();

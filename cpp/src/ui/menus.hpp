@@ -40,6 +40,9 @@ struct Reload {};
 }  // namespace act
 using SettingsAction = std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::OnTop, act::Reload>;
 
+// Panes open at full height and the window grows to fit them (the small list,
+// the hover card's own window).
+void set_popups_grow_window(bool grow);
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local);
 // The card's ☰ pane: the account's name (alias), Refresh rate, Graph view
 // and Alert at drop-down lists (Default, presets, Custom with limits) and the

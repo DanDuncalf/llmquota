@@ -1,5 +1,6 @@
 #include "core/controller.hpp"
 
+#include <cmath>
 #include <algorithm>
 
 #include "core/compact.hpp"
@@ -93,6 +94,15 @@ void Controller::set_theme(std::string theme) {
 void Controller::set_on_top(std::string on_top) {
     if (prefs_.on_top == on_top) return;
     prefs_.on_top = std::move(on_top);
+    save();
+}
+
+void Controller::set_window_sizes(float list_width, float cards_width, float cards_height) {
+    auto r = [](float v) { return std::round(v); };
+    if (r(list_width) == prefs_.list_width && r(cards_width) == prefs_.cards_width && r(cards_height) == prefs_.cards_height) return;
+    prefs_.list_width = r(list_width);
+    prefs_.cards_width = r(cards_width);
+    prefs_.cards_height = r(cards_height);
     save();
 }
 

@@ -12,6 +12,7 @@
 #include <imgui_internal.h>
 
 #include "core/controller.hpp"
+#include "core/logo.hpp"
 #include "core/logos.hpp"
 
 namespace lq::ui {
@@ -20,10 +21,25 @@ namespace lq::ui {
 // over) it, inside the screen.
 ImVec2 hover_card_pos(ImRect anchor, ImVec2 size, ImRect screen);
 
+// The hover card's own window, beside the main one: what main asks for.
+struct OverlayRequest {
+    float anchor_y = 0.0f;  // the row's top, in main-window points
+    ImVec2 size;            // the overlay's size in points (the card, and any pane it opened)
+};
+
 class App {
 public:
     App(Controller& controller, BaseUrl base) : c_(controller), logos_(std::move(base)) {}
     void draw();  // one frame, filling the main viewport
+
+    // The small list: the window takes the list's height.
+    bool small() const { return c_.view == View::Dashboard && c_.prefs().list_layout(); }
+    // Height in points the main window's content wants (incl. any open pane).
+    float wanted_height() const { return wanted_height_; }
+    // The hover card, drawn in its own window (an ImGui context of its own).
+    const std::optional<OverlayRequest>& overlay() const { return overlay_; }
+    void set_overlay_state(bool hovered, bool menu_open) { overlay_hovered_ = hovered, overlay_menu_open_ = menu_open; }
+    void draw_overlay();  // one frame of the hover card, filling the current viewport
 
 private:
     void apply_theme();
@@ -43,7 +59,11 @@ private:
     // The compact-list row whose full card shows, and the row's rect.
     std::optional<std::pair<std::string, ImRect>> hover_;
     std::optional<double> hover_left_at_;
-    std::optional<ImRect> hover_card_rect_;
+    std::optional<OverlayRequest> overlay_;
+    bool overlay_hovered_ = false, overlay_menu_open_ = false;
+    ImVec2 overlay_extent_;  // last overlay frame: the card plus any pane, in points
+    float wanted_height_ = 0.0f;
+    LogoAnimator logo_anim_;     // the title mark's hover animation
     std::optional<bool> light_;  // the theme last applied
     bool system_light_ = false;
     double system_checked_at_ = -1.0;

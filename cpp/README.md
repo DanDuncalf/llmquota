@@ -34,10 +34,19 @@ README's feature list and scope limits apply here too.
   the presets and Custom (refresh 10–300 s, graph 5–1440 min, alert 1–100 %),
   plus Refresh and Hide. Picks apply at once and keep the pane open. A custom
   graph length crops the next longer pulse grid.
-- Settings holds the order, Hide unavailable cards, the theme (System, Light,
-  Dark), Always on top (In the small list, the default; Always; Off, via
-  `GLFW_FLOATING`), global refresh, graph view and alert (each with a Custom…
-  number box), smart quiet, alerts and Reload data.
+- Settings (slider icon) is a pane like the card's ☰: the theme as an icon and
+  three icon buttons (System, Light, Dark), drop-down lists for the order,
+  Always on top (In the small list, the default; Always; Off, via
+  `GLFW_FLOATING`), refresh, graph view and alert (each with Custom…), and
+  checkboxes for Hide unavailable cards, smart quiet and the alerts, then
+  Reload data.
+- The small list's window takes the list's height (and grows while Settings
+  is open); the list and the full cards each keep their own window size. A
+  row's hover card opens in its own borderless window beside the list (a
+  second GLFW window with an ImGui context of its own, sharing the fonts), one
+  at a time, without the console line: the row's logo opens the console.
+- The title mark animates on hover like the mark on threadbull.com
+  (`src/core/logo.cpp`).
   System follows the Windows app theme (`AppsUseLightTheme`, checked every
   2 s) and means Dark on macOS and Linux. Light mode mirrors each Tailwind
   shade (50 and 950, 100 and 900, and so on), like the web page and egui.
@@ -65,8 +74,9 @@ README's feature list and scope limits apply here too.
 --print-data-dir`; in a checkout, `<repo>/data/`), written atomically. Same
 fields as egui's `native-egui-ui.json`: `custom_order`, `sort_mode`,
 `layout` (`list` or `cards`), `theme` (`system`, `light` or `dark`),
-`hide_unavailable` and `on_top` (`list`, `always` or `off`). Unknown values
-fall back to `list`, `system` and `list`.
+`hide_unavailable`, `on_top` (`list`, `always` or `off`) and the window sizes
+`list_width`, `cards_width` and `cards_height` (points). Unknown values fall
+back to `list`, `system` and `list`.
 
 ## Build and test
 

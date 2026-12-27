@@ -31,6 +31,8 @@ public:
     void toggle_layout();
     void set_theme(std::string theme);
     void set_on_top(std::string on_top);
+    // Remember the window sizes (points); saved when they change.
+    void set_window_sizes(float list_width, float cards_width, float cards_height);
     void set_hide_unavailable(bool hide);
     // Drop `source` card onto `target`: switches to the custom order.
     void move_card(const std::string& source, const std::string& target);
