@@ -241,7 +241,7 @@ function creditExpiry(iso: string | undefined): {
 /** Banked usage-limit resets (ChatGPT) with their expiry dates. */
 function ResetCredits({ credits }: { credits: UsageResetCredit[] }) {
   return (
-    <div className="mt-3 pt-3 border-t border-surface-700/50">
+    <div className="mt-2 pt-2 border-t border-surface-700/50">
       <div className="flex items-center justify-between gap-2">
         <span className={LABEL_CLS}>
           Usage limit resets
@@ -443,7 +443,7 @@ function PercentBody({
         detail={status ? `${status.label.toLowerCase()} · ${detail ?? ''}` : detail}
         bar={status?.bar}
       />
-      <div className={`flex items-baseline justify-between text-[11px] ${compact ? 'mt-1' : 'mt-1.5'}`}>
+      <div className={`flex items-baseline justify-between text-[11px] ${compact ? 'mt-0.5' : 'mt-1'}`}>
         <span className="text-zinc-300">
           <span className={compact ? 'stat-num text-xl leading-none text-zinc-100' : 'stat-num text-zinc-100'}>
             {bucket.capacity.used_pct.toFixed(1)}
@@ -495,7 +495,7 @@ function WindowRow({
   // its bar color (and in the hover text), and its age only when it is stale.
   return (
     <div
-      className="py-2.5 border-t border-surface-700/50 first:border-t-0 first:pt-0"
+      className="py-1.5 border-t border-surface-700/50 first:border-t-0 first:pt-0"
       title={`${label} — ${status.label.toLowerCase()} — ${detail}`}
     >
       {(!hideLabel || isNext) && (
@@ -514,7 +514,7 @@ function WindowRow({
         </div>
       )}
 
-      <div className={hideLabel && !isNext ? '' : 'mt-2'}>
+      <div className={hideLabel && !isNext ? '' : 'mt-1'}>
         {isUnavailable ? (
           <p className="text-[11px] text-zinc-500 italic">
             {unavailableReason(bucket)}
@@ -568,7 +568,7 @@ function MeteredLine({ spec, bucket, compact }: { spec: CardLike; bucket: Normal
   return (
     <div
       className={`flex items-center gap-2 border-t border-surface-700/50 first:border-t-0 first:pt-0 ${
-        compact ? 'flex-wrap gap-x-2 py-2' : 'py-2.5'
+        compact ? 'flex-wrap gap-x-2 py-1' : 'py-1.5'
       }`}
       title={`${label} — ${describeWindow(spec, bucket)}`}
     >
@@ -617,7 +617,7 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
   if (models.usage.length === 0 && !models.monthly) return null;
 
   return (
-    <div className="mt-3 pt-3 border-t border-surface-700/50">
+    <div className="mt-2 pt-2 border-t border-surface-700/50">
       <div className="flex items-center justify-between gap-2">
         <span className={LABEL_CLS}>Token usage</span>
         <span className="text-[10px] text-zinc-600">
@@ -627,7 +627,7 @@ function UsageTable({ models, compact }: { models: ProviderModels; compact?: boo
       </div>
 
       {models.usage.length === 0 ? null : (
-        <table className={`mt-2 w-full text-[11px] ${compact ? 'table-fixed' : ''}`}>
+        <table className={`mt-1 w-full text-[11px] ${compact ? 'table-fixed' : ''}`}>
           <thead>
             <tr className={LABEL_CLS}>
               <th className="text-left font-normal">model</th>
@@ -907,7 +907,7 @@ export function ProviderCard({
             }
           : undefined
       }
-      className={`card relative overflow-hidden flex flex-col ${compact ? '!p-3' : ''} ${cardTop} ${accentBar} ${dragState} ${
+      className={`card relative overflow-hidden flex flex-col ${compact ? '!p-3' : '!py-3'} ${cardTop} ${accentBar} ${dragState} ${
         drag ? 'cursor-grab active:cursor-grabbing' : ''
       } before:content-[''] transition-[box-shadow,opacity]`}
     >
@@ -943,7 +943,7 @@ export function ProviderCard({
       </header>
 
       {leadStatus && (
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="mt-1 flex items-center gap-2">
           <StatusChip status={leadStatus} />
           {staleAge && (
             <span className="text-[10px] text-amber-300" title="The newest reading on this card is this old">
@@ -965,7 +965,7 @@ export function ProviderCard({
       {renewal && <RenewalLine renewal={renewal} />}
 
       <div
-        className={`mt-3 overflow-y-auto overscroll-contain pr-1 ${compact ? 'max-h-96' : 'max-h-80'}`}
+        className={`mt-2 overflow-y-auto overscroll-contain pr-1 ${compact ? 'max-h-96' : 'max-h-80'}`}
         data-no-drag
       >
         {buckets.length === 0 ? (

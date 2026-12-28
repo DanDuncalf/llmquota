@@ -289,8 +289,8 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "e0f47b6e0742ab2faedecba17cec3f7e40fb899b004ba83f9d129e525cb93a91",
-      "len": 26494
+      "blob": "de664a3f276e6aa3d801a7265ec5d55f7a4f322bdac5a773c748503612ebcbed",
+      "len": 27641
     }
   },
   {
@@ -447,8 +447,8 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "cd6fbe4bb1a6262767d5202715400bca5778e30f18a9e134adbc7cd18707a78b",
-      "len": 71831
+      "blob": "d45e00aee234e624b9bdb8e5bc8c791b1192d31d407817070cd730f354af12e0",
+      "len": 72978
     }
   },
   {
@@ -717,7 +717,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -739,7 +739,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -850,7 +850,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -872,7 +872,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -894,7 +894,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -916,7 +916,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -938,7 +938,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -1078,7 +1078,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -1100,7 +1100,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -1122,14 +1122,14 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
     "id": "GET <built css>",
     "request": {
       "method": "GET",
-      "path": "/assets/index-CWx8Njyy.css",
+      "path": "/assets/index-DdFZCZ8E.css",
       "headers": {
         "Host": "127.0.0.1:{port}"
       },
@@ -1140,19 +1140,19 @@
     "headers": {
       "Accept-Ranges": "bytes",
       "Cache-Control": "public, max-age=31536000, immutable",
-      "ETag": "W/\"ad59-1a2949c4900\"",
+      "ETag": "W/\"af11-1a2949c4900\"",
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "sha256": "5023da2cb2e1545a94514b70102875d86f2709de88ad54f9490aae31fae555c7",
-      "len": 44377
+      "sha256": "fd79470825e91f37770fd02ac0b83d6e586515751d81f24646868e1b88f62d7c",
+      "len": 44817
     }
   },
   {
     "id": "GET <built js>",
     "request": {
       "method": "GET",
-      "path": "/assets/index-DJITBv3K.js",
+      "path": "/assets/index-5-FA5pkh.js",
       "headers": {
         "Host": "127.0.0.1:{port}"
       },
@@ -1163,12 +1163,12 @@
     "headers": {
       "Accept-Ranges": "bytes",
       "Cache-Control": "public, max-age=31536000, immutable",
-      "ETag": "W/\"40d1f-1a2949c4900\"",
+      "ETag": "W/\"410ea-1a2949c4900\"",
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "sha256": "40bed4c48a6d3ad40db087792ba6fa84bf5145c3a1db95b2a9b50c8f3a23470f",
-      "len": 265503
+      "sha256": "cc4b09a778f1a790830c48b4b142f2405c99111a64781dddfc175ab19c85f840",
+      "len": 266474
     }
   },
   {
@@ -1190,7 +1190,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -1309,7 +1309,7 @@
     "id": "revalidate <built css>",
     "request": {
       "method": "GET",
-      "path": "/assets/index-CWx8Njyy.css",
+      "path": "/assets/index-DdFZCZ8E.css",
       "headers": {
         "Host": "127.0.0.1:{port}"
       },
@@ -1320,19 +1320,19 @@
     "headers": {
       "Accept-Ranges": "bytes",
       "Cache-Control": "public, max-age=31536000, immutable",
-      "ETag": "W/\"ad59-1a2949c4900\"",
+      "ETag": "W/\"af11-1a2949c4900\"",
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "sha256": "5023da2cb2e1545a94514b70102875d86f2709de88ad54f9490aae31fae555c7",
-      "len": 44377
+      "sha256": "fd79470825e91f37770fd02ac0b83d6e586515751d81f24646868e1b88f62d7c",
+      "len": 44817
     }
   },
   {
     "id": "revalidate <built css> (If-None-Match)",
     "request": {
       "method": "GET",
-      "path": "/assets/index-CWx8Njyy.css",
+      "path": "/assets/index-DdFZCZ8E.css",
       "headers": {
         "Host": "127.0.0.1:{port}",
         "If-None-Match": "<ETag of the first reply>"
@@ -1344,7 +1344,7 @@
     "headers": {
       "Accept-Ranges": "bytes",
       "Cache-Control": "public, max-age=31536000, immutable",
-      "ETag": "W/\"ad59-1a2949c4900\"",
+      "ETag": "W/\"af11-1a2949c4900\"",
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
@@ -1355,7 +1355,7 @@
     "id": "HEAD <built css>",
     "request": {
       "method": "HEAD",
-      "path": "/assets/index-CWx8Njyy.css",
+      "path": "/assets/index-DdFZCZ8E.css",
       "headers": {
         "Host": "127.0.0.1:{port}"
       },
@@ -1366,7 +1366,7 @@
     "headers": {
       "Accept-Ranges": "bytes",
       "Cache-Control": "public, max-age=31536000, immutable",
-      "ETag": "W/\"ad59-1a2949c4900\"",
+      "ETag": "W/\"af11-1a2949c4900\"",
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
@@ -1578,7 +1578,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -1639,7 +1639,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {
@@ -1700,7 +1700,7 @@
       "Last-Modified": "Sun, 20 Dec 2026 18:00:00 GMT"
     },
     "body": {
-      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-DJITBv3K.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-CWx8Njyy.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
+      "text": "<!doctype html>\n<html lang=\"en\" class=\"dark\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"dark light\" />\n    <meta name=\"theme-color\" content=\"#0E1013\" />\n    <link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\" />\n    <link rel=\"icon\" href=\"/favicon.ico\" sizes=\"any\" />\n    <link rel=\"apple-touch-icon\" href=\"/favicon-64x64.png\" />\n    <title>LLMQuota</title>\n    <script type=\"module\" crossorigin src=\"/assets/index-5-FA5pkh.js\"></script>\n    <link rel=\"stylesheet\" crossorigin href=\"/assets/index-DdFZCZ8E.css\">\n  </head>\n  <body class=\"bg-surface-950 text-zinc-100 antialiased\">\n    <div id=\"root\"></div>\n  </body>\n</html>"
     }
   },
   {

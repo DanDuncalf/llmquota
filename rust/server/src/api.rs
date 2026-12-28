@@ -103,13 +103,28 @@ impl App {
     pub(crate) fn cards(&self, h: &HeaderMap) -> Resp {
         let reg = self.registry();
         let body = json!({
-            "cards": reg.cards_json(),
+            "cards": cards_with_data(&reg),
             "errors": reg.errors_json(),
             "dirs": reg.dirs_json(),
             "writable_dir": reg.dirs.last().map(|d| cards::path_str(d)),
         });
         express::json(h, 200, json::stringify(&body))
     }
+}
+
+/// The cards, each with `data_method`: how its scraper gets the numbers
+/// ("API key", "Claude Code sign-in", ...), or null for a template card.
+fn cards_with_data(reg: &llmquota_core::cards::Registry) -> serde_json::Value {
+    let mut cards = reg.cards_json();
+    if let Some(list) = cards.as_array_mut() {
+        for c in list {
+            let method = c["id"].as_str().and_then(llmquota_scrapers::providers::data_method);
+            if let Some(o) = c.as_object_mut() {
+                o.insert("data_method".into(), method.map_or(serde_json::Value::Null, |m| serde_json::Value::String(m.into())));
+            }
+        }
+    }
+    cards
 }
 
 /// `qs`-style query values for one key (percent-decoded, `+` as space).
@@ -186,7 +201,7 @@ impl App {
         }
         json!({
             "state": out_state,
-            "cards": reg.cards_json(),
+            "cards": cards_with_data(&reg),
             "card_errors": reg.errors_json(),
             "pulse_settings": self.pulse_settings_view(Some(st)),
             "alerts": alerts,

@@ -61,3 +61,41 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
         _ => return None,
     })
 }
+
+/// How the scraper for card `id` gets its numbers, in a few words for the
+/// Cards table's Data column; None when no scraper exists (a template card).
+pub fn data_method(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "anthropic" => "Claude Code sign-in",
+        "openai" => "Codex sign-in",
+        "gemini" => "Antigravity sign-in",
+        "moonshot" => "Kimi sign-in or API key",
+        "github-copilot" => "GitHub CLI sign-in",
+        "cursor" => "Cursor app sign-in",
+        "windsurf" => "Windsurf app sign-in",
+        "kiro" => "Kiro sign-in",
+        "trae" => "Trae app sign-in",
+        "xai" => "Grok sign-in",
+        "gemini-app" | "perplexity" => "Browser cookie",
+        "llama-cpp" => "Local server",
+        "deepinfra" | "deepseek" | "minimax" | "qwen" | "openrouter" | "zai" | "novita" | "hyperbolic" | "together"
+        | "fireworks" | "huggingface" | "opencode-zen" | "vercel-ai" | "ollama-cloud" => "API key",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod data_method_tests {
+    #[test]
+    fn every_scraper_has_a_data_method() {
+        let ids = include_str!("mod.rs");
+        let start = ids.find("Some(match id {").unwrap();
+        let end = ids[start..].find("_ => return None").unwrap() + start;
+        for line in ids[start..end].lines() {
+            if let Some(id) = line.trim().strip_prefix('"').and_then(|l| l.split('"').next()) {
+                assert!(super::data_method(id).is_some(), "{id} has a scraper but no data method");
+            }
+        }
+        assert_eq!(super::data_method("bedrock"), None);
+    }
+}

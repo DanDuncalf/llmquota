@@ -16,6 +16,7 @@ import type { ApiError, CardLoadError, LoadedCard } from '../lib/api.js';
 import { deleteCard, saveCard } from '../lib/api.js';
 import { plural } from '../lib/meta.js';
 import { isFullyUnavailable } from '../../lib/recommend.js';
+import { unavailableReason } from '../../lib/status.js';
 import { CardEditor } from './CardEditor.js';
 import { ProviderChip } from './ProviderChip.js';
 
@@ -23,6 +24,16 @@ type Editing = { isNew: boolean; card?: LoadedCard; presetId?: string } | null;
 
 const messageOf = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
+
+/** "2m ago" for a time in ms. */
+function ago(ms: number): string {
+  const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const h = Math.floor(min / 60);
+  return h < 48 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
+}
 
 export function CardList({
   cards,
@@ -220,12 +231,11 @@ export function CardList({
       )}
 
       <div className="mt-4 card !p-0 overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_6rem_minmax(0,1fr)_8rem] gap-3 px-4 py-2 text-[10px] uppercase tracking-wider text-zinc-500 border-b border-surface-700/60">
+        <div className="hidden sm:grid grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,2fr)_5.5rem_9rem] gap-3 px-4 py-2 text-[10px] uppercase tracking-wider text-zinc-500 border-b border-surface-700/60">
           <span>card</span>
           <span>id</span>
-          <span className="text-right">windows</span>
-          <span>source</span>
-          <span>state</span>
+          <span>data</span>
+          <span>updated</span>
           <span className="text-right">actions</span>
         </div>
 
@@ -245,23 +255,40 @@ export function CardList({
           const buckets = bucketsByProvider.get(card.id) ?? [];
           const measured = buckets.length > 0;
           const unavailable = isFullyUnavailable(buckets);
-          const state = !card.shown
-            ? measured
-              ? `template · ${plural(buckets.length, 'window')}`
-              : 'template (off)'
-            : !measured
-            ? 'waiting for data'
-            : unavailable
-              ? 'unavailable'
-              : `${plural(buckets.length, 'window')}`;
+          // Data: how the numbers arrive, then what's missing when nothing does.
+          const method = card.data_method ?? 'No scraper';
+          const problem = !card.shown
+            ? 'hidden'
+            : !card.data_method
+              ? null
+              : !measured
+                ? 'waiting for data'
+                : unavailable
+                  ? (buckets[0] ? unavailableReason(buckets[0]) : 'unavailable')
+                  : null;
+          const newest = buckets
+            .filter((b) => !b.unavailable)
+            .reduce<number | null>((t, b) => {
+              const ms = Date.parse(b.last_updated);
+              return Number.isFinite(ms) && (t === null || ms > t) ? ms : t;
+            }, null);
+          const updated = newest === null ? '—' : ago(newest);
 
           return (
             <div
               key={card.id}
-              className="grid grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_5rem_6rem_minmax(0,1fr)_8rem] gap-x-3 gap-y-1 px-4 py-2.5 border-b border-surface-700/40 last:border-b-0 items-center hover:bg-surface-800/40 transition-colors"
+              className="grid grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,2fr)_5.5rem_9rem] gap-x-3 gap-y-1 px-4 py-2.5 border-b border-surface-700/40 last:border-b-0 items-center hover:bg-surface-800/40 transition-colors"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <ProviderChip spec={card} className="!px-1.5 !py-0 text-[10px] shrink-0" plain />
+                {card.source === 'user' && (
+                  <span
+                    className="shrink-0 rounded border border-amber-400/40 px-1 text-[9px] uppercase tracking-wider text-amber-300/90"
+                    title={`Your own copy: ${card.source_path}`}
+                  >
+                    edited
+                  </span>
+                )}
                 {card.company && (
                   <span className="text-[11px] text-zinc-500 truncate">{card.company}</span>
                 )}
@@ -269,30 +296,16 @@ export function CardList({
               <span className="font-mono text-[11px] text-zinc-400 truncate" title={card.source_path}>
                 {card.id}
               </span>
-              <span className="text-[11px] text-zinc-400 text-right tabular-nums">
-                {card.windows.length === 0 ? 'dynamic' : card.windows.length}
+              <span className="min-w-0 text-[11px]" title={problem ? `${method}: ${problem}` : method}>
+                <span className={card.data_method ? 'text-zinc-300' : 'text-zinc-500'}>{method}</span>
+                {problem && (
+                  <span className={`block truncate ${problem === 'hidden' ? 'text-zinc-500' : 'text-amber-300/90'}`}>
+                    {problem}
+                  </span>
+                )}
               </span>
-              <span className="text-[10px] uppercase tracking-wider">
-                <span
-                  className={
-                    card.source === 'shipped'
-                      ? 'text-sky-300/80'
-                      : 'text-amber-300/80'
-                  }
-                >
-                  {card.source}
-                </span>
-              </span>
-              <span
-                className={`text-[11px] truncate ${
-                  !measured
-                    ? 'text-zinc-500 italic'
-                    : unavailable
-                      ? 'text-zinc-500'
-                      : 'text-emerald-300/90'
-                }`}
-              >
-                {state}
+              <span className="text-[11px] text-zinc-400 tabular-nums" title={newest === null ? 'No data yet' : new Date(newest).toLocaleString()}>
+                {updated}
               </span>
               <span className="flex items-center justify-end gap-2">
                 {canWrite && (

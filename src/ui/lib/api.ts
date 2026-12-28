@@ -19,6 +19,8 @@ import { getSessionToken } from './session.js';
 export interface LoadedCard extends CardSpec {
   source: 'shipped' | 'user';
   source_path: string;
+  /** How its scraper gets the numbers ("API key", "Claude Code sign-in"); null for a template. */
+  data_method?: string | null;
 }
 
 export interface CardLoadError {

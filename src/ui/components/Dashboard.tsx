@@ -291,7 +291,7 @@ export function Dashboard() {
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     if (!notice) return;
-    const id = window.setTimeout(() => setNotice(null), 15_000);
+    const id = window.setTimeout(() => setNotice(null), 5_000);
     return () => window.clearTimeout(id);
   }, [notice]);
 
@@ -384,9 +384,9 @@ export function Dashboard() {
     async (provider: string) => {
       const res = await withMenuBusy(provider, () => refreshCard(provider));
       if (res?.message) setNotice(res.message);
-      else if (res) setNotice(null);
+      else if (res) setNotice(`Refreshed ${specs.get(provider)?.label ?? provider}`);
     },
-    [withMenuBusy],
+    [withMenuBusy, specs],
   );
 
   const handleCardRateChange = useCallback(
@@ -835,32 +835,45 @@ export function Dashboard() {
         <PortDialog access={access} onClose={() => setPortOpen(false)} />
       )}
 
+      {/* Status at the bottom of the window: notes fade, errors stay until dismissed. */}
+      {(state.error || notice) && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-1.5 px-3 pb-3">
+          {state.error && (
+            <div className="pointer-events-auto card !p-2.5 w-full max-w-xl border-red-500/40 bg-red-500/10 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-red-300">Couldn't reach the llmquota server</p>
+                <p className="mt-0.5 text-xs text-red-200/80 break-words">{state.error}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setState((s) => ({ ...s, error: null }))}
+                aria-label="Dismiss error"
+                className="shrink-0 text-xs text-red-300 hover:text-red-100 transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          {notice && (
+            <div className="pointer-events-auto card !p-2.5 w-full max-w-xl border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-3">
+              <p className="text-xs text-amber-100">{notice}</p>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                aria-label="Dismiss notice"
+                className="shrink-0 text-xs text-amber-300 hover:text-amber-100 transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {remoteOpen && access && access.local && (
         <Dialog title="Remote access" onClose={() => setRemoteOpen(false)}>
           <RemoteAccessSection access={access} onChange={setAccess} />
         </Dialog>
-      )}
-
-      {state.error && (
-        <div className="mt-2 card !p-3 border-red-500/40 bg-red-500/10">
-          <h2 className="text-sm font-semibold text-red-300">Couldn't reach /api/quota-state</h2>
-          <p className="mt-1 text-xs text-red-200/80">{state.error}</p>
-          <p className="mt-1 text-xs text-zinc-400">Is the llmquota daemon running?</p>
-        </div>
-      )}
-
-      {notice && (
-        <div className="mt-2 card !p-3 border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-3">
-          <p className="text-xs text-amber-100">{notice}</p>
-          <button
-            type="button"
-            onClick={() => setNotice(null)}
-            aria-label="Dismiss notice"
-            className="shrink-0 text-xs text-amber-300 hover:text-amber-100 transition-colors"
-          >
-            Dismiss
-          </button>
-        </div>
       )}
 
       {view === 'cards' ? (
