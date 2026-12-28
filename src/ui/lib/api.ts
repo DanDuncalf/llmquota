@@ -153,6 +153,23 @@ export async function deleteCard(id: string): Promise<{ ok: true; file?: string 
   return (await r.json()) as { ok: true; file?: string };
 }
 
+/**
+ * A card's logo, fetched by the server (`GET /api/cards/:id/logo`) so this
+ * page never calls a provider's site or a favicon service itself. Resolves
+ * to an object URL, or null when the server has none. One request per card.
+ */
+const logoCache = new Map<string, Promise<string | null>>();
+export function fetchCardLogo(id: string): Promise<string | null> {
+  let p = logoCache.get(id);
+  if (!p) {
+    p = apiFetch(`/api/cards/${encodeURIComponent(id)}/logo`)
+      .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : null))
+      .catch(() => null);
+    logoCache.set(id, p);
+  }
+  return p;
+}
+
 /** Re-scrape one card on the server and merge its buckets into state.json. */
 export async function refreshCard(
   id: string,

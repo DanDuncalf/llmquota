@@ -39,6 +39,7 @@ import { readingFreshness } from '../../lib/freshness.js';
 import { formatPulseRefresh } from '../../lib/pulse.js';
 import { isPlanRow, orderBuckets, visibleRows, windowFor, windowHours } from '../../lib/windows.js';
 import { bucketStatus, unavailableReason } from '../../lib/status.js';
+import { fetchCardLogo } from '../lib/api.js';
 import { cardKey } from '../lib/cardOrder.js';
 import { ProviderChip } from './ProviderChip.js';
 import {
@@ -146,60 +147,38 @@ function Caption({
   );
 }
 
-/**
- * Favicon candidates for the footer logo, in preference order: the provider's
- * own domain first, then the Google favicon service as a last resort (some
- * sites, e.g. chatgpt.com, only publish their icon at a hashed CDN path).
- * A failed candidate simply advances to the next one.
- */
-function faviconCandidates(spec: CardLike, href?: string): string[] {
-  // Prefer the company site (the logo sits next to the company name and links
-  // there); consoles live on product domains like claude.ai / chatgpt.com.
-  const target = href ?? spec.website ?? spec.url;
-  if (!target) return [];
-  try {
-    const { origin, host } = new URL(target);
-    return [
-      `${origin}/favicon.ico`,
-      `${origin}/favicon.svg`,
-      `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(host)}`,
-    ];
-  } catch {
-    return [];
-  }
-}
-
 /** Small provider mark: the card footer's logo and the compact list's row icon. */
 export function ProviderLogo({
   spec,
-  href,
   className = 'h-3.5 w-3.5 opacity-80',
   fallback = null,
 }: {
   spec: CardLike;
+  /** Unused: the server picks the site (the card's website, else its url). */
   href?: string;
   className?: string;
-  /** Shown when the card has no site or every favicon candidate failed. */
+  /** Shown when the card has no site or the server found no logo. */
   fallback?: ReactNode;
 }) {
-  const sources = useMemo(
-    () => faviconCandidates(spec, href),
-    [href, spec.website, spec.url, spec.id],
-  );
-  const [index, setIndex] = useState(0);
-  useEffect(() => setIndex(0), [sources]);
-  const src = sources[index];
+  // The server fetches the logo: this page talks to llmquota only.
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setSrc(null);
+    void fetchCardLogo(spec.id).then((url) => {
+      if (live) setSrc(url);
+    });
+    return () => {
+      live = false;
+    };
+  }, [spec.id]);
   if (!src) return <>{fallback}</>;
   return (
     <img
-      key={src}
       src={src}
       alt=""
       aria-hidden="true"
-      loading="lazy"
       decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setIndex((i) => i + 1)}
       className={`shrink-0 rounded-[3px] object-contain ${className}`}
     />
   );
