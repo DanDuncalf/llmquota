@@ -17,6 +17,7 @@ jiff = "0.2"
 llmquota-scrapers = { path = "../scrapers" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "process"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 

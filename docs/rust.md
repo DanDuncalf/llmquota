@@ -33,6 +33,17 @@ The binaries are not signed yet:
   without it the tray opens the browser). On GNOME the tray icon needs the
   AppIndicator extension.
 
+## Who talks to providers
+
+Only llmquotad. It holds the provider sign-ins and keys, runs every scraper and
+fetches card logos (`GET /api/cards/:id/logo`). The web page, egui, the C++
+client and the CLI talk to one llmquota server and nothing else: no provider
+API, no provider site, no favicon service. A client opened on a remote server
+never starts or polls the daemon on its own computer. The CLI scrapes by itself
+only when no daemon answers (see [agent.md](agent.md)). An error such as
+"This operation was aborted" on a card is the server's scraper timing out
+(`SCRAPE_HTTP_TIMEOUT_MS`, default 15 s); its log is `<data>/llmquotad.log`.
+
 ## Where files live
 
 | | Location |

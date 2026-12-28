@@ -2356,6 +2356,7 @@ dependencies = [
 name = "llmquota-cli"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "jiff",
  "llmquota-core",
  "llmquota-platform",

@@ -103,8 +103,12 @@ windows with ≥10% free. The sort order never changes `recommended_next`.
 
 ## Data freshness and failure behavior
 
-`<data>/state.json` belongs to the daemon. When the agent CLI needs
-fresher data it runs a one-shot scrape (`llmquota scrape --once`, the same
+`<data>/state.json` belongs to the daemon. When the daemon is running, it does
+all the scraping: a refresh asks it to re-scrape each card that has data
+(`POST /api/cards/:id/refresh`, the same call the clients make, with the write
+token from `/api/session`) and reads `/api/quota-state` again, so the CLI never
+calls a provider itself. Only with no daemon answering does the CLI scrape on
+this computer: it runs a one-shot scrape (`llmquota scrape --once`, the same
 binary) that writes **`<data>/agent-state.json`** (`SCRAPE_OUT`) and reads that
 file back — so an agent running without provider
 credentials can never overwrite the dashboard's snapshot. Any other out-of-band
@@ -114,11 +118,12 @@ Resolution order on every call:
 
 1. `GET http://127.0.0.1:8787/api/quota-state` (dashboard running)
 2. `<data>/state.json` (dashboard stopped — still works, but ages)
-3. one-shot `llmquota scrape --once` when stale and refresh is allowed
+3. when stale and refresh is allowed: the daemon's per-card refresh if the
+   API answered, otherwise a one-shot `llmquota scrape --once`
 
-The agent layer is GET-only against the API, so it is unaffected by the API's
-write token (`<data>/api-token`); its freshness refresh is a local one-shot
-scrape, never an API mutation.
+Reads are GET-only. A refresh through the daemon is the only API write the
+agent layer makes, and the daemon's limits apply (30 refreshes a minute, one
+per card every 10 s).
 
 If a scrape fails, the CLI still returns the last snapshot and appends a
 `refresh failed: …` warning. A missing/unreadable state file returns `ok: false`
@@ -129,7 +134,8 @@ with a hint.
 - **Never re-derive quota numbers.** Reshape `state.json` (or the API copy)
   only; anything computed in `query.rs` / `core/src/agent.rs` must already exist
   in the snapshot.
-- **Never write the daemon's `state.json`.** The refresh spawns
+- **Never call a provider while the daemon runs.** Ask it to refresh instead.
+- **Never write the daemon's `state.json`.** The no-daemon refresh spawns
   `llmquota scrape --once` with `SCRAPE_OUT=<data>/agent-state.json` and reads
   its own snapshot back. `--out=PATH` / `SCRAPE_OUT` is the supported escape
   hatch for every out-of-band scrape — including `--mock` (whose drift state is

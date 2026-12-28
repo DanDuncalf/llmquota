@@ -199,6 +199,63 @@ async fn refresh(cfg: &Config) -> Result<Value, String> {
     read_state_file(out)
 }
 
+/// With the daemon running, it does the scraping: ask it to refresh each
+/// card (`POST /api/cards/:id/refresh`, the same call the clients make), then
+/// read its state again. This process never calls a provider itself.
+async fn refresh_via_daemon(cfg: &Config, state: &Value) -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_millis(cfg.refresh_timeout_ms.max(1_000.0) as u64))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let get = |path: &str| {
+        let req = client.get(format!("{}{path}", cfg.api_base)).send();
+        async move {
+            let text = req.await.map_err(|e| e.to_string())?.text().await.map_err(|e| e.to_string())?;
+            llmquota_core::jsparse::parse(&text).map_err(|e| e.to_string())
+        }
+    };
+    let token = get("/api/session").await?["token"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or("the llmquota server gave no session token")?;
+    // The cards that have data: the server's limiter allows 30 refreshes a
+    // minute, and a card with no sign-in has nothing to refresh.
+    let mut ids: Vec<String> = Vec::new();
+    for b in state["buckets"].as_array().into_iter().flatten() {
+        if let Some(p) = b["provider"].as_str() {
+            if !ids.iter().any(|i| i == p) {
+                ids.push(p.to_string());
+            }
+        }
+    }
+    let calls = ids.iter().map(|id| {
+        client
+            .post(format!("{}/api/cards/{}/refresh", cfg.api_base, id))
+            .bearer_auth(&token)
+            .send()
+    });
+    let mut failed = Vec::new();
+    for (id, r) in ids.iter().zip(futures_util::future::join_all(calls).await) {
+        match r {
+            Ok(res) if res.status().is_success() => {}
+            Ok(res) => {
+                let code = res.status().as_u16();
+                let text = res.text().await.unwrap_or_default();
+                let why = llmquota_core::jsparse::parse(&text).ok().and_then(|v| v["errors"][0].as_str().map(str::to_string));
+                failed.push(format!("{id}: {}", why.unwrap_or_else(|| format!("HTTP {code}"))));
+            }
+            Err(e) => failed.push(format!("{id}: {e}")),
+        }
+    }
+    let (state, _) = read_state(cfg).await?;
+    // Every card failed: say why for the first (they usually share a cause).
+    if !ids.is_empty() && failed.len() == ids.len() {
+        return Err(format!("the llmquota server could not refresh: {}", failed[0]));
+    }
+    Ok(state)
+}
+
 async fn load_state(cfg: &Config, want: Option<bool>) -> Result<Loaded, String> {
     let (state, source) = read_state(cfg).await?;
     let age = agent::state_age_seconds(&state, clock::now_ms());
@@ -206,6 +263,14 @@ async fn load_state(cfg: &Config, want: Option<bool>) -> Result<Loaded, String> 
     if !should {
         return Ok(Loaded { state, source, refreshed: false, refresh_error: None });
     }
+    if source == "api" {
+        return match refresh_via_daemon(cfg, &state).await {
+            Ok(fresh) => Ok(Loaded { state: fresh, source, refreshed: true, refresh_error: None }),
+            Err(e) => Ok(Loaded { state, source, refreshed: false, refresh_error: Some(e) }),
+        };
+    }
+    // No daemon answered: this computer holds the provider sign-ins, so the
+    // CLI scrapes here as its own one-shot server.
     match refresh(cfg).await {
         Ok(fresh) => Ok(Loaded { state: fresh, source: "file", refreshed: true, refresh_error: None }),
         Err(e) => Ok(Loaded { state, source, refreshed: false, refresh_error: Some(e) }),
