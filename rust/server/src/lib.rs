@@ -50,6 +50,9 @@ impl Config {
     }
 }
 
+/// The response header with the server's version (`0.14.3`).
+pub const VERSION_HEADER: &str = "x-llmquota-version";
+
 pub struct App {
     pub cfg: Config,
     allowed_hosts: Vec<String>,
@@ -104,7 +107,15 @@ impl App {
         self.handle_from(who, method, url, headers, body).await
     }
 
+    /// Every response says which llmquotad sent it, so a client can warn
+    /// when its own version differs.
     pub async fn handle_from(&self, who: access::Who, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
+        let mut resp = self.handle_inner(who, method, url, headers, body).await;
+        resp.headers_mut().insert(VERSION_HEADER, hyper::header::HeaderValue::from_static(llmquota_core::text::APP_VERSION));
+        resp
+    }
+
+    async fn handle_inner(&self, who: access::Who, method: &str, url: &str, headers: &HeaderMap, body: &[u8]) -> Resp {
         // Node's HTTP parser rejects an HTTP/1.1 request without Host.
         let Some(host) = headers.get("host") else {
             return express::response(400, &[], Bytes::new());

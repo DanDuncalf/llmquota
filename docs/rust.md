@@ -33,6 +33,14 @@ The binaries are not signed yet:
   without it the tray opens the browser). On GNOME the tray icon needs the
   AppIndicator extension.
 
+## Versions
+
+Every response from llmquotad carries `x-llmquota-version` (for example
+`0.14.3`). Each client shows its own version beside "LLMQuota" in the title bar.
+When the server's differs, it adds "server version v… ⚠" in amber, and the
+tooltip says which side is which. A server too old to send the header gets no
+warning.
+
 ## Who talks to providers
 
 Only llmquotad. It holds the provider sign-ins and keys, runs every scraper and
