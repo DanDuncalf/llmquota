@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -16,6 +17,7 @@
 
 #include "core/client.hpp"
 #include "core/controller.hpp"
+#include "core/logos.hpp"
 #include "core/notify.hpp"
 #include "core/prefs.hpp"
 #include "core/service.hpp"
@@ -23,6 +25,7 @@
 #include "ui/fonts.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets.hpp"
+#include "window_icon_png.hpp"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -165,6 +168,23 @@ int fail(const std::string& message) {
 
 }  // namespace
 
+// The window's icon on its title bar and taskbar: the C++ logo (see
+// assets/README.md), so this app is easy to tell from the Rust one. macOS
+// takes icons from the app bundle instead.
+static void set_window_icon(GLFWwindow* window) {
+#if !defined(__APPLE__)
+    std::vector<lq::Logo> logos;
+    for (std::string_view png : {std::string_view(reinterpret_cast<const char*>(kCppIcon32), sizeof kCppIcon32),
+                                 std::string_view(reinterpret_cast<const char*>(kCppIcon128), sizeof kCppIcon128)})
+        if (auto logo = lq::decode_png(png)) logos.push_back(std::move(*logo));
+    std::vector<GLFWimage> images;
+    for (lq::Logo& l : logos) images.push_back(GLFWimage{l.width, l.height, l.rgba.data()});
+    if (!images.empty()) glfwSetWindowIcon(window, static_cast<int>(images.size()), images.data());
+#else
+    (void)window;
+#endif
+}
+
 int main(int argc, char** argv) {
     const Args args = parse_args(argc, argv);
     lq::BaseUrlResult base = lq::validate_base_url(args.base);
@@ -215,6 +235,7 @@ int main(int argc, char** argv) {
         glfwTerminate();
         return fail("could not open a window (OpenGL 3 needed)");
     }
+    set_window_icon(window);
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
 

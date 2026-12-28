@@ -18,3 +18,14 @@ TEST_CASE("logos: a 1x1 PNG decodes to RGBA, anything else does not") {
     CHECK(logo->rgba == std::vector<std::uint8_t>{255, 0, 0, 255});
     CHECK_FALSE(decode_png("not a png at all"));
 }
+
+#include "window_icon_png.hpp"
+
+TEST_CASE("the window icons decode at their sizes") {
+    const auto small = lq::decode_png(std::string_view(reinterpret_cast<const char*>(kCppIcon32), sizeof kCppIcon32));
+    const auto large = lq::decode_png(std::string_view(reinterpret_cast<const char*>(kCppIcon128), sizeof kCppIcon128));
+    REQUIRE(small);
+    REQUIRE(large);
+    CHECK((small->width == 32 && small->height == 32));
+    CHECK((large->width == 128 && large->height == 128));
+}
