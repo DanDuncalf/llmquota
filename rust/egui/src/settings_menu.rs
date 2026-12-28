@@ -9,6 +9,22 @@ use llmquota_egui::pulse::{
 use serde_json::{json, Value};
 
 const ALERT_THRESHOLD_OPTIONS: [i64; 6] = [50, 75, 80, 90, 95, 99];
+/// The daemon's log files: how many to keep, and hours per file.
+const LOG_KEEP_OPTIONS: [i64; 4] = [1, 3, 7, 14];
+const LOG_KEEP_MIN: i64 = 1;
+const LOG_KEEP_MAX: i64 = 100;
+const LOG_HOURS_OPTIONS: [i64; 5] = [1, 6, 12, 24, 168];
+const LOG_HOURS_MIN: i64 = 1;
+const LOG_HOURS_MAX: i64 = 720;
+
+/// "1 hour", "24 hours", "7 days".
+pub fn format_log_hours(h: i64) -> String {
+    match h {
+        1 => "1 hour".into(),
+        h if h % 24 == 0 && h >= 48 => format!("{} days", h / 24),
+        h => format!("{h} hours"),
+    }
+}
 const MENU_WIDTH: f32 = 208.0;
 const PANE_WIDTH: f32 = 248.0;
 const MENU_MAX_HEIGHT: f32 = 520.0;
@@ -242,6 +258,21 @@ pub fn settings_menu(
             if pane_check(ui, "System notification", alerts.toast, busy,
                 "Show a system notification for each new alert, on every connected device.") {
                 cmd = Some(Command::PutSettings(json!({ "alerts": { "toast": !alerts.toast } })));
+            }
+
+            section_divider(ui, "LOGS");
+            let logs = &settings.logs;
+            if pane_check(ui, "Keep a log", logs.enabled, busy,
+                "Write what the server does to dated log files in its data folder.") {
+                cmd = Some(Command::PutSettings(json!({ "logs": { "enabled": !logs.enabled } })));
+            }
+            let keep_fmt = |v: i64| if v == 1 { "1 file".to_string() } else { format!("{v} files") };
+            if let Some(Some(v)) = choice_field(ui, &mut st, 3, "Keep", "", &LOG_KEEP_OPTIONS, &keep_fmt, Some(logs.keep), busy || !logs.enabled) {
+                cmd = Some(Command::PutSettings(json!({ "logs": { "keep": v } })));
+            }
+            let hours_fmt = |v: i64| format_log_hours(v);
+            if let Some(Some(v)) = choice_field(ui, &mut st, 4, "Each log", "", &LOG_HOURS_OPTIONS, &hours_fmt, Some(logs.hours), busy || !logs.enabled) {
+                cmd = Some(Command::PutSettings(json!({ "logs": { "hours": v } })));
             }
 
             section_divider(ui, "");
@@ -565,8 +596,8 @@ struct PaneState {
     /// The alias box's text (None until the pane first draws).
     alias: Option<String>,
     /// Custom boxes: shown, and their text.
-    custom_open: [bool; 3],
-    custom_text: [String; 3],
+    custom_open: [bool; 5],
+    custom_text: [String; 5],
     /// A custom box that was just opened and takes the keyboard.
     focus_custom: Option<usize>,
 }
@@ -580,10 +611,12 @@ struct CustomSpec {
     per_unit: i64,
 }
 
-const CUSTOM_SPECS: [CustomSpec; 3] = [
+const CUSTOM_SPECS: [CustomSpec; 5] = [
     CustomSpec { unit: "seconds", min: PULSE_REFRESH_MIN, max: PULSE_REFRESH_MAX, per_unit: 1 },
     CustomSpec { unit: "minutes", min: PULSE_VIEW_MIN / 60, max: PULSE_VIEW_MAX / 60, per_unit: 60 },
     CustomSpec { unit: "% used", min: 1, max: 100, per_unit: 1 },
+    CustomSpec { unit: "files", min: LOG_KEEP_MIN, max: LOG_KEEP_MAX, per_unit: 1 },
+    CustomSpec { unit: "hours", min: LOG_HOURS_MIN, max: LOG_HOURS_MAX, per_unit: 1 },
 ];
 
 /// The value a custom box holds, if it is a whole number within its limits.

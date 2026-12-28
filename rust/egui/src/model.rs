@@ -342,6 +342,23 @@ impl Default for AlertSettings {
     }
 }
 
+/// The daemon's log files (`logs` in the settings).
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LogSettings {
+    pub enabled: bool,
+    /// How many log files to keep (1 to 100).
+    pub keep: i64,
+    /// Hours per log file (1 to 720).
+    pub hours: i64,
+}
+
+impl Default for LogSettings {
+    fn default() -> Self {
+        Self { enabled: true, keep: 3, hours: 24 }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct PulseSettings {
@@ -353,6 +370,7 @@ pub struct PulseSettings {
     pub alerts: AlertSettings,
     /// Display names: card id -> account ("" for none) -> alias.
     pub account_aliases: HashMap<String, HashMap<String, String>>,
+    pub logs: LogSettings,
 }
 
 impl PulseSettings {
@@ -376,6 +394,7 @@ impl Default for PulseSettings {
             card_views: HashMap::new(),
             alerts: AlertSettings::default(),
             account_aliases: HashMap::new(),
+            logs: LogSettings::default(),
         }
     }
 }

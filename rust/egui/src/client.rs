@@ -623,7 +623,7 @@ fn run_loop(
                         .map(|t| now_ms().saturating_sub(t) > 45_000)
                         .unwrap_or(false);
                     if long_wait {
-                        format!("Service did not answer on {base_url} after 45s - check llmquotad.log in the data folder")
+                        format!("Service did not answer on {base_url} after 45s - check the newest llmquotad log in the data folder")
                     } else {
                         format!("Waiting for llmquota API on {base_url} ...")
                     }
