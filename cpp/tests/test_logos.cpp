@@ -18,12 +18,3 @@ TEST_CASE("logos: a 1x1 PNG decodes to RGBA, anything else does not") {
     CHECK(logo->rgba == std::vector<std::uint8_t>{255, 0, 0, 255});
     CHECK_FALSE(decode_png("not a png at all"));
 }
-
-#include "ui/cpp_logo_png.hpp"
-
-TEST_CASE("the title bar's C++ logo decodes") {
-    const auto logo = lq::decode_png(std::string_view(reinterpret_cast<const char*>(kCppLogoPng), sizeof kCppLogoPng));
-    REQUIRE(logo);
-    CHECK(logo->width == 57);
-    CHECK(logo->height == 64);
-}

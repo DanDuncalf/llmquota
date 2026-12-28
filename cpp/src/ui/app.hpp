@@ -14,6 +14,7 @@
 #include <imgui_internal.h>
 
 #include "core/controller.hpp"
+#include "core/logo.hpp"
 #include "core/logos.hpp"
 #include "core/servers.hpp"
 #include "ui/menus.hpp"
@@ -55,7 +56,6 @@ private:
     void card_grid(float content_w);
     void cards_view(float content_w);
     ImTextureData* logo_texture(const std::string& card_id);
-    ImTextureData* mascot_texture();
     // Several servers (servers_ui.cpp).
     void server_action(SettingsAction a);
     void server_banner(float content_w);
@@ -104,7 +104,7 @@ private:
     bool overlay_hovered_ = false, overlay_menu_open_ = false;
     ImVec2 overlay_extent_;  // last overlay frame: the card plus any pane, in points
     float wanted_height_ = 0.0f;
-    std::unique_ptr<ImTextureData> mascot_tex_;  // the C++ logo in the title bar
+    LogoAnimator logo_anim_;     // the title mark's hover animation
     std::optional<bool> light_;  // the theme last applied
     bool system_light_ = false;
     double system_checked_at_ = -1.0;
