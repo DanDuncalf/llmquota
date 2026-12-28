@@ -30,6 +30,10 @@ pub fn SURFACE_600() -> egui::Color32 {
 }
 
 #[allow(non_snake_case)]
+pub fn ACCENT_400() -> egui::Color32 {
+    palette::rgb(0x67, 0xE8, 0xF9)
+}
+#[allow(non_snake_case)]
 pub fn ACCENT_500() -> egui::Color32 {
     palette::rgb(0x22, 0xD3, 0xEE)
 }
@@ -401,6 +405,110 @@ pub fn web_icon_button(
     resp.on_hover_text(tooltip)
 }
 
+fn cubic_pt(p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], t: f32) -> [f32; 2] {
+    let u = 1.0 - t;
+    let tt = t * t;
+    let uu = u * u;
+    let uuu = uu * u;
+    let ttt = tt * t;
+    [
+        uuu * p0[0] + 3.0 * uu * t * p1[0] + 3.0 * u * tt * p2[0] + ttt * p3[0],
+        uuu * p0[1] + 3.0 * uu * t * p1[1] + 3.0 * u * tt * p2[1] + ttt * p3[1],
+    ]
+}
+
+pub fn draw_threadbull_logo(ui: &mut egui::Ui, rect: egui::Rect, motion: LogoMotion) {
+    let scale = rect.width() / 24.0;
+    let map = |(x, y): (f32, f32)| egui::pos2(rect.left() + x * scale, rect.top() + y * scale);
+    let stroke_w = 2.2 * scale;
+    let cap_r = stroke_w * 0.5;
+    let (curve, line) = logo_paths(motion.loop_, motion.wave);
+    let painter = ui.painter();
+    for (pts, col) in [(line, palette::rgba(0x67, 0xE8, 0xF9, 140)), (curve, ACCENT_400())] {
+        let pts: Vec<egui::Pos2> = pts.into_iter().map(map).collect();
+        if let (Some(&first), Some(&last)) = (pts.first(), pts.last()) {
+            painter.line(pts, egui::Stroke::new(stroke_w, col));
+            painter.circle_filled(first, cap_r, col);
+            painter.circle_filled(last, cap_r, col);
+        }
+    }
+}
+
+/// The title mark's hover animation, as on threadbull.com: on hover the
+/// thread starts knotted in a loop around the line and untangles while the
+/// line turns into a gentle wave; on leave the wave flattens.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LogoMotion {
+    pub loop_: f32,
+    pub wave: f32,
+    pub animating: bool,
+}
+
+pub const LOGO_UNTANGLE_SECS: f64 = 0.9;
+pub const LOGO_FLATTEN_SECS: f64 = 0.35;
+
+#[derive(Debug, Default)]
+pub struct LogoAnimator {
+    hover_since: Option<f64>,
+    left_at: Option<f64>,
+    wave_at_leave: f32,
+    last: LogoMotion,
+}
+
+impl LogoAnimator {
+    pub fn update(&mut self, hovered: bool, now: f64) -> LogoMotion {
+        if hovered {
+            let since = *self.hover_since.get_or_insert(now);
+            self.left_at = None;
+            let p = ((now - since) / LOGO_UNTANGLE_SECS).clamp(0.0, 1.0);
+            let e = (1.0 - (1.0 - p).powi(3)) as f32;
+            self.last = LogoMotion { loop_: 1.0 - e, wave: e, animating: p < 1.0 };
+        } else {
+            if self.hover_since.take().is_some() {
+                self.left_at = Some(now);
+                self.wave_at_leave = self.last.wave;
+            }
+            let q = self.left_at.map_or(1.0, |t| ((now - t) / LOGO_FLATTEN_SECS).clamp(0.0, 1.0));
+            self.last = LogoMotion { loop_: 0.0, wave: self.wave_at_leave * (1.0 - q) as f32, animating: q < 1.0 };
+        }
+        self.last
+    }
+}
+
+/// A stroke of the mark, in its 24x24 box.
+pub type LogoPath = Vec<(f32, f32)>;
+
+/// The mark's two strokes in its 24x24 box: the curve (M3 7 c5 0 6 10 11 10
+/// 3 0 4-3 7-3, with a loop wound into its low middle while knotted) and the
+/// line (y = 12, waved one full period across).
+pub fn logo_paths(loop_: f32, wave: f32) -> (LogoPath, LogoPath) {
+    use std::f32::consts::TAU;
+    let curve = (0..=96)
+        .map(|i| {
+            let s = i as f32 / 96.0;
+            let [mut x, mut y] = if s < 0.6 {
+                cubic_pt([3.0, 7.0], [8.0, 7.0], [9.0, 17.0], [14.0, 17.0], s / 0.6)
+            } else {
+                cubic_pt([14.0, 17.0], [17.0, 17.0], [18.0, 14.0], [21.0, 14.0], (s - 0.6) / 0.4)
+            };
+            if loop_ > 0.0 && s > 0.43 && s < 0.67 {
+                let w = (s - 0.43) / 0.24;
+                let r = 3.4 * loop_;
+                x -= r * (TAU * w).sin();
+                y -= r * (1.0 - (TAU * w).cos());
+            }
+            (x, y)
+        })
+        .collect();
+    let line = (0..=24)
+        .map(|i| {
+            let x = 3.0 + 18.0 * i as f32 / 24.0;
+            (x, 12.0 - 1.4 * wave * (TAU * (x - 3.0) / 18.0).sin())
+        })
+        .collect();
+    (curve, line)
+}
+
 /// Expand (list -> cards: arrows out) or collapse (cards -> list: arrows in).
 pub fn draw_layout_icon(painter: &egui::Painter, rect: egui::Rect, expand: bool, color: egui::Color32) {
     let s = rect.width() / 24.0;
@@ -418,6 +526,37 @@ pub fn draw_layout_icon(painter: &egui::Painter, rect: egui::Rect, expand: bool,
     painter.line_segment([p(a.0, a.1), p(b.0, b.1)], stroke);
     let (a, b) = if expand { ((3.0, 21.0), (10.0, 14.0)) } else { ((10.0, 14.0), (3.0, 21.0)) };
     painter.line_segment([p(a.0, a.1), p(b.0, b.1)], stroke);
+}
+
+#[cfg(test)]
+mod logo_tests {
+    use super::*;
+
+    #[test]
+    fn hover_knots_then_untangles_and_leave_flattens() {
+        let mut a = LogoAnimator::default();
+        assert_eq!(a.update(false, 0.0), LogoMotion::default());
+        let m = a.update(true, 1.0);
+        assert!((m.loop_ - 1.0).abs() < 1e-6 && m.animating);
+        let m = a.update(true, 1.01 + LOGO_UNTANGLE_SECS);
+        assert!(m.loop_.abs() < 1e-6 && (m.wave - 1.0).abs() < 1e-6 && !m.animating);
+        let m = a.update(false, 3.0);
+        assert!((m.wave - 1.0).abs() < 1e-6 && m.animating);
+        let m = a.update(false, 3.01 + LOGO_FLATTEN_SECS);
+        assert!(m.wave.abs() < 1e-6 && !m.animating);
+    }
+
+    #[test]
+    fn rest_is_the_plain_mark_and_knotted_swings_back() {
+        let (curve, line) = logo_paths(0.0, 0.0);
+        assert_eq!(curve.first().copied(), Some((3.0, 7.0)));
+        let last = curve.last().copied().unwrap();
+        assert!((last.0 - 21.0).abs() < 1e-4 && (last.1 - 14.0).abs() < 1e-4);
+        assert!(line.iter().all(|&(_, y)| (y - 12.0).abs() < 1e-6));
+        let (k, _) = logo_paths(1.0, 0.0);
+        let mid = &k[k.len() / 3..k.len() * 2 / 3];
+        assert!(mid.iter().map(|p| p.0).fold(f32::MAX, f32::min) < 9.0);
+    }
 }
 
 /// Settings: three slider tracks, each broken by its knob at a different

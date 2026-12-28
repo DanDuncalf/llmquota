@@ -19,7 +19,7 @@ ImGui client.
   zip and `rust/target/<profile>/` all hold both), or at `--daemon <path>` /
   `LLMQUOTAD`.
 - Renders the web dashboard's layout, in System, Light or Dark theme:
-  - One-line toolbar: Ferris the crab, "LLMQuota" (a link to threadbull.com) and the version, the list/cards **expand** button,
+  - One-line toolbar: Threadbull logo link, the list/cards **expand** button,
     **Settings** (gear: order `A→Z` / `Most available` / `Most
     underutilized` / `Use it or lose it` / `Custom order`, Hide unavailable
     cards, Theme (an icon and three icon buttons), Always on top, refresh,
@@ -39,7 +39,8 @@ ImGui client.
     list's height and grows while Settings is open; the list and the full
     cards each keep their own window size. Cards with no usable window sit at
     the bottom, greyed.
-  - Ferris is `assets/ferris.png` (public domain, see `assets/README.md`).
+  - The title mark animates on hover like the mark on threadbull.com
+    (`theme::logo_paths`).
   - Themes: every color is a dark-theme Tailwind shade; `src/palette.rs` swaps
     each for its mirror shade in the light theme (the web UI's
     `tailwind.config.js` rule), and egui's own visuals follow.

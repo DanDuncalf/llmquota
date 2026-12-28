@@ -103,13 +103,6 @@ pub fn server_version_mismatch(app: &str, server: Option<&str>) -> Option<String
     (label != app).then_some(label)
 }
 
-/// Ferris the crab (rust-lang/rust-artwork, CC0), as a texture.
-fn mascot_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let logo = llmquota_egui::logos::decode_png(include_bytes!("../assets/ferris.png")).expect("assets/ferris.png decodes");
-    let image = egui::ColorImage::from_rgba_unmultiplied([logo.width, logo.height], &logo.rgba);
-    ctx.load_texture("ferris", image, egui::TextureOptions::LINEAR)
-}
-
 pub fn app_version_label() -> String {
     version_label_from_package_json(include_str!("../../../package.json"))
 }
@@ -390,8 +383,7 @@ pub struct LlmQuotaApp {
     hover: Option<(String, egui::Rect)>,
     hover_left_at: Option<Instant>,
     hover_card_rect: Option<egui::Rect>,
-    /// Ferris the crab, the title bar's mark (decoded once).
-    mascot: Option<egui::TextureHandle>,
+    logo_anim: theme::LogoAnimator,
     overlay_hovered: bool,
     overlay_menu_open: bool,
     /// The view the window was last sized for, the small list's locked
@@ -462,7 +454,7 @@ impl LlmQuotaApp {
             hover: None,
             hover_left_at: None,
             hover_card_rect: None,
-            mascot: None,
+            logo_anim: theme::LogoAnimator::default(),
             overlay_hovered: false,
             overlay_menu_open: false,
             was_small: None,
@@ -890,12 +882,8 @@ impl LlmQuotaApp {
 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            // Ferris (public domain, by Karen Rustad Tölva): this is the Rust app.
-            let mascot = self.mascot.get_or_insert_with(|| mascot_texture(ui.ctx())).clone();
-            let size = mascot.size_vec2();
-            let h = 18.0;
-            ui.add(egui::Image::new(&mascot).fit_to_exact_size(egui::vec2(h * size.x / size.y, h)))
-                .on_hover_text("LLMQuota for the desktop, written in Rust (Ferris the crab)");
+            let (icon_rect, icon_resp) =
+                ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
             let title = ui.add(
                 egui::Label::new(
                     egui::RichText::new("LLMQuota")
@@ -904,10 +892,16 @@ impl LlmQuotaApp {
                 )
                 .sense(egui::Sense::click()),
             );
-            if title.hovered() {
+            let logo_hovered = icon_resp.hovered() || title.hovered();
+            let motion = self.logo_anim.update(logo_hovered, ui.input(|i| i.time));
+            if motion.animating {
+                ui.ctx().request_repaint();
+            }
+            theme::draw_threadbull_logo(ui, icon_rect, motion);
+            if logo_hovered {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            if title.clicked() {
+            if icon_resp.clicked() || title.clicked() {
                 let _ = open_url_detached("https://threadbull.com");
             }
             title.on_hover_text("LLMQuota by Threadbull — threadbull.com");
