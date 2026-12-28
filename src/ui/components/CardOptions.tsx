@@ -78,6 +78,12 @@ export const ALERT_CUSTOM: Custom = {
 };
 
 const labelCls = 'text-[10px] uppercase tracking-wider text-zinc-500';
+/** A field row: its label on the left, the control beside it. */
+const rowCls = 'flex items-center gap-2';
+const rowLabelCls = 'w-[84px] shrink-0 text-[12px] text-zinc-300';
+/** OK closes a pane: its changes are already saved. */
+export const OK_BTN =
+  'ml-auto rounded border border-emerald-400/50 bg-emerald-500/20 px-3 py-1 text-[12px] text-zinc-100 transition-colors hover:bg-emerald-500/30';
 const fieldCls =
   'w-full rounded border border-surface-600 bg-surface-900 px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-accent-500 disabled:opacity-50';
 
@@ -124,36 +130,38 @@ export function ChoiceField({
 
   return (
     <div className="relative block">
-      <span className={labelCls}>{label}</span>
-      <select
-        className={`${fieldCls} mt-0.5`}
-        disabled={busy}
-        value={selectValue}
-        aria-label={label}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v === 'custom') {
-            setText(override !== null ? String(custom.toShown(override)) : '');
-            setPopupOpen(true);
-            return;
-          }
-          setPopupOpen(false);
-          onChange(v === 'default' ? null : Number(v));
-        }}
-      >
-        {isCustom && override !== null && (
-          <option value="current" hidden>
-            Custom ({format(override)})
-          </option>
-        )}
-        {defaultLabel !== undefined && <option value="default">{defaultLabel}</option>}
-        {presets.map((p) => (
-          <option key={p} value={String(p)}>
-            {format(p)}
-          </option>
-        ))}
-        <option value="custom">Custom…</option>
-      </select>
+      <div className={rowCls}>
+        <span className={rowLabelCls}>{label}</span>
+        <select
+          className={`${fieldCls} min-w-0 flex-1`}
+          disabled={busy}
+          value={selectValue}
+          aria-label={label}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === 'custom') {
+              setText(override !== null ? String(custom.toShown(override)) : '');
+              setPopupOpen(true);
+              return;
+            }
+            setPopupOpen(false);
+            onChange(v === 'default' ? null : Number(v));
+          }}
+        >
+          {isCustom && override !== null && (
+            <option value="current" hidden>
+              Custom ({format(override)})
+            </option>
+          )}
+          {defaultLabel !== undefined && <option value="default">{defaultLabel}</option>}
+          {presets.map((p) => (
+            <option key={p} value={String(p)}>
+              {format(p)}
+            </option>
+          ))}
+          <option value="custom">Custom…</option>
+        </select>
+      </div>
       {popupOpen && (
         <div
           role="dialog"
@@ -209,7 +217,7 @@ export function ChoiceField({
           </span>
         </div>
       )}
-      {note && <span className="mt-0.5 block text-[10px] text-zinc-600">{note}</span>}
+      {note && <span className="mt-0.5 block pl-[92px] text-[10px] text-zinc-500">{note}</span>}
     </div>
   );
 }
@@ -229,9 +237,9 @@ export function NameField<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <label className="block" title={title}>
-      <span className={labelCls}>{label}</span>
-      <select className={`${fieldCls} mt-0.5`} value={value} onChange={(e) => onChange(e.target.value as T)}>
+    <label className={rowCls} title={title}>
+      <span className={rowLabelCls}>{label}</span>
+      <select className={`${fieldCls} min-w-0 flex-1`} value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -279,12 +287,12 @@ function AliasField({ alias, busy }: { alias: CardAliasInfo; busy: boolean }) {
     alias.onChange(next ? next : null);
   };
   return (
-    <label className="block">
-      <span className={labelCls}>Name</span>
+    <label className={rowCls}>
+      <span className={rowLabelCls}>Name</span>
       <input
         type="text"
         maxLength={40}
-        className={`${fieldCls} mt-0.5`}
+        className={`${fieldCls} min-w-0 flex-1`}
         disabled={busy}
         placeholder={alias.placeholder}
         value={text}
@@ -335,7 +343,7 @@ export function CardOptions({
                   custom={REFRESH_CUSTOM}
                   note={
                     refresh.quiet
-                      ? `Quiet, so every ${formatPulseRefresh(refresh.effectiveSeconds)} for now`
+                      ? `Quiet: every ${formatPulseRefresh(refresh.effectiveSeconds)} for now`
                       : undefined
                   }
                   onChange={refresh.onChange}
@@ -391,6 +399,9 @@ export function CardOptions({
                     Delete
                   </button>
                 )}
+                <button type="button" className={OK_BTN} title="Close (changes are saved as you make them)" onClick={close}>
+                  OK
+                </button>
               </div>
             </div>
           );

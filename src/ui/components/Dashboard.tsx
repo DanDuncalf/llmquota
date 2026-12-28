@@ -44,7 +44,7 @@ import { ProviderCard } from './ProviderCard.js';
 import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
 import { CompactList } from './CompactList.js';
-import { ALERT_CUSTOM, CheckField, ChoiceField, NameField, REFRESH_CUSTOM, VIEW_CUSTOM } from './CardOptions.js';
+import { ALERT_CUSTOM, CheckField, ChoiceField, NameField, OK_BTN, REFRESH_CUSTOM, VIEW_CUSTOM } from './CardOptions.js';
 import type { CardAliasInfo } from './CardOptions.js';
 import type { CompactRowData } from './CompactList.js';
 import { CardList } from './CardList.js';
@@ -1022,11 +1022,6 @@ function sortGroups(
 /** Whether the web page offers the small list (the desktop clients do). */
 const COMPACT_VIEW = false;
 
-const ON_TOP_CHOICES: { value: OnTopPref; label: string }[] = [
-  { value: 'always', label: 'On' },
-  { value: 'off', label: 'Off' },
-];
-
 const THEME_CHOICES: { value: ThemePref; label: string; icon: ReactNode }[] = [
   { value: 'system', label: "System: follow the computer's light or dark setting", icon: <MonitorIcon /> },
   { value: 'light', label: 'Light', icon: <SunIcon /> },
@@ -1140,15 +1135,6 @@ function SettingsMenu({
               title={SORT_TITLE[sortMode]}
               onChange={onSortChange}
             />
-            {onTop && (
-              <NameField
-                label="Always on top"
-                value={onTop === 'always' ? 'always' : 'off'}
-                options={ON_TOP_CHOICES}
-                title="Keep this window above other windows"
-                onChange={onOnTopChange}
-              />
-            )}
             <div className="flex items-center gap-1.5">
               <span className="mr-1 text-zinc-400" title="Theme" aria-label="Theme">
                 <ThemeIcon />
@@ -1205,6 +1191,14 @@ function SettingsMenu({
             />
             <Group label="Options" />
             <div className="space-y-1.5">
+              {onTop && (
+                <CheckField
+                  label="Always on top"
+                  checked={onTop === 'always'}
+                  title="Keep this window above other windows"
+                  onChange={(v) => onOnTopChange(v ? 'always' : 'off')}
+                />
+              )}
               <CheckField
                 label="Hide unavailable cards"
                 checked={hideUnavailable}
@@ -1270,6 +1264,11 @@ function SettingsMenu({
                 {generatedAt && <> · state {timeSince(new Date(generatedAt))}</>}
               </div>
             </div>
+            <div className="flex">
+              <button type="button" className={OK_BTN} title="Close (changes are saved as you make them)" onClick={close}>
+                OK
+              </button>
+            </div>
           </div>
         );
       }}
@@ -1314,85 +1313,93 @@ function RemoteAccessSection({
     );
     if (ok) void run(() => resetAccessKey(role));
   };
-  const rows: { role: 'read' | 'admin'; label: string }[] = [
-    { role: 'read', label: 'Read-only link' },
-    { role: 'admin', label: 'Admin link' },
+  const rows: { role: 'read' | 'admin'; label: string; what: string }[] = [
+    { role: 'read', label: 'Read-only link', what: 'Sees quotas, changes nothing.' },
+    { role: 'admin', label: 'Admin link', what: 'Can also change settings.' },
   ];
+  const caption = 'text-[10px] font-semibold uppercase tracking-wider text-zinc-500';
   return (
-    <div className="space-y-1.5">
-      <CheckField
-        label="Allow LAN connections"
-        checked={access.lan}
-        busy={busy}
-        title="Let other devices on your network use this computer's links"
-        onChange={(v) => void run(() => setLan(v))}
-      />
-      <CheckField
-        label="Use HTTPS"
-        checked={access.tls}
-        busy={busy}
-        title="Encrypt other devices' connections. This computer stays on plain HTTP; the links change, the keys don't"
-        onChange={(v) => {
-          const ok = window.confirm(
-            `Turn ${v ? 'on' : 'off'} HTTPS?\n\nEvery other device will need the new links, which start with ` +
-              `${v ? 'https://' : 'http://'}. The keys don't change.`,
-          );
-          if (ok) void run(() => setTls(v));
-        }}
-      />
-      {rows.map(({ role, label }) => {
+    <div className="space-y-3">
+      <section className="space-y-1.5">
+        <p className={caption}>Connections</p>
+        <CheckField
+          label="Allow LAN connections"
+          checked={access.lan}
+          busy={busy}
+          title="Let other devices on your network use this computer's links"
+          onChange={(v) => void run(() => setLan(v))}
+        />
+        <CheckField
+          label="Use HTTPS"
+          checked={access.tls}
+          busy={busy}
+          title="Encrypt other devices' connections. This computer stays on plain HTTP; the links change, the keys don't"
+          onChange={(v) => {
+            const ok = window.confirm(
+              `Turn ${v ? 'on' : 'off'} HTTPS?\n\nEvery other device will need the new links, which start with ` +
+                `${v ? 'https://' : 'http://'}. The keys don't change.`,
+            );
+            if (ok) void run(() => setTls(v));
+          }}
+        />
+        {!access.lan && <p className="text-[11px] text-zinc-500">Other devices can't connect until LAN connections are on.</p>}
+      </section>
+      {rows.map(({ role, label, what }) => {
         const link = access[role].links[0];
+        const masked = link ? `${link.split('/#')[0]}/#key=••••••` : 'No network address found';
         return (
-          <div key={role} className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-zinc-300">{label}</span>
+          <section key={role} className="space-y-1.5">
+            <div>
+              <p className={caption}>{label}</p>
+              <p className="text-[11px] text-zinc-400">{what}</p>
+            </div>
+            <div
+              className={`rounded border border-surface-600 bg-surface-900 px-2 py-1.5 font-mono text-[11px] ${
+                link ? 'text-zinc-300' : 'text-zinc-500'
+              } ${show && link ? 'break-all' : 'truncate'}`}
+            >
+              {show && link ? link : masked}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
               {link && (
-                <span className="flex gap-1">
-                  <button type="button" className={SMALL_BTN} title="Show the link" onClick={() => setShow((v) => !v)}>
-                    {show ? 'Hide' : 'Show'}
-                  </button>
+                <>
                   <button
                     type="button"
                     className={SMALL_BTN}
                     title="Copy the link to paste into another device"
                     onClick={() => copy(link)}
                   >
-                    Copy
+                    Copy link
                   </button>
-                </span>
+                  <button
+                    type="button"
+                    className={SMALL_BTN}
+                    title="Show or hide the full links, keys included"
+                    onClick={() => setShow((v) => !v)}
+                  >
+                    {show ? 'Hide links' : 'Show links'}
+                  </button>
+                </>
               )}
+              <button
+                type="button"
+                disabled={busy || access[role].env}
+                className={`${SMALL_BTN} text-red-300 disabled:opacity-40`}
+                title={
+                  access[role].env
+                    ? "Set by the environment on this computer, so it can't be reset here"
+                    : 'Make a new key: devices using the old link are disconnected'
+                }
+                onClick={() => reset(role)}
+              >
+                Reset key…
+              </button>
             </div>
-            {!link ? (
-              <p className="text-[10px] text-zinc-500">No network address found</p>
-            ) : (
-              show && <p className="break-all font-mono text-[10px] text-zinc-400">{link}</p>
-            )}
-            {role === 'admin' && <p className="text-[10px] leading-snug text-amber-400">{ADMIN_WARNING}</p>}
-          </div>
+            {role === 'admin' && <p className="text-[11px] leading-snug text-amber-400">{ADMIN_WARNING}</p>}
+          </section>
         );
       })}
-      {!access.lan && (
-        <p className="text-[10px] text-zinc-500">LAN connections are off, so other devices can't use these links yet.</p>
-      )}
-      <div className="flex flex-wrap gap-1.5">
-        {rows.map(({ role }) => (
-          <button
-            key={role}
-            type="button"
-            disabled={busy || access[role].env}
-            className={`${SMALL_BTN} text-red-300 disabled:opacity-40`}
-            title={
-              access[role].env
-                ? "Set by the environment on this computer, so it can't be reset here"
-                : 'Make a new key: devices using the old link are disconnected'
-            }
-            onClick={() => reset(role)}
-          >
-            {role === 'read' ? 'Reset read-only key…' : 'Reset admin key…'}
-          </button>
-        ))}
-      </div>
-      {message && <p className="text-[10px] text-zinc-400">{message}</p>}
+      {message && <p className="text-[11px] text-zinc-400">{message}</p>}
     </div>
   );
 }
@@ -1411,7 +1418,7 @@ function Dialog({
   title,
   onClose,
   children,
-  doneLabel = 'Done',
+  doneLabel = 'OK',
 }: {
   title: string;
   onClose: () => void;
@@ -1431,9 +1438,11 @@ function Dialog({
       <div role="dialog" aria-label={title} className="card w-full max-w-sm space-y-3">
         <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
         {children}
-        <button type="button" className={SMALL_BTN} onClick={onClose}>
-          {doneLabel}
-        </button>
+        <div className="flex">
+          <button type="button" className={OK_BTN} onClick={onClose}>
+            {doneLabel}
+          </button>
+        </div>
       </div>
     </div>
   );

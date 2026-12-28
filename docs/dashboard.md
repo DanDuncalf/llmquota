@@ -121,13 +121,16 @@ cadence), graph view 5 to 1,440 minutes (the 24 hours of history kept) and
 alert 1 to 100 % used. A value applies when it is picked, or with Set (or
 Enter) in the pop-up, after which the list reads *Custom (value)*; the pane stays open, and its Refresh, Hide, Edit and
 Delete buttons sit at the bottom. The **Settings** button in the toolbar
-(slider icon) opens a pane built the same way: *Reload data* at the top; then
-VIEW with *Order*, *Always on top* and the theme buttons (System, Light, Dark);
+(slider icon) opens a pane built the same way, each list with its label beside
+it: *Reload data* at the top; then VIEW with *Order* and the theme buttons
+(System, Light, Dark);
 UPDATES AND ALERTS with *Refresh rate*, *Graph view* and *Alert at* (the
 presets and **Custom…**, same limits as the card pane); OPTIONS with every
-checkbox (*Hide unavailable cards*, *Smart quiet*, *Alerts enabled*, *Alert
+checkbox (*Always on top*, *Hide unavailable cards*, *Smart quiet*, *Alerts enabled*, *Alert
 when provider unavailable*, *System notification*); then *Servers…* and
-*Remote access…*, which open dialogs, and the version line. Picks apply at once and keep the pane open.
+*Remote access…*, which open dialogs, the version line and **OK**, which
+closes the pane (changes are saved as you make them; the card pane has **OK**
+too). Picks apply at once and keep the pane open.
 
 The graph range is stored the same way (`view_seconds`, default **15 min**,
 any whole number of seconds from 300 to 86,400) with per-card overrides

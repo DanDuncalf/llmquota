@@ -17,9 +17,8 @@ export const DEFAULT_PORT = 8787;
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 export const ADMIN_WARNING =
-  'Anyone with the admin link can change refresh rates, alert settings, card aliases, card links and which cards ' +
-  'show on this server, for every device that uses it. Faster refresh rates make more requests to your providers ' +
-  'and can run into their rate limits. Share it only with devices you control.';
+  'Share the admin link only with devices you control. Anyone with it can change refresh rates, alerts, names, ' +
+  "card links and which cards show, for every device. Faster refresh rates can run into your providers' rate limits.";
 
 function digit(c: string): number {
   let u = c.toUpperCase();
