@@ -60,6 +60,10 @@ private:
     void server_action(SettingsAction a);
     void server_banner(float content_w);
     float switcher(ImVec2 pos);  // beside the title, with 2+ servers; returns its width
+    void notice_bar();
+    std::string notice_seen_;
+    double notice_since_ = 0.0;
+    float notice_bar_h_ = 0.0f;
     void dialogs();
     void dialogs_inner();
 

@@ -68,14 +68,71 @@ void App::draw() {
     ImGui::EndGroup();
     dialogs();
     vspace(12);
-    float bottom = ImGui::GetCursorScreenPos().y;
+    float bottom = ImGui::GetCursorScreenPos().y + notice_bar_h_;
     // An open pane (Settings) may reach below the list: the window grows for it.
     for (const ImGuiPopupData& pd : ImGui::GetCurrentContext()->OpenPopupStack)
         if (pd.Window && pd.Window->WasActive) bottom = std::max(bottom, pd.Window->Rect().Max.y + 8.0f);
     wanted_height_ = bottom - vp->WorkPos.y;
     ImGui::End();
+    notice_bar();
     // Countdowns tick every second.
     request_frame_after(1.0 - std::fmod(ImGui::GetTime(), 1.0));
+}
+
+namespace {
+// A notice that reports a failure stays until dismissed; others fade.
+bool notice_is_error(std::string_view text) {
+    std::string t(text);
+    std::ranges::transform(t, t.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    for (const char* w : {"fail", "error", "could not", "couldn't", "can't", "cannot", "http ", "denied", "refused", "invalid",
+                          "in use", "not found", "not allowed", "too many"})
+        if (t.find(w) != std::string::npos) return true;
+    return false;
+}
+}  // namespace
+
+// The status bar at the bottom of the window: a note fades after 5 s, an
+// error stays until dismissed.
+void App::notice_bar() {
+    const std::string& n = c_.notice();
+    const double now = ImGui::GetTime();
+    if (n != notice_seen_) {
+        notice_seen_ = n;
+        notice_since_ = now;
+    }
+    notice_bar_h_ = 0.0f;
+    if (n.empty()) return;
+    const bool error = notice_is_error(n);
+    if (!error && now - notice_since_ >= 5.0) {
+        c_.dismiss_notice();
+        return;
+    }
+    if (!error) request_frame_after(5.0 - (now - notice_since_));
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x, vp->WorkPos.y + vp->WorkSize.y), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, col::surface950.vec4());
+    ImGui::Begin("##notice_bar", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoFocusOnAppearing);
+    const Color fill = error ? col::red500.with_alpha(26) : col::amber400.with_alpha(26);
+    const Color edge = error ? col::red500.with_alpha(102) : col::amber400.with_alpha(102);
+    const Color fg = error ? col::red300 : col::amber200;
+    bool dismiss = false;
+    {
+        Panel p(vp->WorkSize.x - 16.0f, fill, edge, 8.0f, ImVec2(10, 6));
+        const float btn_w = text_size("Dismiss", 12.0f).x + 16;
+        const ImVec2 sz = text_size(n, 11.5f);
+        split_row(ImVec2(std::min(sz.x, avail_width() - btn_w - 8), sz.y), ImVec2(btn_w, sz.y + 4), VAlign::Center,
+                  [&] { text_wrapped(n, 11.5f, fg); },
+                  [&](bool) { dismiss = text_button("dismiss", "Dismiss", false, true, 6, ImVec2(8, 2), "Dismiss message"); });
+    }
+    notice_bar_h_ = ImGui::GetWindowSize().y;
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    if (dismiss) c_.dismiss_notice();
 }
 
 void App::header(float content_w) {
@@ -478,17 +535,6 @@ void App::feedback(float content_w) {
                          12.0f, col::zinc400);
         }
     }
-    if (!c_.notice().empty()) {
-        vspace(8);
-        Panel p(content_w, col::surface850, col::surface700.with_alpha(153), 12.0f, ImVec2(12, 12));
-        const float btn_w = text_size("Dismiss", 12.0f).x + 16;
-        const ImVec2 n = text_size(c_.notice(), 11.0f, Face::Mono);
-        bool dismiss = false;
-        split_row(ImVec2(std::min(n.x, avail_width() - btn_w - 8), n.y), ImVec2(btn_w, n.y + 4), VAlign::Center,
-                  [&] { text_wrapped(c_.notice(), 11.0f, col::zinc300, Face::Mono); },
-                  [&](bool) { dismiss = text_button("dismiss", "Dismiss", false, true, 6, ImVec2(8, 2), "Dismiss message"); });
-        if (dismiss) c_.dismiss_notice();
-    }
 }
 
 void App::card_grid(float content_w) {
@@ -628,16 +674,15 @@ void App::cards_view(float content_w) {
             text("No cards loaded. Check the card directories, or create one.", 11.0f, col::zinc500);
         } else if (visible.empty()) {
             text(std::format("No card matches \"{}\".", c_.card_filter), 11.0f, col::zinc500);
-        } else if (ImGui::BeginTable("registry", 6, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX,
+        } else if (ImGui::BeginTable("registry", 5, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX,
                                      ImVec2(p.inner_width(), 0))) {
             ImGui::TableSetupColumn("CARD", ImGuiTableColumnFlags_WidthStretch, 2.4f);
             ImGui::TableSetupColumn("ID", ImGuiTableColumnFlags_WidthStretch, 1.4f);
-            ImGui::TableSetupColumn("WINDOWS", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-            ImGui::TableSetupColumn("SOURCE", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-            ImGui::TableSetupColumn("STATE", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+            ImGui::TableSetupColumn("DATA", ImGuiTableColumnFlags_WidthStretch, 2.2f);
+            ImGui::TableSetupColumn("UPDATED", ImGuiTableColumnFlags_WidthStretch, 0.8f);
             ImGui::TableSetupColumn("ACTION", ImGuiTableColumnFlags_WidthFixed, 56.0f);
             ImGui::TableNextRow();
-            for (const char* h : {"CARD", "ID", "WINDOWS", "SOURCE", "STATE", "ACTION"}) {
+            for (const char* h : {"CARD", "ID", "DATA", "UPDATED", "ACTION"}) {
                 ImGui::TableNextColumn();
                 text(h, 10.0f, col::zinc500);
             }
@@ -649,6 +694,11 @@ void App::cards_view(float content_w) {
                     RightEdge edge(ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x);
                     provider_chip("chip", card->label.empty() ? card->id : card->label, card->palette.empty() ? "zinc" : card->palette,
                                   std::nullopt, std::nullopt, true);
+                    if (card->source == "user") {
+                        ImGui::SameLine(0, 6);
+                        text("EDITED", 9.0f, col::amber300);
+                        tooltip("Your own copy of this card, in your data folder");
+                    }
                     if (card->company && !card->company->empty()) {
                         ImGui::SameLine(0, 6);
                         text_truncated(*card->company, 11.0f, col::zinc500);
@@ -657,16 +707,20 @@ void App::cards_view(float content_w) {
                 ImGui::TableNextColumn();
                 text(card->id, 11.0f, col::zinc400, Face::Mono);
                 ImGui::TableNextColumn();
-                text(card->windows.empty() ? std::string("dynamic") : std::to_string(card->windows.size()), 11.0f, col::zinc400);
-                ImGui::TableNextColumn();
-                std::string src = card->source.value_or("shipped");
-                const Color src_col = src == "shipped" ? col::sky300 : col::amber300;
-                std::ranges::transform(src, src.begin(), [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
-                text(src, 10.0f, src_col);
-                ImGui::TableNextColumn();
-                const auto bi = by_provider.find(card->id);
-                const CardState state = card_state_label(*card, bi == by_provider.end() ? std::vector<const Bucket*>{} : bi->second);
-                text(state.text, 11.0f, state.tone == CardStateTone::Good ? col::emerald300 : col::zinc500);
+                {
+                    const auto bi = by_provider.find(card->id);
+                    const std::vector<const Bucket*> none;
+                    const auto& bs = bi == by_provider.end() ? none : bi->second;
+                    const CardData data = card_data_cell(*card, bs);
+                    RightEdge edge(ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x);
+                    text_truncated(data.method, 11.0f, data.known ? col::zinc300 : col::zinc500);
+                    if (data.problem) {
+                        text_truncated(*data.problem, 10.5f, *data.problem == "hidden" ? col::zinc500 : col::amber300);
+                        tooltip(*data.problem);
+                    }
+                    ImGui::TableNextColumn();
+                    text(card_updated_cell(bs, now_epoch()), 11.0f, col::zinc400);
+                }
                 ImGui::TableNextColumn();
                 auto body = build_card_shown_body(card->id, *card, !card->shown);
                 const bool busy = c_.card_busy(card->id) || !body;

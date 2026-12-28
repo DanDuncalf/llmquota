@@ -126,22 +126,35 @@ bool card_matches_filter(const CardSpec& card, std::string_view query) {
     return std::ranges::any_of(card.aliases, has);
 }
 
-CardState card_state_label(const CardSpec& card, const std::vector<const Bucket*>& buckets) {
-    const bool measured = !buckets.empty();
-    const bool unavailable = measured && std::ranges::all_of(buckets, [](const Bucket* b) { return b->unavailable; });
-    std::string text;
-    if (!card.shown)
-        text = measured ? "template \xC2\xB7 " + plural_word(buckets.size(), "window") : "template (off)";
-    else if (!measured)
-        text = "waiting for data";
-    else if (unavailable)
-        text = "unavailable";
-    else
-        text = plural_word(buckets.size(), "window");
-    const CardStateTone tone = !measured ? CardStateTone::ItalicMuted
-                               : unavailable ? CardStateTone::Muted
-                                             : CardStateTone::Good;
-    return {std::move(text), tone};
+CardData card_data_cell(const CardSpec& card, const std::vector<const Bucket*>& buckets) {
+    CardData d;
+    if (card.raw.is_object() && card.raw.contains("data_method") && card.raw["data_method"].is_string()) {
+        d.method = card.raw["data_method"].get<std::string>();
+        d.known = !d.method.empty();
+    }
+    if (!d.known) d.method = "No scraper";
+    const bool unavailable = !buckets.empty() && std::ranges::all_of(buckets, [](const Bucket* b) { return b->unavailable; });
+    if (!card.shown) {
+        d.problem = "hidden";
+    } else if (!d.known) {
+    } else if (buckets.empty()) {
+        d.problem = "waiting for data";
+    } else if (unavailable) {
+        const Bucket* b = buckets.front();
+        std::string why = b->unavailable_reason.value_or("");
+        if (trim(why).empty()) why = b->notes.value_or("");
+        d.problem = trim(why).empty() ? std::string("unavailable") : why;
+    }
+    return d;
+}
+
+std::string card_updated_cell(const std::vector<const Bucket*>& buckets, std::int64_t now) {
+    std::optional<std::int64_t> newest;
+    for (const Bucket* b : buckets) {
+        if (b->unavailable) continue;
+        if (auto t = parse_rfc3339(trim(b->last_updated)); t && (!newest || *t > *newest)) newest = t;
+    }
+    return newest ? format_time_since_secs(std::max<std::int64_t>(now - *newest, 0)) : std::string("\xE2\x80\x94");
 }
 
 std::vector<std::string> orphan_provider_ids(const std::vector<CardSpec>& cards, const std::vector<Bucket>& buckets) {

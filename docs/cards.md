@@ -149,6 +149,13 @@ and it appears on the next scrape tick — as UNAVAILABLE until a scraper report
 measurements for it. Hidden cards still appear in `GET /api/cards` and the Cards
 view so they can be shown.
 
+The Cards view lists every card with its **Data** column (how its scraper gets
+the numbers, from the `data_method` field the API adds to each card: "API key",
+"Claude Code sign-in", "No scraper" for a template; under it, what's missing
+when nothing arrives, like "no DEEPSEEK_API_KEY set", or "hidden") and its
+**Updated** column (the age of its newest reading). A card whose file is your
+own copy in `<data>/cards/` is tagged **edited**.
+
 Three Google cards are separate on purpose: `gemini` (label *Antigravity*)
 tracks Google Code Assist / Antigravity OAuth pools, `google` (label *Gemini*)
 is the AI Studio / Gemini API card, and `gemini-app` (label *Gemini App*) tracks

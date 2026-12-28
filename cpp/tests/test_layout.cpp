@@ -48,11 +48,14 @@ TEST_CASE("cards view helpers") {
     Bucket ok = test::mk_bucket("claude-5h", "claude");
     Bucket un = ok;
     un.unavailable = true;
-    CHECK(card_state_label(off, {}) == CardState{"template (off)", CardStateTone::ItalicMuted});
-    CHECK(card_state_label(off, {&ok}) == CardState{"template \xC2\xB7 1 window", CardStateTone::Good});
-    CHECK(card_state_label(card, {}) == CardState{"waiting for data", CardStateTone::ItalicMuted});
-    CHECK(card_state_label(card, {&un}) == CardState{"unavailable", CardStateTone::Muted});
-    CHECK(card_state_label(card, {&ok, &un}) == CardState{"2 windows", CardStateTone::Good});
+    CHECK(card_data_cell(off, {}) == CardData{"No scraper", false, std::string("hidden")});
+    CHECK(card_data_cell(card, {&ok}) == CardData{"No scraper", false, std::nullopt});
+    CardSpec keyed = card;
+    keyed.raw["data_method"] = "API key";
+    CHECK(card_data_cell(keyed, {}) == CardData{"API key", true, std::string("waiting for data")});
+    CHECK(card_data_cell(keyed, {&ok, &un}) == CardData{"API key", true, std::nullopt});
+    CHECK(card_data_cell(keyed, {&un}).problem.has_value());
+    CHECK(card_updated_cell({}, 0) == "\xE2\x80\x94");
 
     CHECK(orphan_provider_ids({card}, {ok, test::mk_bucket("z", "zeta"), test::mk_bucket("a", "alpha")}) ==
           std::vector<std::string>{"alpha", "zeta"});

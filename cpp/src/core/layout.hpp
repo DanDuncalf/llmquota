@@ -36,13 +36,17 @@ PulseViewNote pulse_view_and_note(std::string_view provider, const PulseSettings
 
 bool card_matches_filter(const CardSpec& card, std::string_view query);
 
-enum class CardStateTone { Muted, ItalicMuted, Good };
-struct CardState {
-    std::string text;
-    CardStateTone tone;
-    bool operator==(const CardState&) const = default;
+// The Cards table's Data cell: how the card gets its numbers (the server's
+// data_method, or "No scraper"), and what's wrong when nothing arrives.
+struct CardData {
+    std::string method;
+    bool known = false;               // the server named a method
+    std::optional<std::string> problem;
+    bool operator==(const CardData&) const = default;
 };
-CardState card_state_label(const CardSpec& card, const std::vector<const Bucket*>& buckets);
+CardData card_data_cell(const CardSpec& card, const std::vector<const Bucket*>& buckets);
+// The Cards table's Updated cell: the newest reading's age, or a dash.
+std::string card_updated_cell(const std::vector<const Bucket*>& buckets, std::int64_t now);
 std::vector<std::string> orphan_provider_ids(const std::vector<CardSpec>& cards, const std::vector<Bucket>& buckets);
 
 // Provider card helpers.

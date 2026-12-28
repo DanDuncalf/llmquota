@@ -34,9 +34,9 @@ std::optional<double> finite(const std::optional<double>& v) {
 }
 
 void section_divider() {
-    vspace(10);
+    vspace(6);
     hline(col::surface700.with_alpha(128));
-    vspace(9);
+    vspace(6);
 }
 
 void status_chip(const StatusMeta& st, std::optional<std::string_view> detail) {
@@ -222,7 +222,7 @@ void percent_body(const CardSpec* spec, const Bucket& b, std::optional<std::stri
     std::string word(status_meta(kind).label);
     std::ranges::transform(word, word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     capacity_bar(b.capacity.used_pct, bar_elapsed_pct(spec, b, now), word + " \xC2\xB7 " + detail, status_bar_stops(kind));
-    vspace(compact ? 4.0f : 6.0f);
+    vspace(compact ? 3.0f : 4.0f);
     const float num = compact ? 20.0f : 24.0f;
     const std::string pct = std::format("{:.1f}", b.capacity.used_pct);
     const bool unknown = b.capacity.is_reset_unknown();
@@ -263,7 +263,7 @@ void row_separator(float before, float after) {
 // heading (`hide_label`).
 void window_row(const CardSpec* spec, const Bucket& b, const std::string& label, bool is_next, bool compact,
                 std::int64_t now, bool first, bool hide_label) {
-    if (!first) row_separator(6, 9);
+    if (!first) row_separator(3, 5);
     const std::string detail = describe_window(spec, b);
     const auto caption = caption_of(spec, b);
     ImGui::PushID(b.model_id.c_str());
@@ -285,7 +285,7 @@ void window_row(const CardSpec* spec, const Bucket& b, const std::string& label,
     } else if (is_next) {
         next_chip();
     }
-    if (!hide_label || is_next) vspace(6);
+    if (!hide_label || is_next) vspace(4);
     if (b.unavailable) {
         text_wrapped(unavailable_reason(b), 11.0f, col::zinc500);
     } else if (b.info_only) {
@@ -304,13 +304,13 @@ void window_row(const CardSpec* spec, const Bucket& b, const std::string& label,
         else
             percent_body(spec, b, caption, compact, detail, now);
     }
-    vspace(4);
+    vspace(2);
     ImGui::PopID();
 }
 
 // A pay-as-you-go line under the plan windows: label, balance and unit.
 void metered_line(const CardSpec* spec, const Bucket& b, const std::string& label, bool compact, bool first) {
-    if (!first) row_separator(4, compact ? 7.0f : 9.0f);
+    if (!first) row_separator(2, compact ? 4.0f : 5.0f);
     const std::string detail = describe_window(spec, b);
     const auto caption = caption_of(spec, b);
     ImGui::PushID(b.model_id.c_str());
@@ -348,7 +348,7 @@ void metered_line(const CardSpec* spec, const Bucket& b, const std::string& labe
             text_truncated(t, 11.0f, col::zinc400);
         }
     }
-    vspace(compact ? 4.0f : 6.0f);
+    vspace(compact ? 2.0f : 3.0f);
     ImGui::PopID();
 }
 
@@ -649,7 +649,7 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
         // One status chip, directly under the name (metered cards too), with
         // the age of the oldest reading when it is stale.
         if (lead) {
-            vspace(6);
+            vspace(4);
             status_chip(status_meta(status_kind(*lead)), std::nullopt);
             if (auto age = stale_age(v.group.all_buckets, now)) {
                 ImGui::SameLine(0, 8);
@@ -671,7 +671,7 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
             vspace(4);
             renewal_line(*r, today);
         }
-        vspace(12);
+        vspace(8);
         if (v.group.rows.empty()) {
             text_wrapped(v.group.all_buckets.empty() ? "waiting for the scraper to report this card\xE2\x80\xA6" : "no windows reported",
                          11.0f, col::zinc500);
