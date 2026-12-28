@@ -1,6 +1,7 @@
 #include "core/settings.hpp"
 
 #include <algorithm>
+#include <format>
 
 namespace lq {
 
@@ -47,6 +48,14 @@ Json card_alias_patch(std::string_view provider, const std::optional<std::string
     const bool blank = !alias || alias->find_first_not_of(" \t") == std::string::npos;
     return {{"account_aliases", {{std::string(provider), {{account.value_or(""), blank ? Json(nullptr) : Json(*alias)}}}}}};
 }
+
+std::string format_log_hours(std::int64_t h) {
+    if (h == 1) return "1 hour";
+    if (h >= 48 && h % 24 == 0) return std::format("{} days", h / 24);
+    return std::format("{} hours", h);
+}
+
+std::string format_log_keep(std::int64_t n) { return n == 1 ? "1 file" : std::format("{} files", n); }
 
 std::optional<std::int64_t> parse_custom(std::string_view text, const CustomLimits& limits) {
     while (!text.empty() && text.front() == ' ') text.remove_prefix(1);

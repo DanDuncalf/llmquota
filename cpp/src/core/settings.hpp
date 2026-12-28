@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include "core/model.hpp"
@@ -12,6 +13,12 @@
 namespace lq {
 
 inline constexpr std::array<std::int64_t, 6> kAlertThresholdOptions = {50, 75, 80, 90, 95, 99};
+// The daemon's log files: how many to keep, and hours per file.
+inline constexpr std::array<std::int64_t, 4> kLogKeepOptions = {1, 3, 7, 14};
+inline constexpr std::array<std::int64_t, 5> kLogHoursOptions = {1, 6, 12, 24, 168};
+// "1 hour", "24 hours", "7 days".
+std::string format_log_hours(std::int64_t hours);
+std::string format_log_keep(std::int64_t files);
 
 // A value set in settings.json that none of the menu's options match.
 std::optional<std::int64_t> custom_option(std::int64_t current, std::span<const std::int64_t> options);
@@ -43,6 +50,8 @@ struct CustomLimits {
 inline constexpr CustomLimits kRefreshCustom{"seconds", 10, 300, 1};
 inline constexpr CustomLimits kViewCustom{"minutes", 5, 1440, 60};
 inline constexpr CustomLimits kAlertCustom{"% used", 1, 100, 1};
+inline constexpr CustomLimits kLogKeepCustom{"files", 1, 100, 1};
+inline constexpr CustomLimits kLogHoursCustom{"hours", 1, 720, 1};
 // The stored value a Custom box holds, if it is a whole number within its limits.
 std::optional<std::int64_t> parse_custom(std::string_view text, const CustomLimits& limits);
 

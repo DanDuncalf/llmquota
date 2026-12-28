@@ -179,6 +179,13 @@ struct AlertSettings {
     CardOverrides cards;
 };
 
+// The daemon's log files (`logs` in the settings).
+struct LogSettings {
+    bool enabled = true;
+    std::int64_t keep = 3;    // files, 1 to 100
+    std::int64_t hours = 24;  // per file, 1 to 720
+};
+
 struct PulseSettings {
     std::int64_t refresh_seconds = 20;
     std::int64_t view_seconds = 900;
@@ -187,6 +194,7 @@ struct PulseSettings {
     AlertSettings alerts;
     // Display names: card id -> account ("" for none) -> alias.
     std::map<std::string, std::map<std::string, std::string>> account_aliases;
+    LogSettings logs;
 
     // The account's alias, if one is set and not blank.
     std::optional<std::string> alias(std::string_view provider, const std::optional<std::string>& account) const;

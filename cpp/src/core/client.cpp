@@ -444,7 +444,7 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                             "API offline - llmquotad not found (pass --daemon or set LLMQUOTAD)");
                     }
                 } else if (first_spawn_ms && now_ms() - *first_spawn_ms > 45'000) {
-                    text = std::format("Service did not answer on {} after 45s - check llmquotad.log in the data folder",
+                    text = std::format("Service did not answer on {} after 45s - check the newest llmquotad log in the data folder",
                                        http.base().url);
                 } else {
                     text = std::format("Waiting for llmquota API on {} ...", http.base().url);

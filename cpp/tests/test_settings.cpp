@@ -56,6 +56,15 @@ TEST_CASE("alias patches and custom values") {
     CHECK(card_alias_patch("deepseek", std::nullopt, std::string("  ")) ==
           Json::parse(R"({"account_aliases":{"deepseek":{"":null}}})"));
     CHECK(parse_custom("45", kRefreshCustom) == 45);
+    CHECK(parse_custom("100", kLogKeepCustom) == 100);
+    CHECK_FALSE(parse_custom("101", kLogKeepCustom));
+    CHECK_FALSE(parse_custom("0", kLogHoursCustom));
+    CHECK(parse_custom("720", kLogHoursCustom) == 720);
+    CHECK_FALSE(parse_custom("721", kLogHoursCustom));
+    CHECK(format_log_hours(1) == "1 hour");
+    CHECK(format_log_hours(24) == "24 hours");
+    CHECK(format_log_hours(168) == "7 days");
+    CHECK(format_log_keep(3) == "3 files");
     CHECK_FALSE(parse_custom("9", kRefreshCustom));
     CHECK_FALSE(parse_custom("301", kRefreshCustom));
     CHECK(parse_custom(" 90 ", kViewCustom) == 5400);

@@ -258,6 +258,10 @@ PulseSettingsView parse_pulse_settings(const Json& j) {
     v.settings.alerts.notify_unavailable = boolean(a, "notify_unavailable", true);
     v.settings.alerts.toast = boolean(a, "toast", true);
     v.settings.alerts.cards = overrides(a, "cards");
+    const Json& l = object_or_empty(s, "logs");
+    v.settings.logs.enabled = boolean(l, "enabled", true);
+    v.settings.logs.keep = i64(l, "keep", 3);
+    v.settings.logs.hours = i64(l, "hours", 24);
     for (const auto& [id, accounts] : object_or_empty(s, "account_aliases").items()) {
         if (!accounts.is_object()) continue;
         for (const auto& [account, alias] : accounts.items())

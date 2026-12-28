@@ -83,9 +83,9 @@ namespace {
 struct PaneState {
     bool alias_loaded = false;
     std::array<char, 64> alias{};
-    std::array<bool, 3> custom_open{};
-    std::array<bool, 3> focus_custom{};  // a box just opened takes the keyboard
-    std::array<std::array<char, 12>, 3> custom{};
+    std::array<bool, 5> custom_open{};
+    std::array<bool, 5> focus_custom{};  // a box just opened takes the keyboard
+    std::array<std::array<char, 12>, 5> custom{};
 };
 std::unordered_map<ImGuiID, PaneState> g_panes;
 
@@ -517,6 +517,17 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
             cmd = cmd::PutSettings{Json{{"alerts", {{"notify_unavailable", !a.notify_unavailable}}}}};
         if (pane_check("System notification", a.toast, busy, "Show a system notification for each new alert, on every connected device."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"toast", !a.toast}}}}};
+
+        group("LOGS");
+        const LogSettings& l = s.logs;
+        if (pane_check("Keep a log", l.enabled, busy, "Write what the server does to dated log files in its data folder."))
+            cmd = cmd::PutSettings{Json{{"logs", {{"enabled", !l.enabled}}}}};
+        if (auto v = choice("logkeep", "Keep", st, 3, "", kLogKeepOptions, format_log_keep, std::optional<std::int64_t>{l.keep},
+                            kLogKeepCustom, busy || !l.enabled); v && *v)
+            cmd = cmd::PutSettings{Json{{"logs", {{"keep", **v}}}}};
+        if (auto v = choice("loghours", "Each log", st, 4, "", kLogHoursOptions, format_log_hours, std::optional<std::int64_t>{l.hours},
+                            kLogHoursCustom, busy || !l.enabled); v && *v)
+            cmd = cmd::PutSettings{Json{{"logs", {{"hours", **v}}}}};
 
         group("");
         const std::string servers =
