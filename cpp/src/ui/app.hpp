@@ -61,6 +61,7 @@ private:
     void server_banner(float content_w);
     float switcher(ImVec2 pos);  // beside the title, with 2+ servers; returns its width
     void dialogs();
+    void dialogs_inner();
 
     // The Add or Edit server dialog.
     struct ServerDialog {

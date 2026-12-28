@@ -85,6 +85,9 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
 // The bodies of the Servers and Remote access dialogs, `width` points wide.
 std::optional<SettingsAction> servers_list(const std::vector<ServerRow>& rows, float width);
 std::optional<SettingsAction> remote_access_body(const Json& access, bool show, float width);
+// The panes' font and colors for a dialog (pair them).
+void push_dialog_style();
+void pop_dialog_style();
 // The card's ☰ pane: the account's name (alias), Refresh rate, Graph view
 // and Alert at drop-down lists (Default, presets, Custom with limits) and the
 // card actions. Picks apply at once and leave the pane open.

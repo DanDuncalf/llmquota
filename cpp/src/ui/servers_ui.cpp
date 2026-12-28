@@ -113,6 +113,12 @@ void App::server_action(SettingsAction a) {
 }
 
 void App::dialogs() {
+    push_dialog_style();
+    dialogs_inner();
+    pop_dialog_style();
+}
+
+void App::dialogs_inner() {
     // The daemon rolled off a port another program holds: keep the new port
     // (OK) or type another, which restarts the daemon on it.
     if (const auto& pp = c_.port_prompt(); pp && !dialog_ && !confirm_ && panel_ == SidePanel::None) {
@@ -167,7 +173,8 @@ void App::dialogs() {
                 request_frame_after(0.2);
             }
             vspace(8.0f);
-            if (ImGui::Button("Done") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, w - 56.0f));
+            if (ImGui::Button("OK", ImVec2(56.0f, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
             if (close) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         } else if (panel_opened_) {

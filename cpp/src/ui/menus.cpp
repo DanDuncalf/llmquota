@@ -89,17 +89,30 @@ struct PaneState {
 };
 std::unordered_map<ImGuiID, PaneState> g_panes;
 
-// A list's title: a small caps label in the card's pane ("REFRESH RATE"), a
-// plain label under a group heading in Settings ("Refresh rate").
-void label(const char* s) {
-    const std::string_view v(s);
-    const bool caps = std::none_of(v.begin(), v.end(), [](char c) { return c >= 'a' && c <= 'z'; });
-    vspace(caps ? 8.0f : 6.0f);
-    if (caps)
-        text(s, 10.0f, col::zinc500);
-    else
-        text(s, 12.0f, col::zinc300);
-    vspace(2.0f);
+// A field's label beside its list or box: "Refresh rate   [1 min  v]".
+// Leaves the cursor and the next item's width set for the control.
+constexpr float kLabelW = 92.0f;
+void row_label(const char* s) {
+    vspace(4.0f);
+    const float x0 = ImGui::GetCursorPosX();
+    ImGui::AlignTextToFramePadding();
+    text(s, 12.0f, col::zinc300);
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::SetCursorPosX(x0 + kLabelW);  // window-relative, like x0
+    ImGui::SetNextItemWidth(kPaneWidth - 24.0f - kLabelW);
+}
+
+// OK at the right of a pane's last row: changes are already saved, so it
+// only closes the pane.
+bool ok_button(float right) {
+    const float w = 56.0f;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), right - w));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06f, 0.73f, 0.51f, 0.30f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.06f, 0.73f, 0.51f, 0.45f));
+    const bool hit = ImGui::Button("OK", ImVec2(w, 0));
+    ImGui::PopStyleColor(2);
+    tooltip("Close (changes are saved as you make them)");
+    return hit;
 }
 
 // A group in Settings: a thin rule (not above the first), then its heading.
@@ -130,9 +143,8 @@ std::optional<std::optional<std::int64_t>> choice(const char* id, const char* ti
     std::optional<std::optional<std::int64_t>> pick;
     const bool is_custom = current && std::ranges::find(presets, *current) == presets.end();
     const std::string shown = !current ? default_label : is_custom ? "Custom (" + fmt(*current) + ")" : fmt(*current);
-    label(title);
     ImGui::PushID(id);
-    ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
+    row_label(title);
     ImGui::BeginDisabled(busy);
     if (ImGui::BeginCombo("##list", shown.c_str())) {
         if (!default_label.empty() && ImGui::Selectable(default_label.c_str(), !current)) pick = std::optional<std::int64_t>{};
@@ -217,32 +229,38 @@ void push_pane_style() {
     ImGui::BeginGroup();
 }
 
+}  // namespace
+
+// Dialogs share the panes' font and colors, with a quiet title bar.
+void push_dialog_style() {
+    ImGui::PushFont(font(Face::Regular), font_size(Face::Regular, 12.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, col::surface800.vec4());
+    ImGui::PushStyleColor(ImGuiCol_TitleBg, col::surface800.vec4());
+    ImGui::PushStyleColor(ImGuiCol_TitleBgActive, col::surface800.vec4());
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, col::surface850.vec4());
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Button, col::surface850.vec4());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, col::surface700.vec4());
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, col::emerald300.vec4());
+    ImGui::PushStyleColor(ImGuiCol_Border, col::surface600.vec4());
+}
+
+void pop_dialog_style() {
+    ImGui::PopStyleColor(9);
+    ImGui::PopStyleVar(3);
+    ImGui::PopFont();
+}
+
+namespace {
 void pop_pane_style() {
     ImGui::EndGroup();
     ImGui::Unindent(12.0f);
     ImGui::PopStyleColor(13);
     ImGui::PopStyleVar(4);
     ImGui::PopFont();
-}
-
-// A drop-down list of named values; returns the picked value.
-std::optional<std::string> name_choice(const char* id, const char* title,
-                                       std::initializer_list<std::tuple<std::string_view, std::string_view>> options,
-                                       std::string_view current) {
-    std::optional<std::string> pick;
-    std::string shown;
-    for (const auto& [value, name] : options)
-        if (value == current) shown = name;
-    label(title);
-    ImGui::PushID(id);
-    ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
-    if (ImGui::BeginCombo("##list", shown.c_str())) {
-        for (const auto& [value, name] : options)
-            if (ImGui::Selectable(std::string(name).c_str(), value == current)) pick = std::string(value);
-        ImGui::EndCombo();
-    }
-    ImGui::PopID();
-    return pick;
 }
 
 bool pane_check(const char* name, bool on, bool busy, std::string_view tip) {
@@ -351,6 +369,12 @@ std::optional<SettingsAction> servers_list(const std::vector<ServerRow>& rows, f
 std::optional<SettingsAction> remote_access_body(const Json& access, bool show, float width) {
     std::optional<SettingsAction> out;
     const float x0 = ImGui::GetCursorPosX();
+    const auto caption = [](const char* t) {
+        vspace(10.0f);
+        text(t, 10.0f, col::zinc500);
+        vspace(3.0f);
+    };
+    caption("CONNECTIONS");
     const bool lan = access.value("lan", false);
     if (pane_check("Allow LAN connections", lan, false, "Let other devices on your network use this computer's links"))
         out = act::SetLan{!lan};
@@ -358,46 +382,63 @@ std::optional<SettingsAction> remote_access_body(const Json& access, bool show, 
     if (pane_check("Use HTTPS", tls, false,
                    "Encrypt other devices' connections. This computer stays on plain HTTP; the links change, the keys don't"))
         out = act::SetTls{!tls};
+    if (!lan) text_wrapped("Other devices can't connect until LAN connections are on.", 10.5f, col::zinc500);
     const auto link_of = [&](const char* role) -> std::string {
         if (!access.contains(role) || !access[role].is_object()) return {};
         const Json& links = access[role].value("links", Json::array());
         return links.is_array() && !links.empty() && links[0].is_string() ? links[0].get<std::string>() : std::string();
     };
-    for (const auto& [role, name] : {std::pair{"read", "Read-only link"}, std::pair{"admin", "Admin link"}}) {
-        ImGui::PushID(role);
-        const std::string link = link_of(role);
+    struct LinkRow {
+        const char* role;
+        const char* caption;
+        const char* what;
+    };
+    for (const LinkRow& row : {LinkRow{"read", "READ-ONLY LINK", "Sees quotas, changes nothing."},
+                               LinkRow{"admin", "ADMIN LINK", "Can also change settings."}}) {
+        ImGui::PushID(row.role);
+        const std::string link = link_of(row.role);
+        caption(row.caption);
+        text(row.what, 10.5f, col::zinc400);
         vspace(4.0f);
-        text(name, 12.0f, col::zinc300);
+        // The link in a box: its address only, until Show links.
+        std::string shown = "No network address found";
+        if (!link.empty()) shown = show ? link : link.substr(0, link.find("/#")) + "/#key=\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2";
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, col::surface850.vec4());
+        ImGui::PushStyleColor(ImGuiCol_Border, col::surface600.vec4());
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 5));
+        ImGui::BeginChild("link", ImVec2(width, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        if (show && !link.empty())
+            text_wrapped(shown, 10.5f, col::zinc300, Face::Mono);
+        else
+            text_truncated(shown, 10.5f, link.empty() ? col::zinc500 : col::zinc300, 0.0f, Face::Mono);
+        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(2);
+        vspace(5.0f);
+        ImGui::SetCursorPosX(x0);
         if (!link.empty()) {
-            ImGui::SameLine(x0 + width - 86.0f);
-            if (ImGui::SmallButton(show ? "Hide" : "Show")) out = act::ToggleShowLinks{};
-            tooltip("Show the link");
-            ImGui::SameLine(0, 6);
-            if (ImGui::SmallButton("Copy")) out = act::CopyText{link};
+            if (ImGui::SmallButton("Copy link")) out = act::CopyText{link};
             tooltip("Copy the link to paste into another device");
+            ImGui::SameLine(0, 6);
+            if (ImGui::SmallButton(show ? "Hide links" : "Show links")) out = act::ToggleShowLinks{};
+            tooltip("Show or hide the full links, keys included");
+            ImGui::SameLine(0, 6);
         }
-        if (link.empty())
-            text("No network address found", 10.0f, col::zinc500);
-        else if (show)
-            text_wrapped(link, 10.0f, col::zinc400, Face::Mono);
-        if (std::string_view(role) == "admin") text_wrapped(kAdminWarning, 10.0f, col::amber400);
-        ImGui::PopID();
-    }
-    if (!lan) text_wrapped("LAN connections are off, so other devices can't use these links yet.", 10.0f, col::zinc500);
-    vspace(4.0f);
-    bool first = true;
-    for (const auto& [role, name] : {std::pair{"read", "Reset read-only key\xE2\x80\xA6"}, std::pair{"admin", "Reset admin key\xE2\x80\xA6"}}) {
-        if (!first) ImGui::SameLine(0, 6);
-        first = false;
-        const bool env = access.contains(role) && access[role].is_object() && access[role].value("env", false);
+        const bool env = access.contains(row.role) && access[row.role].is_object() && access[row.role].value("env", false);
         ImGui::BeginDisabled(env);
         ImGui::PushStyleColor(ImGuiCol_Text, col::red300.vec4());
-        if (ImGui::SmallButton(name)) out = act::ResetKey{role};
+        if (ImGui::SmallButton("Reset key\xE2\x80\xA6")) out = act::ResetKey{row.role};
         ImGui::PopStyleColor();
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", env ? "Set by the environment on this computer, so it can't be reset here"
                                         : "Make a new key: devices using the old link are disconnected");
+        if (std::string_view(row.role) == "admin") {
+            vspace(6.0f);
+            text_wrapped(kAdminWarning, 10.5f, col::amber400);
+        }
+        ImGui::PopID();
     }
     vspace(6.0f);
     return out;
@@ -430,13 +471,12 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
 
         group("VIEW");
         {
-            label("Order");
             ImGui::PushID("order");
             std::string shown;
             const auto modes = available_sort_modes(local.has_custom_order);
             for (SortMode m : modes)
                 if (local.sort_mode == sort_mode_str(m)) shown = sort_mode_label(m);
-            ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
+            row_label("Order");
             if (ImGui::BeginCombo("##list", shown.c_str())) {
                 for (SortMode m : modes) {
                     if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), local.sort_mode == sort_mode_str(m)))
@@ -447,10 +487,6 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
             }
             ImGui::PopID();
         }
-        if (auto v = name_choice("on_top", "Always on top",
-                                 {{"list", "In the small list"}, {"always", "Always"}, {"off", "Off"}}, local.on_top))
-            action = act::OnTop{*v};
-        vspace(4.0f);
         if (auto t = theme_row(local.theme)) action = act::Theme{*t};
 
         group("UPDATES AND ALERTS");
@@ -465,6 +501,8 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
             cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", **v}}}}};
 
         group("OPTIONS");
+        if (const bool on_top = local.on_top != "off"; pane_check("Always on top", on_top, false, "Keep the window above other windows"))
+            action = act::OnTop{on_top ? "off" : "always"};
         if (pane_check("Hide unavailable cards", local.hide_unavailable, false,
                        "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
             action = act::HideUnavailable{!local.hide_unavailable};
@@ -492,8 +530,12 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         }
         vspace(6.0f);
         for (const std::string& line : local.footer) text(line, 10.0f, col::zinc600);
+        vspace(4.0f);
+        ImGui::Dummy(ImVec2(0, 0));
+        const bool ok = ok_button(kPaneWidth - 24.0f);
         vspace(8.0f);
         pop_pane_style();
+        if (ok) ImGui::CloseCurrentPopup();
         if (cmd && !action) action = std::move(*cmd);
         // Picks apply at once and keep the pane open, like the card's ☰.
         end_menu_popup();
@@ -525,13 +567,12 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
     push_pane_style();
     ImGui::PushItemWidth(-12.0f);
     {
-        label("NAME");
         if (!st.alias_loaded) {
             std::snprintf(st.alias.data(), st.alias.size(), "%s", alias_now.substr(0, 40).c_str());
             st.alias_loaded = true;
         }
         const std::string hint = account ? *account : (card ? card->label : id);
-        ImGui::SetNextItemWidth(kPaneWidth - 24.0f);
+        row_label("Name");
         ImGui::BeginDisabled(busy);
         const bool enter = ImGui::InputTextWithHint("##alias", hint.c_str(), st.alias.data(), 41, ImGuiInputTextFlags_EnterReturnsTrue);
         if (enter || ImGui::IsItemDeactivatedAfterEdit()) {
@@ -545,18 +586,19 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
         tooltip("A short name shown in place of the account, like Work or Personal");
 
         ImGui::PushItemWidth(kPaneWidth - 24.0f);
-        if (auto v = choice("refresh", refresh.quiet ? "REFRESH RATE \xC2\xB7 QUIET" : "REFRESH RATE", st, 0,
+        if (auto v = choice("refresh", "Refresh rate", st, 0,
                             std::format("Default ({})", format_pulse_refresh(refresh.global)), kPulseRefreshOptions,
                             format_pulse_refresh, refresh.override_seconds, kRefreshCustom, busy))
             cmd = cmd::PutSettings{card_refresh_patch(provider, *v)};
         if (refresh.quiet) {
             vspace(2.0f);
-            text("Quiet, so every " + format_pulse_refresh(refresh.effective) + " for now", 10.0f, col::zinc600);
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + kLabelW);
+            text("Quiet: every " + format_pulse_refresh(refresh.effective) + " for now", 10.0f, col::zinc500);
         }
-        if (auto v = choice("view", "GRAPH VIEW", st, 1, std::format("Default ({})", format_pulse_view(pulse.settings.view_seconds)),
+        if (auto v = choice("view", "Graph view", st, 1, std::format("Default ({})", format_pulse_view(pulse.settings.view_seconds)),
                             kPulseViewOptions, format_pulse_view, view_override, kViewCustom, busy))
             cmd = cmd::PutSettings{card_view_patch(provider, *v)};
-        if (auto v = choice("alert", "ALERT AT", st, 2, std::format("Default ({}%)", pulse.settings.alerts.used_pct_threshold),
+        if (auto v = choice("alert", "Alert at", st, 2, std::format("Default ({}%)", pulse.settings.alerts.used_pct_threshold),
                             kAlertThresholdOptions, pct_label, alert_override, kAlertCustom, busy))
             cmd = cmd::PutSettings{card_alert_patch(provider, *v)};
         ImGui::PopItemWidth();
@@ -578,6 +620,7 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
         ImGui::EndDisabled();
         tooltip(hide_body ? "Hide this card from the dashboard (re-enable in the Cards tab)" : "No valid card spec available to hide");
         ImGui::EndDisabled();
+        if (ok_button(kPaneWidth - 24.0f)) close = true;
         vspace(8.0f);
     }
     ImGui::PopItemWidth();
