@@ -44,13 +44,28 @@ import { ProviderCard } from './ProviderCard.js';
 import type { CardAlertInfo, CardRefreshInfo, CardViewInfo } from './ProviderCard.js';
 import { HamburgerMenu } from './HamburgerMenu.js';
 import { CompactList } from './CompactList.js';
-import { ALERT_CUSTOM, CheckField, ChoiceField, NameField, OK_BTN, REFRESH_CUSTOM, VIEW_CUSTOM } from './CardOptions.js';
+import {
+  ALERT_CUSTOM,
+  CheckField,
+  ChoiceField,
+  formatLogHours,
+  formatLogKeep,
+  LOG_HOURS_CUSTOM,
+  LOG_HOURS_OPTIONS,
+  LOG_KEEP_CUSTOM,
+  LOG_KEEP_OPTIONS,
+  NameField,
+  OK_BTN,
+  REFRESH_CUSTOM,
+  VIEW_CUSTOM,
+} from './CardOptions.js';
 import type { CardAliasInfo } from './CardOptions.js';
 import type { CompactRowData } from './CompactList.js';
 import { CardList } from './CardList.js';
 import { APP_TITLE, APP_VENDOR, APP_VERSION_LABEL } from '../../version.js';
 import type {
   AlertSettings,
+  LogSettings,
   NormalizedQuotaBucket,
   Provider,
   QuotaStateFile,
@@ -817,6 +832,7 @@ export function Dashboard() {
             viewSeconds={defaultViewSeconds}
             smartQuiet={pulseSettings?.settings.smart_quiet ?? true}
             alerts={pulseSettings?.settings.alerts ?? DEFAULT_ALERTS}
+            logs={pulseSettings?.settings.logs}
             busy={globalBusy}
             locked={!canWrite}
             role={role}
@@ -827,6 +843,7 @@ export function Dashboard() {
               void handleGlobalSettings({ smart_quiet: !(pulseSettings?.settings.smart_quiet ?? true) })
             }
             onAlertsChange={(patch) => void handleGlobalSettings({ alerts: patch })}
+            onLogsChange={(patch) => void handleGlobalSettings({ logs: patch })}
           />
         }
       />
@@ -1065,6 +1082,7 @@ function SettingsMenu({
   viewSeconds,
   smartQuiet,
   alerts,
+  logs,
   busy,
   locked,
   role,
@@ -1073,6 +1091,7 @@ function SettingsMenu({
   onViewChange,
   onSmartQuietChange,
   onAlertsChange,
+  onLogsChange,
 }: {
   sortMode: SortMode;
   onSortChange: (mode: SortMode) => void;
@@ -1092,6 +1111,8 @@ function SettingsMenu({
   viewSeconds: number;
   smartQuiet: boolean;
   alerts: AlertSettings;
+  /** The server's log settings; absent from older servers (no Logs group then). */
+  logs: LogSettings | undefined;
   busy: boolean;
   /** A read-only link: the server's settings show but can't change. */
   locked: boolean;
@@ -1102,6 +1123,7 @@ function SettingsMenu({
   onViewChange: (seconds: number) => void;
   onSmartQuietChange: (enabled: boolean) => void;
   onAlertsChange: (patch: PulseSettingsPatch['alerts']) => void;
+  onLogsChange: (patch: PulseSettingsPatch['logs']) => void;
 }) {
   return (
     <HamburgerMenu
@@ -1250,6 +1272,36 @@ function SettingsMenu({
                 }}
               />
             </div>
+            {logs && (
+              <>
+                <Group label="Logs" />
+                <CheckField
+                  label="Keep a log"
+                  checked={logs.enabled}
+                  busy={fieldBusy}
+                  title="Write what the server does to dated log files in its data folder."
+                  onChange={(v) => onLogsChange({ enabled: v })}
+                />
+                <ChoiceField
+                  label="Keep"
+                  busy={fieldBusy || !logs.enabled}
+                  override={logs.keep}
+                  presets={LOG_KEEP_OPTIONS}
+                  format={formatLogKeep}
+                  custom={LOG_KEEP_CUSTOM}
+                  onChange={(v) => v !== null && onLogsChange({ keep: v })}
+                />
+                <ChoiceField
+                  label="Each log"
+                  busy={fieldBusy || !logs.enabled}
+                  override={logs.hours}
+                  presets={LOG_HOURS_OPTIONS}
+                  format={formatLogHours}
+                  custom={LOG_HOURS_CUSTOM}
+                  onChange={(v) => v !== null && onLogsChange({ hours: v })}
+                />
+              </>
+            )}
             {onOpenRemoteAccess && (
               <>
                 <Group />

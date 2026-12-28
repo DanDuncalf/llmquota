@@ -324,6 +324,17 @@ export interface PulseSettings {
    * account stays the key; the alias only changes what the clients show.
    */
   account_aliases: Record<string, Record<string, string>>;
+  /** The server's log files (absent from older servers). */
+  logs?: LogSettings;
+}
+
+/** The server's log files: on or off, how many to keep, hours per file. */
+export interface LogSettings {
+  enabled: boolean;
+  /** Files kept, 1 to 100; the oldest go when a new file starts. */
+  keep: number;
+  /** Hours per file, 1 to 720. */
+  hours: number;
 }
 
 /**

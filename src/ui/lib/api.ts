@@ -47,6 +47,7 @@ export interface PulseSettingsPatch {
   cards?: Record<string, number | null>;
   card_views?: Record<string, number | null>;
   account_aliases?: Record<string, Record<string, string | null>>;
+  logs?: { enabled?: boolean; keep?: number; hours?: number };
   alerts?: {
     enabled?: boolean;
     used_pct_threshold?: number;

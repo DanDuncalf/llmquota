@@ -69,6 +69,20 @@ export const VIEW_CUSTOM: Custom = {
   toShown: (s) => Math.round(s / 60),
   toStored: (m) => m * 60,
 };
+export const LOG_KEEP_CUSTOM: Custom = { unit: 'files', min: 1, max: 100, toShown: (n) => n, toStored: (n) => n };
+export const LOG_HOURS_CUSTOM: Custom = { unit: 'hours', min: 1, max: 720, toShown: (h) => h, toStored: (h) => h };
+export const LOG_KEEP_OPTIONS = [1, 3, 7, 14];
+export const LOG_HOURS_OPTIONS = [1, 6, 12, 24, 168];
+/** "1 hour", "24 hours", "7 days". */
+export function formatLogHours(h: number): string {
+  if (h === 1) return '1 hour';
+  if (h >= 48 && h % 24 === 0) return `${h / 24} days`;
+  return `${h} hours`;
+}
+export function formatLogKeep(n: number): string {
+  return n === 1 ? '1 file' : `${n} files`;
+}
+
 export const ALERT_CUSTOM: Custom = {
   unit: '% used',
   min: 1,
