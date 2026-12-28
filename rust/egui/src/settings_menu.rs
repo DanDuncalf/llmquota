@@ -101,7 +101,7 @@ pub struct ServerRow {
     pub dot: egui::Color32,
 }
 
-pub const ADMIN_WARNING: &str = "Anyone with the admin link can change refresh rates, alert settings, card aliases, card links and which cards show on this server, for every device that uses it. Faster refresh rates make more requests to your providers and can run into their rate limits. Share it only with devices you control.";
+pub const ADMIN_WARNING: &str = "Share the admin link only with devices you control. Anyone with it can change refresh rates, alerts, names, card links and which cards show, for every device. Faster refresh rates can run into your providers' rate limits.";
 
 /// The local (per-client) choices the Settings menu shows.
 pub struct LocalSettings<'a> {
@@ -124,11 +124,6 @@ const SORT_OPTIONS: [(&str, &str, &str); 5] = [
     ("underutilized", "Most underutilized", "Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable"),
     ("expiring", "Use it or lose it", "Use it or lose it — least window time left with ≥10% free still to use first, then metered, then low-headroom/unknown-reset, then unavailable"),
     ("custom", "Custom order", "Your drag-and-drop order"),
-];
-const ON_TOP_OPTIONS: [(&str, &str, &str); 3] = [
-    ("list", "In the small list", "Keep the window above others while it shows the compact list"),
-    ("always", "Always", "Keep the window above others in every view"),
-    ("off", "Off", "A normal window"),
 ];
 
 /// The toolbar's Settings (gear) button and its menu.
@@ -185,6 +180,7 @@ pub fn settings_menu(
     let out = show_pane_popup(ui, popup_id, &resp, PANE_WIDTH, |ui| {
         let mut cmd: Option<Command> = None;
         let mut action: Option<SettingsAction> = None;
+        let mut close = false;
         egui::Frame::default().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
             // Reload on top; then the lists, most used first; every checkbox
@@ -202,10 +198,6 @@ pub fn settings_menu(
                 .collect();
             if let Some(m) = name_field(ui, &mut st, 10, "Order", &orders, local.sort_mode) {
                 action = Some(SettingsAction::Sort(m));
-            }
-            let on_top: Vec<(&str, &str)> = ON_TOP_OPTIONS.iter().map(|(v, l, _)| (*v, *l)).collect();
-            if let Some(v) = name_field(ui, &mut st, 11, "Always on top", &on_top, local.on_top) {
-                action = Some(SettingsAction::OnTop(v));
             }
             ui.add_space(8.0);
             if let Some(t) = theme_row(ui, local.theme) {
@@ -227,6 +219,10 @@ pub fn settings_menu(
             }
 
             section_divider(ui, "OPTIONS");
+            let on_top = local.on_top != "off";
+            if pane_check(ui, "Always on top", on_top, false, "Keep the window above other windows") {
+                action = Some(SettingsAction::OnTop(if on_top { "off" } else { "always" }.to_string()));
+            }
             if pane_check(ui, "Hide unavailable cards", local.hide_unavailable, false,
                 "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)") {
                 action = Some(SettingsAction::HideUnavailable(!local.hide_unavailable));
@@ -263,22 +259,12 @@ pub fn settings_menu(
             for line in &local.footer {
                 ui.label(egui::RichText::new(line).size(10.0).color(ZINC_600()));
             }
-            ui.add_space(4.0);
+            close = ok_row(ui);
         });
-        (action.or(cmd.map(SettingsAction::Server)), false)
+        (action.or(cmd.map(SettingsAction::Server)), close)
     });
     ui.data_mut(|d| d.insert_temp(state_id, st));
     out
-}
-
-/// A list's title: a small caps label in the card's pane ("REFRESH RATE"), a
-/// plain label under a group heading in Settings ("Refresh rate").
-fn field_title(ui: &mut egui::Ui, title: &str) {
-    let caps = !title.chars().any(|c| c.is_lowercase());
-    ui.add_space(if caps { 8.0 } else { 6.0 });
-    let text = if caps { egui::RichText::new(title).size(10.0).color(ZINC_500()) } else { egui::RichText::new(title).size(12.0).color(ZINC_300()) };
-    ui.label(text);
-    ui.add_space(2.0);
 }
 
 /// A thin rule between groups, then the next group's label.
@@ -349,6 +335,17 @@ pub fn servers_list(ui: &mut egui::Ui, rows: &[ServerRow]) -> Option<SettingsAct
 /// REMOTE ACCESS (this computer only): the LAN switch, both links, both resets.
 pub fn remote_access_body(ui: &mut egui::Ui, access: &serde_json::Value, show: bool) -> Option<SettingsAction> {
     let mut out = None;
+    ui.spacing_mut().item_spacing = egui::vec2(6.0, 0.0);
+    let caption = |ui: &mut egui::Ui, text: &str| {
+        ui.add_space(10.0);
+        ui.label(egui::RichText::new(text).size(10.0).color(ZINC_500()));
+        ui.add_space(4.0);
+    };
+    let note = |ui: &mut egui::Ui, text: &str, color: egui::Color32| {
+        ui.add(egui::Label::new(egui::RichText::new(text).size(10.5).color(color)).wrap());
+    };
+
+    caption(ui, "CONNECTIONS");
     let lan = access["lan"].as_bool().unwrap_or(false);
     if pane_check(ui, "Allow LAN connections", lan, false, "Let other devices on your network use this computer's links") {
         out = Some(SettingsAction::SetLan(!lan));
@@ -357,45 +354,57 @@ pub fn remote_access_body(ui: &mut egui::Ui, access: &serde_json::Value, show: b
     if pane_check(ui, "Use HTTPS", tls, false, "Encrypt other devices' connections. This computer stays on plain HTTP; the links change, the keys don't") {
         out = Some(SettingsAction::SetTls(!tls));
     }
-    for (role, label) in [("read", "Read-only link"), ("admin", "Admin link")] {
-        let link = access[role]["links"][0].as_str().unwrap_or("");
+    if !lan {
+        note(ui, "Other devices can't connect until LAN connections are on.", ZINC_500());
+    }
+
+    for (role, label, what) in [("read", "Read-only link", "Sees quotas, changes nothing."), ("admin", "Admin link", "Can also change settings.")] {
+        caption(ui, &label.to_uppercase());
+        note(ui, what, ZINC_400());
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(egui::RichText::new(label).size(12.0).color(ZINC_300()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !link.is_empty() && small_button(ui, "Copy", "Copy the link to paste into another device") {
+        let link = access[role]["links"][0].as_str().unwrap_or("");
+        // The link in a box: hidden behind its address until Show.
+        let shown = if link.is_empty() {
+            "No network address found".to_string()
+        } else if show {
+            link.to_string()
+        } else {
+            let addr = link.split("/#").next().unwrap_or(link);
+            format!("{addr}/#key=\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
+        };
+        egui::Frame::default()
+            .fill(SURFACE_850())
+            .stroke(egui::Stroke::new(1.0_f32, SURFACE_600()))
+            .corner_radius(egui::CornerRadius::same(4))
+            .inner_margin(egui::Margin::symmetric(8, 5))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let text = egui::RichText::new(shown).size(10.5).monospace().color(if link.is_empty() { ZINC_500() } else { ZINC_300() });
+                ui.add(if show { egui::Label::new(text).wrap() } else { egui::Label::new(text).truncate() });
+            });
+        ui.add_space(5.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+            if !link.is_empty() {
+                if small_button(ui, "Copy link", "Copy the link to paste into another device") {
                     out = Some(SettingsAction::CopyText(link.to_string()));
                 }
-                if !link.is_empty() && small_button(ui, if show { "Hide" } else { "Show" }, "Show the link") {
+                if small_button(ui, if show { "Hide links" } else { "Show links" }, "Show or hide the full links, keys included") {
                     out = Some(SettingsAction::ToggleShowLinks);
                 }
-            });
-        });
-        if link.is_empty() {
-            ui.label(egui::RichText::new("No network address found").size(10.0).color(ZINC_500()));
-        } else if show {
-            ui.add(egui::Label::new(egui::RichText::new(link).size(10.0).monospace().color(ZINC_400())).wrap());
-        }
-        if role == "admin" {
-            ui.add(egui::Label::new(egui::RichText::new(ADMIN_WARNING).size(10.0).color(palette::rgb(0xF5, 0x9E, 0x0B))).wrap());
-        }
-    }
-    if !lan {
-        ui.label(egui::RichText::new("LAN connections are off, so other devices can't use these links yet.").size(10.0).color(ZINC_500()));
-    }
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        for (role, label) in [("read", "Reset read-only key\u{2026}"), ("admin", "Reset admin key\u{2026}")] {
+            }
             let env = access[role]["env"].as_bool().unwrap_or(false);
             let tip = if env { "Set by the environment on this computer, so it can't be reset here" } else { "Make a new key: devices using the old link are disconnected" };
-            if ui.add_enabled(!env, egui::Button::new(egui::RichText::new(label).size(11.0).color(palette::rgb(0xF8, 0x71, 0x71)))).on_hover_text(tip).clicked() {
+            let reset = egui::Button::new(egui::RichText::new("Reset key\u{2026}").size(11.0).color(palette::rgb(0xF8, 0x71, 0x71)));
+            if ui.add_enabled(!env, reset).on_hover_text(tip).clicked() {
                 out = Some(SettingsAction::ResetKey(role.to_string()));
             }
+        });
+        if role == "admin" {
+            ui.add_space(6.0);
+            note(ui, ADMIN_WARNING, palette::rgb(0xF5, 0x9E, 0x0B));
         }
-    });
-    ui.add_space(6.0);
+    }
     out
 }
 
@@ -434,6 +443,19 @@ fn theme_row(ui: &mut egui::Ui, current: &str) -> Option<String> {
     pick
 }
 
+/// The pane's OK: changes are already saved, so it only closes the pane.
+fn ok_button(ui: &mut egui::Ui) -> bool {
+    ui.add(egui::Button::new(egui::RichText::new("OK").size(12.0).color(ZINC_100())).fill(palette::rgba(0x10, 0xB9, 0x81, 60)).min_size(egui::vec2(52.0, 22.0)))
+        .on_hover_text("Close (changes are saved as you make them)")
+        .clicked()
+}
+
+/// A row with OK on the right, at the bottom of a pane.
+pub fn ok_row(ui: &mut egui::Ui) -> bool {
+    ui.add_space(6.0);
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), ok_button).inner
+}
+
 /// A checkbox row in a pane.
 fn pane_check(ui: &mut egui::Ui, label: &str, on: bool, busy: bool, tip: &str) -> bool {
     let mut v = on;
@@ -458,9 +480,8 @@ fn pane_check(ui: &mut egui::Ui, label: &str, on: bool, busy: bool, tip: &str) -
 fn name_field(ui: &mut egui::Ui, st: &mut PaneState, idx: usize, title: &str, options: &[(&str, &str)], current: &str) -> Option<String> {
     let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| *l).unwrap_or("");
     let mut pick = None;
-    field_title(ui, title);
     let open = st.open_list == Some(idx);
-    if list_button(ui, shown, open, false).clicked() {
+    if labeled_list_button(ui, title, shown, open, false).clicked() {
         st.open_list = if open { None } else { Some(idx) };
     }
     if st.open_list == Some(idx) {
@@ -476,6 +497,26 @@ fn name_field(ui: &mut egui::Ui, st: &mut PaneState, idx: usize, title: &str, op
         }
     }
     pick
+}
+
+/// Width of a field's label, left of its list or box.
+const LABEL_W: f32 = 92.0;
+
+/// A field's label beside its list: "Refresh rate   [1 min  v]".
+fn labeled_list_button(ui: &mut egui::Ui, title: &str, shown: &str, open: bool, busy: bool) -> egui::Response {
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        field_label(ui, title);
+        list_button(ui, shown, open, busy)
+    })
+    .inner
+}
+
+/// The label column of a field row.
+fn field_label(ui: &mut egui::Ui, title: &str) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(LABEL_W, 24.0), egui::Sense::hover());
+    ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(12.0), ZINC_300());
 }
 
 /// The closed list: the current choice and a down (or up) arrow.
@@ -574,9 +615,8 @@ fn choice_field(
         Some(v) => format(v),
     };
     let mut pick = None;
-    field_title(ui, title);
     let open = st.open_list == Some(idx);
-    let resp = list_button(ui, &shown, open, busy);
+    let resp = labeled_list_button(ui, title, &shown, open, busy);
     if resp.clicked() && !busy {
         st.open_list = if open { None } else { Some(idx) };
     }
@@ -738,17 +778,23 @@ pub fn card_menu(
         let mut close = false;
         egui::Frame::default().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-            ui.label(egui::RichText::new("NAME").size(10.0).color(ZINC_500()));
-            ui.add_space(2.0);
             let text = st.alias.get_or_insert_with(|| alias_now.clone());
-            let r = ui.add_enabled(
-                !busy,
-                egui::TextEdit::singleline(text)
-                    .char_limit(40)
-                    .hint_text(placeholder.as_str())
-                    .desired_width(f32::INFINITY)
-                    .font(egui::FontId::proportional(12.0)),
-            );
+            ui.add_space(4.0);
+            let r = ui
+                .horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    field_label(ui, "Name");
+                    ui.add_enabled(
+                        !busy,
+                        egui::TextEdit::singleline(text)
+                            .char_limit(40)
+                            .hint_text(placeholder.as_str())
+                            .desired_width(f32::INFINITY)
+                            .margin(egui::Margin::symmetric(8, 4))
+                            .font(egui::FontId::proportional(12.0)),
+                    )
+                })
+                .inner;
             let r = r.on_hover_text("A short name shown in place of the account, like Work or Personal");
             if r.lost_focus() {
                 let next = text.trim().to_string();
@@ -763,7 +809,7 @@ pub fn card_menu(
                 ui,
                 &mut st,
                 0,
-                if quiet { "REFRESH RATE · QUIET" } else { "REFRESH RATE" },
+                "Refresh rate",
                 &format!("Default ({})", format_pulse_refresh(global_refresh)),
                 &PULSE_REFRESH_OPTIONS,
                 &refresh_fmt,
@@ -774,18 +820,21 @@ pub fn card_menu(
             }
             if quiet {
                 ui.add_space(2.0);
-                ui.label(
-                    egui::RichText::new(format!("Quiet, so every {} for now", format_pulse_refresh(effective_refresh)))
-                        .size(10.0)
-                        .color(ZINC_600()),
-                );
+                ui.horizontal(|ui| {
+                    ui.add_space(LABEL_W + 8.0);
+                    ui.label(
+                        egui::RichText::new(format!("Quiet: every {} for now", format_pulse_refresh(effective_refresh)))
+                            .size(10.0)
+                            .color(ZINC_500()),
+                    );
+                });
             }
             let view_fmt = |v: i64| format_pulse_view(v);
             if let Some(v) = choice_field(
                 ui,
                 &mut st,
                 1,
-                "GRAPH VIEW",
+                "Graph view",
                 &format!("Default ({})", format_pulse_view(global_view)),
                 &PULSE_VIEW_OPTIONS,
                 &view_fmt,
@@ -799,7 +848,7 @@ pub fn card_menu(
                 ui,
                 &mut st,
                 2,
-                "ALERT AT",
+                "Alert at",
                 &format!("Default ({global_threshold}%)"),
                 &ALERT_THRESHOLD_OPTIONS,
                 &pct_fmt,
@@ -832,6 +881,11 @@ pub fn card_menu(
                         close = true;
                     }
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ok_button(ui) {
+                        close = true;
+                    }
+                });
             });
         });
         (cmd, close)

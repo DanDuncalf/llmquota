@@ -593,7 +593,7 @@ impl LlmQuotaApp {
             let picked = settings_menu::show_dialog(ctx, "Servers", 300.0, |ui| {
                 let a = settings_menu::servers_list(ui, &rows);
                 ui.add_space(8.0);
-                close = ui.button("Done").clicked();
+                close = settings_menu::ok_row(ui);
                 a
             })
             .flatten();
@@ -613,7 +613,7 @@ impl LlmQuotaApp {
                     let show = self.show_links;
                     settings_menu::show_dialog(ctx, "Remote access", 320.0, |ui| {
                         let a = settings_menu::remote_access_body(ui, &access, show);
-                        close = ui.button("Done").clicked();
+                        close = settings_menu::ok_row(ui);
                         a
                     })
                     .flatten()
