@@ -1,6 +1,5 @@
 #include "ui/widgets.hpp"
 
-#include "core/logo.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -316,22 +315,6 @@ void draw_status_icon(ImDrawList* dl, StatusMeta::Icon icon, ImVec2 c, float siz
     }
 }
 
-
-void draw_threadbull_logo(ImDrawList* dl, ImRect r, float loop, float wave) {
-    const float s = r.GetWidth() / 24.0f;
-    const float w = 2.2f * s;
-    const LogoPaths paths = logo_paths(loop, wave);
-    auto stroke = [&](const std::vector<LogoPoint>& pts, ImU32 c) {
-        std::vector<ImVec2> v;
-        v.reserve(pts.size());
-        for (const auto& [x, y] : pts) v.emplace_back(r.Min.x + x * s, r.Min.y + y * s);
-        dl->AddPolyline(v.data(), static_cast<int>(v.size()), c, w);
-        dl->AddCircleFilled(v.front(), w * 0.5f, c);
-        dl->AddCircleFilled(v.back(), w * 0.5f, c);
-    };
-    stroke(paths.line, col::accent400.with_alpha(140).u32());
-    stroke(paths.curve, col::accent400.u32());
-}
 
 void draw_layout_icon(ImDrawList* dl, ImRect r, bool expand, ImU32 color) {
     const float s = r.GetWidth() / 24.0f;

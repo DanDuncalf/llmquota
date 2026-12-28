@@ -39,7 +39,6 @@ add_library(llmquota_core STATIC
   src/core/client.cpp
   src/core/settings.cpp
   src/core/layout.cpp
-  src/core/logo.cpp
   src/core/controller.cpp
   src/core/compact.cpp
   src/core/logos.cpp
@@ -109,7 +108,6 @@ if(LLMQUOTA_IMGUI_TESTS)
     tests/test_client.cpp
     tests/test_settings.cpp
     tests/test_layout.cpp
-    tests/test_logo.cpp
     tests/test_controller.cpp
     tests/test_compact.cpp
     tests/test_logos.cpp

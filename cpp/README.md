@@ -46,8 +46,8 @@ README's feature list and scope limits apply here too.
   row's hover card opens in its own borderless window beside the list (a
   second GLFW window with an ImGui context of its own, sharing the fonts), one
   at a time, without the console line: the row's logo opens the console.
-- The title mark animates on hover like the mark on threadbull.com
-  (`src/core/logo.cpp`).
+- The title bar shows the C++ logo, then "LLMQuota" (a link to threadbull.com)
+  and the version (see `assets/README.md` for the logo's terms).
   System follows the Windows app theme (`AppsUseLightTheme`, checked every
   2 s) and means Dark on macOS and Linux. Light mode mirrors each Tailwind
   shade (50 and 950, 100 and 900, and so on), like the web page and egui.

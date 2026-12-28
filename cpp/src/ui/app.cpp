@@ -14,6 +14,7 @@
 #include "core/pulse.hpp"
 #include "core/service.hpp"
 #include "ui/card.hpp"
+#include "ui/cpp_logo_png.hpp"
 #include "ui/menus.hpp"
 #include "ui/pulse_widget.hpp"
 #include "ui/widgets.hpp"
@@ -144,16 +145,24 @@ void App::header(float content_w) {
     const float row_h = 28.0f;
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
-    // Logo and name: opens threadbull.com.
+    // The C++ logo (this is the C++ app), then the name, which opens threadbull.com.
     const ImVec2 title = text_size("LLMQuota", 14.0f, Face::Bold);
-    const ImVec2 logo_sz(18 + 6 + title.x + 4, row_h);
-    if (ImGui::InvisibleButton("##logo", logo_sz)) open_url_detached("https://threadbull.com");
-    const LogoMotion motion = logo_anim_.update(ImGui::IsItemHovered(), ImGui::GetTime());
-    if (motion.animating) request_frame_after(0.0);
+    float mark_w = 0.0f;
+    if (ImTextureData* tex = mascot_texture()) {
+        mark_w = 18.0f * static_cast<float>(tex->Width) / static_cast<float>(tex->Height);
+        const ImVec2 m0(start.x, start.y + 5);
+        ImGui::SetCursorScreenPos(m0);
+        ImGui::Dummy(ImVec2(mark_w, 18.0f));
+        tooltip("LLMQuota for the desktop, written in C++");
+        dl->AddImage(tex->GetTexRef(), m0, ImVec2(m0.x + mark_w, m0.y + 18.0f));
+    }
+    const float title_x = start.x + mark_w + 6;
+    ImGui::SetCursorScreenPos(ImVec2(title_x, start.y));
+    if (ImGui::InvisibleButton("##title", ImVec2(title.x + 4, row_h))) open_url_detached("https://threadbull.com");
     hand_cursor();
     tooltip("LLMQuota by Threadbull \xE2\x80\x94 threadbull.com");
-    draw_threadbull_logo(dl, ImRect(ImVec2(start.x, start.y + 5), ImVec2(start.x + 18, start.y + 23)), motion.loop, motion.wave);
-    draw_text(dl, ImVec2(start.x + 24, start.y + (row_h - title.y) / 2), "LLMQuota", 14.0f, col::zinc100, Face::Bold);
+    const ImVec2 logo_sz(mark_w + 6 + title.x + 4, row_h);
+    draw_text(dl, ImVec2(title_x, start.y + (row_h - title.y) / 2), "LLMQuota", 14.0f, col::zinc100, Face::Bold);
     // This app's version, and the server's when it differs.
     const std::string app_ver = version_label(LLMQUOTA_VERSION);
     const auto mismatch = server_version_mismatch(app_ver, c_.server_version());
@@ -249,6 +258,20 @@ void App::apply_theme() {
         light_ = light;
         apply_style(light);
     }
+}
+
+ImTextureData* App::mascot_texture() {
+    if (mascot_tex_) return mascot_tex_.get();
+    const auto logo = decode_png(std::string_view(reinterpret_cast<const char*>(kCppLogoPng), sizeof kCppLogoPng));
+    if (!logo) return nullptr;
+    auto tex = std::make_unique<ImTextureData>();
+    tex->Create(ImTextureFormat_RGBA32, logo->width, logo->height);
+    std::memcpy(tex->GetPixels(), logo->rgba.data(), logo->rgba.size());
+    tex->UseColors = true;
+    tex->SetStatus(ImTextureStatus_WantCreate);
+    ImGui::RegisterUserTexture(tex.get());
+    mascot_tex_ = std::move(tex);
+    return mascot_tex_.get();
 }
 
 ImTextureData* App::logo_texture(const std::string& card_id) {
