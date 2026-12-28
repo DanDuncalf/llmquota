@@ -133,6 +133,8 @@ pub enum WorkerEvent {
     Access(serde_json::Value),
     /// The daemon on this machine moved port (from `endpoint.json`).
     LocalBase(String),
+    /// The version the server reports (None from one too old to say).
+    ServerVersion(Option<String>),
     /// The daemon rolled off `wanted` (another program holds it) onto `port`,
     /// and this client is the one to show the port dialog.
     PortPrompt { wanted: u16, port: u16 },
@@ -166,24 +168,36 @@ fn get_text(agent: &ureq::Agent, url: &str) -> (u16, String) {
 }
 
 fn get_keyed(agent: &ureq::Agent, url: &str, key: Option<&str>) -> (u16, String) {
+    let (code, body, _) = get_versioned(agent, url, key);
+    (code, body)
+}
+
+/// The server's version, from the header on every llmquotad response.
+pub const VERSION_HEADER: &str = "x-llmquota-version";
+
+/// As `get_keyed`, with the server's version when it sent one.
+fn get_versioned(agent: &ureq::Agent, url: &str, key: Option<&str>) -> (u16, String, Option<String>) {
     let mut req = agent.get(url).set("Accept", "application/json");
     if let Some(k) = key {
         req = req.set(KEY_HEADER, k);
     }
+    let version = |res: &ureq::Response| res.header(VERSION_HEADER).map(str::to_owned);
     match req.call() {
         Ok(res) => {
             let code = res.status();
+            let v = version(&res);
             let body = res.into_string().unwrap_or_default();
-            (code, body)
+            (code, body, v)
         }
         Err(ureq::Error::Status(code, res)) => {
+            let v = version(&res);
             let body = res.into_string().unwrap_or_default();
-            (code, body)
+            (code, body, v)
         }
         // A certificate other than the link's reads as a refusal (495, as
         // nginx calls a certificate error), so the window asks for a new link.
-        Err(e) if pin_problem(&e) => (495, r#"{"error":"cert_mismatch"}"#.into()),
-        Err(ureq::Error::Transport(_)) => (0, String::new()),
+        Err(e) if pin_problem(&e) => (495, r#"{"error":"cert_mismatch"}"#.into(), None),
+        Err(ureq::Error::Transport(_)) => (0, String::new(), None),
     }
 }
 
@@ -379,6 +393,7 @@ fn run_loop(
     let mut agent = agent_for(start.fp.as_deref(), Duration::from_secs(15));
     let mut refresh_agent = agent_for(start.fp.as_deref(), Duration::from_secs(60));
     let mut base_url = start.base;
+    let mut server_version: Option<String> = None;
     let mut token: Option<String> = start.key.as_ref().map(|k| format!("key:{k}"));
     let mut key: Option<String> = start.key;
     let mut role_known = false;
@@ -534,7 +549,15 @@ fn run_loop(
             }
         }
 
-        let (code, body) = get_keyed(&agent, &format!("{base_url}/api/quota-state?format=json"), key.as_deref());
+        let (code, body, version) = get_versioned(&agent, &format!("{base_url}/api/quota-state?format=json"), key.as_deref());
+        // The server's version, for the title: sent when it changes (a new
+        // server, or the same one updated).
+        if code != 0 && version != server_version {
+            server_version = version.clone();
+            if ev_tx.send(WorkerEvent::ServerVersion(version)).is_err() {
+                return;
+            }
+        }
         if let Some(problem) = key.as_ref().and(refusal_code(code, &body)) {
             role_known = false;
             if ev_tx.send(WorkerEvent::Remote { role: None, problem: Some(problem.clone()) }).is_err() {

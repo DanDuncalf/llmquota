@@ -91,6 +91,18 @@ pub fn version_label_from_package_json(raw: &str) -> String {
     }
 }
 
+/// The server's version label ("v0.14.4") when it differs from this app's
+/// (`app` as `app_version_label` gives it); None when they match or the
+/// server did not say.
+pub fn server_version_mismatch(app: &str, server: Option<&str>) -> Option<String> {
+    let server = server?.trim();
+    if server.is_empty() {
+        return None;
+    }
+    let label = if server.starts_with('v') { server.to_string() } else { format!("v{server}") };
+    (label != app).then_some(label)
+}
+
 pub fn app_version_label() -> String {
     version_label_from_package_json(include_str!("../../../package.json"))
 }
@@ -363,6 +375,8 @@ pub struct LlmQuotaApp {
     drag_key: Option<String>,
     card_rects: HashMap<String, egui::Rect>,
     version_label: String,
+    /// The version the server reports (from its responses' header).
+    server_version: Option<String>,
     logos: LogoFetcher,
     logo_tex: HashMap<String, egui::TextureHandle>,
     /// The compact-list row whose full card is showing, and the row's rect.
@@ -434,6 +448,7 @@ impl LlmQuotaApp {
             drag_key: None,
             card_rects: HashMap::new(),
             version_label: app_version_label(),
+            server_version: None,
             logos: LogoFetcher::new(base_url.clone()),
             logo_tex: HashMap::new(),
             hover: None,
@@ -815,6 +830,7 @@ impl LlmQuotaApp {
                     }
                 }
                 WorkerEvent::Access(v) => self.access = Some(v),
+                WorkerEvent::ServerVersion(v) => self.server_version = v,
                 WorkerEvent::LocalBase(base) => {
                     self.local_base = base;
                     if self.prefs.active().is_none() {
@@ -889,9 +905,26 @@ impl LlmQuotaApp {
                 let _ = open_url_detached("https://threadbull.com");
             }
             title.on_hover_text("LLMQuota by Threadbull — threadbull.com");
+            // This app's version, and the server's when it differs.
+            let mismatch = server_version_mismatch(&self.version_label, self.server_version.as_deref());
+            ui.add(egui::Label::new(egui::RichText::new(&self.version_label).size(10.0).color(theme::ZINC_500())).selectable(false))
+                .on_hover_text(format!("This app's version: {}", self.version_label));
+            if let Some(server) = &mismatch {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(format!("server version {server} \u{26a0}")).size(10.0).color(theme::AMBER_300()),
+                    )
+                    .selectable(false),
+                )
+                .on_hover_text(format!(
+                    "The versions don't match: this app is {} and the server is {server}. Update the older one.",
+                    self.version_label
+                ));
+            }
             self.draw_switcher(ui);
-            // The one update time on screen: when the scraper last wrote state.json.
-            if let Some(age) = time_since_rfc3339(generated_at, now_epoch()) {
+            // The one update time on screen: when the scraper last wrote state.json
+            // (left out while a version warning needs the room).
+            if let Some(age) = time_since_rfc3339(generated_at, now_epoch()).filter(|_| mismatch.is_none()) {
                 ui.add(
                     egui::Label::new(egui::RichText::new(format!("updated {age}")).size(10.0).color(theme::ZINC_500()))
                         .selectable(false),
@@ -2150,6 +2183,14 @@ fn notice_is_error(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn server_version_shows_only_when_it_differs() {
+        assert_eq!(super::server_version_mismatch("v0.14.3", Some("0.14.3")), None);
+        assert_eq!(super::server_version_mismatch("v0.14.3", Some("v0.14.3")), None);
+        assert_eq!(super::server_version_mismatch("v0.14.3", None), None, "an older server says nothing");
+        assert_eq!(super::server_version_mismatch("v0.14.3", Some("0.14.4")).as_deref(), Some("v0.14.4"));
+    }
+
     use super::*;
     use llmquota_egui::model::Capacity;
 
