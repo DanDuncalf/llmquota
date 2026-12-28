@@ -32,7 +32,7 @@
       },
       "settings.json": {
         "before": null,
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 20,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {},\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 90,\n    \"notify_unavailable\": true,\n    \"toast\": true,\n    \"cards\": {}\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"zai\": 1797789600000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 20,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {},\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 90,\n    \"notify_unavailable\": true,\n    \"toast\": true,\n    \"cards\": {}\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"zai\": 1797789600000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   }

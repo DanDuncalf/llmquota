@@ -91,7 +91,7 @@ fn resolve_content(data: &Path, port: u16) -> Content {
             match wait_for_daemon(data, port, Duration::from_secs(20)) {
                 Probe::Ours => Content::Url(format!("http://127.0.0.1:{}/", llmquota_platform::local_port(data))),
                 Probe::Other => Content::Error(format!("Another program answered on port {port} instead of the dashboard.")),
-                Probe::Nothing => Content::Error(format!("The dashboard did not start within 20 seconds. Its log is llmquotad.log in your llmquota data folder.")),
+                Probe::Nothing => Content::Error(format!("The dashboard did not start within 20 seconds. Its log is the newest llmquotad-<date>.log in your llmquota data folder.")),
             }
         }
     }

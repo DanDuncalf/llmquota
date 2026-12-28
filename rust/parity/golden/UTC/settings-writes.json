@@ -17,13 +17,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "90bfefe1a4dca355b8596e268fc979ad5bf3a27c39d71df5b4305fc5fd7ac0ff",
-      "len": 3766
+      "blob": "c942bf551ae244be59c7c383f945306353a134cb73135c1a87be96a22a89c706",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -45,13 +45,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "740bd4eb4b8c3a264c20ce01496db3311cc9bc7bd1f9b7d2b42c55e352f89629",
-      "len": 3766
+      "blob": "f1b1cb0b5b5d80dc0b298560d4286c01c37b54cb19a24cb7ec416987d4e60b14",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 60,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 60,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -73,13 +73,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "08fb1ffe2a0b7167a0ed8404f33127d7b794afbc9684fc89e0ff4629cede5fb5",
-      "len": 3766
+      "blob": "62f2fbd0ec51089d5d9cded57d583b24a3ec8d62f48e006dae14ece7147e321e",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 10,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 10,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -101,13 +101,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "626e2232074e1240a54654c64420f55456ce89f4346b7c37bc58e9a2a09e552f",
-      "len": 3854
+      "blob": "dd3639859b43eb8fdbe01c29e1361472efcf90004916b14e61fdde456f922fe5",
+      "len": 3898
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 300,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 300,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -129,13 +129,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "f17479faa8d59f42e11337530e91cdb3470584667438aaf7d09075c11b68289e",
-      "len": 3765
+      "blob": "0e41b5794c34acd6217f80f31be69806ce65420ee6e7af6b46eb826c57101b0d",
+      "len": 3809
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 900,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -157,13 +157,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "7837d762c812001407d5ca22eac9b45366be5f8581c5a4f2e51b5bdf5dd42f38",
-      "len": 3767
+      "blob": "0e1edb8f5c5e5090882696bb2aef030baf4e436db42835a19c2430608b171a10",
+      "len": 3811
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 86400,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 86400,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -185,13 +185,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "b837c28d78e5d5944f896d9b3a29a4fb703ca1466a67be566821934e8e9963c7",
-      "len": 3767
+      "blob": "879c1c84c0de13dc4ad4e67597a6573742b261ce98d62ff1e4cc696b4c304f30",
+      "len": 3811
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": false,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": false,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -213,13 +213,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "46f1e34282d8f647396d51ff47043cbf9d98a377306ba0c65604322c1acf48b0",
-      "len": 3780
+      "blob": "42eaa975fa9459229bdd8455cbca51913c5f37b57965ba47383a09c8c1bf5792",
+      "len": 3824
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120,\n    \"deepseek\": 45\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120,\n    \"deepseek\": 45\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -241,13 +241,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "ea88d8be8c55a4376f37fb4b247dfde570f6b2425b33902c664a9a80dbb0d910",
-      "len": 3751
+      "blob": "6ce0f2256db20b694b8bec33a5ed66e8f96bbf9b454791aa038962074156445a",
+      "len": 3795
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -269,13 +269,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "5afbd11ce7f21302b978df17621281deb4df349fb35133b866eb701ce590d51a",
-      "len": 3781
+      "blob": "41d88aa76e6e40b750477841f70b628b4a3f6263722eab22c9b82975245a7ef0",
+      "len": 3825
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400,\n    \"openai\": 28800\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400,\n    \"openai\": 28800\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -297,13 +297,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "cecd79e38834e9b846f1471c6a714121d0d8887526dd237dd4ebccdde9049076",
-      "len": 3752
+      "blob": "bda6b2c5c56bf69785487c50399ec559b2854632de59689b4d4556792aec7281",
+      "len": 3796
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {},\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -325,13 +325,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "a84e03d7375ae8a9d3c712ecaa80876699ede85d706c3efa2fb627ab17161c03",
-      "len": 3783
+      "blob": "4a38e638ff159ebc5c659964d096f2190680ca0b675216c3baf0b38a043742c7",
+      "len": 3827
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400,\n    \"anthropic\": 7200\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400,\n    \"anthropic\": 7200\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -353,13 +353,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "c29fa55ddd1595cfe9b4139f6557f561bad36a21d4b53d44b79c589e3c41a896",
-      "len": 3765
+      "blob": "d46ee4859b7a0700a46f13f69cb3a135aa7d7aa7389ced187fec74337c98be01",
+      "len": 3809
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 300,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 300,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -381,13 +381,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "4252d7755412322421772f98895a0b575a964aa94ff4997fb869fd9059519411",
-      "len": 3856
+      "blob": "2e4af99b37df67fd78de459a0166dc6833af2c0605c7ca4f655e15224daf84be",
+      "len": 3900
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {\n    \"gemini\": {\n      \"you@example.com\": \"Work\",\n      \"second@example.com\": \"Personal\"\n    },\n    \"deepseek\": {\n      \"\": \"Main\"\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {\n    \"gemini\": {\n      \"you@example.com\": \"Work\",\n      \"second@example.com\": \"Personal\"\n    },\n    \"deepseek\": {\n      \"\": \"Main\"\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -409,13 +409,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "90bfefe1a4dca355b8596e268fc979ad5bf3a27c39d71df5b4305fc5fd7ac0ff",
-      "len": 3766
+      "blob": "c942bf551ae244be59c7c383f945306353a134cb73135c1a87be96a22a89c706",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -526,13 +526,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "7b7824856515bf24e9349dc5b7817700f7f1b6ae39c366e3404d8ef630949747",
-      "len": 3765
+      "blob": "58da5b27be797563a96981fc896fcff14a825bda205eef588fcbc89713d8fa54",
+      "len": 3809
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": false,\n    \"used_pct_threshold\": 70,\n    \"notify_unavailable\": false,\n    \"toast\": true,\n    \"cards\": {\n      \"openai\": 95\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": false,\n    \"used_pct_threshold\": 70,\n    \"notify_unavailable\": false,\n    \"toast\": true,\n    \"cards\": {\n      \"openai\": 95\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -554,13 +554,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "c8a136d2b67918df104ed3365ee158e2242456bf626cb7fbdf6526a6f5bcca39",
-      "len": 3766
+      "blob": "b5e38dc3f84687f330c8ed1738fa19aa987433301edab459946f29af574e0090",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 20,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 20,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -1275,13 +1275,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "90bfefe1a4dca355b8596e268fc979ad5bf3a27c39d71df5b4305fc5fd7ac0ff",
-      "len": 3766
+      "blob": "c942bf551ae244be59c7c383f945306353a134cb73135c1a87be96a22a89c706",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -1303,13 +1303,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "90bfefe1a4dca355b8596e268fc979ad5bf3a27c39d71df5b4305fc5fd7ac0ff",
-      "len": 3766
+      "blob": "c942bf551ae244be59c7c383f945306353a134cb73135c1a87be96a22a89c706",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -1330,13 +1330,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "90bfefe1a4dca355b8596e268fc979ad5bf3a27c39d71df5b4305fc5fd7ac0ff",
-      "len": 3766
+      "blob": "c942bf551ae244be59c7c383f945306353a134cb73135c1a87be96a22a89c706",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -1358,13 +1358,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "cc4012505eceb6a00784abd332fdb31bb7dd3997ac5ae22d58595cd35e54102e",
-      "len": 3766
+      "blob": "c3e0f9209ea35561e9ccc65d4f1f2fe26a37996bf3778ed02c0a737707790231",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 40,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 40,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -1386,13 +1386,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "90bfefe1a4dca355b8596e268fc979ad5bf3a27c39d71df5b4305fc5fd7ac0ff",
-      "len": 3766
+      "blob": "c942bf551ae244be59c7c383f945306353a134cb73135c1a87be96a22a89c706",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   },
@@ -1414,13 +1414,13 @@
       "ETag": "<express-etag-of-body>"
     },
     "body": {
-      "blob": "90bfefe1a4dca355b8596e268fc979ad5bf3a27c39d71df5b4305fc5fd7ac0ff",
-      "len": 3766
+      "blob": "c942bf551ae244be59c7c383f945306353a134cb73135c1a87be96a22a89c706",
+      "len": 3810
     },
     "data_changes": {
       "settings.json": {
         "before": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}\n",
-        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  }\n}"
+        "after": "{\n  \"version\": 1,\n  \"refresh_seconds\": 30,\n  \"view_seconds\": 3600,\n  \"smart_quiet\": true,\n  \"cards\": {\n    \"anthropic\": 10,\n    \"openai\": 120\n  },\n  \"card_views\": {\n    \"gemini\": 86400\n  },\n  \"alerts\": {\n    \"enabled\": true,\n    \"used_pct_threshold\": 80,\n    \"notify_unavailable\": true,\n    \"toast\": false,\n    \"cards\": {\n      \"moonshot\": 50\n    }\n  },\n  \"account_aliases\": {},\n  \"resets\": {\n    \"anthropic\": 1797789540000\n  },\n  \"logs\": {\n    \"enabled\": true,\n    \"keep\": 3,\n    \"hours\": 24\n  }\n}"
       }
     }
   }

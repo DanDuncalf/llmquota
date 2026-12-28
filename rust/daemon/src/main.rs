@@ -115,15 +115,93 @@ fn stamp() -> String {
     jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string()
 }
 
-/// service.mjs `rotateIfStale`: keep one day per file, the previous as `.old`.
-fn rotate_if_stale(log: &Path) {
-    let Ok(text) = std::fs::read(log).map(|b| String::from_utf8_lossy(&b[..b.len().min(16 * 1024)]).into_owned()) else { return };
-    let day = text.lines().find_map(|l| l.strip_prefix('[').and_then(|r| r.get(..10)).filter(|d| d.len() == 10 && d.as_bytes()[4] == b'-').map(str::to_string));
-    let today = stamp()[..10].to_string();
-    if day.is_some_and(|d| d != today) {
-        let old = PathBuf::from(format!("{}.old", log.display()));
-        let _ = std::fs::remove_file(&old);
-        let _ = std::fs::rename(log, old);
+/// The log file stdout and stderr go to now (kept open: on Windows the
+/// standard handles point at it), and when it started.
+struct LogSink {
+    file: Option<std::fs::File>,
+    start: Option<jiff::civil::DateTime>,
+    /// The null device while logging is off.
+    null: Option<std::fs::File>,
+}
+
+static LOG: std::sync::Mutex<LogSink> = std::sync::Mutex::new(LogSink { file: None, start: None, null: None });
+
+/// Older builds wrote `llmquotad.log` (and `.old`): give them dated names so
+/// they join the rotation and go oldest first like the rest.
+fn adopt_legacy_logs(data: &Path) {
+    for name in ["llmquotad.log.old", "llmquotad.log"] {
+        let path = data.join(name);
+        let Ok(bytes) = std::fs::read(&path) else { continue };
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(16 * 1024)]).into_owned();
+        let stamped = head.lines().find_map(|l| {
+            let t = l.strip_prefix('[')?.get(..19)?;
+            jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", t).ok()
+        });
+        let modified = || {
+            let t = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+            let ts = jiff::Timestamp::try_from(t).ok()?;
+            Some(ts.to_zoned(jiff::tz::TimeZone::system()).datetime())
+        };
+        if let Some(at) = stamped.or_else(modified) {
+            let to = data.join(llmquota_core::logs::file_name(at));
+            if !to.exists() {
+                let _ = std::fs::rename(&path, to);
+            }
+        }
+    }
+}
+
+/// Apply the log settings: on, off, or a new file when the current one's
+/// period is over (then delete the oldest past `keep`). Runs at start and
+/// every 30 s. Changing the settings deletes nothing until a new file starts.
+fn log_tick(data: &Path) {
+    use llmquota_core::logs;
+    let s = llmquota_core::settings::load(data).logs();
+    let now = jiff::Zoned::now().datetime();
+    let mut sink = LOG.lock().unwrap_or_else(|e| e.into_inner());
+    if !s.enabled {
+        if sink.file.is_some() || sink.null.is_none() {
+            if sink.file.is_some() {
+                println!("[{}] llmquotad: logging turned off in Settings", stamp());
+            }
+            let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(null) {
+                redirect_output(&f);
+                sink.null = Some(f);
+            }
+            sink.file = None;
+            sink.start = None;
+        }
+        return;
+    }
+    if let (Some(_), Some(start)) = (&sink.file, sink.start) {
+        if !logs::is_due(start, now, s.hours) {
+            return;
+        }
+    }
+    // Carry on in the newest file while its period lasts (a restart), else
+    // start a new one and delete the oldest.
+    let (start, path, fresh) = match sink.file.is_none().then(|| logs::current(data, now, s.hours)).flatten() {
+        Some((at, path)) => (at, path, false),
+        None => (now, data.join(logs::file_name(now)), true),
+    };
+    if sink.file.is_some() {
+        println!("[{}] llmquotad: log continues in {}", stamp(), path.file_name().unwrap_or_default().to_string_lossy());
+    }
+    let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else { return };
+    redirect_output(&f);
+    let was_off = sink.null.is_some();
+    sink.file = Some(f);
+    sink.start = Some(start);
+    sink.null = None;
+    drop(sink);
+    if was_off {
+        println!("[{}] llmquotad: logging turned on in Settings", stamp());
+    }
+    if fresh {
+        for (p, e) in logs::prune(data, s.keep) {
+            eprintln!("[{}] llmquotad: cannot delete old log {}: {e}", stamp(), p.display());
+        }
     }
 }
 
@@ -290,13 +368,16 @@ fn main() -> ExitCode {
     let _ = write!(lock, "{}", std::process::id());
     let _ = lock.flush();
 
-    let log_path = layout.data.join("llmquotad.log");
+    // In the background, output goes to dated log files (Settings: on or
+    // off, how many to keep, hours per file); in a console it stays there.
     if args.background {
-        rotate_if_stale(&log_path);
-        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
-            redirect_output(&f);
-            std::mem::forget(f);
-        }
+        adopt_legacy_logs(&layout.data);
+        log_tick(&layout.data);
+        let data = layout.data.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(30));
+            log_tick(&data);
+        });
     }
     println!("[{}] llmquotad {} starting: root {}, data {}", stamp(), llmquota_core::text::APP_VERSION, layout.root.display(), layout.data.display());
     let (listener, port) = match bind_rolling(&host, start) {

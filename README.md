@@ -135,7 +135,7 @@ quota questions come up.
 **Alerts** (toolbar Settings, stored in `settings.json` in the data folder): alert when any
 window hits a used-% threshold (global default + per-card overrides in each card's
 ☰ menu) and when a provider becomes unavailable. New alerts land in the
-daemon log (`llmquotad.log`) and as an optional system notification from the open
+daemon log (`llmquotad-<date>.log`) and as an optional system notification from the open
 dashboard tab (Web Notification API — allow the permission once; on Windows the
 browser routes it to the Action Center). The active set also rides along in
 the CLI JSON (`alerts[]`) and `/api/quota-state`.

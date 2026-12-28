@@ -5,7 +5,7 @@ use crate::express::{self, Resp};
 use crate::App;
 use hyper::HeaderMap;
 use llmquota_core::zod::{self, obj, record, NumCheck, StrCheck, S};
-use llmquota_core::{cards, clock, json, jsparse, settings};
+use llmquota_core::{cards, clock, json, jsparse, logs, settings};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
@@ -270,6 +270,15 @@ fn settings_patch_schema() -> S {
             ])
             .opt(),
         ),
+        (
+            "logs",
+            obj(vec![
+                ("enabled", S::Bool.opt()),
+                ("keep", S::Num(vec![NumCheck::Int, NumCheck::Min(logs::KEEP_MIN), NumCheck::Max(logs::KEEP_MAX)]).opt()),
+                ("hours", S::Num(vec![NumCheck::Int, NumCheck::Min(logs::HOURS_MIN), NumCheck::Max(logs::HOURS_MAX)]).opt()),
+            ])
+            .opt(),
+        ),
     ])
 }
 
@@ -300,6 +309,14 @@ fn apply_patch(mut s: settings::SettingsFile, patch: &Value) -> settings::Settin
             }
         }
         merge(&mut alerts["cards"], a.get("cards"));
+    }
+    if let Some(l) = patch.get("logs") {
+        let logs = m.entry("logs").or_insert_with(settings::default_logs);
+        for key in ["enabled", "keep", "hours"] {
+            if let Some(v) = l.get(key) {
+                logs[key] = v.clone();
+            }
+        }
     }
     merge(m.get_mut("cards").unwrap(), patch.get("cards"));
     merge(m.get_mut("card_views").unwrap(), patch.get("card_views"));

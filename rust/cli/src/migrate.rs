@@ -28,7 +28,8 @@ pub fn plan_copy(from: &Path, to: &Path) -> Vec<(PathBuf, PathBuf)> {
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
             let name = e.file_name().to_string_lossy().into_owned();
-            if rel.as_os_str().is_empty() && SKIP.contains(&name.as_str()) {
+            let dated_log = llmquota_core::logs::parse_name(&name).is_some();
+            if rel.as_os_str().is_empty() && (SKIP.contains(&name.as_str()) || dated_log) {
                 continue;
             }
             if name.ends_with(".lock") || name.ends_with(".tmp") || name.contains(".tmp-") || name == ".gitkeep" {

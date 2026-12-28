@@ -81,6 +81,34 @@ fn is_valid_threshold(v: &Value) -> bool {
 #[derive(Clone, Debug)]
 pub struct SettingsFile(pub Map<String, Value>);
 
+pub fn default_logs() -> Value {
+    json!({"enabled": true, "keep": crate::logs::KEEP_DEFAULT, "hours": crate::logs::HOURS_DEFAULT})
+}
+
+pub fn is_valid_log_keep(v: &Value) -> bool {
+    int_in(v, crate::logs::KEEP_MIN, crate::logs::KEEP_MAX).is_some()
+}
+
+pub fn is_valid_log_hours(v: &Value) -> bool {
+    int_in(v, crate::logs::HOURS_MIN, crate::logs::HOURS_MAX).is_some()
+}
+
+/// The `logs` object with bad or missing values at their defaults.
+pub fn sanitize_logs(raw: Option<&Value>) -> Value {
+    let mut base = default_logs();
+    let Some(Value::Object(j)) = raw else { return base };
+    if let Some(Value::Bool(x)) = j.get("enabled") {
+        base["enabled"] = json!(x);
+    }
+    if let Some(v) = j.get("keep").filter(|v| is_valid_log_keep(v)) {
+        base["keep"] = v.clone();
+    }
+    if let Some(v) = j.get("hours").filter(|v| is_valid_log_hours(v)) {
+        base["hours"] = v.clone();
+    }
+    base
+}
+
 pub fn default_alerts() -> Value {
     json!({"enabled": true, "used_pct_threshold": ALERT_THRESHOLD_DEFAULT, "notify_unavailable": true, "toast": true, "cards": {}})
 }
@@ -96,6 +124,7 @@ pub fn defaults() -> SettingsFile {
         "alerts": default_alerts(),
         "account_aliases": {},
         "resets": {},
+        "logs": default_logs(),
     });
     SettingsFile(v.as_object().unwrap().clone())
 }
@@ -150,6 +179,7 @@ pub fn load(data: &Path) -> SettingsFile {
         }
     }
     b.insert("alerts".into(), sanitize_alerts(j.get("alerts")));
+    b.insert("logs".into(), sanitize_logs(j.get("logs")));
     if let Some(Value::Object(m)) = j.get("account_aliases") {
         let out = b.get_mut("account_aliases").unwrap();
         for (id, accounts) in m {
@@ -195,7 +225,18 @@ impl SettingsFile {
             "card_views": s["card_views"],
             "alerts": s["alerts"],
             "account_aliases": s["account_aliases"],
+            "logs": s["logs"],
         })
+    }
+
+    /// The daemon's log settings.
+    pub fn logs(&self) -> crate::logs::LogSettings {
+        let l = sanitize_logs(self.0.get("logs"));
+        crate::logs::LogSettings {
+            enabled: l["enabled"].as_bool().unwrap_or(true),
+            keep: l["keep"].as_u64().unwrap_or(crate::logs::KEEP_DEFAULT as u64) as usize,
+            hours: l["hours"].as_u64().unwrap_or(crate::logs::HOURS_DEFAULT as u64) as u32,
+        }
     }
 
     fn configured(&self, id: &str) -> Value {

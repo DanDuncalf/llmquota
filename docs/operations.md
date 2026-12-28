@@ -146,7 +146,7 @@ llmquota stop
 llmquotad --launch                          # through the logon task / LaunchAgent when present
 sleep 30                                    # allow the first scrape tick
 curl -s http://127.0.0.1:8787/api/health    # ok:true + fresh state_generated_at
-tail -20 "$(llmquotad --print-data-dir)/llmquotad.log"   # if anything is off
+tail -20 "$(ls "$(llmquotad --print-data-dir)"/llmquotad-*.log | tail -1)"   # newest log, if anything is off
 ```
 
 If a start "seems to succeed" but nothing serves, another program holds

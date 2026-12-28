@@ -17,3 +17,4 @@ pub mod access;
 pub mod link;
 pub mod pin;
 pub mod port;
+pub mod logs;

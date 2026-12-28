@@ -42,7 +42,7 @@ API, no provider site, no favicon service. A client opened on a remote server
 never starts or polls the daemon on its own computer. The CLI scrapes by itself
 only when no daemon answers (see [agent.md](agent.md)). An error such as
 "This operation was aborted" on a card is the server's scraper timing out
-(`SCRAPE_HTTP_TIMEOUT_MS`, default 15 s); its log is `<data>/llmquotad.log`.
+(`SCRAPE_HTTP_TIMEOUT_MS`, default 15 s); its log is the newest `<data>/llmquotad-<date>.log`.
 
 ## Where files live
 
@@ -51,9 +51,30 @@ only when no daemon answers (see [agent.md](agent.md)). An error such as
 | Data (`state.json`, `settings.json`, `api-token`, `access-key.json`, `endpoint.json`, `port.json`, `tls/`, `cards/`, logs) | `--data-dir`, else `LLMQUOTA_DATA`, else a `data/` folder next to the binaries (portable mode), else `<checkout>/data` when run from a checkout, else `%LOCALAPPDATA%\llmquota`, `~/Library/Application Support/llmquota` or `~/.local/share/llmquota` |
 | Secrets | `<data>/.env` (in a checkout: `<checkout>/.env`). On macOS the daemon reads only this file and launchd's environment, not `~/.zshrc` |
 | Dashboard and shipped cards | Embedded in `llmquotad`; an installed copy unpacks them to `<data>/app/<version>/` |
-| Log | `<data>/llmquotad.log` (one day per file, the previous day in `.old`) |
+| Log | `<data>/llmquotad-YYYY-MM-DD_HH-MM-SS.log`, see [Logs](#logs) |
 
 `llmquotad --print-data-dir` prints the data folder.
+
+## Logs
+
+Started in the background (at login, from a client or the tray), llmquotad
+writes to dated files in its data folder: `llmquotad-YYYY-MM-DD_HH-MM-SS.log`,
+named for when each one started. Settings → Logs in every client:
+
+| Setting | Default | Range |
+|---|---|---|
+| Keep a log | on | off sends the output nowhere |
+| Keep | 3 files | 1 to 100 |
+| Each log | 24 hours | 1 hour to 720 hours (30 days) |
+
+The daemon checks every 30 seconds. When the current file's period is over it
+starts a new one, then lists every `llmquotad-*.log` in the folder, sorts them by
+the date in their names and deletes the oldest until `Keep` are left. Changing
+the settings deletes nothing; the next new file applies them. A restart carries
+on in the newest file while its period lasts. Logs from older builds
+(`llmquotad.log`, `llmquotad.log.old`) are renamed into the series on the first
+start. Run in a console (`llmquotad` with no `--background`), output stays in the
+console and these settings don't apply.
 
 ## Port
 
