@@ -117,7 +117,10 @@ struct WorkerConfig {
     // The daemon's data folder, whose endpoint.json says which port the local
     // daemon serves on (unset when --base-url fixed the address).
     std::optional<std::filesystem::path> follow;
-    std::function<void()> wake;  // called after each event, to wake the UI loop
+    std::function<void()> wake;
+    // A remote server to talk to from the first request (its key), so the
+    // daemon on this computer is never polled or started for it.
+    std::optional<std::string> key;  // called after each event, to wake the UI loop
 };
 
 class Worker {

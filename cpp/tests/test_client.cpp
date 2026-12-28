@@ -85,6 +85,16 @@ TEST_CASE("offline worker reports the missing daemon and stops when closed") {
     CHECK(link.commands->closed());
 }
 
+TEST_CASE("a worker started on a remote server never starts the daemon here") {
+    WorkerLink link;
+    WorkerConfig wc{loopback(1), std::filesystem::path("/nonexistent/llmquotad"), std::nullopt, {}};
+    wc.key = "KEY1";
+    Worker worker(std::move(wc), link);
+    auto e = recv_until(*link.events, [](const WorkerEvent& e) { return std::holds_alternative<ev::Status>(e); });
+    CHECK(std::get<ev::Status>(e).text.starts_with("Can't reach http://127.0.0.1:1"));
+    worker.stop();
+}
+
 TEST_CASE("writes: lazy token, one retry on 401, no Origin, snapshot before reply") {
     httplib::Server srv;
     std::atomic<int> session_calls{0}, settings_calls{0};

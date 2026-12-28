@@ -29,6 +29,9 @@ struct ServerRow {
     enum class State { Idle, Connecting, Connected, KeyProblem } state = State::Idle;
 };
 
+// The server the prefs put on screen, when it is a remote one (from its link).
+std::optional<cmd::SetTarget> remote_target(const UiPrefs& prefs);
+
 class Controller {
 public:
     Controller(WorkerLink link, std::optional<std::filesystem::path> prefs_path);

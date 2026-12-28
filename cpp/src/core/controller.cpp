@@ -161,15 +161,19 @@ void Controller::init_servers(BaseUrl local_base, bool has_local) {
         status_text_ = "No llmquota server yet: add one from its link in Settings.";
 }
 
-void Controller::retarget() {
-    cmd::SetTarget t{local_base_, std::nullopt};
-    if (const Server* sv = prefs_.active()) {
+std::optional<cmd::SetTarget> remote_target(const UiPrefs& prefs) {
+    if (const Server* sv = prefs.active()) {
         if (auto l = parse_link(sv->link()).link) {
             std::string host = l->host;
             if (host.starts_with('[')) host = host.substr(1, host.size() - 2);
-            t = cmd::SetTarget{BaseUrl{l->base_url(), host, l->port, l->https, l->fp}, l->key};
+            return cmd::SetTarget{BaseUrl{l->base_url(), host, l->port, l->https, l->fp}, l->key};
         }
     }
+    return std::nullopt;
+}
+
+void Controller::retarget() {
+    cmd::SetTarget t = remote_target(prefs_).value_or(cmd::SetTarget{local_base_, std::nullopt});
     snapshot_.reset();
     groups_.clear();
     role_.reset();

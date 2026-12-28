@@ -244,6 +244,7 @@ void Worker::stop(std::chrono::milliseconds grace) {
 namespace {
 void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
     Http http(config_.base);
+    if (config_.key) http.retarget(config_.base, config_.key);
     Session session(http);
     bool role_known = false;
     std::optional<std::uint64_t> last_spawn_ms, first_spawn_ms;

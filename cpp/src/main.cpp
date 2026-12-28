@@ -259,7 +259,15 @@ int main(int argc, char** argv) {
 
     {
         lq::WorkerLink link;
-        lq::Worker worker(lq::WorkerConfig{*base.value, daemon, daemon_error, follow, [] { glfwPostEmptyEvent(); }}, link);
+        lq::WorkerConfig wc{*base.value, daemon, daemon_error, follow, [] { glfwPostEmptyEvent(); }, std::nullopt};
+        // Start on the server the app will show: a remote one is never
+        // served by starting (or polling) the daemon on this computer.
+        if (prefs_path)
+            if (auto t = lq::remote_target(lq::load_prefs(*prefs_path))) {
+                wc.base = t->base;
+                wc.key = t->key;
+            }
+        lq::Worker worker(std::move(wc), link);
         lq::Controller controller(link, prefs_path);
         // A client-only install (no llmquotad beside it) lists only added servers.
         controller.init_servers(*base.value, daemon.has_value());
