@@ -66,6 +66,8 @@ void Controller::drain_events() {
         } else if (auto* lb = std::get_if<ev::LocalBase>(&e)) {
             local_base_ = std::move(lb->base);
             if (!prefs_.active()) target_ = cmd::SetTarget{local_base_, std::nullopt};
+        } else if (auto* sv = std::get_if<ev::ServerVersion>(&e)) {
+            server_version_ = std::move(sv->version);
         } else if (auto* pp = std::get_if<ev::PortPrompt>(&e)) {
             port_prompt_ = std::pair{pp->wanted, pp->port};
         } else if (auto* done = std::get_if<ev::ActionDone>(&e)) {

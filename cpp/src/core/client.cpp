@@ -71,10 +71,13 @@ namespace {
 using namespace std::chrono;
 using Clock = steady_clock;
 
+constexpr const char* kVersionHeader = "x-llmquota-version";
+
 struct HttpResult {
     int status = 0;  // 0: transport failure
     std::string body;
     std::optional<std::string> retry_after;
+    std::optional<std::string> version;  // the server's, from x-llmquota-version
 };
 
 // One client per call: plain HTTP on loopback, never following redirects
@@ -122,10 +125,11 @@ private:
     static HttpResult result(const httplib::Result& res) {
         // A certificate other than the link's reads as a refusal (495, as
         // nginx calls a certificate error), so the window asks for a new link.
-        if (pin_refused(res)) return {495, R"({"error":"cert_mismatch"})", std::nullopt};
+        if (pin_refused(res)) return {495, R"({"error":"cert_mismatch"})", std::nullopt, std::nullopt};
         if (!res) return {};
-        HttpResult r{res->status, res->body, std::nullopt};
+        HttpResult r{res->status, res->body, std::nullopt, std::nullopt};
         if (res->has_header("Retry-After")) r.retry_after = res->get_header_value("Retry-After");
+        if (res->has_header(kVersionHeader)) r.version = res->get_header_value(kVersionHeader);
         return r;
     }
 
@@ -249,6 +253,7 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
     bool role_known = false;
     std::optional<std::uint64_t> last_spawn_ms, first_spawn_ms;
     std::optional<std::string> last_status;
+    std::optional<std::string> server_version;
     std::vector<ev::ActionDone> pending_actions;
     auto next_poll = Clock::now();
     bool port_checked = false;
@@ -374,6 +379,12 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
         }
 
         const HttpResult res = http.get("/api/quota-state?format=json", kPollTimeout);
+        // The server's version, for the title: sent when it changes (a new
+        // server, or the same one updated).
+        if (res.status != 0 && res.version != server_version) {
+            server_version = res.version;
+            if (!emit(ev::ServerVersion{server_version})) return;
+        }
         if (http.key()) {
             if (auto problem = refusal_code(res.status, res.body)) {
                 role_known = false;

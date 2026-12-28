@@ -79,6 +79,8 @@ public:
     const std::optional<std::string>& target_key() const { return target_.key; }
     bool read_only() const { return role_ == "read"; }
     const std::optional<std::string>& role() const { return role_; }
+    // The version the server reports, if it says.
+    const std::optional<std::string>& server_version() const { return server_version_; }
     const std::optional<std::string>& remote_problem() const { return remote_problem_; }
     // This machine's remote access settings, asked for once while it is on screen.
     const Json* access();
@@ -120,6 +122,7 @@ private:
     bool has_local_ = true;
     cmd::SetTarget target_{local_base_, std::nullopt};
     std::optional<std::string> role_;
+    std::optional<std::string> server_version_;
     std::optional<std::string> remote_problem_;
     std::optional<Json> access_;
     bool access_asked_ = false;

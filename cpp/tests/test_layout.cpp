@@ -162,3 +162,9 @@ TEST_CASE("stale age: only cached or 5+ minute old readings, oldest first") {
     CHECK(stale_age({fresh, cached}, now) == "cached \xC2\xB7 1m ago");
     CHECK_FALSE(stale_age({fresh, dead}, now));
 }
+
+TEST_CASE("the server's version shows only when it differs") {
+    CHECK_FALSE(lq::server_version_mismatch("v0.14.3", std::string("0.14.3")));
+    CHECK_FALSE(lq::server_version_mismatch("v0.14.3", std::nullopt));
+    CHECK(lq::server_version_mismatch("v0.14.3", std::string("0.14.4")) == "v0.14.4");
+}

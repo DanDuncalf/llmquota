@@ -101,8 +101,13 @@ struct PortPrompt {
     std::uint16_t wanted;
     std::uint16_t port;
 };
+// The version the server reports (nullopt from one too old to say).
+struct ServerVersion {
+    std::optional<std::string> version;
+};
 }  // namespace ev
-using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone, ev::Remote, ev::Access, ev::LocalBase, ev::PortPrompt>;
+using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone, ev::Remote, ev::Access, ev::LocalBase, ev::PortPrompt,
+                                 ev::ServerVersion>;
 
 // Both ends of the worker's queues; the UI holds one, the worker another.
 struct WorkerLink {

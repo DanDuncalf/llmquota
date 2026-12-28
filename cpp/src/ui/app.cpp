@@ -154,13 +154,35 @@ void App::header(float content_w) {
     tooltip("LLMQuota by Threadbull \xE2\x80\x94 threadbull.com");
     draw_threadbull_logo(dl, ImRect(ImVec2(start.x, start.y + 5), ImVec2(start.x + 18, start.y + 23)), motion.loop, motion.wave);
     draw_text(dl, ImVec2(start.x + 24, start.y + (row_h - title.y) / 2), "LLMQuota", 14.0f, col::zinc100, Face::Bold);
+    // This app's version, and the server's when it differs.
+    const std::string app_ver = version_label(LLMQUOTA_VERSION);
+    const auto mismatch = server_version_mismatch(app_ver, c_.server_version());
+    float ver_x = start.x + logo_sz.x + 2;
+    {
+        const ImVec2 vs = text_size(app_ver, 10.0f);
+        ImGui::SetCursorScreenPos(ImVec2(ver_x, start.y + (row_h - vs.y) / 2 + 1));
+        ImGui::Dummy(vs);
+        tooltip("This app's version: " + app_ver);
+        draw_text(dl, ImVec2(ver_x, start.y + (row_h - vs.y) / 2 + 1), app_ver, 10.0f, col::zinc500);
+        ver_x += vs.x + 6;
+    }
+    if (mismatch) {
+        const std::string warn = "server version " + *mismatch + " \xE2\x9A\xA0";
+        const ImVec2 ws = text_size(warn, 10.0f);
+        ImGui::SetCursorScreenPos(ImVec2(ver_x, start.y + (row_h - ws.y) / 2 + 1));
+        ImGui::Dummy(ws);
+        tooltip(std::format("The versions don't match: this app is {} and the server is {}. Update the older one.", app_ver, *mismatch));
+        draw_text(dl, ImVec2(ver_x, start.y + (row_h - ws.y) / 2 + 1), warn, 10.0f, col::amber300);
+        ver_x += ws.x + 6;
+    }
     // Which server is on screen, with two or more.
-    const float switch_w = switcher(ImVec2(start.x + logo_sz.x + 2, start.y));
+    const float switch_w = switcher(ImVec2(ver_x, start.y));
     // The one update time on screen: when the scraper last wrote state.json.
-    if (auto age = d ? time_since_rfc3339(d->state.generated_at, now_epoch()) : std::nullopt) {
+    // Left out while a version warning needs the room.
+    if (auto age = d && !mismatch ? time_since_rfc3339(d->state.generated_at, now_epoch()) : std::nullopt) {
         const std::string upd = "updated " + *age;
         const ImVec2 us = text_size(upd, 10.0f);
-        const ImVec2 up(start.x + logo_sz.x + 2 + switch_w, start.y + (row_h - us.y) / 2 + 1);
+        const ImVec2 up(ver_x + switch_w, start.y + (row_h - us.y) / 2 + 1);
         // Left out where it would run under the buttons on the right.
         if (up.x + us.x < start.x + content_w - 112.0f) draw_text(dl, up, upd, 10.0f, col::zinc500);
         request_frame_after(1.0);

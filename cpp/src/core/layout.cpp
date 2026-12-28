@@ -99,6 +99,13 @@ std::string version_label(std::string_view version) {
     return v.starts_with('v') ? v : "v" + v;
 }
 
+std::optional<std::string> server_version_mismatch(std::string_view app_label, const std::optional<std::string>& server) {
+    if (!server || trim(*server).empty()) return std::nullopt;
+    std::string label = version_label(*server);
+    if (label == app_label) return std::nullopt;
+    return label;
+}
+
 PulseViewNote pulse_view_and_note(std::string_view provider, const PulseSettingsView* pulse) {
     PulseViewNote out;
     if (!pulse) {

@@ -26,6 +26,9 @@ std::string plural_word(std::size_t n, std::string_view word);
 std::string format_time_since_secs(std::optional<std::int64_t> elapsed_secs);
 std::optional<std::string> time_since_rfc3339(std::string_view ts, std::int64_t now);
 std::string version_label(std::string_view version);
+// The server's version label ("v0.14.4") when it differs from `app_label`
+// (as version_label gives it); nullopt when they match or the server is silent.
+std::optional<std::string> server_version_mismatch(std::string_view app_label, const std::optional<std::string>& server);
 
 struct PulseViewNote {
     std::int64_t view_seconds = 900;
