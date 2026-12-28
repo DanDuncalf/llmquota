@@ -12,7 +12,7 @@
 //   cards     — the card registry: add / edit / delete card specifications
 // =============================================================================
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import {
   deleteCard,
@@ -27,6 +27,9 @@ import {
   saveCard,
   updatePulseSettings,
   ApiError,
+  getServerVersion,
+  serverVersionMismatch,
+  subscribeServerVersion,
 } from '../lib/api.js';
 import type { AccessView, PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
 import {
@@ -1668,6 +1671,9 @@ function Header({
 }) {
   const updated = updatedAt ? new Date(updatedAt) : null;
   const [logoHovered, setLogoHovered] = useState(false);
+  // This page's version, and the server's when it differs.
+  const serverVersion = useSyncExternalStore(subscribeServerVersion, getServerVersion);
+  const mismatch = serverVersionMismatch(APP_VERSION_LABEL, serverVersion);
   return (
     <header className="flex items-center gap-2">
       <a
@@ -1683,7 +1689,18 @@ function Header({
         <LogoMark hovered={logoHovered} />
         <span className="truncate text-sm font-semibold tracking-tight">{APP_TITLE}</span>
       </a>
-      {updated && !Number.isNaN(updated.getTime()) && (
+      <span className="shrink-0 text-[10px] text-zinc-500" title={`This page's version: ${APP_VERSION_LABEL}`}>
+        {APP_VERSION_LABEL}
+      </span>
+      {mismatch && (
+        <span
+          className="truncate text-[10px] text-amber-300"
+          title={`The versions don't match: this page is ${APP_VERSION_LABEL} and the server is ${mismatch}. Update the older one, or reload this page.`}
+        >
+          server version {mismatch} ⚠
+        </span>
+      )}
+      {!mismatch && updated && !Number.isNaN(updated.getTime()) && (
         <span
           className="truncate text-[10px] text-zinc-500"
           title={`Data last written ${updated.toLocaleString()}`}

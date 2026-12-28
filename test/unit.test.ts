@@ -1132,3 +1132,11 @@ test('loopback pages need no key; refusals read plainly', () => {
   assert.match(keyProblemMessage('lan_off'), /LAN connections turned off/);
   assert.match(keyProblemMessage('weird'), /\(weird\)/);
 });
+
+import { serverVersionMismatch } from '../src/ui/lib/api.js';
+
+test('the server version shows only when it differs from the page', () => {
+  assert.equal(serverVersionMismatch('v0.14.3', '0.14.3'), null);
+  assert.equal(serverVersionMismatch('v0.14.3', null), null);
+  assert.equal(serverVersionMismatch('v0.14.3', '0.14.4'), 'v0.14.4');
+});

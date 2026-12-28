@@ -106,7 +106,42 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   } catch {
     /* no session yet — reads still work without a token */
   }
-  return fetch(path, { ...init, headers });
+  const res = await fetch(path, { ...init, headers });
+  noteServerVersion(res.headers.get(VERSION_HEADER));
+  return res;
+}
+
+/** Every llmquotad response names its version (`0.14.3`). */
+const VERSION_HEADER = 'x-llmquota-version';
+let serverVersion: string | null = null;
+const versionListeners = new Set<() => void>();
+
+function noteServerVersion(v: string | null): void {
+  if (v === null || v === serverVersion) return;
+  serverVersion = v;
+  for (const l of versionListeners) l();
+}
+
+/** The version the server last reported, or null before it says. */
+export function getServerVersion(): string | null {
+  return serverVersion;
+}
+
+/** Called when the server's version first arrives or changes. */
+export function subscribeServerVersion(listener: () => void): () => void {
+  versionListeners.add(listener);
+  return () => versionListeners.delete(listener);
+}
+
+/**
+ * The server's version label ("v0.14.4") when it differs from this page's
+ * (`app`, as APP_VERSION_LABEL gives it); null when they match or it's unknown.
+ */
+export function serverVersionMismatch(app: string, server: string | null): string | null {
+  const s = server?.trim();
+  if (!s) return null;
+  const label = s.startsWith('v') ? s : `v${s}`;
+  return label === app ? null : label;
 }
 
 export async function fetchQuotaState(provider?: string): Promise<QuotaStateResponse> {
