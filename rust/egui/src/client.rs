@@ -146,9 +146,16 @@ pub struct WorkerHandle {
 /// `follow`: the daemon's data folder, whose `endpoint.json` says which port
 /// the local daemon serves on (None when `--base-url` fixed the address).
 pub fn spawn_worker(base_url: String, daemon: Option<PathBuf>, daemon_error: Option<String>, follow: Option<PathBuf>) -> WorkerHandle {
+    spawn_worker_for(Target::local(base_url), daemon, daemon_error, follow)
+}
+
+/// As `spawn_worker`, talking to `start` from the first request. With a
+/// remote server on screen at launch, the worker never polls (or starts) the
+/// daemon on this computer before it hears about the server.
+pub fn spawn_worker_for(start: Target, daemon: Option<PathBuf>, daemon_error: Option<String>, follow: Option<PathBuf>) -> WorkerHandle {
     let (cmd_tx, cmd_rx) = mpsc::channel::<Command>();
     let (ev_tx, ev_rx) = mpsc::channel::<WorkerEvent>();
-    thread::spawn(move || run_loop(base_url, daemon, daemon_error, follow, cmd_rx, ev_tx));
+    thread::spawn(move || run_loop(start, daemon, daemon_error, follow, cmd_rx, ev_tx));
     WorkerHandle { tx: cmd_tx, rx: ev_rx }
 }
 
@@ -362,17 +369,18 @@ pub fn with_port(base: &str, port: u16) -> String {
 }
 
 fn run_loop(
-    mut base_url: String,
+    start: Target,
     daemon: Option<PathBuf>,
     daemon_error: Option<String>,
     follow: Option<PathBuf>,
     cmd_rx: mpsc::Receiver<Command>,
     ev_tx: mpsc::Sender<WorkerEvent>,
 ) {
-    let mut agent = agent_for(None, Duration::from_secs(15));
-    let mut refresh_agent = agent_for(None, Duration::from_secs(60));
-    let mut token: Option<String> = None;
-    let mut key: Option<String> = None;
+    let mut agent = agent_for(start.fp.as_deref(), Duration::from_secs(15));
+    let mut refresh_agent = agent_for(start.fp.as_deref(), Duration::from_secs(60));
+    let mut base_url = start.base;
+    let mut token: Option<String> = start.key.as_ref().map(|k| format!("key:{k}"));
+    let mut key: Option<String> = start.key;
     let mut role_known = false;
     let mut last_spawn_ms: Option<u64> = None;
     let mut first_spawn_ms: Option<u64> = None;
@@ -1232,5 +1240,21 @@ mod tests {
         assert!(reqs.iter().all(|r| r.header("authorization").is_none() && r.path != "/api/session"), "no write token for a remote server");
         assert!(reqs.iter().any(|r| r.method == "PUT"));
         assert_eq!(key_problem_message("lan_off", "Office"), "Office has LAN connections turned off.");
+    }
+
+    /// Opened on a remote server, the worker's first request goes there: the
+    /// daemon on this computer is never polled or started for it.
+    #[test]
+    fn starting_on_a_remote_server_never_starts_the_daemon() {
+        let handle = spawn_worker_for(
+            Target { base: "http://127.0.0.1:1".into(), key: Some("KEY1".into()), fp: None },
+            Some(PathBuf::from("/nonexistent/llmquotad")),
+            None,
+            None,
+        );
+        match recv_until(&handle.rx, |ev| matches!(ev, WorkerEvent::Status { ready: false, .. })) {
+            WorkerEvent::Status { text, .. } => assert!(text.starts_with("Can't reach http://127.0.0.1:1"), "{text}"),
+            _ => unreachable!(),
+        }
     }
 }

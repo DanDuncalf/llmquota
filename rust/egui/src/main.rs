@@ -6,7 +6,7 @@ mod servers_ui;
 mod settings_menu;
 mod theme;
 
-use llmquota_egui::client::spawn_worker;
+use llmquota_egui::client::spawn_worker_for;
 use llmquota_egui::service::{find_daemon, validate_base_url};
 
 #[cfg(windows)]
@@ -120,7 +120,14 @@ fn main() -> eframe::Result<()> {
         let port = llmquota_platform::local_port(&data);
         (llmquota_egui::client::with_port(&base_url, port), Some(data))
     };
-    let handle = spawn_worker(base_url.clone(), daemon, daemon_error, follow);
+    // Start on the server the app will show: a remote one is never served
+    // by starting (or polling) the daemon on this computer.
+    let prefs = prefs_path.as_deref().map(llmquota_egui::prefs::load).unwrap_or_default();
+    let start = match prefs.active() {
+        Some(s) => llmquota_egui::client::Target { base: s.url.clone(), key: Some(s.key.clone()), fp: s.fp.clone() },
+        None => llmquota_egui::client::Target::local(base_url.clone()),
+    };
+    let handle = spawn_worker_for(start, daemon, daemon_error, follow);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]),
         ..Default::default()
