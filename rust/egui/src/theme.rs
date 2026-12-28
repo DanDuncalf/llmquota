@@ -76,10 +76,6 @@ pub fn SKY_200() -> egui::Color32 {
     palette::rgb(0xBA, 0xE6, 0xFD)
 }
 #[allow(non_snake_case)]
-pub fn SKY_300() -> egui::Color32 {
-    palette::rgb(0x7D, 0xD3, 0xFC)
-}
-#[allow(non_snake_case)]
 pub fn SKY_400() -> egui::Color32 {
     palette::rgb(0x38, 0xBD, 0xF8)
 }

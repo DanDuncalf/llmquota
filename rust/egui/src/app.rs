@@ -25,12 +25,6 @@ enum View {
     Cards,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CardStateTone {
-    Muted,
-    ItalicMuted,
-    Good,
-}
 
 pub fn column_count(avail_w: f32) -> usize {
     if !avail_w.is_finite() || avail_w <= 0.0 {
@@ -283,30 +277,41 @@ pub fn card_matches_filter(card: &CardSpec, query: &str) -> bool {
         })
 }
 
-pub fn card_state_label(card: &CardSpec, buckets: &[&Bucket]) -> (String, CardStateTone) {
-    let measured = !buckets.is_empty();
-    let unavailable = measured && buckets.iter().all(|b| b.unavailable);
-    let text = if !card.shown {
-        if measured {
-            format!("template · {}", plural_word(buckets.len(), "window"))
-        } else {
-            "template (off)".to_string()
-        }
-    } else if !measured {
-        "waiting for data".to_string()
-    } else if unavailable {
-        "unavailable".to_string()
+/// The Cards table's Data cell: how the card gets its numbers (from the
+/// server's `data_method`), and what's wrong when nothing arrives.
+pub fn card_data_cell(card: &CardSpec, buckets: &[&Bucket]) -> (String, Option<String>) {
+    let method = card.extra.get("data_method").and_then(|v| v.as_str()).filter(|m| !m.is_empty());
+    let problem = if !card.shown {
+        Some("hidden".to_string())
+    } else if method.is_none() {
+        None
+    } else if buckets.is_empty() {
+        Some("waiting for data".to_string())
+    } else if buckets.iter().all(|b| b.unavailable) {
+        let b = buckets[0];
+        Some(
+            b.unavailable_reason
+                .as_deref()
+                .or(b.notes.as_deref())
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("unavailable")
+                .to_string(),
+        )
     } else {
-        plural_word(buckets.len(), "window")
+        None
     };
-    let tone = if !measured {
-        CardStateTone::ItalicMuted
-    } else if unavailable {
-        CardStateTone::Muted
-    } else {
-        CardStateTone::Good
-    };
-    (text, tone)
+    (method.unwrap_or("No scraper").to_string(), problem)
+}
+
+/// The Cards table's Updated cell: the newest reading's age, or "—".
+pub fn card_updated_cell(buckets: &[&Bucket], now: i64) -> String {
+    buckets
+        .iter()
+        .filter(|b| !b.unavailable)
+        .filter_map(|b| chrono::DateTime::parse_from_rfc3339(b.last_updated.trim()).ok())
+        .map(|d| d.timestamp())
+        .max()
+        .map_or_else(|| "\u{2014}".to_string(), |t| format_time_since_secs(Some((now - t).max(0))))
 }
 
 pub fn orphan_provider_ids(cards: &[CardSpec], buckets: &[Bucket]) -> Vec<String> {
@@ -394,6 +399,8 @@ pub struct LlmQuotaApp {
     access_open: bool,
     /// The port dialog: (wanted port, port in use now, the box's text).
     port_prompt: Option<(u16, u16, String)>,
+    /// The notice last drawn and when it first showed (notes fade after 5 s).
+    notice_seen: (String, Instant),
     dialog: Option<servers_ui::ServerDialog>,
     confirm: Option<servers_ui::Confirm>,
     title: String,
@@ -451,6 +458,7 @@ impl LlmQuotaApp {
             servers_open: false,
             access_open: false,
             port_prompt: None,
+            notice_seen: (String::new(), Instant::now()),
             dialog: None,
             confirm: None,
             title: String::new(),
@@ -1496,7 +1504,6 @@ impl LlmQuotaApp {
 
     fn draw_feedback(&mut self, ui: &mut egui::Ui, content_w: f32) {
         let mut do_retry = false;
-        let mut dismiss_notice = false;
 
         if !self.ready {
             ui.add_space(12.0);
@@ -1543,41 +1550,60 @@ impl LlmQuotaApp {
                 });
         }
 
-        if !self.notice.is_empty() {
-            ui.add_space(8.0);
-            theme::panel_card_frame().show(ui, |ui| {
-                ui.set_width((content_w - 24.0).max(200.0));
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(self.notice.as_str())
-                            .font(theme::mono_font(11.0))
-                            .color(theme::ZINC_300()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::web_text_button(
-                            ui,
-                            "Dismiss",
-                            false,
-                            true,
-                            6,
-                            egui::vec2(8.0, 2.0),
-                            "Dismiss message",
-                        )
-                        .clicked()
-                        {
-                            dismiss_notice = true;
-                        }
-                    });
-                });
-            });
-        }
-
         if do_retry {
             self.send_command(Command::RetryService);
         }
-        if dismiss_notice {
+    }
+
+    /// The status bar at the bottom of the window: a note fades after 5 s,
+    /// an error stays until dismissed. Returns its height.
+    fn draw_notice_bar(&mut self, ctx: &egui::Context) -> f32 {
+        if self.notice != self.notice_seen.0 {
+            self.notice_seen = (self.notice.clone(), Instant::now());
+        }
+        if self.notice.is_empty() {
+            return 0.0;
+        }
+        let error = notice_is_error(&self.notice);
+        let age = self.notice_seen.1.elapsed();
+        if !error && age >= Duration::from_secs(5) {
+            self.notice.clear();
+            return 0.0;
+        }
+        if !error {
+            ctx.request_repaint_after(Duration::from_secs(5).saturating_sub(age));
+        }
+        let mut dismiss = false;
+        let resp = egui::TopBottomPanel::bottom("notice_bar")
+            .frame(egui::Frame::default().fill(theme::SURFACE_950()).inner_margin(egui::Margin::symmetric(8, 6)))
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+                let (fill, stroke, text) = if error {
+                    (palette::rgba(0xEF, 0x44, 0x44, 26), palette::rgba(0xEF, 0x44, 0x44, 102), palette::rgb(0xFC, 0xA5, 0xA5))
+                } else {
+                    (palette::rgba(0xF5, 0x9E, 0x0B, 26), palette::rgba(0xF5, 0x9E, 0x0B, 102), palette::rgb(0xFD, 0xE6, 0x8A))
+                };
+                egui::Frame::default()
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(1.0_f32, stroke))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(10, 6))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(self.notice.as_str()).size(11.5).color(text)).wrap());
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if theme::web_text_button(ui, "Dismiss", false, true, 6, egui::vec2(8.0, 2.0), "Dismiss message").clicked() {
+                                    dismiss = true;
+                                }
+                            });
+                        });
+                    });
+            });
+        if dismiss {
             self.notice.clear();
         }
+        resp.response.rect.height()
     }
 
     fn draw_dashboard_cards(&mut self, ui: &mut egui::Ui, content_w: f32) {
@@ -1871,10 +1897,10 @@ impl LlmQuotaApp {
                     );
                 } else {
                     egui::Grid::new("cards_registry_grid")
-                        .num_columns(6)
+                        .num_columns(5)
                         .spacing([14.0, 8.0])
                         .show(ui, |ui| {
-                            for hdr in ["CARD", "ID", "WINDOWS", "SOURCE", "STATE", "ACTION"] {
+                            for hdr in ["CARD", "ID", "DATA", "UPDATED", "ACTION"] {
                                 ui.label(
                                     egui::RichText::new(hdr)
                                         .size(10.0)
@@ -1899,6 +1925,10 @@ impl LlmQuotaApp {
                                     theme::draw_provider_chip(
                                         ui, label, palette, None, None, true,
                                     );
+                                    if card.source.as_deref() == Some("user") {
+                                        ui.label(egui::RichText::new("EDITED").size(9.0).color(theme::AMBER_300()))
+                                            .on_hover_text("Your own copy of this card, in your data folder");
+                                    }
                                     if let Some(co) = card
                                         .company
                                         .as_deref()
@@ -1918,46 +1948,27 @@ impl LlmQuotaApp {
                                         .color(theme::ZINC_400()),
                                 );
 
-                                let win_str = if card.windows.is_empty() {
-                                    "dynamic".to_string()
-                                } else {
-                                    card.windows.len().to_string()
-                                };
-                                ui.label(
-                                    egui::RichText::new(win_str)
-                                        .size(11.0)
-                                        .color(theme::ZINC_400()),
-                                );
-
-                                let src = card.source.as_deref().unwrap_or("shipped");
-                                let src_col = if src == "shipped" {
-                                    theme::SKY_300()
-                                } else {
-                                    theme::AMBER_300()
-                                };
-                                ui.label(
-                                    egui::RichText::new(src.to_uppercase())
-                                        .size(10.0)
-                                        .color(src_col),
-                                );
-
                                 let card_buckets = buckets_by_provider
                                     .get(card.id.as_str())
                                     .map(Vec::as_slice)
                                     .unwrap_or(&[]);
-                                let (state_txt, tone) = card_state_label(card, card_buckets);
-                                let state_col = match tone {
-                                    CardStateTone::Good => theme::EMERALD_300(),
-                                    CardStateTone::Muted | CardStateTone::ItalicMuted => {
-                                        theme::ZINC_500()
+                                let (method, problem) = card_data_cell(card, card_buckets);
+                                ui.vertical(|ui| {
+                                    ui.set_width(220.0);
+                                    ui.spacing_mut().item_spacing.y = 1.0;
+                                    let known = card.extra.get("data_method").is_some_and(|v| v.is_string());
+                                    ui.add(egui::Label::new(egui::RichText::new(method.as_str()).size(11.0).color(if known { theme::ZINC_300() } else { theme::ZINC_500() })).truncate());
+                                    if let Some(p) = &problem {
+                                        let col = if p == "hidden" { theme::ZINC_500() } else { theme::AMBER_300() };
+                                        ui.add(egui::Label::new(egui::RichText::new(p.as_str()).size(10.5).color(col)).truncate())
+                                            .on_hover_text(p.as_str());
                                     }
-                                };
-                                let mut rt =
-                                    egui::RichText::new(state_txt).size(11.0).color(state_col);
-                                if tone == CardStateTone::ItalicMuted {
-                                    rt = rt.italics();
-                                }
-                                ui.label(rt);
+                                });
+                                ui.label(
+                                    egui::RichText::new(card_updated_cell(card_buckets, chrono::Utc::now().timestamp()))
+                                        .size(11.0)
+                                        .color(theme::ZINC_400()),
+                                );
 
                                 let toggle_body =
                                     build_card_shown_body(&card.id, card, !card.shown);
@@ -2080,6 +2091,7 @@ impl eframe::App for LlmQuotaApp {
         let small = self.view == View::Dashboard && self.prefs.list_layout();
         settings_menu::begin_viewport_frame(ctx, small);
         let mut content_h = 0.0_f32;
+        let bar_h = self.draw_notice_bar(ctx);
 
         egui::CentralPanel::default()
             .frame(egui::Frame::default().fill(theme::SURFACE_950()))
@@ -2118,7 +2130,7 @@ impl eframe::App for LlmQuotaApp {
                     });
             });
         self.draw_dialogs(ctx);
-        self.size_window(ctx, small, content_h);
+        self.size_window(ctx, small, content_h + bar_h);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -2126,6 +2138,14 @@ impl eframe::App for LlmQuotaApp {
             self.remember_size(small, size);
         }
     }
+}
+
+/// A notice that reports a failure stays until dismissed; others fade.
+fn notice_is_error(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["fail", "error", "could not", "couldn't", "can't", "cannot", "http ", "denied", "refused", "invalid", "in use", "not found", "not allowed", "too many"]
+        .iter()
+        .any(|w| t.contains(w))
 }
 
 #[cfg(test)]
@@ -2241,26 +2261,14 @@ mod tests {
 
         let b_ok = mk_bucket("claude", false);
         let b_un = mk_bucket("claude", true);
-        assert_eq!(
-            card_state_label(&mk_card("claude", false), &[]),
-            ("template (off)".to_string(), CardStateTone::ItalicMuted)
-        );
-        assert_eq!(
-            card_state_label(&mk_card("claude", false), &[&b_ok]),
-            ("template · 1 window".to_string(), CardStateTone::Good)
-        );
-        assert_eq!(
-            card_state_label(&card, &[]),
-            ("waiting for data".to_string(), CardStateTone::ItalicMuted)
-        );
-        assert_eq!(
-            card_state_label(&card, &[&b_un]),
-            ("unavailable".to_string(), CardStateTone::Muted)
-        );
-        assert_eq!(
-            card_state_label(&card, &[&b_ok, &b_un]),
-            ("2 windows".to_string(), CardStateTone::Good)
-        );
+        let mut keyed = card.clone();
+        keyed.extra.insert("data_method".into(), serde_json::json!("API key"));
+        assert_eq!(card_data_cell(&mk_card("claude", false), &[]), ("No scraper".to_string(), Some("hidden".to_string())));
+        assert_eq!(card_data_cell(&card, &[&b_ok]), ("No scraper".to_string(), None));
+        assert_eq!(card_data_cell(&keyed, &[]), ("API key".to_string(), Some("waiting for data".to_string())));
+        assert_eq!(card_data_cell(&keyed, &[&b_ok, &b_un]), ("API key".to_string(), None));
+        assert!(card_data_cell(&keyed, &[&b_un]).1.is_some());
+        assert_eq!(card_updated_cell(&[], 0), "\u{2014}");
 
         let orphans = orphan_provider_ids(&[card], &[b_ok, mk_bucket("zeta", false), mk_bucket("alpha", false)]);
         assert_eq!(orphans, vec!["alpha", "zeta"]);

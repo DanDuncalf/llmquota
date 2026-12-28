@@ -828,7 +828,7 @@ fn draw_percent_body(
     let kind = status_kind(b);
     let tip = format!("{} · {detail}", status_meta(kind).label.to_lowercase());
     draw_capacity_bar(ui, b.capacity.used_pct, elapsed, &tip, status_bar_stops(kind));
-    ui.add_space(if compact { 4.0 } else { 6.0 });
+    ui.add_space(if compact { 3.0 } else { 4.0 });
 
     let num_size = if compact { 20.0 } else { 24.0 };
     let num_font = mono_semibold_font(ui, num_size);
@@ -931,13 +931,13 @@ fn draw_window_row(
     hide_label: bool,
 ) {
     if !first {
-        ui.add_space(6.0);
+        ui.add_space(3.0);
         let y = ui.cursor().top();
         let x0 = ui.max_rect().left();
         let x1 = ui.max_rect().right();
         ui.painter()
             .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0_f32, c4(SURFACE_700_50)));
-        ui.add_space(10.0);
+        ui.add_space(5.0);
     }
 
     let detail = describe_window(spec, b);
@@ -986,7 +986,7 @@ fn draw_window_row(
         }
 
         if !hide_label || is_next {
-            ui.add_space(8.0);
+            ui.add_space(4.0);
         }
         if b.unavailable {
             ui.add(
@@ -1026,7 +1026,7 @@ fn draw_window_row(
                 _ => draw_percent_body(ui, spec, b, caption, compact, &detail, now_secs),
             }
         }
-        ui.add_space(4.0);
+        ui.add_space(2.0);
     });
 }
 
@@ -1045,7 +1045,7 @@ fn draw_metered_line(
         let x1 = ui.max_rect().right();
         ui.painter()
             .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0_f32, c4(SURFACE_700_50)));
-        ui.add_space(if compact { 8.0 } else { 10.0 });
+        ui.add_space(if compact { 4.0 } else { 5.0 });
     }
 
     let detail = describe_window(spec, b);
@@ -1116,13 +1116,13 @@ fn draw_metered_line(
 }
 
 fn draw_section_divider(ui: &mut Ui) {
-    ui.add_space(10.0);
+    ui.add_space(6.0);
     let y = ui.cursor().top();
     let x0 = ui.max_rect().left();
     let x1 = ui.max_rect().right();
     ui.painter()
         .line_segment([Pos2::new(x0, y), Pos2::new(x1, y)], Stroke::new(1.0_f32, c4(SURFACE_700_50)));
-    ui.add_space(10.0);
+    ui.add_space(6.0);
 }
 
 fn draw_reset_credits(ui: &mut Ui, credits: &[&UsageResetCredit], today: NaiveDate, now_secs: i64) {
@@ -1858,7 +1858,7 @@ pub fn draw_card(
                 // One status chip, directly under the name (metered cards
                 // too), with the age of the oldest reading when it is stale.
                 if let Some(ls) = lead_status {
-                    ui.add_space(6.0);
+                    ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         draw_status_chip(ui, &ls, None);
@@ -1886,7 +1886,7 @@ pub fn draw_card(
                     draw_renewal_line(ui, &r, today);
                 }
 
-                ui.add_space(12.0);
+                ui.add_space(8.0);
                 if view.group.rows.is_empty() {
                     let msg = if view.group.all_buckets.is_empty() {
                         "waiting for the scraper to report this card…"
