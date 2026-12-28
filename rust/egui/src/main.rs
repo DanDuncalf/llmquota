@@ -86,6 +86,13 @@ fn parse_args() -> Args {
     Args { daemon, base, base_given }
 }
 
+/// The window's icon on its title bar and taskbar: Ferris the crab (CC0;
+/// see assets/README.md), so the Rust app is easy to tell from the C++ one.
+fn window_icon() -> std::sync::Arc<eframe::egui::IconData> {
+    let logo = llmquota_egui::logos::decode_png(include_bytes!("../assets/ferris-icon.png")).expect("assets/ferris-icon.png decodes");
+    std::sync::Arc::new(eframe::egui::IconData { rgba: logo.rgba, width: logo.width as u32, height: logo.height as u32 })
+}
+
 fn main() -> eframe::Result<()> {
     let args = parse_args();
     let raw_base = args.base.clone();
@@ -129,7 +136,7 @@ fn main() -> eframe::Result<()> {
     };
     let handle = spawn_worker_for(start, daemon, daemon_error, follow);
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]),
+        viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]).with_icon(window_icon()),
         ..Default::default()
     };
     let res = eframe::run_native(

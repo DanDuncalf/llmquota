@@ -41,6 +41,8 @@ ImGui client.
     the bottom, greyed.
   - The title mark animates on hover like the mark on threadbull.com
     (`theme::logo_paths`).
+  - The window's own icon (title bar, taskbar) is Ferris the crab
+    (`assets/ferris-icon.png`, public domain).
   - Themes: every color is a dark-theme Tailwind shade; `src/palette.rs` swaps
     each for its mirror shade in the light theme (the web UI's
     `tailwind.config.js` rule), and egui's own visuals follow.
