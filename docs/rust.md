@@ -99,8 +99,11 @@ answer: it serves on the new port and writes a line to the log.
 
 ## Tray menu
 
-**Open in Browser**, **Allow LAN Connections**, **Copy
-Read-only Link**, **Remote Access…**, **Launch at Login** and **Quit**.
+**Open in Browser**, **Open Rust App (egui)**, **Open C++ App (ImGui)**,
+**Allow LAN Connections**, **Copy Read-only Link**, **Remote Access…**,
+**Launch at Login** and **Quit**. Open Rust App and Open C++ App launch
+`llmquota-egui` and `llmquota-imgui` next to `llmquotad` (greyed out when that
+executable is not installed beside the daemon).
 Copy Read-only Link copies this computer's read-only link (greyed while LAN
 is off). Remote Access… opens the dashboard's Remote access dialog,
 where the admin link, HTTPS and both key resets sit next to their

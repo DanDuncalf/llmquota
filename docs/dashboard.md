@@ -94,7 +94,9 @@ bars of the 8-hour grid). Three disjoint stacks are drawn from the bottom up:
 **output** (orange, including reasoning where reported), **uncached input** (sky
 blue, fresh input + cache writes), and **cached input** on top (bluish green,
 `cache_read`). Colors are the Okabe–Ito colorblind-safe palette. Idle buckets
-draw no bar; bar **elevation** is linear total tokens/s relative to the peak
+draw no bar; the plot background follows the theme's surface color (dark in
+dark theme, light in light theme — never hardcoded black). Bar **elevation** is
+linear total tokens/s relative to the peak
 bucket in the selected window, while each bar's three **segments** split that
 height by square-root weight (with a minimum visible segment) so the tiny
 output/uncached shares stay visible. Only one rollover is open at a time:

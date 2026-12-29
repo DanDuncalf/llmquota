@@ -229,7 +229,7 @@ pub fn draw_sparkline(
 
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(2), Color32::BLACK);
+        painter.rect_filled(rect, CornerRadius::same(2), SURFACE_800());
         paint_stacked_bars(painter, rect, view, 0.22);
         if resp.has_focus() {
             painter.rect_stroke(
@@ -492,7 +492,7 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
         Pos2::new(ox + AXIS_LEFT, oy + CHART_TOP),
         Vec2::new(CHART_W, CHART_H),
     );
-    painter.rect_filled(chart_rect, CornerRadius::same(2), Color32::BLACK);
+    painter.rect_filled(chart_rect, CornerRadius::same(2), SURFACE_800());
 
     if view.peak > 0.0 {
         for frac in [0.0_f32, 0.25, 0.5, 0.75, 1.0] {

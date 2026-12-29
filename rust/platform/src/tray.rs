@@ -62,6 +62,17 @@ fn open_browser(cfg: &TrayConfig) {
     }
 }
 
+fn open_sibling_client(name: &str) {
+    match crate::sibling_exe(name) {
+        Some(exe) => {
+            if let Err(e) = crate::spawn_detached(&exe, &[]) {
+                eprintln!("tray: cannot start {}: {e}", exe.display());
+            }
+        }
+        None => eprintln!("tray: {name} is not next to llmquotad"),
+    }
+}
+
 /// Flip Launch at Login and return what the OS now says.
 fn toggle_autostart(cfg: &TrayConfig) -> bool {
     let res = if crate::autostart::is_enabled() { crate::autostart::disable() } else { crate::autostart::enable(&cfg.daemon_exe) };
@@ -94,6 +105,8 @@ mod imp {
             el.set_activation_policy(ActivationPolicy::Accessory);
         }
         let open = MenuItem::new("Open in Browser", true, None);
+        let app_egui = MenuItem::new("Open Rust App (egui)", crate::sibling_exe("llmquota-egui").is_some(), None);
+        let app_cpp = MenuItem::new("Open C++ App (ImGui)", crate::sibling_exe("llmquota-imgui").is_some(), None);
         let lan_on = (cfg.lan.is_on)();
         let lan = CheckMenuItem::new("Allow LAN Connections", true, lan_on, None);
         let copy = MenuItem::new("Copy Read-only Link", lan_on, None);
@@ -101,7 +114,7 @@ mod imp {
         let login = CheckMenuItem::new("Launch at Login", true, crate::autostart::is_enabled(), None);
         let quit = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
-        menu.append_items(&[&open, &PredefinedMenuItem::separator(), &lan, &copy, &remote, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
+        menu.append_items(&[&open, &app_egui, &app_cpp, &PredefinedMenuItem::separator(), &lan, &copy, &remote, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
         let (rgba, w, h) = crate::icon_rgba();
         let icon = Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())?;
         let mut menu = Some(menu);
@@ -124,6 +137,10 @@ mod imp {
             while let Ok(ev) = MenuEvent::receiver().try_recv() {
                 if ev.id == *open.id() {
                     open_browser(&cfg);
+                } else if ev.id == *app_egui.id() {
+                    open_sibling_client("llmquota-egui");
+                } else if ev.id == *app_cpp.id() {
+                    open_sibling_client("llmquota-imgui");
                 } else if ev.id == *lan.id() {
                     let on = toggle_lan(&cfg);
                     lan.set_checked(on);
@@ -181,6 +198,20 @@ mod imp {
         fn menu(&self) -> Vec<MenuItem<Self>> {
             vec![
                 StandardItem { label: "Open in Browser".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_browser(&t.cfg)), ..Default::default() }.into(),
+                StandardItem {
+                    label: "Open Rust App (egui)".into(),
+                    enabled: crate::sibling_exe("llmquota-egui").is_some(),
+                    activate: Box::new(|_: &mut Self, _: Option<String>| open_sibling_client("llmquota-egui")),
+                    ..Default::default()
+                }
+                .into(),
+                StandardItem {
+                    label: "Open C++ App (ImGui)".into(),
+                    enabled: crate::sibling_exe("llmquota-imgui").is_some(),
+                    activate: Box::new(|_: &mut Self, _: Option<String>| open_sibling_client("llmquota-imgui")),
+                    ..Default::default()
+                }
+                .into(),
                 MenuItem::Separator,
                 CheckmarkItem {
                     label: "Allow LAN Connections".into(),

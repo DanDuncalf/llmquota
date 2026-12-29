@@ -70,7 +70,7 @@ void draw_chart(const PulseView& view, std::int64_t range_seconds) {
     ImGui::Dummy(ImVec2(kSvgW, kSvgH));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImRect chart(ImVec2(o.x + kAxisLeft, o.y + kChartTop), ImVec2(o.x + kAxisLeft + kChartW, o.y + kChartBottom));
-    dl->AddRectFilled(chart.Min, chart.Max, col::black.u32(), 2.0f);
+    dl->AddRectFilled(chart.Min, chart.Max, col::surface800.u32(), 2.0f);
     if (view.peak > 0.0) {
         for (float frac : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
             const float y = o.y + kChartBottom - frac * kChartH;
@@ -181,7 +181,7 @@ void draw_sparkline(const PulseView& view, const std::string& refresh_note,
     const bool focused = ImGui::IsItemFocused();
     const ImRect r(p, ImVec2(p.x + kSparkW, p.y + kSparkH));
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(r.Min, r.Max, col::black.u32(), 2.0f);
+    dl->AddRectFilled(r.Min, r.Max, col::surface800.u32(), 2.0f);
     paint_stacked_bars(dl, r, view, 0.22f);
     if (focused) dl->AddRect(ImVec2(r.Min.x - 1, r.Min.y - 1), ImVec2(r.Max.x + 1, r.Max.y + 1), col::zinc500.with_alpha(153).u32(), 2.0f);
 

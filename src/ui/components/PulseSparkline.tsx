@@ -4,11 +4,12 @@
 // Small sparkline in the card header; hovering/focusing opens the larger graph
 // with metrics. The card setting picks the range (15 min / 1 h / 8 h / 24 h);
 // 15 min is the live base series and longer ranges are pre-aggregated views on
-// coarser bucket grids. Three disjoint stacks are drawn over a black baseline
-// so an idle bucket is just black. Stack order (bottom → top) is output,
+// coarser bucket grids. Three disjoint stacks sit on the theme's surface
+// background (dark or light); idle buckets draw no bar. Stack order is output,
 // uncached, cached — the cached read is rendered on top. Colors are the
 // Okabe–Ito colorblind-safe trio (orange, sky blue, bluish green) rather than a
-// red/green pair; heights use sqrt compression so small stacks stay visible.
+// red/green pair over the theme's surface background; heights use sqrt
+// compression so small stacks stay visible.
 // When the selected range has no tokens at all, nothing is drawn (no empty
 // black box) so the header's provider name keeps the space.
 // =============================================================================
@@ -320,7 +321,7 @@ export function PulseSparkline({
         className="inline-flex shrink-0 items-center rounded-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500/60"
       >
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
-          <rect x="0" y="0" width={W} height={H} rx="2" fill="#000" />
+          <rect x="0" y="0" width={W} height={H} rx="2" className="fill-surface-800" />
           <StackedBars view={view} width={W} height={H} />
         </svg>
       </button>
@@ -359,7 +360,7 @@ export function PulseSparkline({
                 width={CHART_W}
                 height={CHART_H}
                 rx="2"
-                fill="#000"
+                className="fill-surface-800"
               />
               {hasScale &&
                 [0, 0.25, 0.5, 0.75, 1].map((frac) => {
