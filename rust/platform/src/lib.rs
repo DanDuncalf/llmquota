@@ -8,12 +8,28 @@ pub mod tray;
 use std::path::Path;
 use std::process::Command;
 
-/// Open `url` with the OS opener, without a console window.
+fn is_http_url(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
+/// Open `url` in the default browser/handler, without a console window.
 pub fn open_url(url: &str) -> std::io::Result<()> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000).spawn().map(drop)
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        if !is_http_url(url) {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "only http(s) URLs can be opened"));
+        }
+        let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+        let wide: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+        let result = unsafe { ShellExecuteW(None, PCWSTR(verb.as_ptr()), PCWSTR(wide.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+        if result.0 as usize > 32 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -135,6 +151,14 @@ mod tests {
         let (px, w, h) = super::icon_rgba();
         assert_eq!((w, h), (32, 32));
         assert_eq!(px.len(), 32 * 32 * 4);
+    }
+
+    #[test]
+    fn http_urls_accepted_other_schemes_rejected() {
+        assert!(super::is_http_url("https://www.kimi.ai/settings/subscription?tab=quota"));
+        assert!(super::is_http_url("http://127.0.0.1:8787/"));
+        assert!(!super::is_http_url("javascript:alert(1)"));
+        assert!(!super::is_http_url("file:///C:/Windows/win.ini"));
     }
 }
 

@@ -20,6 +20,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -166,9 +168,19 @@ std::optional<std::filesystem::path> find_on_path(const std::string& name) {
 bool open_url_detached(std::string_view url) {
     auto argv = browser_command(current_os(), url);
     if (!argv) return false;
+#ifdef _WIN32
+    const std::string u(url);
+    const int wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, u.c_str(), static_cast<int>(u.size()), nullptr, 0);
+    if (wlen <= 0) return false;
+    std::wstring wide(static_cast<size_t>(wlen), L'\0');
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, u.c_str(), static_cast<int>(u.size()), wide.data(), wlen) != wlen) return false;
+    const HINSTANCE r = ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    return reinterpret_cast<INT_PTR>(r) > 32;
+#else
     auto exe = find_on_path(argv->front());
     if (!exe) return false;
     return spawn_detached(*exe, std::vector<std::string>(argv->begin() + 1, argv->end()), nullptr);
+#endif
 }
 
 std::filesystem::path current_exe() {

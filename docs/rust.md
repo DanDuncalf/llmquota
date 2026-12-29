@@ -9,7 +9,7 @@ against goldens recorded from the TypeScript code before it was removed.
 | Binary | What it is |
 |---|---|
 | `llmquotad` | The daemon: scrapers, the API and the dashboard on `http://127.0.0.1:8787/`, the tray icon and Launch at Login |
-| `llmquota-app` | Desktop viewer: starts the daemon if needed and shows the dashboard in a window |
+| `llmquota-app` | Desktop viewer: starts the daemon if needed and shows the dashboard in a window (favicon window/exe icon; console links open in the default browser) |
 | `llmquota` | Console CLI: `query` (the agent CLI), `scrape --once`, `cards check`, `reset-state`, `gemini-login`, `autostart on\|off`, `stop`, `migrate`, `shadow` |
 | `llmquota-egui` | The native egui client (`rust/egui`); starts `llmquotad` when the API is offline |
 | `llmquota-imgui` | The native C++ client (`cpp/`, Dear ImGui): the same dashboard as egui, built with CMake; starts `llmquotad --launch` when the API is offline |

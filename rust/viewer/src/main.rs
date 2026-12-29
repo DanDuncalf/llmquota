@@ -146,7 +146,9 @@ fn run_window(content: Content, state_path: &PathBuf, focus_path: &Path) {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let mut state = load_state(state_path);
-    let mut builder = WindowBuilder::new().with_title(TITLE).with_inner_size(LogicalSize::new(state.width, state.height)).with_maximized(state.maximized);
+    let (icon_rgba, icon_w, icon_h) = llmquota_platform::icon_rgba();
+    let window_icon = tao::window::Icon::from_rgba(icon_rgba, icon_w, icon_h).ok();
+    let mut builder = WindowBuilder::new().with_title(TITLE).with_window_icon(window_icon).with_inner_size(LogicalSize::new(state.width, state.height)).with_maximized(state.maximized);
     if state.x.is_finite() && state.y.is_finite() {
         builder = builder.with_position(LogicalPosition::new(state.x, state.y));
     }
@@ -164,11 +166,18 @@ fn run_window(content: Content, state_path: &PathBuf, focus_path: &Path) {
         Content::Url(url) => wry::WebViewBuilder::new().with_url(url),
         Content::Error(msg) => wry::WebViewBuilder::new().with_html(error_page(msg)),
     };
-    let wb = wb.with_ipc_handler(move |req| {
-        if let Some(ev) = parse_ipc(req.body()) {
-            let _ = proxy.send_event(ev);
-        }
-    });
+    let wb = wb
+        .with_new_window_req_handler(|url, _| {
+            if url.starts_with("https://") || url.starts_with("http://") {
+                let _ = llmquota_platform::open_url(&url);
+            }
+            wry::NewWindowResponse::Deny
+        })
+        .with_ipc_handler(move |req| {
+            if let Some(ev) = parse_ipc(req.body()) {
+                let _ = proxy.send_event(ev);
+            }
+        });
     #[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "android")))]
     let built = {
         use tao::platform::unix::WindowExtUnix;
