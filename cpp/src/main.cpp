@@ -172,6 +172,17 @@ int fail(const std::string& message) {
 // assets/README.md), so this app is easy to tell from the Rust one. macOS
 // takes icons from the app bundle instead.
 static void set_window_icon(GLFWwindow* window) {
+#if defined(_WIN32)
+    HWND hwnd = glfwGetWin32Window(window);
+    HINSTANCE inst = GetModuleHandleW(nullptr);
+    if (hwnd && inst) {
+        HANDLE big = LoadImageW(inst, L"GLFW_ICON", IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED);
+        HANDLE small = LoadImageW(inst, L"GLFW_ICON", IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);
+        if (big) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+        if (small) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small));
+        if (big && small) return;
+    }
+#endif
 #if !defined(__APPLE__)
     std::vector<lq::Logo> logos;
     for (std::string_view png : {std::string_view(reinterpret_cast<const char*>(kCppIcon32), sizeof kCppIcon32),

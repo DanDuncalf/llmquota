@@ -41,8 +41,8 @@ ImGui client.
     the bottom, greyed.
   - The title mark animates on hover like the mark on threadbull.com
     (`theme::logo_paths`).
-  - The window's own icon (title bar, taskbar) is Ferris the crab
-    (`assets/ferris-icon.png`, public domain).
+  - The app's own icon (title bar, taskbar, and executable/File Explorer icon on Windows) is Ferris the crab
+    (`assets/ferris-icon.png` / `assets/ferris-icon.ico`, public domain).
   - Themes: every color is a dark-theme Tailwind shade; `src/palette.rs` swaps
     each for its mirror shade in the light theme (the web UI's
     `tailwind.config.js` rule), and egui's own visuals follow.
@@ -61,8 +61,9 @@ ImGui client.
     refresh/quiet status notes (omitted when activity in the selected range is
     zero).
   - Drag-and-drop card reordering from the `⠿` handle or header whitespace,
-    with grab/grabbing cursor, source dimming, emerald drop-target ring, and
-    custom order persistence.
+    with grab/grabbing cursor, source dimming, a translucent floating ghost
+    copy of the dragged card following the cursor, emerald drop-target ring,
+    and custom order persistence.
   - The Settings menu and the per-card `☰` pane: a Name box (the account alias,
     `account_aliases`) and Refresh rate, Graph view and Alert at lists, each
     with Default, the presets and Custom… (a small pop-up stating the range: refresh 10–300 s, graph 5–1440 min,

@@ -559,9 +559,8 @@ void footer(const CardView& v, ImRect r) {
 
 void drag_source(const CardView& v) {
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
         ImGui::SetDragDropPayload(kCardPayload, v.group.key.data(), v.group.key.size());
-        text(v.group.title, 12.0f, col::zinc200);
         ImGui::EndDragDropSource();
     }
 }
@@ -577,8 +576,10 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImRect card(origin, ImVec2(origin.x + size.x, origin.y + size.y));
 
+    ImGuiWindowFlags card_flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    if (v.ghost) card_flags |= ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::BeginChild("card", size, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::BeginChild("card", size, ImGuiChildFlags_None, card_flags);
     ImGui::PopStyleVar();
     if (v.dragging) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.4f);
 
@@ -591,9 +592,13 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
     dl->PopClipRect();
 
     // The whole card is a drag handle wherever no control sits on top.
-    ImGui::SetNextItemAllowOverlap();
-    ImGui::InvisibleButton("##drag", size);
-    drag_source(v);
+    bool drag_hovered = false;
+    if (!v.ghost) {
+        ImGui::SetNextItemAllowOverlap();
+        ImGui::InvisibleButton("##drag", size);
+        drag_hovered = ImGui::IsItemHovered();
+        drag_source(v);
+    }
 
     const ImRect inner(ImVec2(card.Min.x + pad, card.Min.y + pad), ImVec2(card.Max.x - pad, card.Max.y - pad));
     const float foot_h = v.footer ? kFooterHeight : 0.0f;
@@ -601,14 +606,14 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
 
     // Header: grip, provider chip, then the controls on the right.
     const ImRect header(inner.Min, ImVec2(inner.Max.x, inner.Min.y + kHeaderHeight));
-    const ImU32 grip = (ImGui::IsItemHovered() || v.dragging ? col::zinc300 : col::zinc600).u32();
+    const ImU32 grip = (drag_hovered || v.dragging || v.ghost ? col::zinc300 : col::zinc600).u32();
     const ImVec2 gc(header.Min.x + 7.0f, header.GetCenter().y);
     for (float x : {-2.0f, 2.0f})
         for (float y : {-4.0f, 0.0f, 4.0f}) dl->AddCircleFilled(ImVec2(gc.x + x, gc.y + y), 1.15f, grip);
 
-    static std::unordered_map<ImGuiID, float> controls_w;  // last frame's header controls width
-    const ImGuiID cid = ImGui::GetID("controls");
-    const float ctrl_w = controls_w.contains(cid) ? controls_w[cid] : 102.0f;
+    static std::unordered_map<std::string, float> controls_w;  // last frame's header controls width per card key
+    const auto cwit = controls_w.find(v.group.key);
+    const float ctrl_w = cwit != controls_w.end() ? cwit->second : 102.0f;
     const float left_start = header.Min.x + 18.0f;
     const float ctrl_left = std::max(header.Max.x - ctrl_w, left_start);
     ImGui::SetCursorScreenPos(ImVec2(ctrl_left, header.Min.y + 1));
@@ -618,8 +623,8 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
     ImGui::PopStyleVar();
     ImGui::EndGroup();
     const float actual_w = ImGui::GetItemRectSize().x;
-    if (std::abs(actual_w - ctrl_w) > 0.5f) {
-        controls_w[cid] = actual_w;
+    if (!v.ghost && std::abs(actual_w - ctrl_w) > 0.5f) {
+        controls_w[v.group.key] = actual_w;
         request_frame_after(0.0);
     }
     {
@@ -633,13 +638,20 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
     const float body_top = header.Max.y;
     const float body_h = std::max(foot.Min.y - 6.0f - body_top, 1.0f);
     ImGui::SetCursorScreenPos(ImVec2(inner.Min.x, body_top));
-    ImGui::BeginChild("body", ImVec2(inner.GetWidth(), body_h), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    ImGuiWindowFlags body_flags = ImGuiWindowFlags_NoBackground;
+    if (v.ghost) {
+        body_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav;
+    }
+    ImGui::BeginChild("body", ImVec2(inner.GetWidth(), body_h), ImGuiChildFlags_None, body_flags);
     {
         const ImGuiID bid = ImGui::GetID("content");
         const float content_w = ImGui::GetContentRegionAvail().x;
-        ImGui::SetNextItemAllowOverlap();
-        ImGui::InvisibleButton("##drag_body", ImVec2(content_w, std::max(body_h, g_body_heights[bid])));
-        drag_source(v);
+        if (!v.ghost) {
+            ImGui::SetNextItemAllowOverlap();
+            ImGui::InvisibleButton("##drag_body", ImVec2(content_w, std::max(body_h, g_body_heights[bid])));
+            drag_source(v);
+        }
         ImGui::SetCursorPos(ImVec2(0, 0));
         RightEdge edge(ImGui::GetCursorScreenPos().x + content_w);
         ImGui::BeginGroup();
@@ -692,23 +704,25 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
         if (v.models) usage_table(*v.models, v.compact);
         ImGui::EndGroup();
         const float content_h = ImGui::GetItemRectSize().y;
-        g_body_heights[bid] = content_h;
+        if (!v.ghost) g_body_heights[bid] = content_h;
         out.natural_height = pad + kHeaderHeight + content_h + 6.0f + foot_h + pad;
     }
     ImGui::EndChild();
 
     if (v.footer) footer(v, foot);
 
-    // Border: emerald while another card hovers here, amber around the next pick.
-    const Color border = v.drop_target ? col::emerald400.with_alpha(179)
-                         : any_next    ? col::amber400.with_alpha(179)
-                                       : col::surface700.with_alpha(153);
-    dl->AddRect(card.Min, card.Max, border.u32(), 12.0f, v.drop_target || any_next ? 2.0f : 1.0f);
+    // Border: lifted edge on the ghost, emerald while another card hovers here, amber around the next pick.
+    const Color border = v.ghost       ? (any_next ? col::amber400.with_alpha(204) : col::zinc400.with_alpha(128))
+                         : v.drop_target ? col::emerald400.with_alpha(179)
+                         : any_next      ? col::amber400.with_alpha(179)
+                                         : col::surface700.with_alpha(153);
+    const float border_w = (v.drop_target || any_next) ? 2.0f : (v.ghost ? 1.5f : 1.0f);
+    dl->AddRect(card.Min, card.Max, border.u32(), 12.0f, border_w);
 
     if (v.dragging) ImGui::PopStyleVar();
     ImGui::EndChild();
 
-    if (ImGui::BeginDragDropTargetCustom(card, ImGui::GetID("drop"))) {
+    if (!v.ghost && ImGui::BeginDragDropTargetCustom(card, ImGui::GetID("drop"))) {
         if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kCardPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
             std::string key(static_cast<const char*>(p->Data), static_cast<std::size_t>(p->DataSize));
             if (key != v.group.key) out.dropped_key = std::move(key);

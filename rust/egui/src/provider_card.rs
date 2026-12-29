@@ -87,6 +87,8 @@ pub struct CardView<'a> {
     /// The company / open console line (the small list's row logo opens the
     /// console instead, so its hover card leaves it out).
     pub footer: bool,
+    /// Floating translucent copy drawn under the cursor while dragging.
+    pub ghost: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1649,7 +1651,7 @@ pub fn draw_card(
     let card_size = egui::vec2(view.width.max(1.0), view.height.max(1.0));
 
     ui.push_id(&view.group.key, |ui| {
-        let (card_rect, _) = ui.allocate_exact_size(card_size, Sense::hover());
+        let (card_rect, base_resp) = ui.allocate_exact_size(card_size, Sense::hover());
         let mut card_ui = ui.new_child(
             UiBuilder::new()
                 .max_rect(card_rect)
@@ -1684,7 +1686,16 @@ pub fn draw_card(
             .with_clip_rect(accent_clip)
             .rect_filled(card_rect, CornerRadius::same(12), c3(accent_rgb));
 
-        let border_stroke = if view.drop_target {
+        let border_stroke = if view.ghost {
+            Stroke::new(
+                1.5_f32,
+                if any_next {
+                    c4(AMBER_400_70)
+                } else {
+                    ZINC_400().gamma_multiply(0.55)
+                },
+            )
+        } else if view.drop_target {
             Stroke::new(2.0_f32, c4(EMERALD_400_70))
         } else if any_next {
             Stroke::new(2.0_f32, c4(AMBER_400_70))
@@ -1698,32 +1709,37 @@ pub fn draw_card(
             StrokeKind::Inside,
         );
 
-        let no_drag_id = card_ui.make_persistent_id("no_drag_rects");
-        let prev_no_drag: Vec<Rect> = card_ui
-            .data(|d| d.get_temp::<Vec<Rect>>(no_drag_id))
-            .unwrap_or_default();
-        let block_bg_drag = card_ui.input(|i| {
-            let pos = i.pointer.press_origin().or_else(|| i.pointer.hover_pos());
-            pos.is_some_and(|p| prev_no_drag.iter().any(|r| r.contains(p)))
-        });
         let pad = if view.compact { 12.0 } else { 16.0 };
-        let body_drag_rect = Rect::from_min_max(
-            Pos2::new(card_rect.left(), card_rect.top() + pad + 24.0),
-            card_rect.right_bottom(),
-        );
-        let mut bg_drag = card_ui.interact(
-            body_drag_rect,
-            card_ui.make_persistent_id("card_bg_drag"),
-            if block_bg_drag { Sense::hover() } else { Sense::drag() },
-        );
-        if !block_bg_drag {
-            let bg_cursor = if bg_drag.dragged() || view.dragging {
-                CursorIcon::Grabbing
-            } else {
-                CursorIcon::Grab
-            };
-            bg_drag = bg_drag.on_hover_cursor(bg_cursor);
-        }
+        let no_drag_id = card_ui.make_persistent_id("no_drag_rects");
+        let (block_bg_drag, bg_drag) = if view.ghost {
+            (true, None)
+        } else {
+            let prev_no_drag: Vec<Rect> = card_ui
+                .data(|d| d.get_temp::<Vec<Rect>>(no_drag_id))
+                .unwrap_or_default();
+            let block = card_ui.input(|i| {
+                let pos = i.pointer.press_origin().or_else(|| i.pointer.hover_pos());
+                pos.is_some_and(|p| prev_no_drag.iter().any(|r| r.contains(p)))
+            });
+            let body_drag_rect = Rect::from_min_max(
+                Pos2::new(card_rect.left(), card_rect.top() + pad + 24.0),
+                card_rect.right_bottom(),
+            );
+            let mut drag = card_ui.interact(
+                body_drag_rect,
+                card_ui.make_persistent_id("card_bg_drag"),
+                if block { Sense::hover() } else { Sense::drag() },
+            );
+            if !block {
+                let bg_cursor = if drag.dragged() || view.dragging {
+                    CursorIcon::Grabbing
+                } else {
+                    CursorIcon::Grab
+                };
+                drag = drag.on_hover_cursor(bg_cursor);
+            }
+            (block, Some(drag))
+        };
 
         let inner_rect = card_rect.shrink(pad);
         let footer_rect = Rect::from_min_max(
@@ -1745,7 +1761,7 @@ pub fn draw_card(
         // Header row: reserve right controls first so chip truncates before its arrow without colliding.
         let (header_rect, _) =
             body_ui.allocate_exact_size(egui::vec2(top_rect.width(), 24.0), Sense::hover());
-        let ctrl_w_id = body_ui.make_persistent_id("header_ctrl_w");
+        let ctrl_w_id = egui::Id::new(("card_header_ctrl_w", &view.group.key));
         let prev_ctrl_w = body_ui.data(|d| d.get_temp::<f32>(ctrl_w_id)).unwrap_or(102.0);
         let drag_hover_id = body_ui.make_persistent_id("header_drag_hover");
         let prev_drag_hover = body_ui
@@ -1756,7 +1772,7 @@ pub fn draw_card(
             header_rect.min,
             Pos2::new((header_rect.left() + 14.0).min(header_rect.right()), header_rect.bottom()),
         );
-        let handle_color = if prev_drag_hover || view.dragging { ZINC_300() } else { ZINC_600() };
+        let handle_color = if prev_drag_hover || view.dragging || view.ghost { ZINC_300() } else { ZINC_600() };
         for x in [-2.0, 2.0] {
             for y in [-4.0, 0.0, 4.0] {
                 body_ui.painter().circle_filled(handle_rect.center() + egui::vec2(x, y), 1.15, handle_color);
@@ -1777,7 +1793,7 @@ pub fn draw_card(
         );
         header_controls(&mut ctrl_ui);
         let actual_ctrl_w = ctrl_ui.min_rect().width();
-        if (actual_ctrl_w - prev_ctrl_w).abs() > 0.5 {
+        if !view.ghost && (actual_ctrl_w - prev_ctrl_w).abs() > 0.5 {
             body_ui.data_mut(|d| d.insert_temp(ctrl_w_id, actual_ctrl_w));
             body_ui.ctx().request_repaint();
         }
@@ -1801,40 +1817,45 @@ pub fn draw_card(
         };
         let left_end_x = left_ui.min_rect().right().min(left_max);
 
-        let cursor = if bg_drag.dragged() || view.dragging {
-            CursorIcon::Grabbing
+        let (handle_resp, ws_resp) = if view.ghost {
+            (None, None)
         } else {
-            CursorIcon::Grab
+            let cursor = if bg_drag.as_ref().is_some_and(Response::dragged) || view.dragging {
+                CursorIcon::Grabbing
+            } else {
+                CursorIcon::Grab
+            };
+            let h_resp = body_ui
+                .interact(
+                    handle_rect,
+                    body_ui.make_persistent_id("drag_handle"),
+                    Sense::drag(),
+                )
+                .on_hover_cursor(cursor)
+                .on_hover_text("Drag to reorder the cards");
+            let ws_rect = Rect::from_min_max(
+                Pos2::new(left_end_x, header_rect.top()),
+                Pos2::new(ctrl_left.max(left_end_x), header_rect.bottom()),
+            );
+            let w_resp = if ws_rect.width() > 2.0 {
+                Some(
+                    body_ui
+                        .interact(
+                            ws_rect,
+                            body_ui.make_persistent_id("drag_ws"),
+                            Sense::drag(),
+                        )
+                        .on_hover_cursor(cursor),
+                )
+            } else {
+                None
+            };
+            let is_drag_hover = h_resp.hovered()
+                || w_resp.as_ref().is_some_and(Response::hovered)
+                || (!block_bg_drag && bg_drag.as_ref().is_some_and(Response::hovered));
+            body_ui.data_mut(|d| d.insert_temp(drag_hover_id, is_drag_hover));
+            (Some(h_resp), w_resp)
         };
-        let handle_resp = body_ui
-            .interact(
-                handle_rect,
-                body_ui.make_persistent_id("drag_handle"),
-                Sense::drag(),
-            )
-            .on_hover_cursor(cursor)
-            .on_hover_text("Drag to reorder the cards");
-        let ws_rect = Rect::from_min_max(
-            Pos2::new(left_end_x, header_rect.top()),
-            Pos2::new(ctrl_left.max(left_end_x), header_rect.bottom()),
-        );
-        let ws_resp = if ws_rect.width() > 2.0 {
-            Some(
-                body_ui
-                    .interact(
-                        ws_rect,
-                        body_ui.make_persistent_id("drag_ws"),
-                        Sense::drag(),
-                    )
-                    .on_hover_cursor(cursor),
-            )
-        } else {
-            None
-        };
-        let is_drag_hover = handle_resp.hovered()
-            || ws_resp.as_ref().is_some_and(Response::hovered)
-            || (!block_bg_drag && bg_drag.hovered());
-        body_ui.data_mut(|d| d.insert_temp(drag_hover_id, is_drag_hover));
 
         let today = today_naive_date();
         let now_secs = now_epoch();
@@ -1854,6 +1875,12 @@ pub fn draw_card(
             .max_height(body_max_h)
             .auto_shrink([false, true])
             .drag_to_scroll(false)
+            .enable_scrolling(!view.ghost)
+            .scroll_bar_visibility(if view.ghost {
+                egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+            } else {
+                egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded
+            })
             .show(&mut body_ui, |ui| {
                 // One status chip, directly under the name (metered cards
                 // too), with the age of the oldest reading when it is stale.
@@ -1937,6 +1964,9 @@ pub fn draw_card(
                 .layout(Layout::top_down(Align::Min)),
         );
         let mut no_drag_rects = if view.footer { draw_footer(&mut footer_ui, footer_rect, &view) } else { Vec::new() };
+        if view.ghost {
+            return base_resp;
+        }
         if actual_ctrl_rect.width() > 0.0 && actual_ctrl_rect.height() > 0.0 {
             no_drag_rects.push(actual_ctrl_rect);
         }
@@ -1960,7 +1990,7 @@ pub fn draw_card(
         }
         card_ui.data_mut(|d| d.insert_temp(no_drag_id, no_drag_rects));
 
-        let mut drag_resp = bg_drag.union(handle_resp);
+        let mut drag_resp = bg_drag.expect("non-ghost card has bg_drag").union(handle_resp.expect("non-ghost card has handle_resp"));
         if let Some(ws) = ws_resp {
             drag_resp = drag_resp.union(ws);
         }
@@ -2122,6 +2152,7 @@ mod tests {
                     drop_target: false,
                     alias: None,
                     footer: true,
+                    ghost: false,
                 };
                 let resp = draw_card(ui, view, &mut catalog_open, |ui| {
                     let _ = ui.allocate_exact_size(egui::vec2(72.0, 20.0), Sense::click());
@@ -2129,6 +2160,72 @@ mod tests {
                 });
                 assert_eq!(resp.rect.size(), egui::vec2(210.0, 220.0));
             });
+        });
+    }
+
+    #[test]
+    fn ghost_card_renders_in_tooltip_area() {
+        let b = Bucket {
+            model_id: "5h".into(),
+            provider: "claude".into(),
+            account: None,
+            display_name: "5h".into(),
+            window_label: Some("5h".into()),
+            tier_type: "periodic_fixed".into(),
+            capacity: Capacity::default(),
+            waste_risk: "NONE".into(),
+            waste_score: 0.0,
+            routing_priority: 10,
+            last_updated: String::new(),
+            unavailable: false,
+            unavailable_reason: None,
+            info_only: false,
+            notes: None,
+            renewal: None,
+            reset_credits: Vec::new(),
+        };
+        let group = CardGroup {
+            key: "claude".into(),
+            provider: "claude".into(),
+            account: None,
+            title: "Claude".into(),
+            sort_label: "Claude".into(),
+            palette: "orange".into(),
+            console_url: Some("https://console.anthropic.com".into()),
+            rows: vec![crate::model::CardRow {
+                bucket: b.clone(),
+                label: "5-hour rolling window".into(),
+            }],
+            all_buckets: vec![b],
+        };
+        let ctx = egui::Context::default();
+        let mut catalog_open = false;
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::Area::new(egui::Id::new("test_ghost"))
+                .order(egui::Order::Tooltip)
+                .interactable(false)
+                .fixed_pos(egui::pos2(24.0, 32.0))
+                .show(ctx, |ui| {
+                    let view = CardView {
+                        group: &group,
+                        spec: None,
+                        top: None,
+                        models: None,
+                        compact: true,
+                        width: 210.0,
+                        height: 220.0,
+                        dragging: false,
+                        drop_target: false,
+                        alias: None,
+                        footer: true,
+                        ghost: true,
+                    };
+                    let resp = draw_card(ui, view, &mut catalog_open, |ui| {
+                        let _ = ui.allocate_exact_size(egui::vec2(72.0, 20.0), Sense::click());
+                        let _ = ui.allocate_exact_size(egui::vec2(24.0, 22.0), Sense::click());
+                    });
+                    assert_eq!(resp.rect.size(), egui::vec2(210.0, 220.0));
+                });
         });
     }
 }

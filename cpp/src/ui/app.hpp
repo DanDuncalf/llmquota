@@ -97,6 +97,8 @@ private:
     std::map<std::string, std::unique_ptr<ImTextureData>> logo_tex_;
     std::map<std::string, float> natural_heights_;  // card key -> height its content wants
     std::map<std::string, ImRect> card_rects_;      // last frame, for the drop target
+    std::optional<std::string> drag_key_;           // card currently being dragged (for grab offset)
+    ImVec2 drag_offset_{0.0f, 0.0f};                // cursor offset from card top-left when drag started
     // The compact-list row whose full card shows, and the row's rect.
     std::optional<std::pair<std::string, ImRect>> hover_;
     std::optional<double> hover_left_at_;

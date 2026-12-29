@@ -651,6 +651,78 @@ void App::card_grid(float content_w) {
         y += row_h + gap;
     }
     card_rects_ = std::move(rects);
+    std::optional<std::string> active_drag;
+    if (const ImGuiPayload* p = ImGui::GetDragDropPayload(); p && p->IsDataType(kCardPayload))
+        active_drag = std::string(static_cast<const char*>(p->Data), static_cast<std::size_t>(p->DataSize));
+    if (active_drag && !dragging) request_frame_after(0.0);
+    if (!active_drag) {
+        drag_key_.reset();
+    } else if (drag_key_ != active_drag) {
+        drag_key_ = active_drag;
+        const auto it = card_rects_.find(*active_drag);
+        if (it != card_rects_.end()) {
+            const ImVec2 click = ImGui::GetIO().MouseClickedPos[0];
+            drag_offset_.x = std::clamp(click.x - it->second.Min.x, 0.0f, it->second.GetWidth());
+            drag_offset_.y = std::clamp(click.y - it->second.Min.y, 0.0f, it->second.GetHeight());
+        } else {
+            drag_offset_ = ImVec2(card_w * 0.5f, 24.0f);
+        }
+    }
+    if (active_drag && !drop) {
+        const auto git = std::ranges::find_if(groups, [&](const CardGroup& cg) { return cg.key == *active_drag; });
+        const auto rit = card_rects_.find(*active_drag);
+        if (git != groups.end() && rit != card_rects_.end()) {
+            const CardGroup& g = *git;
+            const float ghost_w = rit->second.GetWidth();
+            const float ghost_h = rit->second.GetHeight();
+            const ImVec2 mouse = ImGui::GetMousePos();
+            const ImVec2 ghost_pos(mouse.x - drag_offset_.x, mouse.y - drag_offset_.y);
+            const std::string pkey = pulse_key(g.provider, g.account);
+            const CardSpec* spec = d->card(g.provider);
+            const auto mi = models.find(pkey);
+            const ProviderModels* pm = mi == models.end() ? nullptr : mi->second;
+            const auto pi = pulses.find(pkey);
+            const PulseViewNote vn = pulse_view_and_note(g.provider, d->pulse_settings ? &*d->pulse_settings : nullptr);
+            constexpr float kPad = 14.0f;
+            ImGui::SetNextWindowPos(ImVec2(ghost_pos.x - kPad, ghost_pos.y - kPad), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(ghost_w + kPad * 2.0f, ghost_h + kPad * 2.0f), ImGuiCond_Always);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+            constexpr ImGuiWindowFlags kGhostFlags =
+                ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground;
+            if (ImGui::Begin("##card_drag_ghost", nullptr, kGhostFlags)) {
+                ImDrawList* gdl = ImGui::GetWindowDrawList();
+                const ImVec2 gmax(ghost_pos.x + ghost_w, ghost_pos.y + ghost_h);
+                // Soft 3-layer drop shadow (raw black alpha so it stays dark in both themes).
+                gdl->AddRectFilled(ImVec2(ghost_pos.x - 8.0f, ghost_pos.y - 2.0f), ImVec2(gmax.x + 8.0f, gmax.y + 12.0f), IM_COL32(0, 0, 0, 18), 18.0f);
+                gdl->AddRectFilled(ImVec2(ghost_pos.x - 4.0f, ghost_pos.y), ImVec2(gmax.x + 4.0f, gmax.y + 8.0f), IM_COL32(0, 0, 0, 28), 15.0f);
+                gdl->AddRectFilled(ImVec2(ghost_pos.x - 1.0f, ghost_pos.y + 1.0f), ImVec2(gmax.x + 1.0f, gmax.y + 4.0f), IM_COL32(0, 0, 0, 38), 13.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.78f);
+                ImGui::PushID("drag_ghost");
+                ImGui::SetCursorScreenPos(ghost_pos);
+                bool ghost_cat = c_.catalog_open.contains(g.key);
+                draw_card(CardView{g, spec, top, pm, compact, ghost_w, ghost_h, false, false,
+                                   pulse_settings.settings.alias(g.provider, g.account), true, true},
+                          ghost_cat,
+                          [&] {
+                              if (pi != pulses.end())
+                                  draw_sparkline(select_pulse_view(*pi->second, vn.view_seconds), vn.note,
+                                                 pm ? pm->catalog_labels : no_labels);
+                              if (pi != pulses.end() && select_pulse_view(*pi->second, vn.view_seconds).totals.total > 0.0)
+                                  ImGui::SameLine();
+                              (void)card_menu(g.provider, g.account, spec, pulse_settings, false);
+                          });
+                ImGui::PopID();
+                ImGui::PopStyleVar();
+            }
+            ImGui::End();
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar(2);
+        }
+    }
     ImGui::SetCursorScreenPos(ImVec2(start.x, y - gap));
     ImGui::Dummy(ImVec2(content_w, 0));
     if (drop) c_.move_card(drop->first, drop->second);

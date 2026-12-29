@@ -93,6 +93,90 @@ fn window_icon() -> std::sync::Arc<eframe::egui::IconData> {
     std::sync::Arc::new(eframe::egui::IconData { rgba: logo.rgba, width: logo.width as u32, height: logo.height as u32 })
 }
 
+#[cfg(windows)]
+fn apply_exe_icon_to_thread_windows() {
+    use std::ffi::c_void;
+
+    const IMAGE_ICON: u32 = 1;
+    const LR_SHARED: u32 = 0x8000;
+    const SM_CXICON: i32 = 11;
+    const SM_CYICON: i32 = 12;
+    const SM_CXSMICON: i32 = 49;
+    const SM_CYSMICON: i32 = 50;
+    const WM_SETICON: u32 = 0x0080;
+    const ICON_SMALL: usize = 0;
+    const ICON_BIG: usize = 1;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentThreadId() -> u32;
+        fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumThreadWindows(
+            dw_thread_id: u32,
+            lpfn: Option<unsafe extern "system" fn(*mut c_void, isize) -> i32>,
+            l_param: isize,
+        ) -> i32;
+        fn GetSystemMetrics(n_index: i32) -> i32;
+        fn LoadImageW(
+            h_inst: *mut c_void,
+            name: *const u16,
+            r#type: u32,
+            cx: i32,
+            cy: i32,
+            fu_load: u32,
+        ) -> *mut c_void;
+        fn SendMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> isize;
+    }
+
+    struct Icons {
+        big: *mut c_void,
+        small: *mut c_void,
+    }
+
+    unsafe extern "system" fn enum_cb(hwnd: *mut c_void, l_param: isize) -> i32 {
+        let icons = &*(l_param as *const Icons);
+        if !icons.big.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG, icons.big as isize);
+        }
+        if !icons.small.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icons.small as isize);
+        }
+        1
+    }
+
+    unsafe {
+        let hinst = GetModuleHandleW(std::ptr::null());
+        if hinst.is_null() {
+            return;
+        }
+        let big = LoadImageW(
+            hinst,
+            1usize as *const u16,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXICON),
+            GetSystemMetrics(SM_CYICON),
+            LR_SHARED,
+        );
+        let small = LoadImageW(
+            hinst,
+            1usize as *const u16,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_SHARED,
+        );
+        if big.is_null() && small.is_null() {
+            return;
+        }
+        let icons = Icons { big, small };
+        EnumThreadWindows(GetCurrentThreadId(), Some(enum_cb), &icons as *const Icons as isize);
+    }
+}
+
 fn main() -> eframe::Result<()> {
     let args = parse_args();
     let raw_base = args.base.clone();
@@ -143,6 +227,8 @@ fn main() -> eframe::Result<()> {
         "LLMQuota",
         options,
         Box::new(move |cc| {
+            #[cfg(windows)]
+            apply_exe_icon_to_thread_windows();
             theme::setup_fonts_and_theme(&cc.egui_ctx);
             Ok(Box::new(app::LlmQuotaApp::new(handle, prefs_path, base_url, has_local)))
         }),

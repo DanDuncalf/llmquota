@@ -1,0 +1,4 @@
+// Embedded Windows executable icon (File Explorer, taskbar, title bar).
+// GLFW automatically loads "GLFW_ICON" for its window class, and as the sole
+// icon resource it is also the executable's primary icon in File Explorer.
+GLFW_ICON ICON "cpp-icon.ico"

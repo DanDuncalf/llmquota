@@ -373,6 +373,8 @@ pub struct LlmQuotaApp {
     settings_pending: bool,
     catalog_open: HashSet<String>,
     drag_key: Option<String>,
+    drag_offset: egui::Vec2,
+    drag_size: egui::Vec2,
     card_rects: HashMap<String, egui::Rect>,
     version_label: String,
     /// The version the server reports (from its responses' header).
@@ -446,6 +448,8 @@ impl LlmQuotaApp {
             settings_pending: false,
             catalog_open: HashSet::new(),
             drag_key: None,
+            drag_offset: egui::Vec2::ZERO,
+            drag_size: egui::Vec2::ZERO,
             card_rects: HashMap::new(),
             version_label: app_version_label(),
             server_version: None,
@@ -1400,6 +1404,7 @@ impl LlmQuotaApp {
                             drop_target: false,
                             alias,
                             footer: false,
+                            ghost: false,
                         },
                         &mut cat_open,
                         |ui| {
@@ -1685,7 +1690,7 @@ impl LlmQuotaApp {
         });
 
         let mut pending_cmds: Vec<Command> = Vec::new();
-        let mut started_drag: Option<String> = None;
+        let mut started_drag: Option<(String, egui::Vec2, egui::Vec2)> = None;
         let mut stopped_drag = false;
         let mut new_rects: HashMap<String, egui::Rect> = HashMap::with_capacity(self.groups.len());
 
@@ -1776,6 +1781,7 @@ impl LlmQuotaApp {
                                 drop_target: is_drop_target,
                                 alias: pulse_view_settings.settings.alias(&g.provider, g.account.as_deref()),
                                 footer: true,
+                                ghost: false,
                             },
                             &mut cat_open,
                             |ui| {
@@ -1810,7 +1816,15 @@ impl LlmQuotaApp {
                         }
                         new_rects.insert(g.key.clone(), resp.rect);
                         if resp.drag_started() {
-                            started_drag = Some(g.key.clone());
+                            let grab_pt = ui
+                                .input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos()))
+                                .unwrap_or_else(|| resp.rect.center());
+                            let raw_offset = grab_pt - resp.rect.min;
+                            let offset = egui::vec2(
+                                raw_offset.x.clamp(0.0, resp.rect.width()),
+                                raw_offset.y.clamp(0.0, resp.rect.height()),
+                            );
+                            started_drag = Some((g.key.clone(), offset, resp.rect.size()));
                             ui.memory_mut(|m| m.close_popup());
                         }
                         if resp.drag_stopped() {
@@ -1825,8 +1839,11 @@ impl LlmQuotaApp {
 
         self.card_rects = new_rects;
         let pointer_released = ui.input(|i| i.pointer.any_released() || !i.pointer.primary_down());
-        if let Some(src) = started_drag {
+        if let Some((src, offset, size)) = started_drag {
             self.drag_key = Some(src);
+            self.drag_offset = offset;
+            self.drag_size = size;
+            ui.ctx().request_repaint();
         } else if self.drag_key.is_some() && (stopped_drag || pointer_released) {
             if let Some(src) = self.drag_key.take() {
                 if let Some(pos) = pointer_pos {
@@ -1846,6 +1863,100 @@ impl LlmQuotaApp {
                         }
                     }
                 }
+            }
+        }
+
+        if let (Some(drag_key), Some(pos), Some(d)) =
+            (self.drag_key.as_deref(), pointer_pos, self.snapshot.as_ref())
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            if let Some(g) = self.groups.iter().find(|g| g.key == drag_key) {
+                let pkey = pulse_key(&g.provider, g.account.as_deref());
+                let spec = d.cards.iter().find(|c| c.id == g.provider);
+                let models = d
+                    .state
+                    .provider_models
+                    .iter()
+                    .find(|pm| pulse_key(&pm.provider, pm.account.as_deref()) == pkey);
+                let pulse_provider = d.state.usage_pulse.as_ref().and_then(|up| {
+                    up.providers
+                        .iter()
+                        .find(|p| pulse_key(&p.provider, p.account.as_deref()) == pkey)
+                });
+                let (view_seconds, refresh_note) =
+                    pulse_view_and_note(&g.provider, d.pulse_settings.as_ref());
+                let pulse_view = pulse_provider.map(|p| select_pulse_view(p, view_seconds));
+                let empty_labels: HashMap<String, String> = HashMap::new();
+                let labels = models.map(|m| &m.catalog_labels);
+                let top = d.summary.top_recommendation.as_ref();
+                let default_pulse = PulseSettingsView::default();
+                let pulse_view_settings = d.pulse_settings.as_ref().unwrap_or(&default_pulse);
+                let ghost_size = if self.drag_size.x > 0.0 && self.drag_size.y > 0.0 {
+                    self.drag_size
+                } else {
+                    egui::vec2(card_w, 300.0)
+                };
+                let ghost_pos = pos - self.drag_offset;
+                egui::Area::new(egui::Id::new("card_drag_ghost"))
+                    .order(egui::Order::Tooltip)
+                    .interactable(false)
+                    .fixed_pos(ghost_pos)
+                    .show(ui.ctx(), |ui| {
+                        let ghost_rect = egui::Rect::from_min_size(ghost_pos, ghost_size);
+                        let shadow = egui::Shadow {
+                            offset: [0, 6],
+                            blur: 18,
+                            spread: 0,
+                            color: egui::Color32::from_black_alpha(90),
+                        };
+                        ui.painter()
+                            .add(shadow.as_shape(ghost_rect, egui::CornerRadius::same(12)));
+                        ui.multiply_opacity(0.78);
+                        ui.push_id("drag_ghost", |ui| {
+                            let mut ghost_cat_open = self.catalog_open.contains(&g.key);
+                            provider_card::draw_card(
+                                ui,
+                                CardView {
+                                    group: g,
+                                    spec,
+                                    top,
+                                    models,
+                                    compact: true,
+                                    width: ghost_size.x,
+                                    height: ghost_size.y,
+                                    dragging: false,
+                                    drop_target: false,
+                                    alias: pulse_view_settings
+                                        .settings
+                                        .alias(&g.provider, g.account.as_deref()),
+                                    footer: true,
+                                    ghost: true,
+                                },
+                                &mut ghost_cat_open,
+                                |ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    if let Some(pv) = &pulse_view {
+                                        ui.push_id("pulse", |ui| {
+                                            pulse_widget::draw_sparkline(
+                                                ui,
+                                                pv,
+                                                &refresh_note,
+                                                labels.unwrap_or(&empty_labels),
+                                            );
+                                        });
+                                    }
+                                    let _ = settings_menu::card_menu(
+                                        ui,
+                                        &g.provider,
+                                        g.account.as_deref(),
+                                        spec,
+                                        pulse_view_settings,
+                                        false,
+                                    );
+                                },
+                            );
+                        });
+                    });
             }
         }
 

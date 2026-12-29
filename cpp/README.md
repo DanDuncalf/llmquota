@@ -48,7 +48,7 @@ README's feature list and scope limits apply here too.
   at a time, without the console line: the row's logo opens the console.
 - The title mark animates on hover like the mark on threadbull.com
   (`src/core/logo.cpp`).
-- The window's own icon (title bar, taskbar) is the C++ logo; see
+- The app's own icon (title bar, taskbar, and executable/File Explorer icon on Windows) is the C++ logo; see
   `assets/README.md` for its terms.
   System follows the Windows app theme (`AppsUseLightTheme`, checked every
   2 s) and means Dark on macOS and Linux. Light mode mirrors each Tailwind
