@@ -15,7 +15,7 @@ Product overview and user-facing install: [`README.md`](README.md).
   `<data>/state.json`, the HTTP API and embedded web UI on `127.0.0.1:8787`
   (`rust/server`) and the tray (`rust/platform`). The `llmquota` CLI
   (`rust/cli`) is the agent query plus `scrape`, `cards check`, `reset-state`,
-  `gemini-login`, `autostart`, `stop`, `migrate` and `shadow`. Shared quota
+  `gemini-login`, `autostart`, `stop` and `migrate`. Shared quota
   rules, state, cards and settings live in `rust/core`.
 - Three UIs coexist by design with purposefully redundant presentation code,
   all on the same HTTP API: the React web UI (`src/ui/`, TypeScript, built by

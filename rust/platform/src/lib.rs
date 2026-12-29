@@ -12,6 +12,19 @@ fn is_http_url(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
+/// Attach to the caller's terminal on Windows so GUI-subsystem binaries
+/// (`windows_subsystem = "windows"`) still print output when invoked with CLI
+/// flags from PowerShell or cmd. No-op on Unix.
+pub fn attach_parent_console() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+        unsafe {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
 /// Open `url` in the default browser/handler, without a console window.
 pub fn open_url(url: &str) -> std::io::Result<()> {
     #[cfg(windows)]

@@ -32,30 +32,64 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libegl1-mesa-dev libx11-dev \
-            libxkbcommon-dev libwayland-dev xorg-dev pkg-config
-      - name: Build llmquotad, llmquota and llmquota-egui
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libxkbcommon-dev libwayland-dev xorg-dev pkg-config libssl-dev
+      - name: Build llmquotad, llmquota, llmquota-egui and llmquota-setup
         working-directory: rust
-        run: cargo build --release -p llmquotad -p llmquota-cli -p llmquota-egui
+        run: cargo build --release --locked -p llmquotad -p llmquota-cli -p llmquota-egui -p llmquota-setup
+      - name: Build llmquota-imgui
+        run: |
+          cmake -S cpp -B cpp/build/release -DCMAKE_BUILD_TYPE=Release -DLLMQUOTA_IMGUI_TESTS=OFF
+          cmake --build cpp/build/release --config Release --parallel --target llmquota-imgui
       - name: Package
         shell: bash
         run: |
           ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=.exe
           version=$(node -p "require('./package.json').version")
-          dir="llmquota-$version-${{ matrix.name }}"
+          platform="${{ matrix.name }}"
+          dir="llmquota-$version-$platform"
           mkdir "$dir"
-          for b in llmquotad llmquota llmquota-egui; do cp "rust/target/release/$b$ext" "$dir/"; done
-          cp LICENSE* README.md "$dir/" 2>/dev/null || true
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a "$dir.zip" "$dir" > /dev/null; echo "ASSET=$dir.zip" >> "$GITHUB_ENV"
-          elif [ "$RUNNER_OS" = "macOS" ]; then
-            ditto -c -k --keepParent "$dir" "$dir.zip"; echo "ASSET=$dir.zip" >> "$GITHUB_ENV"
+          for b in llmquotad llmquota llmquota-egui llmquota-setup; do
+            cp "rust/target/release/$b$ext" "$dir/"
+          done
+          if [ -f "cpp/build/release/Release/llmquota-imgui$ext" ]; then
+            IMGUI_SRC="cpp/build/release/Release/llmquota-imgui$ext"
           else
-            tar czf "$dir.tar.gz" "$dir"; echo "ASSET=$dir.tar.gz" >> "$GITHUB_ENV"
+            IMGUI_SRC="cpp/build/release/llmquota-imgui$ext"
+          fi
+          cp "$IMGUI_SRC" "$dir/"
+          cp LICENSE* README.md "$dir/" 2>/dev/null || true
+          mkdir -p "$dir/skills/llmquota"
+          cp skills/llmquota/SKILL.md "$dir/skills/llmquota/SKILL.md"
+
+          # Standalone assets so llmquota-setup downloads only checked binaries.
+          mkdir -p release-assets
+          cp "$dir/llmquota-setup$ext" "release-assets/llmquota-setup-$version-$platform$ext"
+          for b in llmquotad llmquota llmquota-egui llmquota-imgui; do
+            cp "$dir/$b$ext" "release-assets/$b-$platform$ext"
+          done
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            cp skills/llmquota/SKILL.md "release-assets/SKILL.md"
+          fi
+
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp installer/install.ps1 "$dir/"
+            7z a "release-assets/$dir.zip" "$dir" > /dev/null
+            cp installer/install.ps1 "release-assets/install.ps1"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            cp installer/install.sh "$dir/"
+            chmod +x "$dir/install.sh"
+            ditto -c -k --keepParent "$dir" "release-assets/$dir.zip"
+          else
+            cp installer/install.sh "$dir/"
+            chmod +x "$dir/install.sh"
+            tar czf "release-assets/$dir.tar.gz" "$dir"
+            cp installer/install.sh "release-assets/install.sh"
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: ${{ env.ASSET }}
+          path: release-assets/*
           if-no-files-found: error
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
@@ -65,4 +99,4 @@ jobs:
         run: |
           tag="${GITHUB_REF#refs/tags/}"
           gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "See README Version history." || true
-          gh release upload "$tag" "$ASSET" --clobber
+          gh release upload "$tag" release-assets/* --clobber

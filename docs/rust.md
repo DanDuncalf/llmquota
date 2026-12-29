@@ -9,16 +9,47 @@ against goldens recorded from the TypeScript code before it was removed.
 | Binary | What it is |
 |---|---|
 | `llmquotad` | The daemon: scrapers, the API and the dashboard on `http://127.0.0.1:8787/`, the tray icon and Launch at Login |
-| `llmquota` | Console CLI: `query` (the agent CLI), `scrape --once`, `cards check`, `reset-state`, `gemini-login`, `autostart on\|off`, `stop`, `migrate`, `shadow` |
+| `llmquota` | Console CLI: `query` (the agent CLI), `scrape --once`, `cards check`, `reset-state`, `gemini-login`, `autostart on\|off`, `stop`, `migrate` |
 | `llmquota-egui` | The native egui client (`rust/egui`); starts `llmquotad` when the API is offline |
 | `llmquota-imgui` | The native C++ client (`cpp/`, Dear ImGui): the same dashboard as egui, built with CMake; starts `llmquotad --launch` when the API is offline |
 
 ## Install from a release
 
-Unzip the archive for your OS into a folder you keep (for example
-`%LOCALAPPDATA%\Programs\llmquota` or `~/Applications/llmquota`) and run
-`llmquotad`. The tray icon appears; choose **Launch at Login** to start it at
-every login, and **Open in Browser** to see it.
+Releases bundle all four binaries (`llmquotad`, `llmquota`, `llmquota-egui`,
+`llmquota-imgui`), the cross-platform GUI installer (`llmquota-setup`),
+`skills/llmquota/SKILL.md`, and the interactive scripts. The daemon and embedded
+Web UI (`llmquotad`) are always installed; you can independently check or
+uncheck the **CLI tool**, **Rust desktop UI** (`egui`), and **C++ desktop UI**
+(`ImGui`) — or uncheck all three for the Web UI only.
+
+- **Cross-platform GUI installer (`llmquota-setup`):** download and run
+  `llmquota-setup-<version>-<os>` (Windows, macOS, or Linux). Online, it
+  downloads only the binaries you check from GitHub Releases; run from inside
+  an extracted release archive (or with `--from-dir`), it installs offline.
+  Supports **Modify / Upgrade** (unchecking a component removes it),
+  **Uninstall** (preserving user data unless you check delete), and headless
+  flags (`--dir`, `--from-dir`, `--cli`/`--no-cli`, `--egui`, `--imgui`,
+  `--web-only`, `--all`, `--autostart`/`--no-autostart`, `--path`/`--no-path`,
+  `--shortcuts`/`--no-shortcuts`, `--no-launch`, `--uninstall [--remove-data]`,
+  `--yes`).
+- **Interactive scripts (offline from an archive, or online from Releases):**
+  - Windows: `.\install.ps1` (flags: `-Cli`/`-NoCli`, `-Egui`, `-Imgui`,
+    `-WebOnly`, `-All`, `-Autostart`/`-NoAutostart`, `-AddPath`/`-NoPath`,
+    `-InstallDir`, `-FromDir`, `-NoLaunch`, `-Yes`).
+  - macOS / Linux: `bash install.sh` (flags: `--cli`/`--no-cli`, `--egui`,
+    `--imgui`, `--web-only`, `--all`, `--autostart`/`--no-autostart`,
+    `--path`/`--no-path`, `--dir`, `--from-dir`, `--no-launch`, `--yes`).
+- **Portable unzip:** unzip the archive for your OS into a folder you keep (for
+  example `%LOCALAPPDATA%\Programs\llmquota` or `~/Applications/llmquota`) and
+  run `llmquotad`. The tray icon appears; choose **Launch at Login** to start it
+  at every login, and **Open in Browser** to see it.
+
+The daemon itself now handles all lifecycle commands directly —
+`llmquotad --launch | --stop | --restart | --status | --autostart on|off|status | --print-data-dir`
+— so upgrades, Launch at Login, and uninstalls work even when the `llmquota`
+CLI binary is not installed. (On Windows, `llmquotad` attaches to the parent
+terminal when run with those flags so output prints cleanly without flashing a
+console window at login.)
 
 The binaries are not signed yet:
 
@@ -207,34 +238,12 @@ This is for a machine still running the Node version from an older checkout
 (`master` before the Rust port, or a tag up to `v0.14.0`). That checkout keeps
 working on its own; this repository no longer contains its code.
 
-1. **Shadow run (48 hours recommended).** Keep the Node service running and
-   start the Rust daemon beside it on another port with its own data folder:
-
-   ```bash
-   API_PORT=8788 LLMQUOTA_LOCK_DIR=<checkout>/data llmquotad --data-dir ~/llmquota-shadow --no-tray
-   ```
-
-   `LLMQUOTA_LOCK_DIR` makes both daemons take the same OAuth refresh locks,
-   since they refresh the same Claude and Kimi logins.
-
-   Copy your `.env` into `~/llmquota-shadow/` first if the checkout's `.env`
-   holds your keys. Compare the two snapshots from time to time:
-
-   ```bash
-   llmquota shadow <checkout>/data/state.json ~/llmquota-shadow/state.json
-   ```
-
-   It lists buckets only one side has and fields that differ; used % may
-   drift by up to 2 points (`--tolerance`) and reset times by 2 minutes,
-   since the two scrape at different moments. Stop the shadow copy with
-   `LLMQUOTA_DATA=~/llmquota-shadow llmquota stop`.
-
-2. **Stop the Node service** (Windows: `scripts\stop-service.cmd` in the old
+1. **Stop the Node service** (Windows: `scripts\stop-service.cmd` in the old
    checkout; macOS:
    `launchctl bootout gui/$(id -u)/com.llmquota.dashboard`; Linux:
    `systemctl --user stop llmquota`).
 
-3. **Migrate:** `llmquota migrate --from <checkout>` (add `--dry-run` to see
+2. **Migrate:** `llmquota migrate --from <checkout>` (add `--dry-run` to see
    the plan first). It copies the checkout's `data/` and `.env` into the new
    data folder without overwriting anything, removes the old LaunchAgent or
    systemd unit, updates the Windows logon task in place to run `llmquotad`,

@@ -14,7 +14,6 @@ mod query;
 mod reset_state;
 mod stop;
 mod autostart;
-mod shadow;
 mod migrate;
 
 
@@ -27,7 +26,6 @@ fn main() -> ExitCode {
         Some("key") => key::run(&args[1..]),
         Some("tls") => key::tls(&args[1..]),
         Some("autostart") => autostart::run(args.get(1).map(String::as_str)),
-        Some("shadow") => shadow::run(&args[1..]),
         Some("migrate") => migrate::run(&args[1..]),
         Some("reset-state") => reset_state::run(&args[1..]),
         Some("gemini-login") => gemini_login::run(&args[1..]),

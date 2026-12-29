@@ -56,7 +56,7 @@ llmquota/
 │   ├── server/                 ← HTTP API: routes, statics, writes, refresh, LAN mode, logos
 │   ├── daemon/                 ← llmquotad: lock, logging, threads, shutdown, embedded assets
 │   ├── cli/                    ← llmquota: query, scrape, cards check, reset-state, gemini-login,
-│   │                             autostart, stop, migrate, shadow
+│   │                             autostart, stop, migrate
 │   ├── platform/               ← tray, Launch at Login, stop signal, launching, URLs
 │   ├── egui/                   ← llmquota-egui (see rust/egui/README.md)
 │   └── parity/                 ← goldens and the harness that checks every binary

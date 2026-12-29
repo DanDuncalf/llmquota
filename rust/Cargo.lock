@@ -2190,6 +2190,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "llmquota-setup"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "llmquota-core",
+ "llmquota-platform",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "llmquotad"
 version = "0.1.0"
 dependencies = [

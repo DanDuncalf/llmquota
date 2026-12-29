@@ -141,11 +141,26 @@ the CLI JSON (`alerts[]`) and `/api/quota-state`.
 
 ## Install (2 minutes)
 
-**From a release:** unzip the archive for your OS into a folder you keep and
-run `llmquotad`. Its tray icon appears; choose **Launch at Login** to start it
-at every login, then **Open in Browser**. The binaries
-are not signed yet; [`docs/rust.md`](docs/rust.md#install-from-a-release)
-says how to get past SmartScreen and the macOS quarantine.
+**From a release (interactive installer):**
+
+- **GUI installer (Windows, macOS, Linux):** download and run
+  `llmquota-setup-<version>-<os>` from
+  [Releases](https://github.com/DanDuncalf/llmquota/releases). Check any
+  combination of the **CLI tool** (`llmquota`), **Rust desktop UI**
+  (`llmquota-egui`), and **C++ desktop UI** (`llmquota-imgui`) — or leave them
+  unchecked for the **Web UI only** (`llmquotad`). Downloads only the binaries
+  you select (or installs offline when run from an extracted release archive),
+  and supports **Modify / Upgrade** and **Uninstall**.
+- **Interactive scripts:** run `install.ps1` (Windows) or `bash install.sh`
+  (macOS / Linux) with toggle prompts or non-interactive flags
+  (`--cli`/`--no-cli`, `--egui`, `--imgui`, `--web-only`, `--all`, `--yes`).
+- **Portable unzip:** unzip the archive for your OS (all four binaries plus
+  `llmquota-setup` are bundled) into a folder you keep and run `llmquotad`.
+  Turn on **Launch at Login** from its tray menu, then **Open in Browser**.
+
+The binaries are not signed yet;
+[`docs/rust.md`](docs/rust.md#install-from-a-release) says how to get past
+SmartScreen and the macOS quarantine.
 
 **From source** (Rust stable; on Linux also the X11/OpenGL
 development packages listed in [`docs/rust.md`](docs/rust.md#building-from-source)):
@@ -239,6 +254,21 @@ highest becomes `recommended_next`
 | [`cpp/README.md`](cpp/README.md) | Native C++ (Dear ImGui) desktop client: build, run, layout |
 | [`rust/parity/README.md`](rust/parity/README.md) | The parity suite: goldens that pin every endpoint, scrape and CLI answer |
 | [`AGENTS.md`](AGENTS.md) | Agent hub: universal invariants and role-based doc graph (coding agents start here and read only their role's docs) |
+
+## Reporting bugs
+
+Open a bug report using the
+[GitHub bug report form](https://github.com/DanDuncalf/llmquota/issues/new?template=bug_report.yml)
+([`.github/ISSUE_TEMPLATE/bug_report.yml`](.github/ISSUE_TEMPLATE/bug_report.yml)).
+
+To help reproduce and fix the issue quickly, include:
+
+- **Affected component** (and the **provider / card ID** for scraper or card bugs)
+- **Version** (dashboard footer, release archive, or branch + commit hash) and **OS / install method**
+- **Steps to reproduce** (plus screenshots for Web UI, egui, or ImGui bugs)
+- **Redacted diagnostics** from `<data>/llmquotad-<date>.log` (run `llmquotad --print-data-dir` to find `<data>`), `llmquota cards check`, or `llmquota <provider> --no-refresh`
+
+> **Never post secrets:** Do not attach `.env`, API keys, browser cookies, OAuth tokens, `data/api-token`, LAN access links (`#key=...`), or raw `state.json` (which contains account emails and usage data).
 
 ## Version history
 

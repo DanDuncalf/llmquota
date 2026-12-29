@@ -4,8 +4,12 @@
 //! logon task and launchd never restart-loop.
 //!
 //!   llmquotad [--background] [--data-dir <path>] [--port <n>] [--mock] [--no-tray]
-//!   llmquotad --launch          start it like the login entry would, then exit
-//!   llmquotad --print-data-dir  where the daemon keeps its files
+//!   llmquotad --launch                  start it like the login entry would, then exit
+//!   llmquotad --stop                    ask the running daemon to quit cleanly
+//!   llmquotad --restart                 stop the running daemon, then start it again
+//!   llmquotad --status                  show whether the daemon is running and autostart state
+//!   llmquotad --autostart on|off|status manage Launch at Login
+//!   llmquotad --print-data-dir          where the daemon keeps its files
 //!
 //! The tray runs on the main thread (Windows, macOS) or its own D-Bus thread
 //! (Linux); `--no-tray` or `LLMQUOTA_NO_TRAY=1` runs headless, and a desktop
@@ -51,6 +55,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AutostartCmd {
+    On,
+    Off,
+    Status,
+}
+
 struct Args {
     /// HTTP server only: no scraper, lock or log (what the parity suite
     /// compares with the TS server).
@@ -59,11 +70,24 @@ struct Args {
     no_tray: bool,
     /// Start the daemon the way the OS entry would, else detached, and exit.
     launch: bool,
+    stop: bool,
+    restart: bool,
+    status: bool,
+    autostart: Option<AutostartCmd>,
     print_data_dir: bool,
     data_dir: Option<PathBuf>,
     mock: bool,
     /// `--port <n>`: serve on `n` from now on (saved in port.json).
     port: Option<u16>,
+}
+
+fn parse_autostart(s: &str) -> Result<AutostartCmd, String> {
+    match s.trim() {
+        "on" => Ok(AutostartCmd::On),
+        "off" => Ok(AutostartCmd::Off),
+        "status" => Ok(AutostartCmd::Status),
+        other => Err(format!("--autostart must be 'on', 'off', or 'status', not {other}")),
+    }
 }
 
 fn parse_port(s: &str) -> Result<u16, String> {
@@ -89,8 +113,25 @@ fn bind_rolling(host: &str, start: u16) -> Result<(std::net::TcpListener, u16), 
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut a = Args { server_only: false, background: false, no_tray: false, launch: false, print_data_dir: false, data_dir: None, mock: false, port: None };
-    let mut it = std::env::args().skip(1);
+    parse_args_from(std::env::args().skip(1))
+}
+
+fn parse_args_from<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
+    let mut a = Args {
+        server_only: false,
+        background: false,
+        no_tray: false,
+        launch: false,
+        stop: false,
+        restart: false,
+        status: false,
+        autostart: None,
+        print_data_dir: false,
+        data_dir: None,
+        mock: false,
+        port: None,
+    };
+    let mut it = args.into_iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--background" => a.background = true,
@@ -98,16 +139,57 @@ fn parse_args() -> Result<Args, String> {
             "--server-only" => a.server_only = true,
             "--no-tray" => a.no_tray = true,
             "--launch" => a.launch = true,
+            "--stop" => a.stop = true,
+            "--restart" => a.restart = true,
+            "--status" => a.status = true,
+            "--autostart" => a.autostart = Some(parse_autostart(&it.next().ok_or("--autostart needs 'on', 'off', or 'status'")?)?),
+            s if s.starts_with("--autostart=") => a.autostart = Some(parse_autostart(&s["--autostart=".len()..])?),
             "--print-data-dir" => a.print_data_dir = true,
             "--port" => a.port = Some(parse_port(&it.next().ok_or("--port needs a number")?)?),
             s if s.starts_with("--port=") => a.port = Some(parse_port(&s["--port=".len()..])?),
             "--data-dir" => a.data_dir = Some(it.next().ok_or("--data-dir needs a path")?.into()),
             s if s.starts_with("--data-dir=") => a.data_dir = Some(s["--data-dir=".len()..].into()),
-            "--help" | "-h" => return Err("usage: llmquotad [--background] [--data-dir <path>] [--port <n>] [--mock] [--no-tray] [--server-only] | --launch | --print-data-dir".into()),
+            "--help" | "-h" => return Err("usage: llmquotad [--background] [--data-dir <path>] [--port <n>] [--mock] [--no-tray] [--server-only] | --launch | --stop | --restart | --status | --autostart on|off|status | --print-data-dir".into()),
             other => return Err(format!("unknown option {other}")),
         }
     }
     Ok(a)
+}
+
+#[cfg(unix)]
+fn ask_to_stop(lock: &Path, _data: &Path) -> Option<String> {
+    unsafe extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let pid = std::fs::read_to_string(lock).ok()?.trim().parse::<i32>().ok()?;
+    (unsafe { kill(pid, 15) } == 0).then(|| format!("pid {pid}"))
+}
+
+#[cfg(windows)]
+fn ask_to_stop(_lock: &Path, data: &Path) -> Option<String> {
+    llmquota_platform::stop::signal(data).then(|| "the daemon".to_string())
+}
+
+fn stop_daemon(data: &Path) -> ExitCode {
+    let lock = data.join("llmquotad.lock");
+    let Some(who) = ask_to_stop(&lock, data) else {
+        if std::fs::remove_file(&lock).is_ok() {
+            println!("llmquotad: no daemon is running for {} (removed a stale lock)", data.display());
+        } else {
+            println!("llmquotad: no daemon is running for {}", data.display());
+        }
+        return ExitCode::SUCCESS;
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while lock.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if lock.exists() {
+        eprintln!("llmquotad: {who} did not stop within 10 s");
+        return ExitCode::from(1);
+    }
+    println!("Stopped LLM Quota Dashboard.");
+    ExitCode::SUCCESS
 }
 
 /// `[YYYY-MM-DD HH:MM:SS]` in local time, as service.mjs stamps its log.
@@ -297,10 +379,14 @@ fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(a) => a,
         Err(e) => {
+            llmquota_platform::attach_parent_console();
             eprintln!("{e}");
             return ExitCode::from(2);
         }
     };
+    if args.print_data_dir || args.autostart.is_some() || args.stop || args.restart || args.status {
+        llmquota_platform::attach_parent_console();
+    }
     if args.server_only {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
         return match rt.block_on(llmquota_server::serve(llmquota_server::Config::from_env())) {
@@ -316,6 +402,66 @@ fn main() -> ExitCode {
     if args.print_data_dir {
         println!("{}", layout.data.display());
         return ExitCode::SUCCESS;
+    }
+    if let Some(cmd) = args.autostart {
+        return match cmd {
+            AutostartCmd::On => match llmquota_platform::autostart::enable(&exe) {
+                Ok(()) => {
+                    println!("Launch at Login is on: {} --background", exe.display());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("llmquotad: cannot update Launch at Login: {e}");
+                    ExitCode::from(1)
+                }
+            },
+            AutostartCmd::Off => match llmquota_platform::autostart::disable() {
+                Ok(()) => {
+                    println!("Launch at Login is off.");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("llmquotad: cannot update Launch at Login: {e}");
+                    ExitCode::from(1)
+                }
+            },
+            AutostartCmd::Status => {
+                println!("Launch at Login is {}.", if llmquota_platform::autostart::is_enabled() { "on" } else { "off" });
+                ExitCode::SUCCESS
+            }
+        };
+    }
+    if args.status {
+        let port = llmquota_platform::local_port(&layout.data);
+        let running = llmquota_platform::probe(port, Duration::from_millis(500)) == llmquota_platform::Probe::Ours;
+        let auto = if llmquota_platform::autostart::is_enabled() { "on" } else { "off" };
+        if running {
+            println!("LLMQuota daemon is running at http://127.0.0.1:{port}/");
+        } else {
+            println!("LLMQuota daemon is stopped.");
+        }
+        println!("Launch at Login: {auto}");
+        println!("Data dir: {}", layout.data.display());
+        return if running { ExitCode::SUCCESS } else { ExitCode::from(1) };
+    }
+    if args.stop {
+        return stop_daemon(&layout.data);
+    }
+    if args.restart {
+        let stopped = stop_daemon(&layout.data);
+        if stopped != ExitCode::SUCCESS {
+            return stopped;
+        }
+        return match llmquota_platform::launch_daemon(&exe, args.data_dir.as_ref().map(|_| layout.data.as_path())) {
+            Ok(()) => {
+                println!("Restarted LLM Quota Dashboard.");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("llmquotad: cannot restart {}: {e}", exe.display());
+                ExitCode::from(1)
+            }
+        };
     }
     if args.launch {
         return match llmquota_platform::launch_daemon(&exe, args.data_dir.as_ref().map(|_| layout.data.as_path())) {
@@ -581,5 +727,40 @@ async fn serve_and_scrape(listener: std::net::TcpListener, host: String, layout:
             eprintln!("[{}] llmquotad: server stopped: {e}", stamp());
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_args_from;
+
+    fn parse(args: &[&str]) -> Result<super::Args, String> {
+        parse_args_from(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn parses_stop_and_autostart_flags() {
+        use super::AutostartCmd;
+        let stop = parse(&["--stop"]).unwrap();
+        assert!(stop.stop);
+        assert_eq!(stop.autostart, None);
+
+        let restart = parse(&["--restart"]).unwrap();
+        assert!(restart.restart);
+        let status = parse(&["--status"]).unwrap();
+        assert!(status.status);
+
+        assert_eq!(parse(&["--autostart", "on"]).unwrap().autostart, Some(AutostartCmd::On));
+        assert_eq!(parse(&["--autostart=off"]).unwrap().autostart, Some(AutostartCmd::Off));
+        assert_eq!(parse(&["--autostart", "status"]).unwrap().autostart, Some(AutostartCmd::Status));
+        assert!(parse(&["--autostart", "maybe"]).is_err());
+        assert!(parse(&["--autostart"]).is_err());
+    }
+
+    #[test]
+    fn parses_existing_flags() {
+        let a = parse(&["--background", "--port=9000", "--mock", "--no-tray"]).unwrap();
+        assert!(a.background && a.mock && a.no_tray && !a.stop);
+        assert_eq!(a.port, Some(9000));
     }
 }

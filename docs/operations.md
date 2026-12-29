@@ -23,7 +23,6 @@ llmquota reset-state               # wipe state.json, regenerate a mock snapshot
 llmquota autostart on|off|status   # Launch at Login from a terminal
 llmquota stop                      # stop the running daemon cleanly
 llmquota migrate --from <checkout> # move from the Node version
-llmquota shadow A.json B.json      # compare two snapshots
 
 npm run ui                         # Vite dev server on :5173 (proxies /api to :8787)
 npm run ui:build                   # production build of the UI → dist-ui/
