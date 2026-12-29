@@ -166,6 +166,41 @@ int fail(const std::string& message) {
     return 2;
 }
 
+// Live resize: on Windows (and X11) a border drag runs a modal loop inside
+// glfwWaitEvents, so main-loop frames stop until release. GLFW calls the
+// window refresh callback on WM_PAINT during that drag — draw and swap right
+// there so the window paints continuously while resizing.
+struct MainWindowFrame {
+    GLFWwindow* window = nullptr;
+    ImGuiContext* ctx = nullptr;
+    lq::ui::App* app = nullptr;
+};
+MainWindowFrame g_main_frame;
+bool g_drawing_main = false;
+
+void draw_main_frame() {
+    if (!g_main_frame.window || !g_main_frame.ctx || !g_main_frame.app) return;
+    ImGui::SetCurrentContext(g_main_frame.ctx);
+    glfwMakeContextCurrent(g_main_frame.window);
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    apply_points_scale(g_main_frame.window);
+    ImGui::NewFrame();
+    g_main_frame.app->draw();
+    render_frame(g_main_frame.window);
+}
+
+void on_window_refresh(GLFWwindow*) {
+    if (g_drawing_main) return;
+    g_drawing_main = true;
+    draw_main_frame();
+    g_drawing_main = false;
+}
+
+void on_framebuffer_resize(GLFWwindow*, int, int) {
+    lq::ui::request_frame_after(0.0);
+}
+
 }  // namespace
 
 // The window's icon on its title bar and taskbar: the C++ logo (see
@@ -305,6 +340,9 @@ int main(int argc, char** argv) {
         controller.init_servers(*base.value, daemon.has_value());
         controller.notifier = [](const std::string& text) { lq::notify(text); };
         lq::ui::App app(controller);
+        g_main_frame = {window, main_ctx, &app};
+        glfwSetWindowRefreshCallback(window, on_window_refresh);
+        glfwSetFramebufferSizeCallback(window, on_framebuffer_resize);
         std::string title = "LLMQuota";
         int floating = -1;  // the GLFW_FLOATING value last set
         std::optional<bool> was_small;  // the view the window was last sized for
@@ -333,12 +371,9 @@ int main(int argc, char** argv) {
             }
             // Sleep until input, a worker event or the next timed redraw.
             glfwWaitEventsTimeout(lq::ui::take_frame_request(0.5));
-            ImGui_ImplOpenGL3_NewFrame();
-            ImGui_ImplGlfw_NewFrame();
-            apply_points_scale(window);
-            ImGui::NewFrame();
-            app.draw();
-            render_frame(window);
+            g_drawing_main = true;
+            draw_main_frame();
+            g_drawing_main = false;
 
             // The small list takes its list's height; each view keeps its own size.
             {
@@ -421,6 +456,8 @@ int main(int argc, char** argv) {
             if (ImGui::IsAnyItemActive() || io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || io.InputQueueCharacters.Size > 0)
                 lq::ui::request_frame_after(0.0);
         }
+        glfwSetWindowRefreshCallback(window, nullptr);
+        g_main_frame = {};
         if (was_small) save_sizes(*was_small);
         glfwHideWindow(window);
         worker.stop(std::chrono::seconds(2));

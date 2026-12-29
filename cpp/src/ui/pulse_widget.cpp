@@ -21,7 +21,27 @@ struct PopupState {
     HoverState hover;
     std::optional<ImRect> rect;
 };
-std::unordered_map<ImGuiID, PopupState> g_states;
+// One pointer, one active graph popup. States are per ImGui context so the
+// main window and the hover-card window never share hover/rect state.
+std::unordered_map<ImGuiContext*, std::unordered_map<ImGuiID, PopupState>> g_states;
+std::pair<ImGuiContext*, ImGuiID> g_active{nullptr, 0};
+bool g_has_active = false;
+
+void close_other_popups(ImGuiContext* keep_ctx, ImGuiID keep_id) {
+    for (auto& [ctx, map] : g_states) {
+        for (auto& [id, ps] : map) {
+            if (ctx == keep_ctx && id == keep_id) continue;
+            ps.hover.open = false;
+            ps.hover.close_at.reset();
+            ps.rect.reset();
+        }
+    }
+}
+
+void close_all_popups() {
+    close_other_popups(nullptr, 0);
+    g_has_active = false;
+}
 
 void paint_stacked_bars(ImDrawList* dl, ImRect r, const PulseView& view, float gap_ratio) {
     const float n = static_cast<float>(std::max<std::size_t>(view.buckets.size(), 1));
@@ -146,9 +166,12 @@ void popup_contents(const PulseView& view, std::int64_t range_seconds, const std
 
 void draw_sparkline(const PulseView& view, const std::string& refresh_note,
                     const std::map<std::string, std::string>& labels) {
+    ImGuiContext* ctx = ImGui::GetCurrentContext();
     const ImGuiID id = ImGui::GetID("pulse");
+    auto& states = g_states[ctx];
     if (!std::isfinite(view.totals.total) || view.totals.total <= 0.0) {
-        g_states.erase(id);
+        states.erase(id);
+        if (g_has_active && g_active.first == ctx && g_active.second == id) g_has_active = false;
         return;
     }
     const std::int64_t range_seconds = effective_range_seconds(view);
@@ -162,13 +185,27 @@ void draw_sparkline(const PulseView& view, const std::string& refresh_note,
     paint_stacked_bars(dl, r, view, 0.22f);
     if (focused) dl->AddRect(ImVec2(r.Min.x - 1, r.Min.y - 1), ImVec2(r.Max.x + 1, r.Max.y + 1), col::zinc500.with_alpha(153).u32(), 2.0f);
 
-    PopupState& st = g_states[id];
+    PopupState& st = states[id];
     if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) || ImGui::GetDragDropPayload()) {
+        close_all_popups();
         st = PopupState{};
     } else {
         const ImVec2 mouse = ImGui::GetMousePos();
         const bool over_popup = st.rect && st.rect->Contains(mouse);
+        // Direct hover on this spark claims the single active rollover and
+        // immediately closes every other chart popup before it can stack.
+        if (hovered && (!g_has_active || g_active.first != ctx || g_active.second != id)) {
+            close_other_popups(ctx, id);
+            g_active = {ctx, id};
+            g_has_active = true;
+        }
         st.hover.step(ImGui::GetTime(), hovered || over_popup, focused, ImGui::IsKeyPressed(ImGuiKey_Escape));
+        if (st.hover.open && (!g_has_active || g_active.first != ctx || g_active.second != id)) {
+            st.hover.open = false;
+            st.hover.close_at.reset();
+            st.rect.reset();
+        }
+        if (!st.hover.open && g_has_active && g_active.first == ctx && g_active.second == id) g_has_active = false;
     }
     if (!st.hover.open) {
         st.rect.reset();

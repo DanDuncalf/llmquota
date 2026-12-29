@@ -327,6 +327,9 @@ void App::compact_list(float content_w) {
     constexpr float kRowH = 32.0f, kSparkW = 72.0f;
     std::optional<std::pair<std::string, ImRect>> row_hit;
     bool over_spark = false;
+    const bool list_win_hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup |
+                                                        ImGuiHoveredFlags_AllowWhenBlockedByActiveItem |
+                                                        ImGuiHoveredFlags_ChildWindows);
     {
         Panel p(content_w, col::surface850, col::surface700, 8.0f, ImVec2(0, 0));
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -339,7 +342,9 @@ void App::compact_list(float content_w) {
             const ImVec2 rp = ImGui::GetCursorScreenPos();
             const ImRect rect(rp, ImVec2(rp.x + content_w, rp.y + kRowH));
             ImGui::InvisibleButton("##row", rect.GetSize());
-            const bool row_hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+            // Geometric row hit box like egui's rect.contains(pointer): a
+            // tooltip or overlapping spark button never shrinks or blocks it.
+            const bool row_hovered = list_win_hovered && !overlay_hovered_ && rect.Contains(mouse);
             const bool row_clicked = ImGui::IsItemClicked();
             if (hover_ && hover_->first == g.key) dl->AddRectFilled(rect.Min, rect.Max, col::surface800.u32());
             if (i > 0) dl->AddLine(rect.Min, ImVec2(rect.Max.x, rect.Min.y), col::surface700.u32());
@@ -421,15 +426,14 @@ void App::compact_list(float content_w) {
             dl->PopClipRect();
 
             const bool in_spark = pulses.contains(key) && spark.Contains(mouse);  // no graph drawn, no graph tooltip
-            if ((row_hovered || row_clicked) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup) == false) {
-                // A popup over the list: leave the hover card as it is.
-            } else if (row_hovered || row_clicked) {
+            if (row_hovered || row_clicked) {
                 if (in_spark || over_logo)
                     over_spark = true;
                 else
                     row_hit = std::pair{g.key, rect};
             }
-            if (!titles.empty() && row_hovered && !in_spark && mouse.x >= values_left) ImGui::SetTooltip("%s", titles.c_str());
+            // Never stack a native-style tooltip rollover over an open hover card.
+            if (!titles.empty() && row_hovered && !hover_ && !in_spark && mouse.x >= values_left) ImGui::SetTooltip("%s", titles.c_str());
             ImGui::SetCursorScreenPos(ImVec2(rp.x, rp.y + kRowH));
             ImGui::PopID();
         }
