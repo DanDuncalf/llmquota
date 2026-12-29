@@ -31,6 +31,8 @@ struct BaseUrlResult {
 // Accepts only http:// on 127.0.0.1, localhost or [::1]: no credentials,
 // path, query or fragment, so the write token never leaves loopback.
 BaseUrlResult validate_base_url(std::string_view raw);
+// Parse <data>/shutdown-notice (the serving port written at shutdown start).
+std::optional<std::uint16_t> shutdown_notice_port(std::string_view content);
 
 // The port the local daemon serves on, from `<data>/endpoint.json` (it may
 // have rolled off a port another program holds).

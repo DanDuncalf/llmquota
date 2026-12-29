@@ -301,6 +301,7 @@ export async function resetAccessKey(role: 'read' | 'admin'): Promise<AccessView
 
 export interface HealthStatus {
   ok: boolean;
+  shutting_down?: boolean;
   state_present: boolean;
   state_generated_at: string | null;
   bucket_count: number;
@@ -308,6 +309,10 @@ export interface HealthStatus {
   card_errors?: CardLoadError[];
   orphan_providers?: string[];
   cards_without_data?: string[];
+}
+
+export function isShutdownNotice(h: unknown): boolean {
+  return typeof h === 'object' && h !== null && (h as { shutting_down?: unknown }).shutting_down === true;
 }
 
 export async function fetchHealth(): Promise<HealthStatus> {

@@ -532,6 +532,8 @@ async fn serve_and_scrape(listener: std::net::TcpListener, host: String, layout:
             return 1;
         }
     };
+    // Clear any notice left by a previous run before clients attach.
+    let _ = std::fs::remove_file(layout.data.join("shutdown-notice"));
     // Clients on this machine learn the port here, never from `.env`.
     let endpoint = format!("{{\n  \"port\": {port},\n  \"pid\": {}\n}}\n", std::process::id());
     if let Err(e) = std::fs::write(layout.data.join("endpoint.json"), endpoint) {
@@ -550,11 +552,21 @@ async fn serve_and_scrape(listener: std::net::TcpListener, host: String, layout:
     let cfg = llmquota_server::Config { host: host.clone(), port, root: layout.root.clone(), data: layout.data.clone() };
     println!("[{}] llmquotad: serving http://{host}:{port}/", stamp());
     let ps = port_state.clone();
+    let notice_path = layout.data.join("shutdown-notice");
     let shutdown = async move {
-        tokio::select! {
-            _ = shutdown_signal() => {}
-            _ = quit.notified() => {}
-            _ = ps.restart_notify.notified() => restart.store(true, Ordering::SeqCst),
+        let graceful_quit = tokio::select! {
+            _ = shutdown_signal() => true,
+            _ = quit.notified() => true,
+            _ = ps.restart_notify.notified() => false,
+        };
+        if graceful_quit {
+            // Tell attached native clients (notice file) and browser tabs
+            // (/api/health `shutting_down`) first, then keep serving briefly so
+            // every client hears it before the listener closes.
+            let _ = std::fs::write(&notice_path, format!("{port}\n"));
+            tokio::time::sleep(std::time::Duration::from_millis(2000)).await;
+        } else {
+            restart.store(true, Ordering::SeqCst);
         }
     };
     if tls.is_enabled() {

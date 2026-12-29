@@ -2,12 +2,18 @@
 // and starts it when the API is offline, like llmquota-egui.
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <GLFW/glfw3.h>
@@ -335,6 +341,26 @@ int main(int argc, char** argv) {
                 wc.key = t->key;
             }
         lq::Worker worker(std::move(wc), link);
+        // Close this client cleanly when its local daemon signals shutdown.
+        auto close_requested = std::make_shared<std::atomic<bool>>(false);
+        auto active_local_port = std::make_shared<std::atomic<int>>(0);
+        auto watch_done = std::make_shared<std::atomic<bool>>(false);
+        if (follow) {
+            const auto notice_path = *follow / "shutdown-notice";
+            std::thread([notice_path, close_requested, active_local_port, watch_done]() {
+                while (!watch_done->load()) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                    std::ifstream in(notice_path);
+                    if (!in) continue;
+                    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                    if (auto p = lq::shutdown_notice_port(content); p && *p == active_local_port->load()) {
+                        close_requested->store(true);
+                        glfwPostEmptyEvent();
+                        break;
+                    }
+                }
+            }).detach();
+        }
         lq::Controller controller(link, prefs_path);
         // A client-only install (no llmquotad beside it) lists only added servers.
         controller.init_servers(*base.value, daemon.has_value());
@@ -358,7 +384,10 @@ int main(int argc, char** argv) {
                 controller.set_window_sizes(p.list_width, ww / k, wh / k);
         };
 
-        while (!glfwWindowShouldClose(window)) {
+        while (!glfwWindowShouldClose(window) && !close_requested->load()) {
+            const lq::BaseUrl& tb = controller.target_base();
+            const bool loopback_target = tb.host == "127.0.0.1" || tb.host == "localhost" || tb.host == "::1";
+            active_local_port->store(loopback_target ? static_cast<int>(tb.port) : 0);
             // Always on top: on in the small list by default (Settings).
             if (const int want = controller.prefs().on_top_now() ? 1 : 0; want != floating) {
                 glfwSetWindowAttrib(window, GLFW_FLOATING, want ? GLFW_TRUE : GLFW_FALSE);
@@ -459,6 +488,7 @@ int main(int argc, char** argv) {
         glfwSetWindowRefreshCallback(window, nullptr);
         g_main_frame = {};
         if (was_small) save_sizes(*was_small);
+        watch_done->store(true);
         glfwHideWindow(window);
         worker.stop(std::chrono::seconds(2));
     }

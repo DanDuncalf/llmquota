@@ -109,7 +109,16 @@ warnings. Launch at Login writes the
 crashes), the `com.llmquota.daemon` LaunchAgent (macOS) or
 `~/.config/autostart/llmquota.desktop` (Linux); the check mark reads the OS
 entry itself. `llmquota autostart on|off|status` does the same from a
-terminal. Quit and `llmquota stop` exit cleanly, so the restart policy leaves
+terminal. On a clean quit (tray **Quit**, `llmquota stop`, SIGTERM/Ctrl+C — not a
+port-roll restart), the daemon first writes `<data>/shutdown-notice` (the
+serving port) and keeps serving for ~2 s with `shutting_down: true` in
+`GET /api/health` before closing. Native egui and ImGui clients attached to
+that local server watch for the notice and close their own windows within
+~150 ms, before the daemon exits; browser tabs polling `/api/health` show
+"LLMQuota Server stopped — You can close this window now." (a remote server a
+client is viewing is unaffected). Removed on next daemon start.
+
+Quit and `llmquota stop` exit cleanly, so the restart policy leaves
 the daemon stopped.
 
 ## LAN mode and remote access

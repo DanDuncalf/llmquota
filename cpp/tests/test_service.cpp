@@ -54,6 +54,16 @@ TEST_CASE("browser command blocks anything but http(s) URLs") {
     CHECK(*browser_command("linux", "https://claude.ai") == std::vector<std::string>{"xdg-open", "https://claude.ai"});
 }
 
+TEST_CASE("shutdown notice port parsing") {
+    CHECK(shutdown_notice_port("8787\n") == 8787);
+    CHECK(shutdown_notice_port("  8790 \r\n") == 8790);
+    CHECK_FALSE(shutdown_notice_port(""));
+    CHECK_FALSE(shutdown_notice_port("0"));
+    CHECK_FALSE(shutdown_notice_port("65536"));
+    CHECK_FALSE(shutdown_notice_port("abc"));
+    CHECK_FALSE(shutdown_notice_port("8787 extra"));
+}
+
 TEST_CASE("current exe is known") {
     CHECK_FALSE(current_exe().empty());
     CHECK_FALSE(sibling_exe("definitely-not-here-llmquota"));

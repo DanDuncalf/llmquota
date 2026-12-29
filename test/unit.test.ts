@@ -1143,6 +1143,16 @@ test('the server version shows only when it differs from the page', () => {
 
 import { claimRollover, releaseRollover } from '../src/ui/lib/rollover.js';
 
+import { isShutdownNotice } from '../src/ui/lib/api.js';
+
+test('shutdown health notice is recognized only when shutting_down is true', () => {
+  assert.equal(isShutdownNotice({ ok: true, shutting_down: true }), true);
+  assert.equal(isShutdownNotice({ ok: true }), false);
+  assert.equal(isShutdownNotice({ ok: true, shutting_down: false }), false);
+  assert.equal(isShutdownNotice(null), false);
+  assert.equal(isShutdownNotice('shutting_down'), false);
+});
+
 test('rollovers: claiming one closes every other open rollover, never itself', () => {
   const closed: string[] = [];
   try {

@@ -100,6 +100,18 @@ BaseUrlResult validate_base_url(std::string_view raw_in) {
     return BaseUrlResult{BaseUrl{"http://" + host_fmt + ":" + std::to_string(port), host, port, false, std::nullopt}, {}};
 }
 
+std::optional<std::uint16_t> shutdown_notice_port(std::string_view content) {
+    const std::string t = trim(content);
+    if (t.empty()) return std::nullopt;
+    unsigned long v = 0;
+    for (char c : t) {
+        if (c < '0' || c > '9') return std::nullopt;
+        v = v * 10 + static_cast<unsigned long>(c - '0');
+        if (v > 65535) return std::nullopt;
+    }
+    return v == 0 ? std::nullopt : std::optional<std::uint16_t>(static_cast<std::uint16_t>(v));
+}
+
 std::optional<std::filesystem::path> find_daemon(std::optional<std::string_view> explicit_path,
                                                  std::optional<std::filesystem::path> beside_exe,
                                                  const IsFile& is_file) {

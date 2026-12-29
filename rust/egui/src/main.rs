@@ -218,6 +218,8 @@ fn main() -> eframe::Result<()> {
         Some(s) => llmquota_egui::client::Target { base: s.url.clone(), key: Some(s.key.clone()), fp: s.fp.clone() },
         None => llmquota_egui::client::Target::local(base_url.clone()),
     };
+    let watch_data = follow.clone();
+    let watch_prefs = prefs_path.clone();
     let handle = spawn_worker_for(start, daemon, daemon_error, follow);
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]).with_icon(window_icon()),
@@ -230,6 +232,27 @@ fn main() -> eframe::Result<()> {
             #[cfg(windows)]
             apply_exe_icon_to_thread_windows();
             theme::setup_fonts_and_theme(&cc.egui_ctx);
+            // Close cleanly when this computer's daemon signals shutdown and
+            // this window is attached to it (before the daemon exits).
+            if let Some(data_dir) = watch_data.clone() {
+                let ctx = cc.egui_ctx.clone();
+                let prefs_file = watch_prefs.clone();
+                std::thread::spawn(move || {
+                    let notice = data_dir.join("shutdown-notice");
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                        let Ok(raw) = std::fs::read_to_string(&notice) else { continue };
+                        let Ok(port) = raw.trim().parse::<u16>() else { continue };
+                        let target = prefs_file.as_ref().and_then(|p| llmquota_egui::prefs::load(p).active().map(|s| s.url.clone()));
+                        let local_port = llmquota_platform::local_port(&data_dir);
+                        if llmquota_egui::service::closes_for_local_shutdown(target.as_deref(), local_port, port) {
+                            ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
+                            ctx.request_repaint();
+                            break;
+                        }
+                    }
+                });
+            }
             Ok(Box::new(app::LlmQuotaApp::new(handle, prefs_path, base_url, has_local)))
         }),
     );

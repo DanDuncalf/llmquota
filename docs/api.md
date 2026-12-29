@@ -92,7 +92,7 @@ ANSI color.
 | `POST /api/access/reset` | `{ key: "read" \| "admin" }`: a new key, the old one stops at once (409 when it is set by the environment); this computer only, **token** |
 | `GET /api/summary` | text report (grouped by risk, ends with the recommended next window) |
 | `GET /api/quota-state` | `{ state, summary, cards, card_errors, pulse_settings, alerts }` (text when requested); `?provider=<id>` returns only that card's `state` slice (summary still covers the full snapshot) |
-| `GET /api/health` | `ok`, snapshot timestamp, bucket/provider/model/card counts, `card_errors`, `orphan_providers`, `cards_without_data`, `cards_hidden`, `card_dirs` |
+| `GET /api/health` | `ok`, snapshot timestamp, bucket/provider/model/card counts, `card_errors`, `orphan_providers`, `cards_without_data`, `cards_hidden`, `card_dirs`; `shutting_down: true` (only present during graceful shutdown) |
 | `GET /api/cards` | `{ cards, errors, dirs, writable_dir }` |
 | `PUT /api/cards/:id` | create/update a card (id in the path wins; zod-validated; **token**) |
 | `DELETE /api/cards/:id` | remove a **user** card's JSON file; shipped cards return 409 (hide with `shown: false`); **token** |

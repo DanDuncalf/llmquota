@@ -83,7 +83,7 @@ impl App {
             .and_then(|s| s["provider_models"].as_array())
             .map(|pm| pm.iter().map(|m| m["usage"].as_array().map_or(0, |u| u.len())).sum())
             .unwrap_or(0);
-        let body = json!({
+        let mut body = json!({
             "ok": true,
             "state_present": st.is_some(),
             "state_generated_at": st.as_ref().map(|s| s["generated_at"].clone()).unwrap_or(Value::Null),
@@ -97,6 +97,11 @@ impl App {
             "cards_hidden": reg.cards.iter().filter(|c| !c.shown).count(),
             "card_dirs": reg.dirs_json(),
         });
+        // Present only during the daemon's graceful-shutdown grace window, so
+        // open browser tabs know to stop retrying and show the stopped notice.
+        if self.cfg.data.join("shutdown-notice").exists() {
+            body["shutting_down"] = Value::Bool(true);
+        }
         express::json(h, 200, json::stringify(&body))
     }
 

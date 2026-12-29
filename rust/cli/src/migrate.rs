@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const SKIP: &[&str] = &["llmquotad.lock", "llmquotad.log", "llmquotad.log.old", "service.log", "service.log.old", "viewer.lock", "viewer.focus", "app"];
+const SKIP: &[&str] = &["llmquotad.lock", "llmquotad.log", "llmquotad.log.old", "service.log", "service.log.old", "viewer.lock", "viewer.focus", "shutdown-notice", "app"];
 
 /// Files to copy from `from` into `to`: (source, destination), skipping
 /// logs, locks, temp files and anything the destination already has.
