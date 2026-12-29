@@ -19,8 +19,7 @@ Local only; reuses the logins and CLI logs you already have.
 ## The dashboard
 
 `http://127.0.0.1:8787` — served by `llmquotad` itself; leave the tab open, it
-updates itself. The tray icon's **Open Desktop App** shows the same page in its
-own window (`llmquota-app`), and two native clients draw it without a browser
+updates itself. Two native clients draw the same dashboard without a browser
 (`llmquota-egui` and the C++ `llmquota-imgui`).
 
 - **Compact list**: one small row per subscription with the provider's logo,
@@ -144,17 +143,17 @@ the CLI JSON (`alerts[]`) and `/api/quota-state`.
 
 **From a release:** unzip the archive for your OS into a folder you keep and
 run `llmquotad`. Its tray icon appears; choose **Launch at Login** to start it
-at every login, then **Open in Browser** or **Open Desktop App**. The binaries
+at every login, then **Open in Browser**. The binaries
 are not signed yet; [`docs/rust.md`](docs/rust.md#install-from-a-release)
 says how to get past SmartScreen and the macOS quarantine.
 
-**From source** (Rust stable; on Linux also WebKitGTK 4.1 and the X11/OpenGL
+**From source** (Rust stable; on Linux also the X11/OpenGL
 development packages listed in [`docs/rust.md`](docs/rust.md#building-from-source)):
 
 ```bash
 git clone https://github.com/DanDuncalf/llmquota
 cd llmquota/rust
-cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app
+cargo build --release -p llmquotad -p llmquota-cli -p llmquota-egui
 ./target/release/llmquotad
 ```
 
@@ -197,16 +196,16 @@ llmquotad
  │                         local CLI logs (token usage)
  │        └──► <data>/state.json
  ├─ HTTP server 127.0.0.1:8787 ── /api/* + the embedded web UI (dist-ui/)
- └─ tray icon ── Open in Browser · Open Desktop App · Allow LAN · Copy Read-only Link ·
+ └─ tray icon ── Open in Browser · Allow LAN · Copy Read-only Link ·
                   Remote Access… · Launch at Login · Quit
 
-clients:  browser · llmquota-app (webview) · llmquota-egui · llmquota-imgui (C++) · llmquota CLI
+clients:  browser · llmquota-egui · llmquota-imgui (C++) · llmquota CLI
 ```
 
 The Rust workspace in [`rust/`](rust/) holds the crates: `core` (state,
 cards, settings, the shared quota rules), `scrapers` (27 providers, catalogs,
 the token tracker), `server` (the HTTP API, LAN mode with read-only and admin keys, optional HTTPS),
-`daemon`, `cli`, `platform` (tray, autostart, launching), `viewer`, `egui` and
+`daemon`, `cli`, `platform` (tray, autostart, launching), `egui` and
 `parity`. The web UI is React and TypeScript in [`src/ui/`](src/ui/), built by
 Vite into the committed [`dist-ui/`](dist-ui/). The C++ client lives in
 [`cpp/`](cpp/). [`docs/architecture.md`](docs/architecture.md) has the details.
@@ -248,6 +247,7 @@ Every push to GitHub carries an annotated `v<version>` tag label matching
 
 | Version | Date | Highlights |
 |---|---|---|
+| 0.14.5 | 2026-12-28 | Removed the extra `llmquota-app` WebView2 desktop viewer so only four executables ship (`llmquotad`, `llmquota` CLI, `llmquota-egui`, `llmquota-imgui`); tray now opens the dashboard in the browser and WebKitGTK/wry dependencies are gone. Strictly one rollover at a time in the compact list: a shared rollover coordinator (`src/ui/lib/rollover.ts`) closes whichever rollover is open when another opens, and native row `title` tooltips are suppressed while a hover card is up. |
 | 0.14.4 | 2026-12-28 | Fixed desktop viewer (`llmquota-app`) missing icon and swallowed `target="_blank"` links: the webview window and executable now carry the LLMQuota favicon and open console links in the default browser; Windows URL opening now uses `ShellExecuteW` (Rust platform and C++ ImGui client) instead of `rundll32`, fixing console links that failed to open. |
 | 0.14.3 | 2026-12-27 | Remote access keys and roles, connection links and optional HTTPS with fingerprint pinning (`rust/core/src/pin.rs`, `rust/server/src/tls.rs`), plus multi-server and remote-access settings dialogs across the web, egui and C++ clients; cleaned up stale TypeScript server references and leftover build/service artifacts so only web-page TypeScript remains. |
 | 0.14.2 | 2026-12-26 | Rust port, still in progress on `AwayFromTS`: all 27 provider scrapers, model catalogs and the local transcript tracker (Claude Code, Codex, Kimi, Qwen, Antigravity) ported to `rust/scrapers`; `llmquota scrape --once` in the new `rust/cli` crate; the Rust server's per-card refresh now scrapes and merges under the state lock. Six recorded scrape scenarios and all 36 server scenarios match the TS server. |
