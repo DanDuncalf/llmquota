@@ -196,8 +196,8 @@ llmquotad
  │                         local CLI logs (token usage)
  │        └──► <data>/state.json
  ├─ HTTP server 127.0.0.1:8787 ── /api/* + the embedded web UI (dist-ui/)
- └─ tray icon ── Open in Browser · Allow LAN · Copy Read-only Link ·
-                  Remote Access… · Launch at Login · Quit
+ └─ tray icon ── Open in Browser · Open Rust App · Open C++ App · Allow LAN ·
+                  Copy Read-only Link · Remote Access… · Launch at Login · Quit
 
 clients:  browser · llmquota-egui · llmquota-imgui (C++) · llmquota CLI
 ```
@@ -245,6 +245,7 @@ highest becomes `recommended_next`
 Every push to GitHub carries an annotated `v<version>` tag label matching
 `package.json` — see the [release and push runbook](docs/operations.md#releasing-and-pushing).
 
+| 0.14.9 | 2026-12-28 | Token pulse sparkline and hover graph plot background now follows the active light/dark theme (theme `surface` color instead of hardcoded black) across web, egui and C++ clients. Tray menu adds **Open Rust App (egui)** and **Open C++ App (ImGui)** items that launch `llmquota-egui` / `llmquota-imgui` next to `llmquotad` (disabled when the binary is absent). |
 | 0.14.8 | 2026-12-28 | Fixed shutdown client-closing for clients attached to the server via a non-loopback URL (e.g. added by LAN IP or machine hostname): after the local shutdown-notice wakes a native client, it confirms with its own active server's `GET /api/health` (`shutting_down: true`) before closing, so every client attached to that server closes and clients on other servers never do. |
 | 0.14.7 | 2026-12-28 | Clean shutdown now notifies attached clients before the server exits: the daemon writes `<data>/shutdown-notice` (serving port) and serves `shutting_down: true` from `/api/health` for a 2s grace window. Native egui and ImGui clients attached to that server close their own windows (~150 ms) before shutdown completes; browser tabs display a clean "LLMQuota Server stopped — You can close this window now." screen. Port-roll restarts leave clients open. |
 | 0.14.6 | 2026-12-28 | C++ ImGui client parity fixes: window repaints live during border resize (`WM_PAINT`/GLFW refresh callback draws a frame instead of freezing until release); compact-row full-card rollover uses full geometric row hit boxes like Rust egui (`rect.Contains(mouse)`, not `IsItemHovered` blocked by tooltips/overlapping spark buttons) and never stacks row tooltips over an open hover card; sparkline graph popups now share one per-context state and one active pointer rollover so only one chart popup opens at a time and previous ones close immediately. |
