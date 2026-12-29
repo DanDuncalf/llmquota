@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -341,23 +342,37 @@ int main(int argc, char** argv) {
                 wc.key = t->key;
             }
         lq::Worker worker(std::move(wc), link);
-        // Close this client cleanly when its local daemon signals shutdown.
+        // Close this client cleanly when its server signals shutdown — the
+        // local notice file wakes us, and the target's own /api/health proves
+        // this client is attached to the server that is stopping (whatever
+        // URL/hostname/IP it was reached under).
         auto close_requested = std::make_shared<std::atomic<bool>>(false);
-        auto active_local_port = std::make_shared<std::atomic<int>>(0);
+        struct SharedTarget {
+            std::mutex m;
+            std::optional<lq::BaseUrl> base;
+            std::optional<std::string> key;
+        };
+        auto shared_target = std::make_shared<SharedTarget>();
         auto watch_done = std::make_shared<std::atomic<bool>>(false);
         if (follow) {
             const auto notice_path = *follow / "shutdown-notice";
-            std::thread([notice_path, close_requested, active_local_port, watch_done]() {
+            std::thread([notice_path, close_requested, shared_target, watch_done]() {
                 while (!watch_done->load()) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(150));
                     std::ifstream in(notice_path);
                     if (!in) continue;
-                    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-                    if (auto p = lq::shutdown_notice_port(content); p && *p == active_local_port->load()) {
+                    std::optional<lq::BaseUrl> base;
+                    std::optional<std::string> key;
+                    {
+                        std::lock_guard<std::mutex> lock(shared_target->m);
+                        base = shared_target->base;
+                        key = shared_target->key;
+                    }
+                    if (base && lq::query_server_shutting_down(*base, key)) {
                         close_requested->store(true);
                         glfwPostEmptyEvent();
-                        break;
                     }
+                    break;
                 }
             }).detach();
         }
@@ -385,9 +400,11 @@ int main(int argc, char** argv) {
         };
 
         while (!glfwWindowShouldClose(window) && !close_requested->load()) {
-            const lq::BaseUrl& tb = controller.target_base();
-            const bool loopback_target = tb.host == "127.0.0.1" || tb.host == "localhost" || tb.host == "::1";
-            active_local_port->store(loopback_target ? static_cast<int>(tb.port) : 0);
+            {
+                std::lock_guard<std::mutex> lock(shared_target->m);
+                shared_target->base = controller.target_base();
+                shared_target->key = controller.target_key();
+            }
             // Always on top: on in the small list by default (Settings).
             if (const int want = controller.prefs().on_top_now() ? 1 : 0; want != floating) {
                 glfwSetWindowAttrib(window, GLFW_FLOATING, want ? GLFW_TRUE : GLFW_FALSE);

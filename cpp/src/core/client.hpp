@@ -27,6 +27,10 @@ struct PollOutcome {
     std::optional<DashboardResponse> data;
 };
 PollOutcome classify_quota_response(int status, std::string_view body);
+bool health_says_shutting_down(int status, std::string_view body);
+// Asks this target's own server (any address URL it was added under) whether
+// it is in graceful shutdown right now.
+bool query_server_shutting_down(const BaseUrl& base, const std::optional<std::string>& key);
 
 std::string format_refresh_result(int status, std::optional<std::string_view> retry_after);
 std::string format_write_result(std::string_view label, std::string_view ok_msg, int status,

@@ -27,6 +27,14 @@ TEST_CASE("classify_quota_response handles every state") {
     CHECK(empty.data->state.buckets.empty());
 }
 
+TEST_CASE("health shutdown flag parsing") {
+    CHECK(health_says_shutting_down(200, R"({"ok":true,"shutting_down":true})"));
+    CHECK_FALSE(health_says_shutting_down(200, R"({"ok":true})"));
+    CHECK_FALSE(health_says_shutting_down(200, R"({"ok":true,"shutting_down":false})"));
+    CHECK_FALSE(health_says_shutting_down(503, R"({"ok":true,"shutting_down":true})"));
+    CHECK_FALSE(health_says_shutting_down(200, "not json"));
+}
+
 TEST_CASE("refresh and write messages") {
     CHECK(format_refresh_result(200, std::nullopt) == "refreshed");
     CHECK(format_refresh_result(429, "8") == "refresh rate limited - retry in 8s");

@@ -243,13 +243,17 @@ fn main() -> eframe::Result<()> {
                         std::thread::sleep(std::time::Duration::from_millis(150));
                         let Ok(raw) = std::fs::read_to_string(&notice) else { continue };
                         let Ok(port) = raw.trim().parse::<u16>() else { continue };
-                        let target = prefs_file.as_ref().and_then(|p| llmquota_egui::prefs::load(p).active().map(|s| s.url.clone()));
-                        let local_port = llmquota_platform::local_port(&data_dir);
-                        if llmquota_egui::service::closes_for_local_shutdown(target.as_deref(), local_port, port) {
+                        let target = match prefs_file.as_ref().and_then(|p| llmquota_egui::prefs::load(p).active().map(|s| (s.url.clone(), s.key.clone(), s.fp.clone()))) {
+                            Some((base, key, fp)) => llmquota_egui::client::Target { base, key: Some(key), fp },
+                            None => llmquota_egui::client::Target::local(format!("http://127.0.0.1:{port}")),
+                        };
+                        // Ask the server's own /api/health so a remote URL on
+                        // another machine with the same port never matches.
+                        if llmquota_egui::client::query_server_shutting_down(&target) {
                             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
                             ctx.request_repaint();
-                            break;
                         }
+                        break;
                     }
                 });
             }

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <httplib.h>
+#include <nlohmann/json.hpp>
 
 #include "core/https.hpp"
 
@@ -473,5 +474,22 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
 }
 
 }  // namespace
+
+}  // namespace lq
+
+namespace lq {
+
+bool health_says_shutting_down(int status, std::string_view body) {
+    if (status != 200) return false;
+    const auto j = nlohmann::json::parse(body, nullptr, false);
+    return j.is_object() && j.value("shutting_down", false);
+}
+
+bool query_server_shutting_down(const BaseUrl& base, const std::optional<std::string>& key) {
+    Http http(base);
+    http.retarget(base, key);
+    const HttpResult r = http.get("/api/health", seconds(1));
+    return health_says_shutting_down(r.status, r.body);
+}
 
 }  // namespace lq

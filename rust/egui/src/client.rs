@@ -12,6 +12,22 @@ pub enum PollOutcome {
     Offline,
 }
 
+/// True when `/api/health` explicitly says the server is shutting down.
+pub fn health_says_shutting_down(status: u16, body: &str) -> bool {
+    if status != 200 {
+        return false;
+    }
+    serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v.get("shutting_down").and_then(|b| b.as_bool())).unwrap_or(false)
+}
+
+/// Asks this target's own server whether it is in graceful shutdown right now.
+pub fn query_server_shutting_down(target: &Target) -> bool {
+    let agent = agent_for(target.fp.as_deref(), Duration::from_secs(1));
+    let url = format!("{}/api/health", target.base.trim_end_matches('/'));
+    let (status, body) = get_keyed(&agent, &url, target.key.as_deref());
+    health_says_shutting_down(status, &body)
+}
+
 pub fn classify_quota_response(status: u16, body: &str) -> PollOutcome {
     if status == 503 {
         return PollOutcome::StatePending;
@@ -1263,6 +1279,15 @@ mod tests {
         assert!(reqs.iter().all(|r| r.header("authorization").is_none() && r.path != "/api/session"), "no write token for a remote server");
         assert!(reqs.iter().any(|r| r.method == "PUT"));
         assert_eq!(key_problem_message("lan_off", "Office"), "Office has LAN connections turned off.");
+    }
+
+    #[test]
+    fn health_shutdown_flag_parsing() {
+        assert!(health_says_shutting_down(200, r#"{"ok":true,"shutting_down":true}"#));
+        assert!(!health_says_shutting_down(200, r#"{"ok":true}"#));
+        assert!(!health_says_shutting_down(200, r#"{"shutting_down":false}"#));
+        assert!(!health_says_shutting_down(503, r#"{"shutting_down":true}"#));
+        assert!(!health_says_shutting_down(200, "not json"));
     }
 
     /// Opened on a remote server, the worker's first request goes there: the

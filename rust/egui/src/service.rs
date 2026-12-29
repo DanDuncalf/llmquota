@@ -78,20 +78,6 @@ pub fn browser_command(os: &str, url: &str) -> Option<Vec<String>> {
     Some(args)
 }
 
-/// Whether a shutdown notice for local port `notice_port` should close a
-/// client whose active target is `target_url` (`None` = this computer's
-/// daemon on `local_port`). A client viewing a remote server stays open.
-pub fn closes_for_local_shutdown(target_url: Option<&str>, local_port: u16, notice_port: u16) -> bool {
-    match target_url {
-        None => local_port == notice_port,
-        Some(url) => {
-            let Ok(u) = url::Url::parse(url) else { return false };
-            let loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "::1" | "[::1]"));
-            loopback && u.port_or_known_default() == Some(notice_port)
-        }
-    }
-}
-
 pub fn open_url_detached(url: &str) -> bool {
     browser_command(current_os(), url).is_some() && llmquota_platform::open_url(url).is_ok()
 }
@@ -135,15 +121,6 @@ mod tests {
         assert!(should_spawn(false, None, 0));
         assert!(!should_spawn(false, Some(1_000), 15_999));
         assert!(should_spawn(false, Some(1_000), 16_000));
-    }
-
-    #[test]
-    fn closes_only_for_attached_local_daemon() {
-        assert!(closes_for_local_shutdown(None, 8787, 8787));
-        assert!(!closes_for_local_shutdown(None, 8788, 8787));
-        assert!(closes_for_local_shutdown(Some("http://127.0.0.1:8787"), 8787, 8787));
-        assert!(!closes_for_local_shutdown(Some("https://office.example.com:8787"), 8787, 8787));
-        assert!(!closes_for_local_shutdown(Some("http://localhost:8790"), 8787, 8787));
     }
 
     #[test]

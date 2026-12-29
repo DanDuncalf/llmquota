@@ -112,11 +112,13 @@ entry itself. `llmquota autostart on|off|status` does the same from a
 terminal. On a clean quit (tray **Quit**, `llmquota stop`, SIGTERM/Ctrl+C — not a
 port-roll restart), the daemon first writes `<data>/shutdown-notice` (the
 serving port) and keeps serving for ~2 s with `shutting_down: true` in
-`GET /api/health` before closing. Native egui and ImGui clients attached to
-that local server watch for the notice and close their own windows within
-~150 ms, before the daemon exits; browser tabs polling `/api/health` show
-"LLMQuota Server stopped — You can close this window now." (a remote server a
-client is viewing is unaffected). Removed on next daemon start.
+`GET /api/health` before closing. Native egui and ImGui clients on the same machine watch for the notice,
+confirm from their active server's own `GET /api/health` (`shutting_down: true`)
+that the server they are attached to is stopping, and close their own windows
+before the daemon exits — whether that server was reached by loopback, LAN IP
+or hostname. Clients viewing a different server stay open; browser tabs
+polling `/api/health` show "LLMQuota Server stopped — You can close this
+window now." Removed on next daemon start.
 
 Quit and `llmquota stop` exit cleanly, so the restart policy leaves
 the daemon stopped.
