@@ -11,7 +11,6 @@ llmquotad                          # daemon: scrapers + API/UI on :8787 + tray
 llmquotad --mock                   # the same with drifting mock data
 llmquotad --no-tray                # no tray icon (servers, SSH sessions)
 llmquotad --print-data-dir         # where state, settings, .env and logs live
-llmquota-app                       # desktop viewer (starts the daemon if needed)
 
 llmquota kimi                      # agent CLI, text
 llmquota --json                    # every vendor, JSON (add --json to any query)
@@ -126,7 +125,7 @@ starts it at every login:
   ```
 
 Only one daemon runs per data folder (`<data>/llmquotad.lock`); a second start
-exits, and `llmquotad --launch` (what the viewer and the native clients run)
+exits, and `llmquotad --launch` (what the native clients run)
 starts it through the OS entry when one exists. `llmquota stop` and the
 tray's **Quit** exit cleanly, so the restart policy leaves the daemon stopped.
 

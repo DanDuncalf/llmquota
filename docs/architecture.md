@@ -13,7 +13,7 @@ config/cards/*.json ─┐
                                                                    ▼
                      llmquotad HTTP server 127.0.0.1:8787 (server) ── state + cards + settings
                           │
-                          ├─► React UI (embedded dist-ui/) ── browser, llmquota-app
+                          ├─► React UI (embedded dist-ui/) ── browser
                           ├─► llmquota-egui, llmquota-imgui
                           └─► llmquota CLI (agent query)
 ```
@@ -58,7 +58,6 @@ llmquota/
 │   ├── cli/                    ← llmquota: query, scrape, cards check, reset-state, gemini-login,
 │   │                             autostart, stop, migrate, shadow
 │   ├── platform/               ← tray, Launch at Login, stop signal, launching, URLs
-│   ├── viewer/                 ← llmquota-app (wry webview)
 │   ├── egui/                   ← llmquota-egui (see rust/egui/README.md)
 │   └── parity/                 ← goldens and the harness that checks every binary
 ├── cpp/                        ← llmquota-imgui, the C++ Dear ImGui client (CMake)

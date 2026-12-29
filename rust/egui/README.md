@@ -99,19 +99,18 @@ ImGui client.
   sudo apt-get update
   sudo apt-get install -y libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxext-dev \
     libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev \
-    libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config libwebkit2gtk-4.1-dev
+    libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config
   ```
-
-  (WebKitGTK is for `llmquota-app`, which builds in the same workspace.)
 
 - macOS: Xcode Command Line Tools (`xcode-select --install`) plus Rust. No
   Homebrew libraries needed for `glow`/winit.
 
 ## Build and test
 
-The client is a member of the Rust workspace in `rust/`. All four release
-executables (`llmquotad`, `llmquota`, `llmquota-app`, `llmquota-egui`) are
-staged together into `<repo>/bin/` (gitignored except `.gitkeep`); Cargo
+The client is a member of the Rust workspace in `rust/`. The release
+executables (`llmquotad`, `llmquota`, `llmquota-egui`, plus `llmquota-imgui`
+when CMake is present) are staged together into `<repo>/bin/` (gitignored
+except `.gitkeep`); Cargo
 intermediates stay in `rust/target/`. The build script
 (`scripts/build-native.mjs`) finds Cargo on `PATH` or in `~/.cargo/bin` (Git Bash
 shells here often lack `~/.cargo/bin` in `PATH`; for raw `cargo` commands prefix

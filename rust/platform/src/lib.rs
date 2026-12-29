@@ -1,5 +1,5 @@
-//! OS glue shared by `llmquotad`, `llmquota-app` and the `llmquota` CLI:
-//! Launch at Login, opening a URL, starting the viewer and the tray.
+//! OS glue shared by `llmquotad`, the native clients and the `llmquota` CLI:
+//! Launch at Login, opening a URL and the tray.
 
 pub mod autostart;
 pub mod stop;
@@ -120,7 +120,7 @@ pub fn local_port(data: &std::path::Path) -> u16 {
     endpoint_port(data).unwrap_or_else(|| api_port(&|k| std::env::var(k).ok()))
 }
 
-/// A sibling executable of the running one (`llmquota-app` next to `llmquotad`).
+/// A sibling executable of the running one (`llmquotad` next to a client).
 pub fn sibling_exe(name: &str) -> Option<std::path::PathBuf> {
     let me = std::env::current_exe().ok()?;
     let p = me.parent()?.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
@@ -172,7 +172,7 @@ pub enum Probe {
     Nothing,
 }
 
-/// `GET /api/health` on loopback, as the viewer and `llmquotad` check it.
+/// `GET /api/health` on loopback, as clients and `llmquotad` check it.
 pub fn probe(port: u16, timeout: std::time::Duration) -> Probe {
     use std::io::{Read, Write};
     let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), timeout) else { return Probe::Nothing };
@@ -191,19 +191,4 @@ pub fn probe(port: u16, timeout: std::time::Duration) -> Probe {
     }
 }
 
-/// Linux: is WebKitGTK 4.1 installed? The viewer links it, so without it the
-/// tray opens the browser instead. Always true elsewhere.
-pub fn webview_runtime_present() -> bool {
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let dirs = ["/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/local/lib"];
-        if dirs.iter().any(|d| Path::new(d).join("libwebkit2gtk-4.1.so.0").exists()) {
-            return true;
-        }
-        Command::new("ldconfig").arg("-p").output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("libwebkit2gtk-4.1.so.0"))
-    }
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
-    {
-        true
-    }
-}
+

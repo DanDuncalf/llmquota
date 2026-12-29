@@ -14,8 +14,6 @@ pub struct TrayConfig {
     pub url: String,
     /// The daemon executable that Launch at Login starts.
     pub daemon_exe: PathBuf,
-    /// `llmquota-app`, when it sits next to the daemon.
-    pub viewer_exe: Option<PathBuf>,
     /// Allow LAN Connections and Copy Read-only Link.
     pub lan: LanControl,
 }
@@ -64,17 +62,6 @@ fn open_browser(cfg: &TrayConfig) {
     }
 }
 
-fn open_viewer(cfg: &TrayConfig) {
-    match cfg.viewer_exe.as_ref().filter(|_| crate::webview_runtime_present()) {
-        Some(exe) => {
-            if let Err(e) = crate::spawn_detached(exe, &[]) {
-                eprintln!("tray: cannot start {}: {e}", exe.display());
-            }
-        }
-        None => open_browser(cfg),
-    }
-}
-
 /// Flip Launch at Login and return what the OS now says.
 fn toggle_autostart(cfg: &TrayConfig) -> bool {
     let res = if crate::autostart::is_enabled() { crate::autostart::disable() } else { crate::autostart::enable(&cfg.daemon_exe) };
@@ -107,7 +94,6 @@ mod imp {
             el.set_activation_policy(ActivationPolicy::Accessory);
         }
         let open = MenuItem::new("Open in Browser", true, None);
-        let app = MenuItem::new("Open Desktop App", true, None);
         let lan_on = (cfg.lan.is_on)();
         let lan = CheckMenuItem::new("Allow LAN Connections", true, lan_on, None);
         let copy = MenuItem::new("Copy Read-only Link", lan_on, None);
@@ -115,7 +101,7 @@ mod imp {
         let login = CheckMenuItem::new("Launch at Login", true, crate::autostart::is_enabled(), None);
         let quit = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
-        menu.append_items(&[&open, &app, &PredefinedMenuItem::separator(), &lan, &copy, &remote, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
+        menu.append_items(&[&open, &PredefinedMenuItem::separator(), &lan, &copy, &remote, &PredefinedMenuItem::separator(), &login, &PredefinedMenuItem::separator(), &quit]).map_err(|e| e.to_string())?;
         let (rgba, w, h) = crate::icon_rgba();
         let icon = Icon::from_rgba(rgba, w, h).map_err(|e| e.to_string())?;
         let mut menu = Some(menu);
@@ -138,8 +124,6 @@ mod imp {
             while let Ok(ev) = MenuEvent::receiver().try_recv() {
                 if ev.id == *open.id() {
                     open_browser(&cfg);
-                } else if ev.id == *app.id() {
-                    open_viewer(&cfg);
                 } else if ev.id == *lan.id() {
                     let on = toggle_lan(&cfg);
                     lan.set_checked(on);
@@ -197,7 +181,6 @@ mod imp {
         fn menu(&self) -> Vec<MenuItem<Self>> {
             vec![
                 StandardItem { label: "Open in Browser".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_browser(&t.cfg)), ..Default::default() }.into(),
-                StandardItem { label: "Open Desktop App".into(), activate: Box::new(|t: &mut Self, _: Option<String>| open_viewer(&t.cfg)), ..Default::default() }.into(),
                 MenuItem::Separator,
                 CheckmarkItem {
                     label: "Allow LAN Connections".into(),

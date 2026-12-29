@@ -110,17 +110,14 @@ import {
   loadCardOrder,
   loadDashboardLayout,
   loadHideUnavailable,
-  loadOnTop,
   loadSortMode,
   moveKey,
   saveCardOrder,
   saveDashboardLayout,
-  onTopNow,
   saveHideUnavailable,
-  saveOnTop,
   saveSortMode,
 } from '../lib/cardOrder.js';
-import type { DashboardLayout, OnTopPref, SortMode } from '../lib/cardOrder.js';
+import type { DashboardLayout, SortMode } from '../lib/cardOrder.js';
 import { useTheme } from '../lib/theme.js';
 import { hoverMotion, leaveMotion, logoPaths, toSvgPath } from '../lib/logo.js';
 import type { LogoMotion } from '../lib/logo.js';
@@ -235,7 +232,6 @@ export function Dashboard() {
   // the full cards. The list's code stays, behind COMPACT_VIEW.
   const [layout, setLayout] = useState<DashboardLayout>(() => (COMPACT_VIEW ? loadDashboardLayout() : 'cards'));
   const [hideUnavailable, setHideUnavailable] = useState<boolean>(loadHideUnavailable);
-  const [onTop, setOnTop] = useState<OnTopPref>(loadOnTop);
   const [theme, setTheme] = useTheme();
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
@@ -656,17 +652,6 @@ export function Dashboard() {
     saveHideUnavailable(hide);
   }, []);
 
-  const handleOnTop = useCallback((pref: OnTopPref) => {
-    setOnTop(pref);
-    saveOnTop(pref);
-  }, []);
-
-  // The desktop viewer (llmquota-app) keeps its window above others per the
-  // Always on top setting; a browser tab has no such bridge and ignores it.
-  useEffect(() => {
-    viewerIpc()?.postMessage(`on_top:${onTopNow(onTop, layout) ? 1 : 0}`);
-  }, [onTop, layout]);
-
   const handleSortChange = useCallback((mode: SortMode) => {
     setSortMode(mode);
     saveSortMode(mode);
@@ -825,8 +810,6 @@ export function Dashboard() {
             onThemeChange={setTheme}
             hideUnavailable={hideUnavailable}
             onHideUnavailableChange={handleHideUnavailable}
-            onTop={viewerIpc() ? onTop : undefined}
-            onOnTopChange={handleOnTop}
             onReload={() => void handleFullRefresh()}
             lastFetch={state.lastFetch}
             generatedAt={state.data?.state.generated_at}
@@ -1061,12 +1044,6 @@ const THEME_CHOICES: { value: ThemePref; label: string; icon: ReactNode }[] = [
   { value: 'dark', label: 'Dark', icon: <MoonIcon /> },
 ];
 
-/** The desktop viewer's message bridge (wry's window.ipc), absent in a browser. */
-function viewerIpc(): { postMessage: (msg: string) => void } | undefined {
-  const ipc = (window as unknown as { ipc?: { postMessage?: unknown } }).ipc;
-  return ipc && typeof ipc.postMessage === 'function' ? (ipc as { postMessage: (m: string) => void }) : undefined;
-}
-
 function SettingsMenu({
   sortMode,
   onSortChange,
@@ -1075,8 +1052,6 @@ function SettingsMenu({
   onThemeChange,
   hideUnavailable,
   onHideUnavailableChange,
-  onTop,
-  onOnTopChange,
   onReload,
   lastFetch,
   generatedAt,
@@ -1104,8 +1079,6 @@ function SettingsMenu({
   hideUnavailable: boolean;
   onHideUnavailableChange: (hide: boolean) => void;
   /** Absent outside the desktop viewer, where it cannot work. */
-  onTop?: OnTopPref;
-  onOnTopChange: (pref: OnTopPref) => void;
   onReload: () => void;
   lastFetch: Date | null;
   generatedAt: string | undefined;
@@ -1229,14 +1202,6 @@ function SettingsMenu({
             />
             <Group label="Options" />
             <div className="space-y-1.5">
-              {onTop && (
-                <CheckField
-                  label="Always on top"
-                  checked={onTop === 'always'}
-                  title="Keep this window above other windows"
-                  onChange={(v) => onOnTopChange(v ? 'always' : 'off')}
-                />
-              )}
               <CheckField
                 label="Hide unavailable cards"
                 checked={hideUnavailable}

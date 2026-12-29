@@ -97,7 +97,10 @@ blue, fresh input + cache writes), and **cached input** on top (bluish green,
 draw no bar; bar **elevation** is linear total tokens/s relative to the peak
 bucket in the selected window, while each bar's three **segments** split that
 height by square-root weight (with a minimum visible segment) so the tiny
-output/uncached shares stay visible. Hover or focus opens a larger graph with a
+output/uncached shares stay visible. Only one rollover is open at a time:
+opening a sparkline graph closes any open row hover card or other sparkline
+graph, and opening a row hover card closes any open sparkline graph. Hover or
+focus opens a larger graph with a
 dynamic **tokens/s y-axis** (quarter gridlines up to the window peak), **time
 ticks** across the range (every 5 minutes for 15 min, quarters for longer
 views, with faint vertical gridlines at the interior ticks), the peak/current
@@ -423,7 +426,9 @@ pools of one length (Antigravity) show their first two, tagged by the word
 where their labels differ (`Pro`, `Flash`). Used % turns amber from 70% and
 red from 90%. Hovering the rest of a row opens the full card in its own small
 window beside the list, like a tooltip that may reach past the window's edge;
-one card shows at a time, and it has no company / open console line, because
+one card shows at a time (and while one is up its row's native `title` tooltips
+are suppressed so a browser tooltip never stacks over it), and it has no
+company / open console line, because
 clicking a row's logo opens that provider's console in the browser. The
 window takes exactly the list's height (it grows while the Settings pane is
 open), and the list and the full cards each keep their own window size
@@ -446,11 +451,8 @@ Every Tailwind palette is routed through CSS variables
 **Always on top** (Settings → *Always on top*, desktop windows only): in egui
 and the C++ client, **In the small list** (default) keeps the window above
 other windows while it shows the compact list, **Always** in both views,
-**Off** never (prefs `on_top`: `list`, `always` or `off`). The web page has no
-small list, so inside `llmquota-app` the list offers **On** or **Off** (off by
-default), and the page tells the window through wry's IPC bridge (`on_top:1`
-/ `on_top:0`). In a browser tab it is hidden, since a page cannot float its
-tab.
+**Off** never (prefs `on_top`: `list`, `always` or `off`). In a browser tab
+Always on top is hidden, since a page cannot float its tab.
 
 The layout, theme, hide and always-on-top choices persist in `localStorage`
 (`quota-dashboard.layout.v1`, `quota-dashboard.theme.v1`,

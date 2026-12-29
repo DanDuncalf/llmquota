@@ -31,11 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: WebKitGTK and window libraries for the two desktop clients (Linux only)
+      - name: Window libraries for the native client (Linux only)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev \
+          sudo apt-get install -y libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev \
             libxkbcommon-x11-0 libwayland-dev xorg-dev pkg-config
       - name: Unit tests
         run: cargo test --workspace
@@ -70,10 +70,10 @@ jobs:
       - name: Size budget (each binary must stay under 15 MB)
         shell: bash
         run: |
-          cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app
+          cargo build --release -p llmquotad -p llmquota-cli -p llmquota-egui
           ext=""
           [ "$RUNNER_OS" = "Windows" ] && ext=.exe
-          for b in llmquotad llmquota llmquota-app; do
+          for b in llmquotad llmquota llmquota-egui; do
             size=$(wc -c < "target/release/$b$ext")
             echo "$b: $size bytes"
             [ "$size" -le 15728640 ]

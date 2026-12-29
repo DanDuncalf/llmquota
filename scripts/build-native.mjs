@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Cross-platform native release build: builds the Rust workspace's four
-// executables (llmquotad, llmquota, llmquota-app, llmquota-egui) and the C++
+// Cross-platform native release build: builds the Rust workspace's three
+// executables (llmquotad, llmquota, llmquota-egui) and the C++
 // Dear ImGui client (llmquota-imgui, from cpp/ with CMake) and stages them
 // together in <repo>/bin/, so each client finds llmquotad beside it.
 // Cargo intermediates stay in rust/target/ and CMake's in cpp/build/release/;
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cargoDir = path.join(os.homedir(), '.cargo', 'bin');
 const ext = process.platform === 'win32' ? '.exe' : '';
-const packages = { llmquotad: 'llmquotad', llmquota: 'llmquota-cli', 'llmquota-app': 'llmquota-app', 'llmquota-egui': 'llmquota-egui' };
+const packages = { llmquotad: 'llmquotad', llmquota: 'llmquota-cli', 'llmquota-egui': 'llmquota-egui' };
 
 function findCargo() {
   const local = path.join(cargoDir, process.platform === 'win32' ? 'cargo.exe' : 'cargo');

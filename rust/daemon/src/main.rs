@@ -431,7 +431,6 @@ fn main() -> ExitCode {
         let cfg = llmquota_platform::tray::TrayConfig {
             url: format!("http://{shown}:{port}/"),
             daemon_exe: exe.clone(),
-            viewer_exe: llmquota_platform::sibling_exe("llmquota-app"),
             lan: llmquota_platform::tray::LanControl {
                 is_on: Box::new({
                     let lan = lan.clone();

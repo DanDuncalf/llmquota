@@ -9,7 +9,6 @@ against goldens recorded from the TypeScript code before it was removed.
 | Binary | What it is |
 |---|---|
 | `llmquotad` | The daemon: scrapers, the API and the dashboard on `http://127.0.0.1:8787/`, the tray icon and Launch at Login |
-| `llmquota-app` | Desktop viewer: starts the daemon if needed and shows the dashboard in a window (favicon window/exe icon; console links open in the default browser) |
 | `llmquota` | Console CLI: `query` (the agent CLI), `scrape --once`, `cards check`, `reset-state`, `gemini-login`, `autostart on\|off`, `stop`, `migrate`, `shadow` |
 | `llmquota-egui` | The native egui client (`rust/egui`); starts `llmquotad` when the API is offline |
 | `llmquota-imgui` | The native C++ client (`cpp/`, Dear ImGui): the same dashboard as egui, built with CMake; starts `llmquotad --launch` when the API is offline |
@@ -19,7 +18,7 @@ against goldens recorded from the TypeScript code before it was removed.
 Unzip the archive for your OS into a folder you keep (for example
 `%LOCALAPPDATA%\Programs\llmquota` or `~/Applications/llmquota`) and run
 `llmquotad`. The tray icon appears; choose **Launch at Login** to start it at
-every login, and **Open in Browser** or **Open Desktop App** to see it.
+every login, and **Open in Browser** to see it.
 
 The binaries are not signed yet:
 
@@ -29,9 +28,7 @@ The binaries are not signed yet:
   private networks needs an administrator.
 - **macOS:** clear the download quarantine once, or launchd cannot start the
   daemon at login: `xattr -dr com.apple.quarantine ~/Applications/llmquota`.
-- **Linux:** the desktop viewer needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`;
-  without it the tray opens the browser). On GNOME the tray icon needs the
-  AppIndicator extension.
+- **Linux:** on GNOME the tray icon needs the AppIndicator extension.
 
 ## Versions
 
@@ -102,7 +99,7 @@ answer: it serves on the new port and writes a line to the log.
 
 ## Tray menu
 
-**Open in Browser**, **Open Desktop App**, **Allow LAN Connections**, **Copy
+**Open in Browser**, **Allow LAN Connections**, **Copy
 Read-only Link**, **Remote Access…**, **Launch at Login** and **Quit**.
 Copy Read-only Link copies this computer's read-only link (greyed while LAN
 is off). Remote Access… opens the dashboard's Remote access dialog,
@@ -235,7 +232,7 @@ working on its own; this repository no longer contains its code.
 ```bash
 npm run native:build   # all five executables, staged together in bin/
 # or directly:
-cd rust && cargo build --release -p llmquotad -p llmquota-cli -p llmquota-app -p llmquota-egui
+cd rust && cargo build --release -p llmquotad -p llmquota-cli -p llmquota-egui
 cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release && cmake --build cpp/build --config Release
 ```
 
@@ -244,6 +241,6 @@ uses Node) runs both and builds the C++ client when it finds CMake (on `PATH`,
 or the copy Visual Studio bundles on Windows), skipping it otherwise; see
 `cpp/README.md`. Without Node, run the `cargo` and `cmake` lines yourself.
 
-Linux needs `libwebkit2gtk-4.1-dev` for the viewer and the usual X11, Wayland and OpenGL development packages for egui (see `rust/egui/README.md`). The daemon
+Linux needs the usual X11, Wayland and OpenGL development packages for egui (see `rust/egui/README.md`). The daemon
 embeds the committed `dist-ui/`, so building it needs no Node; rebuild the UI
 (`npm run ui:build`) before `cargo build` only when you change `src/ui/`. `rust/parity/README.md` explains the parity suite.
