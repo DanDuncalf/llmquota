@@ -169,7 +169,18 @@ only a specific section when implementing that provider, never the whole file).
 
 ## Managing cards in the UI
 
+On a fresh local install (no user overrides in `<data>/cards/` and no
+`<data>/onboarding-done` marker), the UI calls `GET /api/discover` and opens a
+**Pick your providers** dialog showing what was detected locally (CLI/IDE
+sign-ins, config dirs, env key presence, recent log activity, and running local
+servers — never secret values, emails, or paths). Applying a selection or
+clicking **Skip** saves `<data>/onboarding-done`; you can re-open the picker
+anytime via **Detect providers** in the **Cards** view.
+
 The header's **Cards (N)** button opens the card registry:
+
+- filter pills (**All**, **Shown**, **Detected**, **Has scraper**, **No scraper**)
+  and a text search box; detected cards show `detected · <reason>` in the Data column
 
 - list of every loaded card with source (`shipped` / `user`), window count and
   whether it has data

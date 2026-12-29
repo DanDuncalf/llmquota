@@ -182,6 +182,81 @@ impl App {
         }
         self.card_refresh_real(h, card, st).await
     }
+
+    /// `POST /api/cards/select`: batch-update card `shown` overrides and mark
+    /// onboarding complete (owner-only, write-token guarded).
+    pub(crate) fn cards_select(&self, h: &HeaderMap, body: &Value) -> Resp {
+        let mark_done = || -> std::io::Result<()> {
+            std::fs::create_dir_all(&self.cfg.data)?;
+            std::fs::write(self.cfg.data.join("onboarding-done"), b"")
+        };
+
+        if body.get("dismiss_only").and_then(Value::as_bool) == Some(true) {
+            if let Err(e) = mark_done() {
+                let msg = format!("cannot write onboarding-done: {e}");
+                return express::json(h, 500, json::stringify(&json!({ "ok": false, "errors": [msg] })));
+            }
+            return express::json(h, 200, json::stringify(&json!({ "ok": true, "changed": 0 })));
+        }
+
+        let Some(arr) = body.get("shown").and_then(Value::as_array) else {
+            return express::json(h, 400, json::stringify(&json!({ "ok": false, "errors": ["shown must be an array of card ids"] })));
+        };
+        let mut wanted = std::collections::HashSet::new();
+        for v in arr {
+            let Some(id) = v.as_str() else {
+                return express::json(h, 400, json::stringify(&json!({ "ok": false, "errors": ["shown must be an array of card ids"] })));
+            };
+            wanted.insert(id.to_string());
+        }
+
+        let reg = self.registry();
+        let dirs = cards::card_dirs(&self.cfg.root, &self.cfg.data);
+        let dir = dirs.last().cloned().unwrap_or_default();
+        let mut changed: usize = 0;
+        let mut applied_shown: Vec<String> = Vec::new();
+
+        for card in &reg.cards {
+            let want = wanted.contains(&card.id);
+            if want {
+                applied_shown.push(card.id.clone());
+            }
+            if card.shown == want {
+                continue;
+            }
+            let mut obj = card.value.as_object().cloned().unwrap_or_default();
+            obj.remove("source");
+            obj.remove("source_path");
+            obj.remove("data_method");
+            obj.insert("id".into(), json!(card.id));
+            obj.insert("shown".into(), json!(want));
+            let spec = match cards::parse_card(&Value::Object(obj)) {
+                Ok(s) => s,
+                Err(issues) => {
+                    let errors = zod::issue_lines(&issues, &card.id);
+                    return express::json(h, 400, json::stringify(&json!({ "ok": false, "errors": errors })));
+                }
+            };
+            let file = dir.join(format!("{}.json", card.id));
+            let tmp = dir.join(format!("{}.json.tmp", card.id));
+            let write = || -> std::io::Result<()> {
+                std::fs::create_dir_all(&dir)?;
+                std::fs::write(&tmp, cards::file_text(&spec))?;
+                std::fs::rename(&tmp, &file)
+            };
+            if let Err(e) = write() {
+                let msg = format!("cannot write {}: {e}", file.display());
+                return express::json(h, 500, json::stringify(&json!({ "ok": false, "errors": [msg] })));
+            }
+            changed += 1;
+        }
+        cards::invalidate();
+        if let Err(e) = mark_done() {
+            let msg = format!("cannot write onboarding-done: {e}");
+            return express::json(h, 500, json::stringify(&json!({ "ok": false, "errors": [msg] })));
+        }
+        express::json(h, 200, json::stringify(&json!({ "ok": true, "shown": applied_shown, "changed": changed })))
+    }
 }
 
 /// `new URL(origin).hostname`, lowercased; `None` when it would throw.

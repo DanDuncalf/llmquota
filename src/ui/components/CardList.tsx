@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { NormalizedQuotaBucket } from '../../types/quota.js';
-import type { ApiError, CardLoadError, LoadedCard } from '../lib/api.js';
+import type { ApiError, CardLoadError, DetectedProvider, LoadedCard } from '../lib/api.js';
 import { deleteCard, saveCard } from '../lib/api.js';
 import { plural } from '../lib/meta.js';
 import { isFullyUnavailable } from '../../lib/recommend.js';
@@ -41,6 +41,8 @@ export function CardList({
   bucketsByProvider,
   editRequest,
   onChanged,
+  detected,
+  onOpenPicker,
   canWrite = true,
   canManage = true,
 }: {
@@ -50,6 +52,10 @@ export function CardList({
   /** Open this card in the editor (from the dashboard card menu). */
   editRequest?: { id: string; n: number } | null;
   onChanged: () => Promise<void> | void;
+  /** Locally detected providers (local owner only). */
+  detected?: Map<string, DetectedProvider>;
+  /** Open the provider detection/selection picker (local owner only). */
+  onOpenPicker?: () => void;
   /** Another device with a read-only link: no Edit, Hide or Show. */
   canWrite?: boolean;
   /** Adding and deleting cards happens only on the server's own machine. */
@@ -59,6 +65,7 @@ export function CardList({
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [filter, setFilter] = useState('');
+  const [pill, setPill] = useState<'all' | 'shown' | 'detected' | 'scraper' | 'template'>('all');
   const [notice, setNotice] = useState<string | null>(null);
 
   // A dashboard card menu "Edit" asks to open this view with a card loaded.
@@ -149,13 +156,24 @@ export function CardList({
   const shownCount = cards.filter((c) => c.shown).length;
 
   const q = filter.trim().toLowerCase();
-  const visible = q
-    ? cards.filter((c) =>
-        [c.id, c.label, c.company ?? '', ...c.aliases].some((v) =>
-          v.toLowerCase().includes(q),
-        ),
-      )
-    : cards;
+  const visible = cards.filter((c) => {
+    if (pill === 'shown' && !c.shown) return false;
+    if (pill === 'detected' && !detected?.has(c.id)) return false;
+    if (pill === 'scraper' && !c.data_method) return false;
+    if (pill === 'template' && Boolean(c.data_method)) return false;
+    if (!q) return true;
+    return [c.id, c.label, c.company ?? '', ...c.aliases].some((v) =>
+      v.toLowerCase().includes(q),
+    );
+  });
+
+  const pills: Array<{ id: typeof pill; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'shown', label: 'Shown' },
+    ...(detected && detected.size > 0 ? [{ id: 'detected' as const, label: `Detected (${detected.size})` }] : []),
+    { id: 'scraper', label: 'Has scraper' },
+    { id: 'template', label: 'No scraper' },
+  ];
 
   return (
     <section className="mt-6 animate-fade-in">
@@ -175,6 +193,14 @@ export function CardList({
             aria-label="Filter cards"
             className="w-64 bg-surface-900 border border-surface-700 rounded-md px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
           />
+          {canManage && onOpenPicker && (
+            <button
+              onClick={onOpenPicker}
+              className="px-3 py-1.5 text-xs rounded-md border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 transition-colors shrink-0"
+            >
+              Detect providers
+            </button>
+          )}
           {canManage && (
             <button
               onClick={() => {
@@ -188,6 +214,23 @@ export function CardList({
             </button>
           )}
         </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {pills.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => setPill(p.id)}
+            className={`px-2.5 py-1 text-[11px] rounded-full border transition-colors ${
+              pill === p.id
+                ? 'border-accent-500/60 bg-accent-500/15 text-accent-400'
+                : 'border-surface-700 text-zinc-400 hover:text-zinc-200 hover:bg-surface-800'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
       </div>
 
       {notice && (
@@ -298,6 +341,11 @@ export function CardList({
               </span>
               <span className="min-w-0 text-[11px]" title={problem ? `${method}: ${problem}` : method}>
                 <span className={card.data_method ? 'text-zinc-300' : 'text-zinc-500'}>{method}</span>
+                {detected?.get(card.id) && (
+                  <span className="block truncate text-emerald-300/90">
+                    detected · {detected.get(card.id)!.reason}
+                  </span>
+                )}
                 {problem && (
                   <span className={`block truncate ${problem === 'hidden' ? 'text-zinc-500' : 'text-amber-300/90'}`}>
                     {problem}

@@ -481,6 +481,28 @@ pub struct DashboardResponse {
     pub pulse_settings: Option<PulseSettingsView>,
 }
 
+#[derive(Debug, Clone, Deserialize, Default, PartialEq, Eq)]
+pub struct DetectedProvider {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub confidence: String,
+    #[serde(default)]
+    pub reason: String,
+    #[serde(default)]
+    pub has_scraper: bool,
+    #[serde(default)]
+    pub shown: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, Default, PartialEq, Eq)]
+pub struct DiscoverResponse {
+    #[serde(default)]
+    pub needs_onboarding: bool,
+    #[serde(default)]
+    pub detected: Vec<DetectedProvider>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusKind {
     Unavailable,

@@ -66,6 +66,8 @@ private:
     float notice_bar_h_ = 0.0f;
     void dialogs();
     void dialogs_inner();
+    void provider_picker();
+    void seed_picker_selection(bool onboarding);
 
     // The Add or Edit server dialog.
     struct ServerDialog {
@@ -87,6 +89,15 @@ private:
     std::optional<ServerDialog> dialog_;
     std::optional<Confirm> confirm_;
     bool show_links_ = false;
+    // Cards view filter pill + Provider Picker modal (local owner only).
+    enum class CardsPill { All, Shown, Detected, HasScraper, NoScraper } card_pill_ = CardsPill::All;
+    bool picker_open_ = false;
+    bool picker_onboarding_ = false;
+    bool picker_opened_modal_ = false;
+    bool picker_show_templates_ = false;
+    bool picker_waiting_close_ = false;
+    std::string picker_filter_;
+    std::set<std::string> picker_selected_;
     // The Servers or Remote access dialog from Settings. It steps aside while
     // an Add, Edit or confirm box it opened is up, then comes back.
     enum class SidePanel { None, Servers, RemoteAccess } panel_ = SidePanel::None;

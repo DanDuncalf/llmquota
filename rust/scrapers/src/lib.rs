@@ -8,6 +8,7 @@ pub mod http;
 pub mod alerts;
 pub mod cards;
 pub mod credentials;
+pub mod discover;
 pub mod providers;
 pub mod usage;
 pub mod daemon;

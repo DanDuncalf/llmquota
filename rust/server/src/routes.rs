@@ -17,6 +17,8 @@ pub enum Route {
     AccessGet,
     AccessPut,
     AccessReset,
+    Discover,
+    CardsSelect,
 }
 
 /// (route, method, pattern) in the order `src/server/index.ts` registers them.
@@ -36,6 +38,8 @@ const TABLE: &[(Route, &str, &str)] = &[
     (Route::AccessGet, "GET", "/api/access"),
     (Route::AccessPut, "PUT", "/api/access"),
     (Route::AccessReset, "POST", "/api/access/reset"),
+    (Route::Discover, "GET", "/api/discover"),
+    (Route::CardsSelect, "POST", "/api/cards/select"),
 ];
 
 /// Raw (still percent-encoded) params when `path` matches `pattern`.

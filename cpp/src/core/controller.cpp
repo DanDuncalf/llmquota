@@ -49,6 +49,7 @@ void Controller::drain_events() {
             refreshing_ = false;
             remote_problem_.reset();
             if (!access_) access_asked_ = false;  // ask again now that the daemon answers
+            if (!discover_ && !prefs_.active() && has_local_) discover_asked_ = false;
             last_fetch_ = std::chrono::steady_clock::now();
             rebuild_groups();
             notify_alerts();
@@ -63,6 +64,25 @@ void Controller::drain_events() {
             }
         } else if (auto* acc = std::get_if<ev::Access>(&e)) {
             access_ = std::move(acc->data);
+        } else if (auto* disc = std::get_if<ev::Discover>(&e)) {
+            discovering_ = false;
+            if (disc->data) {
+                const bool open = disc->data->needs_onboarding && !prefs_.active() && has_local_;
+                discover_ = std::move(*disc->data);
+                if (open) onboarding_prompt = true;
+            } else if (disc->error) {
+                picker_error_ = *disc->error;
+            }
+        } else if (auto* sel = std::get_if<ev::CardsSelected>(&e)) {
+            picker_busy_ = false;
+            if (sel->ok) {
+                picker_error_.reset();
+                if (!sel->message.empty()) notice_ = std::move(sel->message);
+                if (!prefs_.active() && has_local_) rediscover();
+            } else {
+                picker_error_ = sel->message;
+                notice_ = std::move(sel->message);
+            }
         } else if (auto* lb = std::get_if<ev::LocalBase>(&e)) {
             local_base_ = std::move(lb->base);
             if (!prefs_.active()) target_ = cmd::SetTarget{local_base_, std::nullopt};
@@ -238,6 +258,30 @@ const Json* Controller::access() {
         link_.commands->push(cmd::FetchAccess{});
     }
     return access_ ? &*access_ : nullptr;
+}
+
+const DiscoverResponse* Controller::discover() {
+    if (prefs_.active() || !has_local_) return nullptr;
+    if (!discover_asked_) {
+        discover_asked_ = true;
+        discovering_ = true;
+        link_.commands->push(cmd::Discover{});
+    }
+    return discover_ ? &*discover_ : nullptr;
+}
+
+void Controller::rediscover() {
+    if (prefs_.active() || !has_local_) return;
+    discover_asked_ = true;
+    discovering_ = true;
+    link_.commands->push(cmd::Discover{});
+}
+
+void Controller::select_cards(std::vector<std::string> shown, bool dismiss_only) {
+    if (prefs_.active() || !has_local_) return;
+    picker_busy_ = true;
+    picker_error_.reset();
+    link_.commands->push(cmd::SelectCards{std::move(shown), dismiss_only});
 }
 
 void Controller::notify_alerts() {

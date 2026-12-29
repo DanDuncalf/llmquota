@@ -177,7 +177,11 @@ impl App {
     pub(crate) fn remote_route_check(&self, role: Role, route: Option<Route>, method: &str, h: &HeaderMap, card_exists: impl Fn() -> bool) -> Option<Resp> {
         let read = matches!(method, "GET" | "HEAD" | "OPTIONS");
         match route {
-            Some(Route::Session) | Some(Route::AccessPut) | Some(Route::AccessReset) => return Some(owner_only(h)),
+            Some(Route::Session)
+            | Some(Route::AccessPut)
+            | Some(Route::AccessReset)
+            | Some(Route::Discover)
+            | Some(Route::CardsSelect) => return Some(owner_only(h)),
             _ if read => return None,
             _ if role == Role::Read => return Some(read_only(h)),
             Some(Route::SettingsPut) | Some(Route::CardRefresh) => {}

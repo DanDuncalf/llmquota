@@ -70,9 +70,15 @@ struct ResetKey {
 struct SetPort {
     std::uint16_t port;
 };
+struct Discover {};  // read-only local GET /api/discover
+struct SelectCards {
+    std::vector<std::string> shown;
+    bool dismiss_only = false;
+};
 }  // namespace cmd
 using Command = std::variant<cmd::FetchNow, cmd::RefreshCard, cmd::RetryService, cmd::PutSettings, cmd::SetCardShown,
-                             cmd::SetTarget, cmd::FetchAccess, cmd::SetLan, cmd::SetTls, cmd::ResetKey, cmd::SetPort>;
+                             cmd::SetTarget, cmd::FetchAccess, cmd::SetLan, cmd::SetTls, cmd::ResetKey, cmd::SetPort,
+                             cmd::Discover, cmd::SelectCards>;
 
 namespace ev {
 struct Status {
@@ -109,9 +115,17 @@ struct PortPrompt {
 struct ServerVersion {
     std::optional<std::string> version;
 };
+struct Discover {
+    std::optional<DiscoverResponse> data;
+    std::optional<std::string> error;
+};
+struct CardsSelected {
+    bool ok = false;
+    std::string message;
+};
 }  // namespace ev
 using WorkerEvent = std::variant<ev::Status, ev::Snapshot, ev::ActionDone, ev::Remote, ev::Access, ev::LocalBase, ev::PortPrompt,
-                                 ev::ServerVersion>;
+                                 ev::ServerVersion, ev::Discover, ev::CardsSelected>;
 
 // Both ends of the worker's queues; the UI holds one, the worker another.
 struct WorkerLink {

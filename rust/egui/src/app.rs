@@ -8,8 +8,8 @@ use llmquota_egui::client::{Command, Target, WorkerEvent, WorkerHandle};
 use llmquota_egui::model::{
     build_card_shown_body, build_groups, display_of, lead_bucket,
     move_key, now_epoch, resolve_renewal, sort_groups, today_naive_date, Bucket,
-    CardGroup, CardSpec, DashboardResponse, ProviderModels, PulseSettingsView, SortMode,
-    UsagePulseProvider,
+    CardGroup, CardSpec, DashboardResponse, DetectedProvider, DiscoverResponse, ProviderModels,
+    PulseSettingsView, SortMode, UsagePulseProvider,
 };
 use llmquota_egui::prefs::{self, UiPrefs};
 use llmquota_egui::provider_card::{self, CardView};
@@ -23,6 +23,15 @@ use std::time::{Duration, Instant};
 enum View {
     Dashboard,
     Cards,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CardsPill {
+    All,
+    Shown,
+    Detected,
+    HasScraper,
+    NoScraper,
 }
 
 
@@ -409,6 +418,17 @@ pub struct LlmQuotaApp {
     /// This computer's remote access settings, once asked for.
     access: Option<serde_json::Value>,
     access_asked: bool,
+    discover: Option<DiscoverResponse>,
+    discover_asked: bool,
+    discovering: bool,
+    card_pill: CardsPill,
+    picker_open: bool,
+    picker_onboarding: bool,
+    picker_selected: BTreeSet<String>,
+    picker_filter: String,
+    picker_show_templates: bool,
+    picker_busy: bool,
+    picker_error: Option<String>,
     show_links: bool,
     /// The Servers and Remote access dialogs (from Settings).
     servers_open: bool,
@@ -473,6 +493,17 @@ impl LlmQuotaApp {
             remote_problem: None,
             access: None,
             access_asked: false,
+            discover: None,
+            discover_asked: false,
+            discovering: false,
+            card_pill: CardsPill::All,
+            picker_open: false,
+            picker_onboarding: false,
+            picker_selected: BTreeSet::new(),
+            picker_filter: String::new(),
+            picker_show_templates: false,
+            picker_busy: false,
+            picker_error: None,
             show_links: false,
             servers_open: false,
             access_open: false,
@@ -610,8 +641,32 @@ impl LlmQuotaApp {
         }
     }
 
+    fn seed_picker_selection(&mut self, onboarding: bool) {
+        self.picker_selected.clear();
+        if onboarding {
+            if let Some(disc) = &self.discover {
+                for d in &disc.detected {
+                    if d.confidence == "high" && d.has_scraper {
+                        self.picker_selected.insert(d.id.clone());
+                    }
+                }
+            }
+            if !self.picker_selected.is_empty() {
+                return;
+            }
+        }
+        if let Some(snap) = &self.snapshot {
+            for c in &snap.cards {
+                if c.shown {
+                    self.picker_selected.insert(c.id.clone());
+                }
+            }
+        }
+    }
+
     /// The dialogs over the window: Add or Edit server, and the yes/no box.
     fn draw_dialogs(&mut self, ctx: &egui::Context) {
+        self.draw_provider_picker(ctx);
         // Servers and Remote access sit under the toolbar; an Add, Edit or
         // confirm box they open is drawn after them, so it shows on top.
         if self.servers_open {
@@ -818,6 +873,9 @@ impl LlmQuotaApp {
                     if self.access.is_none() {
                         self.access_asked = false; // ask again now that the daemon answers
                     }
+                    if self.discover.is_none() && self.prefs.active().is_none() && self.has_local {
+                        self.discover_asked = false;
+                    }
                     self.last_fetch_at = Some(Instant::now());
                     self.rebuild_groups();
                     self.notify_alerts();
@@ -834,6 +892,46 @@ impl LlmQuotaApp {
                     }
                 }
                 WorkerEvent::Access(v) => self.access = Some(v),
+                WorkerEvent::Discover(res) => {
+                    self.discovering = false;
+                    match res {
+                        Ok(d) => {
+                            let open_onboarding = d.needs_onboarding && !self.picker_open && self.prefs.active().is_none() && self.has_local;
+                            self.discover = Some(d);
+                            if open_onboarding {
+                                self.picker_onboarding = true;
+                                self.picker_open = true;
+                                self.picker_error = None;
+                                self.seed_picker_selection(true);
+                            }
+                        }
+                        Err(msg) => {
+                            if self.picker_open {
+                                self.picker_error = Some(msg);
+                            }
+                        }
+                    }
+                }
+                WorkerEvent::CardsSelected(res) => {
+                    self.picker_busy = false;
+                    match res {
+                        Ok(msg) => {
+                            self.picker_open = false;
+                            self.picker_error = None;
+                            if !msg.is_empty() {
+                                self.notice = msg;
+                            }
+                            if self.prefs.active().is_none() && self.has_local {
+                                self.discovering = true;
+                                let _ = self.handle.tx.send(Command::Discover);
+                            }
+                        }
+                        Err(msg) => {
+                            self.picker_error = Some(msg.clone());
+                            self.notice = msg;
+                        }
+                    }
+                }
                 WorkerEvent::ServerVersion(v) => self.server_version = v,
                 WorkerEvent::LocalBase(base) => {
                     self.local_base = base;
@@ -977,6 +1075,11 @@ impl LlmQuotaApp {
                 if on_this_computer && !self.access_asked {
                     self.access_asked = true;
                     let _ = self.handle.tx.send(Command::FetchAccess);
+                }
+                if on_this_computer && !self.discover_asked {
+                    self.discover_asked = true;
+                    self.discovering = true;
+                    let _ = self.handle.tx.send(Command::Discover);
                 }
                 let local = settings_menu::LocalSettings {
                     sort_mode: &self.prefs.sort_mode,
@@ -1967,11 +2070,234 @@ impl LlmQuotaApp {
         }
     }
 
+    fn draw_provider_picker(&mut self, ctx: &egui::Context) {
+        if !self.picker_open {
+            return;
+        }
+        let Some(d) = self.snapshot.as_ref() else {
+            return;
+        };
+        let detected_map: HashMap<&str, &DetectedProvider> = self
+            .discover
+            .as_ref()
+            .map(|r| r.detected.iter().map(|p| (p.id.as_str(), p)).collect())
+            .unwrap_or_default();
+        let q = self.picker_filter.trim().to_ascii_lowercase();
+        let matches = |c: &CardSpec| -> bool {
+            if q.is_empty() {
+                return true;
+            }
+            let reason = detected_map.get(c.id.as_str()).map(|x| x.reason.as_str()).unwrap_or("");
+            c.id.to_ascii_lowercase().contains(&q)
+                || c.label.to_ascii_lowercase().contains(&q)
+                || c.company.as_deref().unwrap_or("").to_ascii_lowercase().contains(&q)
+                || reason.to_ascii_lowercase().contains(&q)
+        };
+        let mut detected_cards: Vec<&CardSpec> = d
+            .cards
+            .iter()
+            .filter(|c| detected_map.contains_key(c.id.as_str()) && matches(c))
+            .collect();
+        detected_cards.sort_by(|a, b| {
+            let ca = detected_map.get(a.id.as_str()).map(|x| x.confidence.as_str()).unwrap_or("medium");
+            let cb = detected_map.get(b.id.as_str()).map(|x| x.confidence.as_str()).unwrap_or("medium");
+            (cb == "high").cmp(&(ca == "high")).then_with(|| a.label.cmp(&b.label))
+        });
+        let has_scraper = |c: &CardSpec| c.extra.get("data_method").is_some_and(|v| v.is_string());
+        let mut supported_cards: Vec<&CardSpec> = d
+            .cards
+            .iter()
+            .filter(|c| !detected_map.contains_key(c.id.as_str()) && has_scraper(c) && matches(c))
+            .collect();
+        supported_cards.sort_by(|a, b| a.label.cmp(&b.label));
+        let mut template_cards: Vec<&CardSpec> = d
+            .cards
+            .iter()
+            .filter(|c| !detected_map.contains_key(c.id.as_str()) && !has_scraper(c) && matches(c))
+            .collect();
+        template_cards.sort_by(|a, b| a.label.cmp(&b.label));
+
+        let mut close_now = false;
+        let mut do_rescan = false;
+        let mut do_apply = false;
+        let mut do_skip = false;
+        let mut do_select_detected = false;
+        let mut do_clear = false;
+        let mut selected = self.picker_selected.clone();
+
+        let row_ui = |ui: &mut egui::Ui, c: &CardSpec, det: Option<&&DetectedProvider>, sel: &mut BTreeSet<String>| {
+            let mut checked = sel.contains(&c.id);
+            let method = c.extra.get("data_method").and_then(|v| v.as_str()).unwrap_or("No quota API yet");
+            let label = if c.label.is_empty() { c.id.as_str() } else { c.label.as_str() };
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut checked, "").changed() {
+                    if checked {
+                        sel.insert(c.id.clone());
+                    } else {
+                        sel.remove(&c.id);
+                    }
+                }
+                theme::draw_provider_chip(ui, label, if c.palette.is_empty() { "zinc" } else { c.palette.as_str() }, None, None, true);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    if let Some(dp) = det {
+                        ui.label(egui::RichText::new(format!("detected · {}", dp.reason)).size(10.5).color(theme::EMERALD_300()));
+                    } else {
+                        ui.label(egui::RichText::new(method).size(10.5).color(theme::ZINC_500()));
+                    }
+                });
+            });
+        };
+
+        egui::Window::new("Pick your providers")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .fixed_size(egui::vec2(520.0, 480.0))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("Checked locally for sign-ins, keys, logs, and local servers. No secret values leave this machine.")
+                            .size(11.0)
+                            .color(theme::ZINC_400()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let scan_label = if self.discovering { "Scanning…" } else { "Re-scan" };
+                        if ui.add_enabled(!self.discovering && !self.picker_busy, egui::Button::new(scan_label)).clicked() {
+                            do_rescan = true;
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.picker_filter)
+                            .hint_text("Filter providers…")
+                            .desired_width(220.0),
+                    );
+                    if ui.add_enabled(!self.picker_busy && self.discover.as_ref().is_some_and(|r| !r.detected.is_empty()), egui::Button::new("Select detected")).clicked() {
+                        do_select_detected = true;
+                    }
+                    if ui.add_enabled(!self.picker_busy && !selected.is_empty(), egui::Button::new("Clear all")).clicked() {
+                        do_clear = true;
+                    }
+                });
+                if let Some(err) = &self.picker_error {
+                    ui.add_space(4.0);
+                    ui.label(egui::RichText::new(err.as_str()).size(11.0).color(palette::rgb(0xFC, 0xA5, 0xA5)));
+                }
+                ui.separator();
+
+                egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("DETECTED ON THIS MACHINE ({})", detected_cards.len()))
+                            .size(10.0)
+                            .color(theme::EMERALD_300()),
+                    );
+                    if detected_cards.is_empty() {
+                        ui.label(egui::RichText::new("No matching providers detected locally.").italics().size(11.0).color(theme::ZINC_500()));
+                    } else {
+                        for c in &detected_cards {
+                            row_ui(ui, c, detected_map.get(c.id.as_str()), &mut selected);
+                        }
+                    }
+
+                    if !supported_cards.is_empty() {
+                        ui.add_space(10.0);
+                        ui.label(
+                            egui::RichText::new(format!("SUPPORTED — READY TO CONNECT ({})", supported_cards.len()))
+                                .size(10.0)
+                                .color(theme::ZINC_400()),
+                        );
+                        for c in &supported_cards {
+                            row_ui(ui, c, None, &mut selected);
+                        }
+                    }
+
+                    if !template_cards.is_empty() {
+                        ui.add_space(10.0);
+                        let toggle_label = if self.picker_show_templates {
+                            format!("Hide {} template cards (no quota API yet)", template_cards.len())
+                        } else {
+                            format!("Show {} template cards (no quota API yet)", template_cards.len())
+                        };
+                        if ui.link(toggle_label).clicked() {
+                            self.picker_show_templates = !self.picker_show_templates;
+                        }
+                        if self.picker_show_templates {
+                            for c in &template_cards {
+                                row_ui(ui, c, None, &mut selected);
+                            }
+                        }
+                    }
+                });
+
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(format!("{} selected", selected.len())).size(11.0).color(theme::ZINC_400()));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let apply_lbl = if self.picker_busy { "Applying…" } else { "Apply selection" };
+                        if ui.add_enabled(!self.picker_busy, egui::Button::new(apply_lbl)).clicked() {
+                            do_apply = true;
+                        }
+                        let cancel_lbl = if self.picker_onboarding { "Skip" } else { "Cancel" };
+                        if ui.add_enabled(!self.picker_busy, egui::Button::new(cancel_lbl)).clicked() {
+                            if self.picker_onboarding {
+                                do_skip = true;
+                            } else {
+                                close_now = true;
+                            }
+                        }
+                    });
+                });
+            });
+
+        self.picker_selected = selected;
+        if do_select_detected {
+            if let Some(disc) = &self.discover {
+                for dp in &disc.detected {
+                    if dp.confidence == "high" && dp.has_scraper {
+                        self.picker_selected.insert(dp.id.clone());
+                    }
+                }
+            }
+        }
+        if do_clear {
+            self.picker_selected.clear();
+        }
+        if do_rescan {
+            self.discovering = true;
+            let _ = self.handle.tx.send(Command::Discover);
+        }
+        if do_apply {
+            self.picker_busy = true;
+            self.picker_error = None;
+            let shown: Vec<String> = self.picker_selected.iter().cloned().collect();
+            let _ = self.handle.tx.send(Command::SelectCards { shown, dismiss_only: false });
+        }
+        if do_skip {
+            self.picker_busy = true;
+            self.picker_error = None;
+            let _ = self.handle.tx.send(Command::SelectCards { shown: Vec::new(), dismiss_only: true });
+        }
+        if close_now {
+            self.picker_open = false;
+            self.picker_error = None;
+        }
+    }
+
     fn draw_cards_view(&mut self, ui: &mut egui::Ui, content_w: f32) {
         let mut toggle_req: Option<(String, serde_json::Value)> = None;
+        let on_this_computer = self.prefs.active().is_none() && self.has_local;
+        let mut open_picker = false;
 
         ui.add_space(20.0);
         if let Some(d) = &self.snapshot {
+            let detected_map: HashMap<&str, &DetectedProvider> = self
+                .discover
+                .as_ref()
+                .map(|r| r.detected.iter().map(|p| (p.id.as_str(), p)).collect())
+                .unwrap_or_default();
             let mut buckets_by_provider: HashMap<&str, Vec<&Bucket>> = HashMap::new();
             for b in &d.state.buckets {
                 buckets_by_provider
@@ -2004,6 +2330,20 @@ impl LlmQuotaApp {
                     );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if on_this_computer
+                        && theme::web_text_button(
+                            ui,
+                            "Detect providers",
+                            false,
+                            true,
+                            6,
+                            egui::vec2(10.0, 5.0),
+                            "Scan this machine for installed tools, keys, and local servers",
+                        )
+                        .clicked()
+                    {
+                        open_picker = true;
+                    }
                     ui.add(
                         egui::TextEdit::singleline(&mut self.card_filter)
                             .hint_text("filter by id, label, company or alias…")
@@ -2012,11 +2352,41 @@ impl LlmQuotaApp {
                 });
             });
 
-            ui.add_space(12.0);
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let mut pills = vec![
+                    (CardsPill::All, "All".to_string()),
+                    (CardsPill::Shown, "Shown".to_string()),
+                ];
+                if !detected_map.is_empty() {
+                    pills.push((CardsPill::Detected, format!("Detected ({})", detected_map.len())));
+                }
+                pills.push((CardsPill::HasScraper, "Has scraper".to_string()));
+                pills.push((CardsPill::NoScraper, "No scraper".to_string()));
+                for (pill, lbl) in pills {
+                    let active = self.card_pill == pill;
+                    if theme::web_text_button(ui, &lbl, active, true, 12, egui::vec2(9.0, 3.0), "").clicked() {
+                        self.card_pill = pill;
+                    }
+                }
+            });
+
+            ui.add_space(10.0);
             let visible: Vec<&CardSpec> = d
                 .cards
                 .iter()
-                .filter(|c| card_matches_filter(c, &self.card_filter))
+                .filter(|c| {
+                    let has_sc = c.extra.get("data_method").is_some_and(|v| v.is_string());
+                    let ok = match self.card_pill {
+                        CardsPill::All => true,
+                        CardsPill::Shown => c.shown,
+                        CardsPill::Detected => detected_map.contains_key(c.id.as_str()),
+                        CardsPill::HasScraper => has_sc,
+                        CardsPill::NoScraper => !has_sc,
+                    };
+                    ok && card_matches_filter(c, &self.card_filter)
+                })
                 .collect();
 
             theme::card_frame(true).show(ui, |ui| {
@@ -2104,6 +2474,11 @@ impl LlmQuotaApp {
                                     ui.spacing_mut().item_spacing.y = 1.0;
                                     let known = card.extra.get("data_method").is_some_and(|v| v.is_string());
                                     ui.add(egui::Label::new(egui::RichText::new(method.as_str()).size(11.0).color(if known { theme::ZINC_300() } else { theme::ZINC_500() })).truncate());
+                                    if let Some(det) = detected_map.get(card.id.as_str()) {
+                                        let txt = format!("detected · {}", det.reason);
+                                        ui.add(egui::Label::new(egui::RichText::new(txt.as_str()).size(10.5).color(theme::EMERALD_300())).truncate())
+                                            .on_hover_text(txt.as_str());
+                                    }
                                     if let Some(p) = &problem {
                                         let col = if p == "hidden" { theme::ZINC_500() } else { theme::AMBER_300() };
                                         ui.add(egui::Label::new(egui::RichText::new(p.as_str()).size(10.5).color(col)).truncate())
@@ -2222,6 +2597,15 @@ impl LlmQuotaApp {
             });
         }
 
+        if open_picker {
+            self.picker_onboarding = false;
+            self.picker_open = true;
+            self.picker_error = None;
+            self.picker_filter.clear();
+            self.seed_picker_selection(false);
+            self.discovering = true;
+            let _ = self.handle.tx.send(Command::Discover);
+        }
         if let Some((card_id, body)) = toggle_req {
             self.send_command(Command::SetCardShown { card_id, body });
         }

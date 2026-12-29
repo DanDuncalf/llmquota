@@ -197,7 +197,18 @@ impl App {
     async fn api(&self, route: routes::Route, params: &[String], url: &str, headers: &HeaderMap, body: &serde_json::Value, remote: Option<llmquota_core::access::Role>) -> Option<Resp> {
         use routes::Route;
         // A remote admin was checked in handle_from; locally, the write token.
-        if remote.is_none() && matches!(route, Route::SettingsPut | Route::CardPut | Route::CardDelete | Route::CardRefresh | Route::AccessPut | Route::AccessReset) {
+        if remote.is_none()
+            && matches!(
+                route,
+                Route::SettingsPut
+                    | Route::CardPut
+                    | Route::CardDelete
+                    | Route::CardRefresh
+                    | Route::CardsSelect
+                    | Route::AccessPut
+                    | Route::AccessReset
+            )
+        {
             if let Some(denied) = self.write_guards(headers) {
                 return Some(denied);
             }
@@ -218,6 +229,8 @@ impl App {
             Route::AccessGet => self.access_get(headers, remote, api::query_values(url, "claim").iter().any(|v| v == "1")),
             Route::AccessPut => self.access_put(headers, body),
             Route::AccessReset => self.access_reset(headers, body),
+            Route::Discover => self.discover_get(headers),
+            Route::CardsSelect => self.cards_select(headers, body),
         })
     }
 }
@@ -532,8 +545,9 @@ mod lan_tests {
         assert_eq!(body(app.handle_from(remote(), "PUT", "/api/cards/anthropic", &h(&admin), b"{}").await).await.0, 400);
         assert!(body(app.handle_from(remote(), "PUT", "/api/cards/brand-new", &h(&admin), b"{}").await).await.2.contains("owner_only"));
         assert!(body(app.handle_from(remote(), "DELETE", "/api/cards/anthropic", &h(&admin), b"").await).await.2.contains("owner_only"));
-        for (m, p) in [("GET", "/api/session"), ("PUT", "/api/access"), ("POST", "/api/access/reset")] {
+        for (m, p) in [("GET", "/api/session"), ("PUT", "/api/access"), ("POST", "/api/access/reset"), ("GET", "/api/discover"), ("POST", "/api/cards/select")] {
             assert!(body(app.handle_from(remote(), m, p, &h(&admin), br#"{"key":"read"}"#).await).await.2.contains("owner_only"), "{m} {p}");
+            assert!(body(app.handle_from(remote(), m, p, &h(&read), br#"{"key":"read"}"#).await).await.2.contains("owner_only"), "{m} {p} (read)");
         }
         let (_, _, text) = body(app.handle_from(remote(), "GET", "/api/access", &h(&admin), b"").await).await;
         assert_eq!(text, r#"{"ok":true,"local":false,"role":"admin"}"#);
@@ -691,6 +705,52 @@ mod lan_tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    #[tokio::test]
+    async fn discover_and_cards_select_endpoints() {
+        let (app, _lan, dir) = lan_app("discover-select");
+        let token = app.token.clone();
+        let plain = headers("127.0.0.1:8787", None, None);
+        let authed = headers("127.0.0.1:8787", Some(&token), None);
+
+        // Local GET /api/discover works.
+        let (status, _, text) = body(app.handle_from(Who::Local, "GET", "/api/discover", &plain, b"").await).await;
+        assert_eq!(status, 200, "{text}");
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["ok"], true);
+        assert!(v["detected"].is_array());
+        assert!(v["needs_onboarding"].is_boolean());
+
+        // POST /api/cards/select requires the write token locally.
+        let (status, _, _) = body(app.handle_from(Who::Local, "POST", "/api/cards/select", &plain, br#"{"dismiss_only":true}"#).await).await;
+        assert_eq!(status, 401);
+
+        // Validation error when shown is missing or not an array of strings.
+        let (status, _, _) = body(app.handle_from(Who::Local, "POST", "/api/cards/select", &authed, br#"{"shown":"openai"}"#).await).await;
+        assert_eq!(status, 400);
+
+        // Applying a selection writes canonical overrides and sets onboarding-done.
+        let (status, _, text) = body(app.handle_from(Who::Local, "POST", "/api/cards/select", &authed, br#"{"shown":["openai","deepseek"]}"#).await).await;
+        assert_eq!(status, 200, "{text}");
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["ok"], true);
+        assert!(dir.join("onboarding-done").exists());
+        let reg = app.registry();
+        assert!(reg.find("openai").unwrap().shown);
+        assert!(reg.find("deepseek").unwrap().shown);
+        assert!(!reg.find("anthropic").unwrap().shown);
+
+        // Subsequent discover sees needs_onboarding == false.
+        let (_, _, text) = body(app.handle_from(Who::Local, "GET", "/api/discover", &plain, b"").await).await;
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["needs_onboarding"], false);
+
+        // dismiss_only succeeds and keeps onboarding-done.
+        let (status, _, text) = body(app.handle_from(Who::Local, "POST", "/api/cards/select", &authed, br#"{"dismiss_only":true}"#).await).await;
+        assert_eq!(status, 200, "{text}");
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Provider secrets never leave: a sentinel in the environment shows up
     /// in no answer, local or remote.
     #[tokio::test]
@@ -700,7 +760,7 @@ mod lan_tests {
         std::env::set_var("ANTHROPIC_API_KEY", SENTINEL);
         let (app, _lan, dir) = lan_app("remote-secret");
         let (_, admin) = keys(&app);
-        for path in ["/api/session", "/api/quota-state", "/api/quota-state?format=text", "/api/settings", "/api/summary", "/api/health", "/api/cards", "/api/access", "/"] {
+        for path in ["/api/session", "/api/quota-state", "/api/quota-state?format=text", "/api/settings", "/api/summary", "/api/health", "/api/cards", "/api/discover", "/api/access", "/"] {
             for (who, h) in [(Who::Local, headers("127.0.0.1:8787", None, None)), (remote(), headers("192.168.1.5:8787", None, Some(&admin)))] {
                 let (_, hdrs, text) = body(app.handle_from(who, "GET", path, &h, b"").await).await;
                 assert!(!hdrs.contains(SENTINEL) && !text.contains(SENTINEL), "{path} leaked a provider key");

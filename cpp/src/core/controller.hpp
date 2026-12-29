@@ -84,6 +84,15 @@ public:
     const std::optional<std::string>& remote_problem() const { return remote_problem_; }
     // This machine's remote access settings, asked for once while it is on screen.
     const Json* access();
+    // Local provider discovery (owner-only).
+    const DiscoverResponse* discover();
+    bool discovering() const { return discovering_; }
+    bool picker_busy() const { return picker_busy_; }
+    const std::optional<std::string>& picker_error() const { return picker_error_; }
+    bool onboarding_prompt = false;
+    void rediscover();
+    void select_cards(std::vector<std::string> shown, bool dismiss_only);
+    void clear_picker_error() { picker_error_.reset(); }
     void set_lan(bool on) { link_.commands->push(cmd::SetLan{on}); }
     void set_tls(bool on) { link_.commands->push(cmd::SetTls{on}); }
     void reset_key(std::string role) { link_.commands->push(cmd::ResetKey{std::move(role)}); }
@@ -126,6 +135,11 @@ private:
     std::optional<std::string> remote_problem_;
     std::optional<Json> access_;
     bool access_asked_ = false;
+    std::optional<DiscoverResponse> discover_;
+    bool discover_asked_ = false;
+    bool discovering_ = false;
+    bool picker_busy_ = false;
+    std::optional<std::string> picker_error_;
     std::optional<std::pair<std::uint16_t, std::uint16_t>> port_prompt_;
 };
 

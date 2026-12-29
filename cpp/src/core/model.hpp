@@ -241,9 +241,23 @@ struct DashboardResponse {
     const CardSpec* card(std::string_view id) const;
 };
 
+struct DetectedProvider {
+    std::string id;
+    std::string confidence;
+    std::string reason;
+    bool has_scraper = false;
+    bool shown = false;
+};
+
+struct DiscoverResponse {
+    bool needs_onboarding = false;
+    std::vector<DetectedProvider> detected;
+};
+
 // Parse GET /api/quota-state?format=json. Missing fields take their
 // defaults; a body that is not a JSON object yields nullopt.
 std::optional<DashboardResponse> parse_dashboard(std::string_view body);
+std::optional<DiscoverResponse> parse_discover(std::string_view body);
 CardSpec parse_card(const Json& j);
 
 enum class StatusKind { Unavailable, Cooldown, Metered, Info, Critical, High, Moderate, Low, None };

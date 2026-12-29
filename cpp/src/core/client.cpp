@@ -318,6 +318,36 @@ void run_worker(const WorkerConfig& config_, const WorkerLink& link_) {
                             const HttpResult r = http.get("/api/access", kPollTimeout);
                             Json j = Json::parse(r.body, nullptr, false);
                             if (r.status == 200 && j.is_object()) alive = emit(ev::Access{std::move(j)});
+                        } else if constexpr (std::is_same_v<T, cmd::Discover>) {
+                            if (http.key()) {
+                                alive = emit(ev::Discover{std::nullopt, "discovery is local-only"});
+                            } else {
+                                const HttpResult r = http.get("/api/discover", kPollTimeout);
+                                if (r.status == 200) {
+                                    if (auto parsed = parse_discover(r.body))
+                                        alive = emit(ev::Discover{std::move(*parsed), std::nullopt});
+                                    else
+                                        alive = emit(ev::Discover{std::nullopt, "invalid discovery response"});
+                                } else {
+                                    alive = emit(ev::Discover{std::nullopt, std::format("discovery failed (HTTP {})", r.status)});
+                                }
+                            }
+                        } else if constexpr (std::is_same_v<T, cmd::SelectCards>) {
+                            if (http.key()) {
+                                alive = emit(ev::CardsSelected{false, "card selection is local-only"});
+                            } else {
+                                Json body = v.dismiss_only ? Json{{"dismiss_only", true}} : Json{{"shown", v.shown}};
+                                const auto r = session.call("POST", "/api/cards/select", body.dump());
+                                if (!r) {
+                                    alive = emit(ev::CardsSelected{false, std::string("card selection: ") + kNoToken});
+                                } else if (r->status >= 200 && r->status < 300) {
+                                    if (!v.dismiss_only) next_poll = Clock::now();
+                                    alive = emit(ev::CardsSelected{
+                                        true, v.dismiss_only ? std::string{} : std::format("Updated cards ({} shown)", v.shown.size())});
+                                } else {
+                                    alive = emit(ev::CardsSelected{false, format_write_result("card selection", "", r->status, r->retry_after)});
+                                }
+                            }
                         } else if constexpr (std::is_same_v<T, cmd::SetLan> || std::is_same_v<T, cmd::SetTls> ||
                                              std::is_same_v<T, cmd::ResetKey>) {
                             std::optional<HttpResult> r;

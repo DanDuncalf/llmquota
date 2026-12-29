@@ -315,6 +315,40 @@ export function isShutdownNotice(h: unknown): boolean {
   return typeof h === 'object' && h !== null && (h as { shutting_down?: unknown }).shutting_down === true;
 }
 
+export interface DetectedProvider {
+  id: string;
+  confidence: 'high' | 'medium';
+  reason: string;
+  has_scraper: boolean;
+  shown: boolean;
+}
+
+export interface DiscoverResponse {
+  ok: true;
+  needs_onboarding: boolean;
+  detected: DetectedProvider[];
+}
+
+export async function fetchDiscover(): Promise<DiscoverResponse> {
+  const r = await apiFetch('/api/discover', { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as DiscoverResponse;
+}
+
+export async function selectCards(
+  shown: string[] | null,
+  dismissOnly = false,
+): Promise<{ ok: true; shown?: string[]; changed: number }> {
+  const body = dismissOnly ? { dismiss_only: true } : { shown: shown ?? [] };
+  const r = await apiFetch('/api/cards/select', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw await failure(r);
+  return (await r.json()) as { ok: true; shown?: string[]; changed: number };
+}
+
 export async function fetchHealth(): Promise<HealthStatus> {
   const r = await apiFetch('/api/health');
   if (!r.ok) throw await failure(r);

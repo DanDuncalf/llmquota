@@ -53,7 +53,7 @@ impl Ctx {
 }
 
 /// Node's `os.homedir()`: HOME on Unix, USERPROFILE on Windows.
-fn home_from(env: &HashMap<String, String>) -> PathBuf {
+pub fn home_from(env: &HashMap<String, String>) -> PathBuf {
     let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
     env.get(key).filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }

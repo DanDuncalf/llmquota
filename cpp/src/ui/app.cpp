@@ -67,6 +67,7 @@ void App::draw() {
     }
     ImGui::EndGroup();
     dialogs();
+    provider_picker();
     vspace(12);
     float bottom = ImGui::GetCursorScreenPos().y + notice_bar_h_;
     // An open pane (Settings) may reach below the list: the window grows for it.
@@ -735,6 +736,197 @@ void App::card_grid(float content_w) {
     if (drop) c_.move_card(drop->first, drop->second);
 }
 
+void App::seed_picker_selection(bool onboarding) {
+    picker_selected_.clear();
+    const DiscoverResponse* disc = c_.discover();
+    if (onboarding && disc) {
+        for (const auto& d : disc->detected)
+            if (d.confidence == "high" && d.has_scraper) picker_selected_.insert(d.id);
+        if (!picker_selected_.empty()) return;
+    }
+    if (const DashboardResponse* snap = c_.snapshot())
+        for (const auto& c : snap->cards)
+            if (c.shown) picker_selected_.insert(c.id);
+}
+
+void App::provider_picker() {
+    const bool on_local = !c_.prefs().active() && c_.has_local();
+    const DiscoverResponse* disc = on_local ? c_.discover() : nullptr;
+    if (c_.onboarding_prompt) {
+        c_.onboarding_prompt = false;
+        if (!picker_open_ && on_local) {
+            picker_onboarding_ = true;
+            picker_open_ = true;
+            picker_opened_modal_ = false;
+            picker_filter_.clear();
+            c_.clear_picker_error();
+            seed_picker_selection(true);
+        }
+    }
+    if (picker_waiting_close_ && !c_.picker_busy()) {
+        picker_waiting_close_ = false;
+        if (!c_.picker_error()) {
+            picker_open_ = false;
+            picker_opened_modal_ = false;
+        }
+    }
+    if (!picker_open_) return;
+    const DashboardResponse* d = c_.snapshot();
+    if (!d) return;
+
+    if (!picker_opened_modal_) {
+        ImGui::OpenPopup("Pick your providers");
+        picker_opened_modal_ = true;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(520.0f, 480.0f), ImGuiCond_Appearing);
+    bool open = true;
+    if (!ImGui::BeginPopupModal("Pick your providers", &open, ImGuiWindowFlags_NoResize)) {
+        if (!open) {
+            picker_open_ = false;
+            picker_opened_modal_ = false;
+        }
+        return;
+    }
+
+    std::unordered_map<std::string_view, const DetectedProvider*> det_map;
+    if (disc)
+        for (const auto& dp : disc->detected) det_map[dp.id] = &dp;
+    auto lower = [](std::string_view s) {
+        std::string out(s);
+        std::ranges::transform(out, out.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        return out;
+    };
+    const std::string q = lower(picker_filter_);
+    auto matches = [&](const CardSpec& c) {
+        if (q.empty()) return true;
+        if (lower(c.id).find(q) != std::string::npos || lower(c.label).find(q) != std::string::npos) return true;
+        if (c.company && lower(*c.company).find(q) != std::string::npos) return true;
+        if (auto it = det_map.find(c.id); it != det_map.end() && lower(it->second->reason).find(q) != std::string::npos) return true;
+        return false;
+    };
+    auto data_method_of = [](const CardSpec& c) -> std::optional<std::string> {
+        if (c.raw.is_object() && c.raw.contains("data_method") && c.raw["data_method"].is_string())
+            return c.raw["data_method"].get<std::string>();
+        return std::nullopt;
+    };
+    auto has_scraper = [&](const CardSpec& c) { return data_method_of(c).has_value(); };
+
+    std::vector<const CardSpec*> det_cards, sup_cards, tpl_cards;
+    for (const auto& c : d->cards) {
+        if (!matches(c)) continue;
+        if (det_map.contains(c.id)) det_cards.push_back(&c);
+        else if (has_scraper(c)) sup_cards.push_back(&c);
+        else tpl_cards.push_back(&c);
+    }
+    std::ranges::sort(det_cards, [&](const CardSpec* a, const CardSpec* b) {
+        const bool ha = det_map[a->id]->confidence == "high";
+        const bool hb = det_map[b->id]->confidence == "high";
+        if (ha != hb) return ha > hb;
+        return a->label < b->label;
+    });
+    std::ranges::sort(sup_cards, [](const CardSpec* a, const CardSpec* b) { return a->label < b->label; });
+    std::ranges::sort(tpl_cards, [](const CardSpec* a, const CardSpec* b) { return a->label < b->label; });
+
+    {
+        FontScope f(Face::Regular, 11.0f);
+        text_wrapped("Checked locally for sign-ins, keys, logs, and local servers. No secret values leave this machine.", 11.0f, col::zinc400);
+        vspace(6);
+        ImGui::SetNextItemWidth(220);
+        ImGui::InputTextWithHint("##picker_filter", "Filter providers\xE2\x80\xA6", &picker_filter_);
+        ImGui::SameLine(0, 8);
+        ImGui::BeginDisabled(c_.discovering() || c_.picker_busy());
+        if (ImGui::Button(c_.discovering() ? "Scanning\xE2\x80\xA6" : "Re-scan")) c_.rediscover();
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, 6);
+        ImGui::BeginDisabled(c_.picker_busy() || !disc || disc->detected.empty());
+        if (ImGui::Button("Select detected"))
+            for (const auto& dp : disc->detected)
+                if (dp.confidence == "high" && dp.has_scraper) picker_selected_.insert(dp.id);
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, 6);
+        ImGui::BeginDisabled(c_.picker_busy() || picker_selected_.empty());
+        if (ImGui::Button("Clear all")) picker_selected_.clear();
+        ImGui::EndDisabled();
+    }
+    if (auto err = c_.picker_error()) {
+        vspace(4);
+        text_wrapped(*err, 11.0f, col::red300);
+    }
+    vspace(6);
+    ImGui::Separator();
+
+    auto render_row = [&](const CardSpec& c) {
+        ImGui::PushID(c.id.c_str());
+        bool checked = picker_selected_.contains(c.id);
+        if (ImGui::Checkbox("##sel", &checked)) {
+            if (checked) picker_selected_.insert(c.id);
+            else picker_selected_.erase(c.id);
+        }
+        ImGui::SameLine(0, 8);
+        provider_chip("chip", c.label.empty() ? c.id : c.label, c.palette.empty() ? "zinc" : c.palette, std::nullopt, std::nullopt, true);
+        ImGui::SameLine(0, 8);
+        if (auto it = det_map.find(c.id); it != det_map.end())
+            text("detected \xC2\xB7 " + it->second->reason, 10.5f, col::emerald300);
+        else
+            text(data_method_of(c).value_or("No quota API yet"), 10.5f, col::zinc500);
+        ImGui::PopID();
+    };
+
+    ImGui::BeginChild("##picker_scroll", ImVec2(0, -40), ImGuiChildFlags_None);
+    text(std::format("DETECTED ON THIS MACHINE ({})", det_cards.size()), 10.0f, col::emerald300);
+    vspace(4);
+    if (det_cards.empty())
+        text("No matching providers detected locally.", 11.0f, col::zinc500);
+    else
+        for (const CardSpec* c : det_cards) render_row(*c);
+
+    if (!sup_cards.empty()) {
+        vspace(10);
+        text(std::format("SUPPORTED \xE2\x80\x94 READY TO CONNECT ({})", sup_cards.size()), 10.0f, col::zinc400);
+        vspace(4);
+        for (const CardSpec* c : sup_cards) render_row(*c);
+    }
+
+    if (!tpl_cards.empty()) {
+        vspace(10);
+        const std::string tlbl = std::format("{} {} template cards (no quota API yet)", picker_show_templates_ ? "Hide" : "Show", tpl_cards.size());
+        if (ImGui::SmallButton(tlbl.c_str())) picker_show_templates_ = !picker_show_templates_;
+        if (picker_show_templates_) {
+            vspace(4);
+            for (const CardSpec* c : tpl_cards) render_row(*c);
+        }
+    }
+    ImGui::EndChild();
+
+    ImGui::Separator();
+    vspace(6);
+    text(std::format("{} selected", picker_selected_.size()), 11.0f, col::zinc400);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x - 170.0f);
+    ImGui::BeginDisabled(c_.picker_busy());
+    if (ImGui::Button(picker_onboarding_ ? "Skip" : "Cancel")) {
+        if (picker_onboarding_) {
+            c_.select_cards({}, true);
+            picker_waiting_close_ = true;
+        } else {
+            picker_open_ = false;
+            picker_opened_modal_ = false;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::SameLine(0, 8);
+    if (ImGui::Button(c_.picker_busy() ? "Applying\xE2\x80\xA6" : "Apply selection")) {
+        std::vector<std::string> shown(picker_selected_.begin(), picker_selected_.end());
+        c_.select_cards(std::move(shown), false);
+        picker_waiting_close_ = true;
+    }
+    ImGui::EndDisabled();
+
+    if (!picker_open_) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void App::cards_view(float content_w) {
     vspace(20);
     const DashboardResponse* d = c_.snapshot();
@@ -743,6 +935,11 @@ void App::cards_view(float content_w) {
         text("Waiting for quota state before listing cards...", 12.0f, col::zinc400);
         return;
     }
+    const bool on_local = !c_.prefs().active() && c_.has_local();
+    const DiscoverResponse* disc = on_local ? c_.discover() : nullptr;
+    std::unordered_map<std::string_view, const DetectedProvider*> det_map;
+    if (disc)
+        for (const auto& dp : disc->detected) det_map[dp.id] = &dp;
     std::unordered_map<std::string_view, std::vector<const Bucket*>> by_provider;
     for (const Bucket& b : d->state.buckets) by_provider[b.provider].push_back(&b);
     const auto with_data = std::ranges::count_if(d->cards, [&](const CardSpec& c) { return by_provider.contains(c.id); });
@@ -750,7 +947,8 @@ void App::cards_view(float content_w) {
     const std::size_t waiting = d->cards.size() - static_cast<std::size_t>(with_data);
     const std::string summary = std::format("{} \xC2\xB7 {} shown \xC2\xB7 {} with data \xC2\xB7 {} waiting",
                                             plural_word(d->cards.size(), "card"), shown, with_data, waiting);
-    split_row(ImVec2(std::max(text_size("Cards", 18.0f, Face::Bold).x, text_size(summary, 11.0f).x), 40.0f), ImVec2(240, 26),
+    split_row(ImVec2(std::max(text_size("Cards", 18.0f, Face::Bold).x, text_size(summary, 11.0f).x), 40.0f),
+              ImVec2(on_local ? 360.0f : 240.0f, 26),
               VAlign::Center,
               [&] {
                   text("Cards", 18.0f, col::zinc100, Face::Bold);
@@ -762,15 +960,52 @@ void App::cards_view(float content_w) {
                   ImGui::PushStyleColor(ImGuiCol_FrameBg, col::surface800.vec4());
                   ImGui::InputTextWithHint("##filter", "filter by id, label, company or alias\xE2\x80\xA6", &c_.card_filter);
                   ImGui::PopStyleColor();
+                  if (on_local) {
+                      ImGui::SameLine(0, 8);
+                      if (text_button("detect_providers", "Detect providers", false, true, 6, ImVec2(8, 4),
+                                      "Scan this machine for installed tools, keys, and local servers")) {
+                          picker_onboarding_ = false;
+                          picker_open_ = true;
+                          picker_opened_modal_ = false;
+                          picker_filter_.clear();
+                          c_.clear_picker_error();
+                          seed_picker_selection(false);
+                          c_.rediscover();
+                      }
+                  }
               });
-    vspace(12);
+    vspace(8);
+    {
+        auto pill_btn = [&](CardsPill p, const std::string& lbl) {
+            if (text_button(lbl.c_str(), lbl, card_pill_ == p, true, 12, ImVec2(9, 3), "")) card_pill_ = p;
+        };
+        pill_btn(CardsPill::All, "All");
+        ImGui::SameLine(0, 6);
+        pill_btn(CardsPill::Shown, "Shown");
+        if (!det_map.empty()) {
+            ImGui::SameLine(0, 6);
+            pill_btn(CardsPill::Detected, std::format("Detected ({})", det_map.size()));
+        }
+        ImGui::SameLine(0, 6);
+        pill_btn(CardsPill::HasScraper, "Has scraper");
+        ImGui::SameLine(0, 6);
+        pill_btn(CardsPill::NoScraper, "No scraper");
+    }
+    vspace(10);
 
     std::optional<std::pair<std::string, Json>> toggle;
     {
         Panel p = panel(content_w);
         std::vector<const CardSpec*> visible;
-        for (const CardSpec& c : d->cards)
-            if (card_matches_filter(c, c_.card_filter)) visible.push_back(&c);
+        for (const CardSpec& c : d->cards) {
+            const bool has_sc = c.raw.is_object() && c.raw.contains("data_method") && c.raw["data_method"].is_string();
+            const bool pill_ok = card_pill_ == CardsPill::All ||
+                                 (card_pill_ == CardsPill::Shown && c.shown) ||
+                                 (card_pill_ == CardsPill::Detected && det_map.contains(c.id)) ||
+                                 (card_pill_ == CardsPill::HasScraper && has_sc) ||
+                                 (card_pill_ == CardsPill::NoScraper && !has_sc);
+            if (pill_ok && card_matches_filter(c, c_.card_filter)) visible.push_back(&c);
+        }
         if (d->cards.empty()) {
             text("No cards loaded. Check the card directories, or create one.", 11.0f, col::zinc500);
         } else if (visible.empty()) {
@@ -815,6 +1050,11 @@ void App::cards_view(float content_w) {
                     const CardData data = card_data_cell(*card, bs);
                     RightEdge edge(ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x);
                     text_truncated(data.method, 11.0f, data.known ? col::zinc300 : col::zinc500);
+                    if (auto it = det_map.find(card->id); it != det_map.end()) {
+                        const std::string dtxt = "detected \xC2\xB7 " + it->second->reason;
+                        text_truncated(dtxt, 10.5f, col::emerald300);
+                        tooltip(dtxt);
+                    }
                     if (data.problem) {
                         text_truncated(*data.problem, 10.5f, *data.problem == "hidden" ? col::zinc500 : col::amber300);
                         tooltip(*data.problem);

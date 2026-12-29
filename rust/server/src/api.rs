@@ -115,6 +115,42 @@ impl App {
         });
         express::json(h, 200, json::stringify(&body))
     }
+
+    /// `GET /api/discover`: read-only local provider detection (owner-only).
+    /// Returns only presence/reason strings — never key values, emails, or paths.
+    pub(crate) fn discover_get(&self, h: &HeaderMap) -> Resp {
+        let mut env = llmquota_core::env::load(&self.cfg.root);
+        let data_env = self.cfg.data.join(".env");
+        if data_env != self.cfg.root.join(".env") {
+            if let Ok(text) = std::fs::read_to_string(&data_env) {
+                llmquota_core::env::merge(&mut env, &text);
+            }
+        }
+        let home = llmquota_scrapers::ctx::home_from(&env);
+        let st = self.read_state();
+        let reg = self.registry();
+        let report = llmquota_scrapers::discover::discover(&env, &home, &self.cfg.data, st.as_ref(), true);
+        let detected: Vec<Value> = report
+            .detected
+            .into_iter()
+            .filter_map(|d| {
+                let card = reg.find(&d.id)?;
+                Some(json!({
+                    "id": d.id,
+                    "confidence": d.confidence,
+                    "reason": d.reason,
+                    "has_scraper": llmquota_scrapers::providers::data_method(&d.id).is_some(),
+                    "shown": card.shown,
+                }))
+            })
+            .collect();
+        let body = json!({
+            "ok": true,
+            "needs_onboarding": report.needs_onboarding,
+            "detected": detected,
+        });
+        express::json(h, 200, json::stringify(&body))
+    }
 }
 
 /// The cards, each with `data_method`: how its scraper gets the numbers

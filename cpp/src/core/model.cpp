@@ -334,6 +334,23 @@ std::optional<DashboardResponse> parse_dashboard(std::string_view body) {
     return d;
 }
 
+std::optional<DiscoverResponse> parse_discover(std::string_view body) {
+    Json j = Json::parse(body, nullptr, false);
+    if (!j.is_object()) return std::nullopt;
+    DiscoverResponse r;
+    r.needs_onboarding = boolean(j, "needs_onboarding", false);
+    r.detected = list<DetectedProvider>(j, "detected", [](const Json& x) {
+        return DetectedProvider{
+            str(x, "id"),
+            str(x, "confidence"),
+            str(x, "reason"),
+            boolean(x, "has_scraper", false),
+            boolean(x, "shown", false),
+        };
+    });
+    return r;
+}
+
 const CardWindow* CardSpec::window(std::string_view model_id) const {
     auto it = std::ranges::find(windows, model_id, &CardWindow::id);
     return it == windows.end() ? nullptr : &*it;

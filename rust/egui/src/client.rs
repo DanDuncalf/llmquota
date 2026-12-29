@@ -1,4 +1,4 @@
-use crate::model::DashboardResponse;
+use crate::model::{DashboardResponse, DiscoverResponse};
 use crate::service::{now_ms, should_spawn};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -103,6 +103,13 @@ pub enum Command {
     ResetKey(String),
     /// The port dialog's OK: keep this port, or move the daemon to it.
     SetPort(u16),
+    /// Read-only local provider discovery (`GET /api/discover`).
+    Discover,
+    /// Batch-update shown cards and mark onboarding complete (`POST /api/cards/select`).
+    SelectCards {
+        shown: Vec<String>,
+        dismiss_only: bool,
+    },
 }
 
 /// Which llmquota server the worker talks to. Only the local one may be
@@ -154,6 +161,10 @@ pub enum WorkerEvent {
     /// The daemon rolled off `wanted` (another program holds it) onto `port`,
     /// and this client is the one to show the port dialog.
     PortPrompt { wanted: u16, port: u16 },
+    /// Result of `GET /api/discover` on the local server.
+    Discover(Result<DiscoverResponse, String>),
+    /// Result of `POST /api/cards/select` on the local server.
+    CardsSelected(Result<String, String>),
 }
 
 pub struct WorkerHandle {
@@ -459,6 +470,51 @@ fn run_loop(
                                 if ev_tx.send(WorkerEvent::Access(v)).is_err() {
                                     return;
                                 }
+                            }
+                        }
+                        Command::Discover => {
+                            let res = if key.is_some() {
+                                Err("discovery is local-only".into())
+                            } else {
+                                let (code, body) = get_text(&agent, &format!("{base_url}/api/discover"));
+                                if code == 200 {
+                                    serde_json::from_str::<DiscoverResponse>(&body)
+                                        .map_err(|e| format!("invalid discovery response: {e}"))
+                                } else {
+                                    Err(format!("discovery failed (HTTP {code})"))
+                                }
+                            };
+                            if ev_tx.send(WorkerEvent::Discover(res)).is_err() {
+                                return;
+                            }
+                        }
+                        Command::SelectCards { shown, dismiss_only } => {
+                            let res = if key.is_some() {
+                                Err("card selection is local-only".into())
+                            } else {
+                                let payload = if dismiss_only {
+                                    serde_json::json!({ "dismiss_only": true })
+                                } else {
+                                    serde_json::json!({ "shown": shown })
+                                };
+                                let body_str = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
+                                match call_with_token_retry(&refresh_agent, &base_url, &mut token, "POST", "/api/cards/select", &body_str) {
+                                    Ok((200..=299, _)) => {
+                                        if !dismiss_only {
+                                            next_poll = Instant::now();
+                                        }
+                                        Ok(if dismiss_only {
+                                            String::new()
+                                        } else {
+                                            format!("Updated cards ({} shown)", shown.len())
+                                        })
+                                    }
+                                    Ok((code, retry)) => Err(format_write_result("card selection", "", code, retry.as_deref())),
+                                    Err(msg) => Err(format!("card selection: {msg}")),
+                                }
+                            };
+                            if ev_tx.send(WorkerEvent::CardsSelected(res)).is_err() {
+                                return;
                             }
                         }
                         Command::SetLan(_) | Command::SetTls(_) | Command::ResetKey(_) => {

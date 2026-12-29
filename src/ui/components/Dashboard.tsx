@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { ReactNode } from 'react';
 import {
   deleteCard,
+  fetchDiscover,
   fetchHealth,
   fetchAccess,
   setPort,
@@ -31,7 +32,7 @@ import {
   serverVersionMismatch,
   subscribeServerVersion,
 } from '../lib/api.js';
-import type { AccessView, PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
+import type { AccessView, DetectedProvider, DiscoverResponse, PulseSettingsPatch, QuotaStateResponse } from '../lib/api.js';
 import {
   ADMIN_WARNING,
   KEY_PROBLEMS,
@@ -65,6 +66,7 @@ import {
 import type { CardAliasInfo } from './CardOptions.js';
 import type { CompactRowData } from './CompactList.js';
 import { CardList } from './CardList.js';
+import { ProviderPicker } from './ProviderPicker.js';
 import { APP_TITLE, APP_VENDOR, APP_VERSION_LABEL } from '../../version.js';
 import type {
   AlertSettings,
@@ -265,6 +267,33 @@ export function Dashboard() {
   const canManage = role === 'owner';
   const canWriteRef = useRef(canWrite);
   canWriteRef.current = canWrite;
+  // Provider discovery (local owner only) and first-run picker modal.
+  const [discover, setDiscover] = useState<DiscoverResponse | null>(null);
+  const [pickerMode, setPickerMode] = useState<'onboarding' | 'manual' | null>(null);
+  const [discovering, setDiscovering] = useState(false);
+  const discoveredOnceRef = useRef(false);
+  const detectedMap = useMemo<Map<string, DetectedProvider>>(
+    () => new Map((discover?.detected ?? []).map((d) => [d.id, d])),
+    [discover],
+  );
+  const runDiscover = useCallback(async (openIfNeeded: boolean) => {
+    setDiscovering(true);
+    try {
+      const res = await fetchDiscover();
+      setDiscover(res);
+      if (openIfNeeded && res.needs_onboarding) setPickerMode('onboarding');
+    } catch {
+      /* discovery is best-effort */
+    } finally {
+      setDiscovering(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (!access?.local || discoveredOnceRef.current) return;
+    discoveredOnceRef.current = true;
+    void runDiscover(true);
+  }, [access, runDiscover]);
+
   // Remote access opens as a dialog from Settings; the tray's Remote Access…
   // opens this page at #remote-access.
   const [remoteOpen, setRemoteOpen] = useState(false);
@@ -879,6 +908,23 @@ export function Dashboard() {
         </Dialog>
       )}
 
+      {pickerMode && (
+        <ProviderPicker
+          cards={cards}
+          detected={discover?.detected ?? []}
+          mode={pickerMode}
+          scanning={discovering}
+          onRescan={() => void runDiscover(false)}
+          onClose={() => setPickerMode(null)}
+          onApplied={async (msg) => {
+            setPickerMode(null);
+            setNotice(msg);
+            await handleFullRefresh();
+            void runDiscover(false);
+          }}
+        />
+      )}
+
       {view === 'cards' ? (
         <CardList
           cards={cards}
@@ -886,6 +932,15 @@ export function Dashboard() {
           bucketsByProvider={bucketsByProvider}
           editRequest={editRequest}
           onChanged={handleFullRefresh}
+          detected={access?.local ? detectedMap : undefined}
+          onOpenPicker={
+            access?.local
+              ? () => {
+                  setPickerMode('manual');
+                  void runDiscover(false);
+                }
+              : undefined
+          }
           canWrite={canWrite}
           canManage={canManage}
         />
