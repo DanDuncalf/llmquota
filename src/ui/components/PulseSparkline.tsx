@@ -13,7 +13,7 @@
 // black box) so the header's provider name keeps the space.
 // =============================================================================
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { catalogLabelFor } from '../../types/quota.js';
 import type {
@@ -29,6 +29,7 @@ import {
   pulseFrame,
 } from '../../lib/pulse.js';
 import { fmtTokens } from '../lib/meta.js';
+import { claimRollover, releaseRollover } from '../lib/rollover.js';
 
 /** Axis ticks across the selected range: thirds for 15m, quarters otherwise. */
 function xAxisTicks(
@@ -243,6 +244,7 @@ export function PulseSparkline({
   viewSeconds?: number;
 }) {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const rolloverId = useId();
   const btnRef = useRef<HTMLButtonElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
 
@@ -255,8 +257,9 @@ export function PulseSparkline({
   useEffect(
     () => () => {
       if (closeTimer.current) window.clearTimeout(closeTimer.current);
+      releaseRollover(rolloverId);
     },
-    [],
+    [rolloverId],
   );
 
   // No tokens anywhere in the selected range → draw nothing; the provider
@@ -273,11 +276,15 @@ export function PulseSparkline({
     const width = 286;
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
     const top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 330));
+    claimRollover(rolloverId, () => setPos(null));
     setPos({ left, top });
   };
   const closeSoon = () => {
     if (closeTimer.current) window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => setPos(null), 150);
+    closeTimer.current = window.setTimeout(() => {
+      releaseRollover(rolloverId);
+      setPos(null);
+    }, 150);
   };
 
   const hasScale = view.peak > 0;

@@ -8,7 +8,7 @@
 // show it (it overlaps the list when there is no room at the side).
 // =============================================================================
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { NormalizedQuotaBucket, ProviderModels, UsagePulseProvider } from '../../types/quota.js';
@@ -16,6 +16,7 @@ import { isNextPick } from '../../lib/recommend.js';
 import { formatPulseRefresh } from '../../lib/pulse.js';
 import { unavailableReason } from '../../lib/status.js';
 import { rowSummary } from '../lib/compactRow.js';
+import { claimRollover, releaseRollover } from '../lib/rollover.js';
 import type { RowTone } from '../lib/compactRow.js';
 import type { CardLike } from '../lib/specs.js';
 import { PulseSparkline } from './PulseSparkline.js';
@@ -69,6 +70,7 @@ export function CompactList({
   topRecommendation?: NormalizedQuotaBucket;
 }) {
   const [hover, setHover] = useState<{ key: string; rect: DOMRect } | null>(null);
+  const rolloverId = useId();
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
 
@@ -76,16 +78,26 @@ export function CompactList({
     window.clearTimeout(openTimer.current);
     window.clearTimeout(closeTimer.current);
   };
-  useEffect(() => clearTimers, []);
+  useEffect(() => () => {
+    clearTimers();
+    releaseRollover(rolloverId);
+  }, [rolloverId]);
+
+  const closeNow = useCallback(() => {
+    window.clearTimeout(openTimer.current);
+    window.clearTimeout(closeTimer.current);
+    releaseRollover(rolloverId);
+    setHover(null);
+  }, [rolloverId]);
 
   const openFor = useCallback((key: string, el: HTMLElement, delay = OPEN_MS) => {
     window.clearTimeout(closeTimer.current);
     window.clearTimeout(openTimer.current);
-    openTimer.current = window.setTimeout(
-      () => setHover({ key, rect: el.getBoundingClientRect() }),
-      delay,
-    );
-  }, []);
+    openTimer.current = window.setTimeout(() => {
+      claimRollover(rolloverId, () => setHover(null));
+      setHover({ key, rect: el.getBoundingClientRect() });
+    }, delay);
+  }, [rolloverId]);
 
   const closeSoon = useCallback(() => {
     window.clearTimeout(openTimer.current);
@@ -93,19 +105,20 @@ export function CompactList({
     closeTimer.current = window.setTimeout(() => {
       // A card's ☰ menu lives in its own portal: keep the card while it is open.
       if (document.querySelector('[role="menu"]')) return;
+      releaseRollover(rolloverId);
       setHover(null);
     }, CLOSE_MS);
-  }, []);
+  }, [rolloverId]);
 
   // Close on Escape, and on a click outside both the list and the card (the
   // ☰ menu case above leaves the card up until then).
   useEffect(() => {
     if (!hover) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setHover(null);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeNow();
     const onDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('[data-compact-card], [data-compact-row], [role="menu"]')) return;
-      setHover(null);
+      closeNow();
     };
     window.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
@@ -113,7 +126,7 @@ export function CompactList({
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onDown);
     };
-  }, [hover]);
+  }, [hover, closeNow]);
 
   const active = hover ? rows.find((r) => r.key === hover.key) : undefined;
 
@@ -194,14 +207,14 @@ function Row({
       />
       <span
         className="min-w-0 flex-1 truncate text-[12px] text-zinc-200"
-        title={alias && account ? `${name} (${account})` : name}
+        title={highlighted ? undefined : alias && account ? `${name} (${account})` : name}
       >
         {spec.label}
         {shownAccount && (
           <span className={alias ? 'text-zinc-300' : 'text-zinc-500'}> · {shownAccount}</span>
         )}
         {next && (
-          <span className="ml-1 text-[10px] text-amber-300" title="Next pick">
+          <span className="ml-1 text-[10px] text-amber-300" title={highlighted ? undefined : 'Next pick'}>
             ★
           </span>
         )}
@@ -221,13 +234,13 @@ function Row({
       <span className="flex min-w-[104px] shrink-0 items-baseline justify-end gap-2 font-mono text-[12px] tabular-nums">
         {summary.values.length > 0 ? (
           summary.values.map((v, i) => (
-            <span key={i} title={v.title} className="whitespace-nowrap">
+            <span key={i} title={highlighted ? undefined : v.title} className="whitespace-nowrap">
               {v.tag && <span className="mr-0.5 text-[10px] text-zinc-500">{v.tag}</span>}
               <span className={TONE_CLS[v.tone]}>{v.text}</span>
             </span>
           ))
         ) : (
-          <span className="truncate font-sans text-[11px] text-zinc-500" title={reason}>
+          <span className="truncate font-sans text-[11px] text-zinc-500" title={highlighted ? undefined : reason}>
             {summary.unavailable ? 'unavailable' : '—'}
           </span>
         )}

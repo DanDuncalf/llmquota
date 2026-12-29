@@ -1140,3 +1140,28 @@ test('the server version shows only when it differs from the page', () => {
   assert.equal(serverVersionMismatch('v0.14.3', null), null);
   assert.equal(serverVersionMismatch('v0.14.3', '0.14.4'), 'v0.14.4');
 });
+
+import { claimRollover, releaseRollover } from '../src/ui/lib/rollover.js';
+
+test('rollovers: claiming one closes every other open rollover, never itself', () => {
+  const closed: string[] = [];
+  try {
+    claimRollover('test-a', () => closed.push('a'));
+    claimRollover('test-a', () => closed.push('a'));
+    assert.deepEqual(closed, []);
+
+    claimRollover('test-b', () => closed.push('b'));
+    assert.deepEqual(closed, ['a']);
+
+    claimRollover('test-c', () => closed.push('c'));
+    assert.deepEqual(closed, ['a', 'b']);
+
+    releaseRollover('test-c');
+    claimRollover('test-a', () => closed.push('a2'));
+    assert.deepEqual(closed, ['a', 'b']);
+  } finally {
+    releaseRollover('test-a');
+    releaseRollover('test-b');
+    releaseRollover('test-c');
+  }
+});
