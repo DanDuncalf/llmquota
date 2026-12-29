@@ -29,8 +29,16 @@ const CHART_W: f32 = SVG_W - AXIS_LEFT - 2.0;
 const CHART_BOTTOM: f32 = CHART_TOP + CHART_H;
 
 #[allow(non_snake_case)]
+fn SURFACE_900() -> Color32 {
+    palette::rgb(0x0A, 0x0C, 0x0E)
+}
+#[allow(non_snake_case)]
 fn SURFACE_800() -> Color32 {
     palette::rgb(0x1B, 0x1F, 0x25)
+}
+#[allow(non_snake_case)]
+fn SURFACE_700() -> Color32 {
+    palette::rgb(0x23, 0x27, 0x2E)
 }
 #[allow(non_snake_case)]
 fn SURFACE_600() -> Color32 {
@@ -229,8 +237,14 @@ pub fn draw_sparkline(
 
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(2), SURFACE_800());
+        painter.rect_filled(rect, CornerRadius::same(2), SURFACE_900());
         paint_stacked_bars(painter, rect, view, 0.22);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(2),
+            Stroke::new(1.0_f32, SURFACE_700()),
+            StrokeKind::Inside,
+        );
         if resp.has_focus() {
             painter.rect_stroke(
                 rect,
@@ -492,7 +506,7 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
         Pos2::new(ox + AXIS_LEFT, oy + CHART_TOP),
         Vec2::new(CHART_W, CHART_H),
     );
-    painter.rect_filled(chart_rect, CornerRadius::same(2), SURFACE_800());
+    painter.rect_filled(chart_rect, CornerRadius::same(2), SURFACE_900());
 
     if view.peak > 0.0 {
         for frac in [0.0_f32, 0.25, 0.5, 0.75, 1.0] {
@@ -551,6 +565,13 @@ fn draw_popup_chart(ui: &mut egui::Ui, view: &PulseView, range_seconds: i64) {
     }
 
     paint_stacked_bars(painter, chart_rect, view, 0.18);
+
+    painter.rect_stroke(
+        chart_rect,
+        CornerRadius::same(2),
+        Stroke::new(1.0_f32, SURFACE_700()),
+        StrokeKind::Inside,
+    );
 
     painter.line_segment(
         [

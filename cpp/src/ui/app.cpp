@@ -341,6 +341,7 @@ void App::compact_list(float content_w) {
             ImGui::PushID(g.key.c_str());
             const ImVec2 rp = ImGui::GetCursorScreenPos();
             const ImRect rect(rp, ImVec2(rp.x + content_w, rp.y + kRowH));
+            ImGui::SetNextItemAllowOverlap();
             ImGui::InvisibleButton("##row", rect.GetSize());
             // Geometric row hit box like egui's rect.contains(pointer): a
             // tooltip or overlapping spark button never shrinks or blocks it.
@@ -402,12 +403,14 @@ void App::compact_list(float content_w) {
 
             // Sparkline, then the name in what is left.
             const ImRect spark(ImVec2(values_left - 4 - kSparkW, cy - 10), ImVec2(values_left - 4, cy + 10));
+            bool has_spark = false;
             if (auto pi = pulses.find(key); pi != pulses.end()) {
                 const PulseViewNote vn = pulse_view_and_note(g.provider, d->pulse_settings ? &*d->pulse_settings : nullptr);
                 const auto mi = models.find(key);
+                const PulseView pv = select_pulse_view(*pi->second, vn.view_seconds);
+                has_spark = std::isfinite(pv.totals.total) && pv.totals.total > 0.0;
                 ImGui::SetCursorScreenPos(spark.Min);
-                draw_sparkline(select_pulse_view(*pi->second, vn.view_seconds), vn.note,
-                               mi != models.end() ? mi->second->catalog_labels : no_labels);
+                draw_sparkline(pv, vn.note, mi != models.end() ? mi->second->catalog_labels : no_labels);
             }
             const float name_left = logo.Max.x + 8;
             const ImRect name(ImVec2(name_left, rect.Min.y), ImVec2(std::max(spark.Min.x - 6, name_left), rect.Max.y));
@@ -425,7 +428,7 @@ void App::compact_list(float content_w) {
                 draw_text(dl, ImVec2(nx + 4, cy - text_size("\xE2\x98\x85", 10.0f).y / 2), "\xE2\x98\x85", 10.0f, col::amber300);
             dl->PopClipRect();
 
-            const bool in_spark = pulses.contains(key) && spark.Contains(mouse);  // no graph drawn, no graph tooltip
+            const bool in_spark = has_spark && spark.Contains(mouse);  // no graph drawn, no graph tooltip
             if (row_hovered || row_clicked) {
                 if (in_spark || over_logo)
                     over_spark = true;

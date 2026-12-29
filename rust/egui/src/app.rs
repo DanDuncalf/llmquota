@@ -1299,9 +1299,11 @@ impl LlmQuotaApp {
                         egui::pos2(values_left - 4.0 - SPARK_W / 2.0, cy),
                         egui::vec2(SPARK_W, 20.0),
                     );
+                    let mut has_spark = false;
                     if let Some(p) = pulse_by_key.get(&key) {
                         let (view_seconds, refresh_note) = pulse_view_and_note(&g.provider, d.pulse_settings.as_ref());
                         let pv = select_pulse_view(p, view_seconds);
+                        has_spark = pv.totals.total.is_finite() && pv.totals.total > 0.0;
                         let labels = models_by_key.get(&key).map(|m| &m.catalog_labels).unwrap_or(&empty_labels);
                         let mut child = ui.new_child(
                             egui::UiBuilder::new()
@@ -1329,7 +1331,7 @@ impl LlmQuotaApp {
                         np.text(egui::pos2(nx + 4.0, cy), egui::Align2::LEFT_CENTER, "★", egui::FontId::proportional(10.0), theme::AMBER_300());
                     }
 
-                    let in_spark = pulse_by_key.contains_key(&key) && pointer.is_some_and(|p| spark_rect.contains(p));
+                    let in_spark = has_spark && pointer.is_some_and(|p| spark_rect.contains(p));
                     if resp.hovered() || resp.clicked() {
                         if in_spark || over_logo {
                             over_spark = true;

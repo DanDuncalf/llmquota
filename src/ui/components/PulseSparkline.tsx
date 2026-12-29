@@ -321,8 +321,9 @@ export function PulseSparkline({
         className="inline-flex shrink-0 items-center rounded-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500/60"
       >
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
-          <rect x="0" y="0" width={W} height={H} rx="2" className="fill-surface-800" />
+          <rect x="0" y="0" width={W} height={H} rx="2" className="fill-surface-900" />
           <StackedBars view={view} width={W} height={H} />
+          <rect x="0.5" y="0.5" width={W - 1} height={H - 1} rx="2" fill="none" className="stroke-surface-700" strokeWidth="1" />
         </svg>
       </button>
 
@@ -360,7 +361,7 @@ export function PulseSparkline({
                 width={CHART_W}
                 height={CHART_H}
                 rx="2"
-                className="fill-surface-800"
+                className="fill-surface-900"
               />
               {hasScale &&
                 [0, 0.25, 0.5, 0.75, 1].map((frac) => {
@@ -439,6 +440,16 @@ export function PulseSparkline({
               <g transform={`translate(${AXIS_LEFT} ${CHART_TOP})`}>
                 <StackedBars view={view} width={CHART_W} height={CHART_H} gapRatio={0.18} />
               </g>
+              <rect
+                x={AXIS_LEFT + 0.5}
+                y={CHART_TOP + 0.5}
+                width={CHART_W - 1}
+                height={CHART_H - 1}
+                rx="2"
+                fill="none"
+                className="stroke-surface-700"
+                strokeWidth="1"
+              />
               <line
                 x1={AXIS_LEFT}
                 x2={AXIS_LEFT + CHART_W}
