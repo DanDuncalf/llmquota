@@ -11,7 +11,24 @@
     "requesty router"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "requesty-balance",
+      "label": "Balance",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "currency",
+      "optional": true
+    },
+    {
+      "id": "requesty-spend",
+      "label": "Month-to-date spend",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "LLM router; spend per key."
 }

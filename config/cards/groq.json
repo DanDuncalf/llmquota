@@ -11,7 +11,16 @@
     "groqcloud"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "groq-spend",
+      "label": "Month-to-date spend",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Free tier is rate-limited; paid usage is metered spend."
 }

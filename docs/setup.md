@@ -39,6 +39,20 @@ Environment variables already present in your OS/user environment always win, so
 | `together` | Together AI | Month-to-date USD spend as an `INFO` count (no balance API; hidden card, `shown: false`) | `TOGETHER_API_KEY` (a project API key) | `api.together.ai/v1/billing/usage` |
 | `fireworks` | Fireworks AI | Last-30-days USD spend as an `INFO` count (no balance API; hidden card, `shown: false`) | `FIREWORKS_API_KEY`; `FIREWORKS_ACCOUNT_SLUG` only when the key sees several accounts | `api.fireworks.ai/v1/accounts` · `…/accounts/{slug}/billing/summary` |
 | `huggingface` | Hugging Face | Month-to-date billable Inference Providers USD as an `INFO` count (hidden card, `shown: false`) | `HF_TOKEN` (classic read, or fine-grained with Billing read) | `huggingface.co/api/settings/billing/usage-v2` |
+| `ollama` | Ollama | Local daemon runtime status (version, loaded models, VRAM, installed count) as an `INFO` note row (hidden card, `shown: false`) | none (`OLLAMA_HOST` override, default `http://127.0.0.1:11434`; never sends auth) | local `<OLLAMA_HOST>` `/api/version` · `/api/ps` · `/api/tags` · `/api/status` |
+| `lmstudio` | LM Studio | Local server runtime status (loaded models/instances, context length, installed count) as an `INFO` note row (hidden card, `shown: false`) | optional `LMSTUDIO_API_KEY` / `LM_API_TOKEN`; `LMSTUDIO_BASE_URL` / `LM_STUDIO_BASE_URL` (default `http://127.0.0.1:1234`) | local `<LMSTUDIO_BASE_URL>` `/api/v1/models` · `/api/v0/models` · `/v1/models` |
+| `requesty` | Requesty | Org prepaid USD balance (or self-key MTD spend fallback for non-manage keys; hidden card, `shown: false`) | `REQUESTY_API_KEY` (+ `_2`, `_LABEL`) | `api-v2.requesty.ai/v1/manage/org` · `…/manage/apikey/self` |
+| `chutes` | Chutes | Subscription 4h + monthly caps, or daily invocation quota, plus optional prepaid USD balance (hidden card, `shown: false`) | `CHUTES_API_KEY` (+ `_2`, `_LABEL`); optional `CHUTES_API_URL` (https only) | `api.chutes.ai/users/me/subscription_usage` · `/users/me/quotas` · `/users/me/quota_usage/{id}` · `/users/me` |
+| `vertex` | Vertex AI | Consumer quota metrics (RPM/TPM limits for `aiplatform.googleapis.com`) as an `INFO` row (hidden card, `shown: false`) | ADC file (`GOOGLE_APPLICATION_CREDENTIALS` or default gcloud ADC) or `gcloud` CLI (`GCLOUD_PATH`); `GOOGLE_CLOUD_PROJECT`, `VERTEX_REGION` | `serviceusage.googleapis.com/v1beta1/projects/{project}/services/aiplatform.googleapis.com/consumerQuotaMetrics` |
+| `azure-openai` | Azure OpenAI | Regional Cognitive Services TPM quota allocation as an `INFO` row (hidden card, `shown: false`) | Service Principal (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_SUBSCRIPTION_ID`) or `az` CLI (`AZ_PATH`); `AZURE_OPENAI_LOCATION` | `management.azure.com/subscriptions/{sub}/providers/Microsoft.CognitiveServices/locations/{loc}/usages` |
+| `bedrock` | AWS Bedrock | Service Quotas (`bedrock`) + optional 24h CloudWatch invocation sum as an `INFO` row (hidden card, `shown: false`) | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` (+ optional `AWS_SESSION_TOKEN`) or `~/.aws/credentials`; `AWS_REGION`, optional `BEDROCK_CLOUDWATCH=1` | `servicequotas.{region}.amazonaws.com/` (SigV4; optional `monitoring.{region}.amazonaws.com/` — never Cost Explorer) |
+| `volcengine` | Doubao (Volcengine) | Whole cloud account available balance (CNY, or USD on BytePlus) as an `INFO` row (hidden card, `shown: false`) | `VOLCENGINE_ACCESS_KEY_ID` / `VOLCENGINE_SECRET_ACCESS_KEY` (or `VOLC_ACCESSKEY` / `VOLC_SECRETKEY`); `VOLCENGINE_REGION`, `VOLCENGINE_BILLING_HOST` | `billing.volcengineapi.com/?Action=QueryBalanceAcct&Version=2022-01-01` (Volcengine V4) |
+| `hunyuan` | Hunyuan (Tencent Cloud) | Whole cloud account available balance (CNY, or USD on `.intl.`) as an `INFO` row (hidden card, `shown: false`) | `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` (or `TENCENT_*`), optional `TENCENTCLOUD_TOKEN`, `TENCENTCLOUD_BILLING_HOST` | `billing.tencentcloudapi.com/` `DescribeAccountBalance` (TC3-HMAC-SHA256) |
+| `baidu` | ERNIE (Baidu Cloud) | BCE account cash balance (CNY) as an `INFO` row (hidden card, `shown: false`) | `BAIDU_ACCESS_KEY` / `BAIDU_SECRET_KEY` (or `BCE_*` / `QIANFAN_*`), optional `BAIDU_BILLING_HOST` | `billing.baidubce.com/v1/finance/cash/balance` (BCE-auth-v1) |
+| `groq` | Groq | Console month-to-date USD spend via Stytch B2B session (hidden card, `shown: false`) | `GROQ_SESSION_TOKEN`, `GROQ_COOKIE`, or `GROQ_SESSION_JWT`; optional `GROQ_STYTCH_PUBLIC_TOKEN`, `GROQ_STYTCH_URL`, `GROQ_LABEL` | `api.stytchb2b.groq.com/sdk/v1/b2b/sessions/authenticate` · `api.groq.com/platform/v1/organizations/{org}/activity` |
+| `mistral` | Mistral | Prepaid credits (USD metered or non-USD `INFO`), MTD spend, and optional subscription/Vibe allowances (hidden card, `shown: false`) | `MISTRAL_COOKIE` (`ory_session_*` + opt. `csrftoken`) or `MISTRAL_API_KEY` (Beta Billing budget fallback); optional `MISTRAL_LABEL` | `admin.mistral.ai/api/billing/credits` · `…/v2/usage` · `/subscription` · `api.mistral.ai/v1/billing/budget` |
+| `replicate` | Replicate | Month-to-date USD invoice spend + optional prepaid credits (hidden card, `shown: false`) | `REPLICATE_COOKIE` (`sessionid=...` from `replicate.com/account/billing`); optional `REPLICATE_LABEL` | `replicate.com/account/billing` · `/api/{users\|organizations}/{user}/invoices` · `/unused-credit` |
+| `siliconflow` | SiliconFlow | China console wallet balance (CNY) as an `INFO` row (hidden card, `shown: false`) | `SILICONFLOW_COOKIE` (from `cloud.siliconflow.cn/me/expensebill`); optional legacy `SILICONFLOW_API_KEY` / `SILICONFLOW_BASE_URL` (notes retired 410) | `cloud.siliconflow.cn/me/expensebill` · `/walletd-server/api/v1/subject/profile/peek` |
 | `qwen` | Qwen | *no public API* | — (read from `~/.qwen/settings.json`) | — |
 
 ### Claude — needs one manual step
@@ -812,40 +826,159 @@ minus un-invoiced usage**, so the scraper computes `credit - max(0, recent)`
 (clamped at $0) to match the site — keep that netting in
 `rust/scrapers/src/providers/deepinfra.rs` if the endpoint changes.
 
+### Ollama (local) — runtime status (`ollama`)
+
+Reads the local Ollama daemon with no auth (`OLLAMA_HOST`, default
+`http://127.0.0.1:11434`; bare hosts default to port 11434 and wildcard binds
+`0.0.0.0`/`[::]`/`::` map to `127.0.0.1`). **Never** sends `OLLAMA_API_KEY` or
+`Authorization` to local Ollama. Queries `/api/version`, `/api/ps`, and
+best-effort `/api/tags` + `/api/status`, emitting one `INFO` row
+(`ollama-runtime`) summarizing version, loaded models, VRAM usage (never a VRAM
+%), installed count, and cloud-disabled state.
+
+### LM Studio — local runtime status (`lmstudio`)
+
+Reads `LMSTUDIO_BASE_URL` (or `LM_STUDIO_BASE_URL`, default
+`http://127.0.0.1:1234`) with optional bearer `LMSTUDIO_API_KEY` (or
+`LM_API_TOKEN`). Tries `/api/v1/models`, falling back on `404` to
+`/api/v0/models` and then `/v1/models`. Emits one `INFO` row
+(`lmstudio-runtime`) with loaded model/instance counts, context length, loaded
+size, and installed count (OpenAI-compat `/v1/models` reports available count
+only).
+
+### Requesty — prepaid balance and key spend (`requesty`)
+
+Multi-account via `REQUESTY_API_KEY` (+ `_2`, `_LABEL`). Calls
+`GET https://api-v2.requesty.ai/v1/manage/org` for the USD org balance (and
+best-effort `/v1/manage/apikey/self` for MTD spend/cap). If `/manage/org`
+returns `403` (inference key without `manage` permission), falls back to
+`/v1/manage/apikey/self` and emits an `INFO` MTD spend row (`requesty-spend`).
+A `$0` org balance reports UNAVAILABLE rather than a funded backup row.
+
+### Chutes — subscription caps, daily quota, and balance (`chutes`)
+
+Multi-account via `CHUTES_API_KEY` (+ `_2`, `_LABEL`), with optional
+HTTPS-only `CHUTES_API_URL` (default `https://api.chutes.ai`). Calls
+`/users/me/subscription_usage` for 4h (`chutes-4h`) and monthly
+(`chutes-monthly`, omitted when `uncapped: true`) caps; when inactive, checks
+`/users/me/quotas` and at most one `/users/me/quota_usage/{id}` (`chutes-daily`,
+resets at next UTC midnight, or `INFO` for `"unlimited"`). Best-effort
+`/users/me` emits `chutes-balance` only when `balance > 0`.
+
+### Vertex AI — regional quota metrics (`vertex`)
+
+Uses pure-HTTP ADC `authorized_user` token refresh
+(`GOOGLE_APPLICATION_CREDENTIALS` or default gcloud ADC path), falling back to
+`gcloud` (`GCLOUD_PATH`; `gcloud.cmd` on Windows). Project comes from
+`GOOGLE_CLOUD_PROJECT` / `GCP_PROJECT` / `VERTEX_PROJECT_ID`, ADC
+`quota_project_id`, or `gcloud config get-value core/project`; region defaults
+to `us-central1` (`VERTEX_REGION` / `GOOGLE_CLOUD_LOCATION`). Reads the free
+Service Usage `consumerQuotaMetrics` endpoint for `aiplatform.googleapis.com`
+(with `x-goog-user-project`) and emits one `INFO` row (`vertex-quota`).
+
+### Azure OpenAI — regional TPM quota (`azure-openai`)
+
+Uses Service Principal OAuth2 when `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and
+`AZURE_CLIENT_SECRET` are set, otherwise falls back to
+`az account get-access-token` (`AZ_PATH`; `az.cmd` on Windows). Reads
+`AZURE_SUBSCRIPTION_ID` (or `az` output), `AZURE_OPENAI_LOCATION` /
+`AZURE_LOCATION` (default `eastus`), optional `AZURE_OPENAI_MODEL` filter, and
+optional HTTPS-only `AZURE_MANAGEMENT_ENDPOINT`. Calls ARM Cognitive Services
+regional `usages` (`api-version=2024-10-01`, same-origin `nextLink` cap 5) and
+emits one `INFO` row (`azure-openai-quota`).
+
+### AWS Bedrock — Service Quotas + optional CloudWatch (`bedrock`)
+
+Pure-Rust AWS SigV4 using `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` (+
+optional `AWS_SESSION_TOKEN`) or `~/.aws/credentials` (`AWS_PROFILE` /
+`AWS_SHARED_CREDENTIALS_FILE`). Region defaults to `us-east-1` (`AWS_REGION` /
+`AWS_DEFAULT_REGION`; `cn-*` uses `amazonaws.com.cn`). Calls free
+`servicequotas.{region}.{domain}` `ListServiceQuotas` (cap 5 pages) — **never**
+billed Cost Explorer. Set `BEDROCK_CLOUDWATCH=1` to also add 24h invocations
+from `monitoring.{region}.{domain}` `GetMetricStatistics`. Emits one `INFO`
+row (`bedrock-quota`).
+
+### Doubao / Volcengine — account balance (`volcengine`)
+
+Pure-Rust Volcengine V4 HMAC-SHA256 (`VOLCENGINE_ACCESS_KEY_ID` /
+`VOLCENGINE_SECRET_ACCESS_KEY`, fallback `VOLC_ACCESSKEY` / `VOLC_SECRETKEY`;
+`VOLCENGINE_REGION` default `cn-north-1`, optional hostname-only
+`VOLCENGINE_BILLING_HOST` default `billing.volcengineapi.com`). Calls
+`QueryBalanceAcct` and reports error `Code` only. Emits `INFO`
+(`volcengine-balance`) in CNY (or USD for `byteplusapi.com`); negative/arrears
+balances render UNAVAILABLE. Whole cloud account balance, not Ark-only quota.
+
+### Hunyuan / Tencent Cloud — account balance (`hunyuan`)
+
+Pure-Rust TC3-HMAC-SHA256 (`TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY`,
+fallback `TENCENT_*`; optional `TENCENTCLOUD_TOKEN`, hostname-only
+`TENCENTCLOUD_BILLING_HOST` default `billing.tencentcloudapi.com`). Calls
+`DescribeAccountBalance`, checks `Response.Error.Code` even on HTTP 200, and
+divides cents by `100`. Emits `INFO` (`hunyuan-balance`) in CNY (or USD for
+`.intl.`). Negative balances render UNAVAILABLE. Whole cloud account balance.
+
+### ERNIE / Baidu Cloud — cash balance (`baidu`)
+
+Pure-Rust BCE-auth-v1 (`BAIDU_ACCESS_KEY` / `BAIDU_SECRET_KEY`, fallback
+`BCE_*` / `QIANFAN_*`; optional hostname-only `BAIDU_BILLING_HOST` default
+`billing.baidubce.com`). Posts empty body to `/v1/finance/cash/balance` and
+emits `INFO` (`baidu-balance`) in CNY (negative balances render UNAVAILABLE).
+Vouchers/resource packs are not included.
+
+### Groq — console spend via Stytch cookie (`groq`)
+
+Opt-in manual cookie/session (`GROQ_SESSION_TOKEN` preferred opaque
+`stytch_session`, `GROQ_COOKIE`, or short-lived `GROQ_SESSION_JWT`; optional
+`GROQ_STYTCH_PUBLIC_TOKEN`, `GROQ_STYTCH_URL`, `GROQ_LABEL`). Refreshes via
+Stytch B2B `sessions/authenticate` (checking both JSON `data.session_jwt` and
+all `Set-Cookie` headers for `stytch_session_jwt`), decodes org ID, and sums
+month-to-date console activity as an `INFO` row (`groq-spend`).
+
+### Mistral — admin cookie or Beta Billing key (`mistral`)
+
+Opt-in manual cookie (`MISTRAL_COOKIE` with `ory_session_*` and optional
+`csrftoken`) or `MISTRAL_API_KEY` (Beta Billing API fallback for
+`/v1/billing/budget`). Cookie mode reads `/api/billing/credits` (USD → metered
+backup row when > 0; EUR/other → `INFO`, never `balance_usd`),
+`/api/billing/v2/usage` (price-table MTD spend `INFO`), and best-effort
+`/subscription` + `console.mistral.ai` tRPC (forwarding only `csrftoken` and
+`ory_session_*`). Login redirects to `/self-service/login` report session
+expired without echoing redirect query params.
+
+### Replicate — billing page + invoices (`replicate`)
+
+Opt-in manual cookie (`REPLICATE_COOKIE` containing `sessionid` from
+`replicate.com/account/billing`; optional `REPLICATE_LABEL`). Extracts account
+kind/username from the billing page's `react-component-props` JSON, reads the
+active `monthly-usage` invoice (`replicate-spend` `INFO`), and best-effort
+`/unused-credit` (`replicate-balance` metered backup when > 0).
+
+### SiliconFlow — China console wallet (`siliconflow`)
+
+Opt-in manual cookie (`SILICONFLOW_COOKIE` from
+`cloud.siliconflow.cn/me/expensebill`; optional `SILICONFLOW_LABEL`). Discovers
+`x-subject-id`, reads `/walletd-server/api/v1/subject/profile/peek`, and scales
+the pico-CNY (`10^-12 CNY`) integer string to CNY (`siliconflow-balance` `INFO`;
+`<= 0` renders UNAVAILABLE). Legacy `SILICONFLOW_API_KEY` (+ allowlisted
+`SILICONFLOW_BASE_URL`) is only checked when the cookie is unset and explicitly
+reports HTTP `410` / code `20092` retirement.
+
 ### Cards without a quota API
 
-Twenty of the shipped cards intentionally have **no** `SCRAPERS` entry. For each, the
-read-only, env-credentialed, non-billable endpoint that would be needed either does
-not exist, is retired, or needs cookies / cloud IAM signing this project refuses to
-take on (browser-cookie stores, SigV4/TC3/V4 signing, SDKs). They keep `shown: false`
-and `"windows": []`, so `collectCardBuckets()` renders one UNAVAILABLE row ("no
-scraper registered for this card yet") if you show one — never a made-up number.
-Do not "complete" them with estimated numbers. Re-open one only with a verified
-read-only, env-key-authenticated endpoint and remove its id from the pinned
-`scraperless audit` test in `test/unit.test.ts` (which pins `SCRAPERS` at 27 keys).
+Six of the shipped cards intentionally have **no** `SCRAPERS` entry. For each,
+no verified read-only endpoint exists for API keys or opt-in sessions. They keep
+`shown: false` and `"windows": []`, so `collectCardBuckets()` renders one
+UNAVAILABLE row ("no scraper registered for this card yet") if you show one —
+never a made-up number. Do not "complete" them with estimated numbers.
 
 | Card id | Why there is no scraper |
 |---|---|
-| `azure-openai` | Azure OpenAI has no key-authenticated quota or balance read; spend and quota live in Azure Cost Management / Resource Manager behind Entra (IAM) tokens. CodexBar's own Azure provider only validates a deployment. |
-| `baidu` | ERNIE / Qianfan balance needs Baidu Cloud AK/SK request signing; no env-key balance route was found. |
-| `bedrock` | Needs AWS SigV4 plus Cost Explorer (billed $0.01 per request) or CloudWatch; no env-key quota read, and a polling scraper would add AWS charges. |
 | `cerebras` | Rate limits and billing are console-only; no usage or balance API with an API key was found. |
-| `chutes` | `/users/me/subscription_usage` and `/users/me/quotas` exist (401 without a key) but Chutes' OpenAPI types both responses as plain `string`; CodexBar needs ~300 lines of heuristic parsing. Not implemented rather than guessing fields. |
 | `cohere` | Only per-key rate limits; no balance or usage endpoint. |
 | `google` | AI Studio / Gemini API has no quota or balance endpoint for an API key (limits are per project in the console). Distinct from `gemini` (Antigravity) and `gemini-app`. |
-| `groq` | Spend and usage are only visible to a console browser session (Stytch cookie); an API key sees per-minute rate-limit headers on inference responses only. |
-| `hunyuan` | Tencent Cloud `DescribeAccountBalance` needs TC3-HMAC-SHA256 signing and reports the whole cloud account balance, not Hunyuan quota. |
 | `lambda` | No balance or usage endpoint in Lambda Cloud or the Inference API (console only). |
-| `lmstudio` | Local runtime with no quota. A status row would only repeat the `llama-cpp` runtime pattern, so it stays a template. |
-| `mistral` | Billing usage and credits are only served to an `admin.mistral.ai` browser session (cookies). |
 | `nebius` | Token Factory has no balance endpoint (a feature request is open); the balance is shown in the console only. |
-| `ollama` | Local daemon. AGENTS.md pins local `ollama` scraperless; Ollama Cloud is the separate `ollama-cloud` card. |
-| `replicate` | Spend and credit are only served to a replicate.com browser session (cookies); the API token is not a website credential. |
-| `requesty` | Only per-key usage statistics via a management key and a key UUID (`GET api-v2.requesty.ai/v1/manage/apikey/{id}/usage` with a request body); no balance. |
 | `sambanova` | No balance or usage API was found. |
-| `siliconflow` | `GET /v1/user/info` is retired: `api.siliconflow.com` answers HTTP 410 (code 20092) and CodexBar documents the China API retirement on 2026-08-14; the balance is now console-session only. |
-| `vertex` | Quota comes from Cloud Monitoring and needs gcloud ADC OAuth, not an env key. |
-| `volcengine` | `QueryBalanceAcct` needs Volcengine AK/SK V4 signing. |
 
 ### Qwen — no public quota endpoint
 

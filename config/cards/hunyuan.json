@@ -12,7 +12,16 @@
     "tencent"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "hunyuan-balance",
+      "label": "Account balance",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Tencent Hunyuan; quota in the console."
 }

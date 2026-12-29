@@ -14,7 +14,40 @@
     "le chat"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "mistral-api-allowance",
+      "label": "API allowance",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "mistral-vibe",
+      "label": "Vibe",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "mistral-credits",
+      "label": "Prepaid credits",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "currency",
+      "optional": true
+    },
+    {
+      "id": "mistral-spend",
+      "label": "Month-to-date spend",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Le Chat / Codestral plans; usage reporting is per-key spend."
 }

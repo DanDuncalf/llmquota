@@ -114,32 +114,26 @@ free tier. Set `billing` for those you pay for; leave the rest empty.
 
 ## Starter library
 
-A fresh checkout ships **47 cards**: **27 scraper-backed** ones (Claude
-(`anthropic`), ChatGPT (`openai`), Antigravity (`gemini`), Kimi (`moonshot`),
-DeepInfra (`deepinfra`), DeepSeek (`deepseek`), MiniMax (`minimax`), Qwen
-(`qwen`), OpenRouter (`openrouter`), Z.ai (`zai`), GitHub Copilot
-(`github-copilot`), Cursor (`cursor`), Windsurf (`windsurf`), Kiro (`kiro`),
-Ollama Cloud (`ollama-cloud`), Grok (`xai`), Gemini App (`gemini-app`), Trae
-(`trae`), Perplexity (`perplexity`), llama.cpp (`llama-cpp`), Novita AI (`novita`), Hyperbolic (`hyperbolic`), Vercel AI Gateway (`vercel-ai`), OpenCode Zen (`opencode-zen`), Together AI (`together`), Fireworks AI (`fireworks`) and Hugging Face (`huggingface`) — 6 ship shown
-by default: Claude, ChatGPT, Antigravity, Kimi, DeepInfra and DeepSeek) plus
-**20 hidden templates without a scraper** that you can show as your fleet
-grows (**47 = 27 + 20**):
+A fresh checkout ships **47 cards**: **41 scraper-backed** ones (6 ship shown
+by default: Claude, ChatGPT, Antigravity, Kimi, DeepInfra and DeepSeek; the
+other 35 ship `shown: false` until configured — see `docs/setup.md` for each
+card's credentials and endpoints) plus **6 hidden templates without a scraper**
+that you can show as your fleet grows (**47 = 41 + 6**):
 
 | group | cards |
 |---|---|
-| coding plans / agent IDEs | Gemini (`google`), Mistral (`mistral`) |
-| inference APIs / gateways | Groq (`groq`), Cerebras (`cerebras`), SiliconFlow (`siliconflow`), Nebius AI Studio (`nebius`), Lambda (`lambda`) |
-| cloud platforms | Azure OpenAI (`azure-openai`), Vertex AI (`vertex`), AWS Bedrock (`bedrock`), Doubao (`volcengine`), Hunyuan (`hunyuan`), ERNIE (`baidu`) |
-| other hosted APIs | Cohere (`cohere`), Replicate (`replicate`), SambaNova (`sambanova`), Chutes (`chutes`), Requesty (`requesty`) |
-| local runtimes | Ollama (`ollama`), LM Studio (`lmstudio`) |
+| coding plans / agent IDEs | Gemini (`google`) |
+| inference APIs / gateways | Cerebras (`cerebras`), Nebius AI Studio (`nebius`), Lambda (`lambda`) |
+| other hosted APIs | Cohere (`cohere`), SambaNova (`sambanova`) |
 
-All 20 cards in the table above ship with `shown: false`, declare `"windows": []`
-and have no `SCRAPERS` entry (group counts `2 + 5 + 6 + 5 + 2 = 20`; the reasons are in docs/setup.md). Several
-hidden scraper-backed cards such as Cursor, Kiro, MiniMax, Windsurf, Grok (`xai`),
-Trae (`trae`) and Perplexity (`perplexity`) declare windows while still shipping
-`shown: false`. Ollama Cloud (`ollama-cloud`) and llama.cpp (`llama-cpp`) are
-separate scraper-backed cards from local Ollama (`ollama`), which remains in the
-local runtimes row above with no scraper.
+All 6 cards in the table above ship with `shown: false`, declare `"windows": []`
+and have no scraper registered (the reasons are in `docs/setup.md`). Local
+Ollama (`ollama`), LM Studio (`lmstudio`), Requesty (`requesty`), Chutes
+(`chutes`), Vertex AI (`vertex`), Azure OpenAI (`azure-openai`), AWS Bedrock
+(`bedrock`), Doubao (`volcengine`), Hunyuan (`hunyuan`), ERNIE (`baidu`), Groq
+(`groq`), Mistral (`mistral`), Replicate (`replicate`), and SiliconFlow
+(`siliconflow`) all have opt-in scrapers and ship `shown: false` with declared
+optional windows.
 
 `shown: false` means **not available**: hidden cards are excluded from the
 dashboard grid, the "Available" panel, `summary.providers`,

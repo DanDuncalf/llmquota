@@ -11,7 +11,24 @@
     "replicate ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "replicate-balance",
+      "label": "Prepaid credits",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "currency",
+      "optional": true
+    },
+    {
+      "id": "replicate-spend",
+      "label": "Month-to-date spend",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Metered per-second billing."
 }

@@ -12,7 +12,16 @@
     "aoai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "azure-openai-quota",
+      "label": "Regional TPM quota",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Deployment quotas are per-region and shown in Azure."
 }

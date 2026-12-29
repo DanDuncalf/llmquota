@@ -11,7 +11,42 @@
     "chutes ai"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "chutes-4h",
+      "label": "4h cap",
+      "kind": "other",
+      "tier": "periodic_fixed",
+      "hours": 4,
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "chutes-monthly",
+      "label": "Monthly cap",
+      "kind": "monthly",
+      "tier": "periodic_fixed",
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "chutes-daily",
+      "label": "Daily quota",
+      "kind": "daily",
+      "tier": "periodic_fixed",
+      "hours": 24,
+      "display": "percent",
+      "optional": true
+    },
+    {
+      "id": "chutes-balance",
+      "label": "Balance",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "currency",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Prepaid credits."
 }

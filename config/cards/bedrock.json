@@ -11,7 +11,16 @@
     "aws bedrock"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "bedrock-quota",
+      "label": "Bedrock quotas",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Model quotas are per-model and per-region."
 }

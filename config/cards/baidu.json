@@ -13,7 +13,16 @@
     "wenxin"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "baidu-balance",
+      "label": "Cash balance",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Qianfan / ERNIE balance."
 }

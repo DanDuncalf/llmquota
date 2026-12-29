@@ -12,7 +12,16 @@
     "gcp vertex"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "vertex-quota",
+      "label": "Vertex AI quota",
+      "kind": "other",
+      "tier": "metered",
+      "display": "note",
+      "optional": true
+    }
+  ],
   "usage": {},
   "notes": "Quotas are per-project and per-region."
 }

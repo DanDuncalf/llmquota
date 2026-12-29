@@ -199,6 +199,18 @@ pub fn discover(
     if env_nonempty(env, "PERPLEXITY_SESSION_TOKEN") || env_nonempty(env, "PERPLEXITY_COOKIE") {
         add("perplexity", "high", "Perplexity cookie set".into());
     }
+    if env_nonempty(env, "GROQ_SESSION_TOKEN") || env_nonempty(env, "GROQ_COOKIE") || env_nonempty(env, "GROQ_SESSION_JWT") {
+        add("groq", "high", "Groq console session set".into());
+    }
+    if env_nonempty(env, "MISTRAL_COOKIE") || env_nonempty(env, "MISTRAL_API_KEY") {
+        add("mistral", "high", "Mistral credential set".into());
+    }
+    if env_nonempty(env, "REPLICATE_COOKIE") {
+        add("replicate", "high", "Replicate cookie set".into());
+    }
+    if env_nonempty(env, "SILICONFLOW_COOKIE") {
+        add("siliconflow", "high", "SiliconFlow cookie set".into());
+    }
 
     // 2. API-key providers (scraper-backed, high confidence).
     const SCRAPER_KEYS: &[(&str, &str)] = &[
@@ -215,6 +227,8 @@ pub fn discover(
         ("opencode-zen", "OPENCODE_API_KEY"),
         ("vercel-ai", "AI_GATEWAY_API_KEY"),
         ("ollama-cloud", "OLLAMA_API_KEY"),
+        ("chutes", "CHUTES_API_KEY"),
+        ("requesty", "REQUESTY_API_KEY"),
     ];
     for (id, var) in SCRAPER_KEYS {
         if has_env(env, var) {
@@ -222,37 +236,54 @@ pub fn discover(
         }
     }
 
-    // Scraperless env keys (medium confidence).
-    const TEMPLATE_KEYS: &[(&str, &str)] = &[
-        ("groq", "GROQ_API_KEY"),
-        ("cerebras", "CEREBRAS_API_KEY"),
-        ("mistral", "MISTRAL_API_KEY"),
-        ("cohere", "COHERE_API_KEY"),
-        ("replicate", "REPLICATE_API_TOKEN"),
-        ("google", "GOOGLE_API_KEY"),
-        ("google", "GEMINI_API_KEY"),
-        ("sambanova", "SAMBANOVA_API_KEY"),
-        ("nebius", "NEBIUS_API_KEY"),
-        ("lambda", "LAMBDA_API_KEY"),
-        ("siliconflow", "SILICONFLOW_API_KEY"),
-        ("chutes", "CHUTES_API_KEY"),
-        ("requesty", "REQUESTY_API_KEY"),
+    // Scraperless / incomplete-auth env keys (medium confidence).
+    const TEMPLATE_KEYS: &[(&str, &str, &str)] = &[
+        ("groq", "GROQ_API_KEY", "GROQ_API_KEY set — add GROQ_SESSION_TOKEN for console spend"),
+        ("cerebras", "CEREBRAS_API_KEY", "CEREBRAS_API_KEY set"),
+        ("cohere", "COHERE_API_KEY", "COHERE_API_KEY set"),
+        ("replicate", "REPLICATE_API_TOKEN", "REPLICATE_API_TOKEN set — add REPLICATE_COOKIE for billing"),
+        ("google", "GOOGLE_API_KEY", "GOOGLE_API_KEY set"),
+        ("google", "GEMINI_API_KEY", "GEMINI_API_KEY set"),
+        ("sambanova", "SAMBANOVA_API_KEY", "SAMBANOVA_API_KEY set"),
+        ("nebius", "NEBIUS_API_KEY", "NEBIUS_API_KEY set"),
+        ("lambda", "LAMBDA_API_KEY", "LAMBDA_API_KEY set"),
+        ("siliconflow", "SILICONFLOW_API_KEY", "SILICONFLOW_API_KEY set — use SILICONFLOW_COOKIE for wallet"),
     ];
-    for (id, var) in TEMPLATE_KEYS {
+    for (id, var, reason) in TEMPLATE_KEYS {
         if has_env(env, var) {
-            add(id, "medium", format!("{var} set"));
+            add(id, "medium", (*reason).into());
         }
     }
 
-    // Cloud CLI configs (medium confidence).
-    if nonempty_file(&home.join(".aws").join("credentials")) {
-        add("bedrock", "medium", "AWS credentials found".into());
+    // Cloud credentials & CLI configs.
+    let adc_unix = home.join(".config").join("gcloud").join("application_default_credentials.json");
+    let adc_win = env
+        .get("APPDATA")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|a| PathBuf::from(a).join("gcloud").join("application_default_credentials.json"));
+    if env_nonempty(env, "GOOGLE_APPLICATION_CREDENTIALS")
+        || nonempty_file(&adc_unix)
+        || adc_win.as_deref().is_some_and(nonempty_file)
+    {
+        add("vertex", "high", "gcloud ADC found".into());
     }
-    if nonempty_file(&home.join(".config").join("gcloud").join("application_default_credentials.json")) {
-        add("vertex", "medium", "gcloud ADC found".into());
-    }
-    if is_dir(&home.join(".azure")) {
+    if env_nonempty(env, "AZURE_CLIENT_ID") && env_nonempty(env, "AZURE_TENANT_ID") && env_nonempty(env, "AZURE_CLIENT_SECRET") {
+        add("azure-openai", "high", "Azure service principal set".into());
+    } else if is_dir(&home.join(".azure")) {
         add("azure-openai", "medium", "Azure CLI config found".into());
+    }
+    if env_nonempty(env, "AWS_ACCESS_KEY_ID") || nonempty_file(&home.join(".aws").join("credentials")) {
+        add("bedrock", "high", "AWS credentials found".into());
+    }
+    if env_nonempty(env, "VOLCENGINE_ACCESS_KEY_ID") || env_nonempty(env, "VOLC_ACCESSKEY") {
+        add("volcengine", "high", "Volcengine AK/SK set".into());
+    }
+    if env_nonempty(env, "TENCENTCLOUD_SECRET_ID") || env_nonempty(env, "TENCENT_SECRET_ID") {
+        add("hunyuan", "high", "Tencent Cloud AK/SK set".into());
+    }
+    if env_nonempty(env, "BAIDU_ACCESS_KEY") || env_nonempty(env, "BCE_ACCESS_KEY") || env_nonempty(env, "QIANFAN_ACCESS_KEY") {
+        add("baidu", "high", "Baidu BCE AK/SK set".into());
     }
 
     // 3. Local runtimes (high confidence).
@@ -268,7 +299,9 @@ pub fn discover(
         add("ollama", "high", "Ollama running on :11434".into());
     }
 
-    if probe_loopback && loopback_open(1234) {
+    if env_nonempty(env, "LMSTUDIO_BASE_URL") || env_nonempty(env, "LM_STUDIO_BASE_URL") {
+        add("lmstudio", "high", "LMSTUDIO_BASE_URL set".into());
+    } else if probe_loopback && loopback_open(1234) {
         add("lmstudio", "high", "LM Studio running on :1234".into());
     }
 
@@ -382,6 +415,51 @@ mod tests {
         let ds = report.detected.iter().find(|d| d.id == "deepseek").unwrap();
         assert_eq!(ds.confidence, "medium");
         assert_eq!(ds.reason, "Observed in local logs");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn detects_cloud_cookie_and_local_vars_without_leaking_values() {
+        let root = temp_dir("new-providers");
+        let (home, data) = (root.join("home"), root.join("data"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        let mut env = HashMap::new();
+        env.insert("CHUTES_API_KEY".into(), "cpk_secret_value".into());
+        env.insert("REQUESTY_API_KEY".into(), "rq_secret_value".into());
+        env.insert("GROQ_SESSION_TOKEN".into(), "stytch_secret".into());
+        env.insert("MISTRAL_COOKIE".into(), "ory_session_secret=1".into());
+        env.insert("REPLICATE_COOKIE".into(), "sessionid=rep_secret".into());
+        env.insert("SILICONFLOW_COOKIE".into(), "__SF_auth.session-token=sf_secret".into());
+        env.insert("AWS_ACCESS_KEY_ID".into(), "AKIASECRET".into());
+        env.insert("GOOGLE_APPLICATION_CREDENTIALS".into(), "/secret/adc.json".into());
+        env.insert("AZURE_TENANT_ID".into(), "t".into());
+        env.insert("AZURE_CLIENT_ID".into(), "c".into());
+        env.insert("AZURE_CLIENT_SECRET".into(), "az_secret".into());
+        env.insert("VOLCENGINE_ACCESS_KEY_ID".into(), "volc_secret".into());
+        env.insert("TENCENTCLOUD_SECRET_ID".into(), "tc_secret".into());
+        env.insert("BAIDU_ACCESS_KEY".into(), "bce_secret".into());
+        env.insert("LMSTUDIO_BASE_URL".into(), "http://127.0.0.1:1234".into());
+        let report = discover(&env, &home, &data, None, false);
+        for id in [
+            "chutes",
+            "requesty",
+            "groq",
+            "mistral",
+            "replicate",
+            "siliconflow",
+            "bedrock",
+            "vertex",
+            "azure-openai",
+            "volcengine",
+            "hunyuan",
+            "baidu",
+            "lmstudio",
+        ] {
+            let item = report.detected.iter().find(|d| d.id == id).unwrap_or_else(|| panic!("missing {id}"));
+            assert_eq!(item.confidence, "high", "{id} should be high confidence");
+            assert!(!item.reason.contains("secret") && !item.reason.contains("AKIASECRET") && !item.reason.contains("adc.json"));
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 }

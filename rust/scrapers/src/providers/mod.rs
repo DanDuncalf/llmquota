@@ -1,7 +1,10 @@
 //! Provider scrapers, keyed by card id (`SCRAPERS` in collect.ts).
 
 pub mod chatgpt;
+pub mod chutes;
 pub mod claude;
+pub mod cloud_cn;
+pub mod cloud_global;
 pub mod copilot;
 pub mod cursor;
 pub mod deepinfra;
@@ -9,14 +12,22 @@ pub mod deepseek;
 pub mod gateway;
 pub mod gemini;
 pub mod gemini_app;
+pub mod groq;
 pub mod keyed;
 pub mod kimi;
 pub mod kiro;
 pub mod llama_cpp;
+pub mod lmstudio;
+pub mod mistral;
 pub mod ollama;
+pub mod ollama_local;
 pub mod perplexity;
 pub mod minimax;
 pub mod prepaid;
+pub mod replicate;
+pub mod requesty;
+pub mod sign;
+pub mod siliconflow;
 pub mod spend;
 pub mod trae;
 pub mod util;
@@ -57,7 +68,21 @@ pub async fn scrape(ctx: &Ctx, id: &str) -> Option<Result<Vec<Bucket>, Error>> {
         "xai" => xai::scrape(ctx).await,
         "gemini-app" => gemini_app::scrape(ctx).await,
         "ollama-cloud" => ollama::scrape(ctx).await,
+        "ollama" => ollama_local::scrape(ctx).await,
+        "lmstudio" => lmstudio::scrape(ctx).await,
         "llama-cpp" => llama_cpp::scrape(ctx).await,
+        "requesty" => requesty::scrape(ctx).await,
+        "chutes" => chutes::scrape(ctx).await,
+        "vertex" => cloud_global::vertex(ctx).await,
+        "azure-openai" => cloud_global::azure_openai(ctx).await,
+        "bedrock" => cloud_global::bedrock(ctx).await,
+        "volcengine" => cloud_cn::volcengine(ctx).await,
+        "hunyuan" => cloud_cn::hunyuan(ctx).await,
+        "baidu" => cloud_cn::baidu(ctx).await,
+        "groq" => groq::scrape(ctx).await,
+        "mistral" => mistral::scrape(ctx).await,
+        "replicate" => replicate::scrape(ctx).await,
+        "siliconflow" => siliconflow::scrape(ctx).await,
         _ => return None,
     })
 }
@@ -76,10 +101,13 @@ pub fn data_method(id: &str) -> Option<&'static str> {
         "kiro" => "Kiro sign-in",
         "trae" => "Trae app sign-in",
         "xai" => "Grok sign-in",
-        "gemini-app" | "perplexity" => "Browser cookie",
-        "llama-cpp" => "Local server",
+        "gemini-app" | "perplexity" | "groq" | "replicate" | "siliconflow" => "Browser cookie",
+        "mistral" => "Browser cookie or API key",
+        "llama-cpp" | "ollama" | "lmstudio" => "Local server",
+        "vertex" | "azure-openai" => "Cloud CLI or OAuth",
+        "bedrock" | "volcengine" | "hunyuan" | "baidu" => "Cloud AK/SK",
         "deepinfra" | "deepseek" | "minimax" | "qwen" | "openrouter" | "zai" | "novita" | "hyperbolic" | "together"
-        | "fireworks" | "huggingface" | "opencode-zen" | "vercel-ai" | "ollama-cloud" => "API key",
+        | "fireworks" | "huggingface" | "opencode-zen" | "vercel-ai" | "ollama-cloud" | "requesty" | "chutes" => "API key",
         _ => return None,
     })
 }
@@ -96,6 +124,6 @@ mod data_method_tests {
                 assert!(super::data_method(id).is_some(), "{id} has a scraper but no data method");
             }
         }
-        assert_eq!(super::data_method("bedrock"), None);
+        assert_eq!(super::data_method("cerebras"), None);
     }
 }

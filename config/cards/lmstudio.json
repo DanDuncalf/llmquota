@@ -12,7 +12,16 @@
     "local server"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "lmstudio-runtime",
+      "label": "Runtime status",
+      "kind": "other",
+      "tier": "metered",
+      "optional": true,
+      "display": "note"
+    }
+  ],
   "usage": {},
   "notes": "Local runtime — no quota."
 }

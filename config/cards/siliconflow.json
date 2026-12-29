@@ -12,7 +12,15 @@
     "silicon cloud"
   ],
   "shown": false,
-  "windows": [],
+  "windows": [
+    {
+      "id": "siliconflow-balance",
+      "label": "Balance",
+      "kind": "metered",
+      "tier": "metered",
+      "display": "note"
+    }
+  ],
   "usage": {},
   "notes": "CN/international credit balance."
 }
