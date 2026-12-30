@@ -65,11 +65,16 @@ function LetterTile({ label }: { label: string }) {
 export function CompactList({
   rows,
   topRecommendation,
+  onMove,
 }: {
   rows: CompactRowData[];
   topRecommendation?: NormalizedQuotaBucket;
+  onMove?: (sourceKey: string, targetKey: string) => void;
 }) {
   const [hover, setHover] = useState<{ key: string; rect: DOMRect } | null>(null);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
+  const dragKeyRef = useRef<string | null>(null);
   const rolloverId = useId();
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
@@ -128,7 +133,32 @@ export function CompactList({
     };
   }, [hover, closeNow]);
 
-  const active = hover ? rows.find((r) => r.key === hover.key) : undefined;
+  const handleDragStart = useCallback((key: string) => {
+    closeNow();
+    dragKeyRef.current = key;
+    setDragKey(key);
+  }, [closeNow]);
+
+  const handleDragEnd = useCallback(() => {
+    dragKeyRef.current = null;
+    setDragKey(null);
+    setOverKey(null);
+  }, []);
+
+  const handleDragOver = useCallback((key: string) => {
+    setOverKey((prev) => (prev === key ? prev : key));
+  }, []);
+
+  const handleDrop = useCallback((targetKey: string) => {
+    const sourceKey = dragKeyRef.current;
+    dragKeyRef.current = null;
+    setDragKey(null);
+    setOverKey(null);
+    if (!sourceKey || sourceKey === targetKey || !onMove) return;
+    onMove(sourceKey, targetKey);
+  }, [onMove]);
+
+  const active = hover && !dragKey ? rows.find((r) => r.key === hover.key) : undefined;
 
   return (
     <>
@@ -139,8 +169,16 @@ export function CompactList({
             row={row}
             topRecommendation={topRecommendation}
             highlighted={hover?.key === row.key}
+            draggable={Boolean(onMove)}
+            dragging={dragKey === row.key}
+            dragActive={dragKey !== null}
+            dropTarget={overKey === row.key && dragKey !== row.key}
             onOpen={openFor}
             onClose={closeSoon}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
           />
         ))}
       </ul>
@@ -161,14 +199,30 @@ function Row({
   row,
   topRecommendation,
   highlighted,
+  draggable,
+  dragging,
+  dragActive,
+  dropTarget,
   onOpen,
   onClose,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
 }: {
   row: CompactRowData;
   topRecommendation?: NormalizedQuotaBucket;
   highlighted: boolean;
+  draggable: boolean;
+  dragging: boolean;
+  dragActive: boolean;
+  dropTarget: boolean;
   onOpen: (key: string, el: HTMLElement, delay?: number) => void;
   onClose: () => void;
+  onDragStart: (key: string) => void;
+  onDragEnd: () => void;
+  onDragOver: (key: string) => void;
+  onDrop: (key: string) => void;
 }) {
   const { spec, account, alias, buckets } = row;
   const shownAccount = alias ?? account;
@@ -179,25 +233,62 @@ function Row({
     ? (buckets.length === 0 ? 'waiting for the scraper' : unavailableReason(buckets[0]) ?? 'unavailable')
     : undefined;
 
-  // The sparkline has its own hover chart: pointing at it closes the card.
+  // The full-card rollover only triggers on the provider name itself.
   const onPointerMove = (e: React.PointerEvent<HTMLLIElement>) => {
-    if ((e.target as HTMLElement).closest('[data-pulse]')) onClose();
-    else if (!highlighted) onOpen(row.key, e.currentTarget);
+    if (dragActive) {
+      onClose();
+      return;
+    }
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-compact-name]')) {
+      if (!highlighted) onOpen(row.key, e.currentTarget);
+    } else {
+      onClose();
+    }
   };
 
   return (
     <li
       data-compact-row
+      draggable={draggable}
       tabIndex={0}
       aria-label={`${name}: show the full card`}
       onPointerMove={onPointerMove}
       onPointerLeave={onClose}
       onFocus={(e) => e.target === e.currentTarget && onOpen(row.key, e.currentTarget, 0)}
       onBlur={onClose}
-      onClick={(e) => onOpen(row.key, e.currentTarget, 0)}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('[data-compact-name]')) {
+          onOpen(row.key, e.currentTarget, 0);
+        }
+      }}
+      onDragStart={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.closest('[data-compact-name], [data-pulse], a')) {
+          e.preventDefault();
+          return;
+        }
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', row.key);
+        onDragStart(row.key);
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={(e) => {
+        if (!draggable) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        onDragOver(row.key);
+      }}
+      onDrop={(e) => {
+        if (!draggable) return;
+        e.preventDefault();
+        onDrop(row.key);
+      }}
       className={`flex h-8 items-center gap-2 border-t border-surface-700/60 px-2.5 first:border-t-0 outline-none transition-colors focus-visible:bg-surface-800 ${
-        highlighted ? 'bg-surface-800' : ''
-      } ${summary.unavailable ? 'opacity-60' : ''}`}
+        dropTarget ? 'bg-surface-800/80 ring-1 ring-inset ring-amber-300/60' : highlighted ? 'bg-surface-800' : ''
+      } ${dragging ? 'opacity-35' : summary.unavailable ? 'opacity-60' : ''} ${
+        draggable ? 'cursor-grab active:cursor-grabbing' : ''
+      }`}
     >
       <ProviderLogo
         spec={spec}
@@ -205,19 +296,22 @@ function Row({
         className="h-4 w-4"
         fallback={<LetterTile label={spec.label} />}
       />
-      <span
-        className="min-w-0 flex-1 truncate text-[12px] text-zinc-200"
-        title={highlighted ? undefined : alias && account ? `${name} (${account})` : name}
-      >
-        {spec.label}
-        {shownAccount && (
-          <span className={alias ? 'text-zinc-300' : 'text-zinc-500'}> · {shownAccount}</span>
-        )}
-        {next && (
-          <span className="ml-1 text-[10px] text-amber-300" title={highlighted ? undefined : 'Next pick'}>
-            ★
-          </span>
-        )}
+      <span className="min-w-0 flex-1 truncate text-[12px] text-zinc-200">
+        <span
+          data-compact-name
+          className="inline-block max-w-full cursor-pointer truncate align-middle"
+          title={highlighted ? undefined : alias && account ? `${name} (${account})` : name}
+        >
+          {spec.label}
+          {shownAccount && (
+            <span className={alias ? 'text-zinc-300' : 'text-zinc-500'}> · {shownAccount}</span>
+          )}
+          {next && (
+            <span className="ml-1 text-[10px] text-amber-300" title={highlighted ? undefined : 'Next pick'}>
+              ★
+            </span>
+          )}
+        </span>
       </span>
       <span data-pulse className="flex w-[72px] shrink-0 justify-center">
         <PulseSparkline

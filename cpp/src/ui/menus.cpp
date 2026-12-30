@@ -446,9 +446,8 @@ std::optional<SettingsAction> remote_access_body(const Json& access, bool show, 
 
 
 namespace {
-const char* sort_btn_label(SortMode mode, bool reversed, bool compact) {
-    if (mode == SortMode::Alpha && reversed) return "Z\xE2\x86\x92" "A";
-    return compact ? sort_mode_short_label(mode, reversed) : sort_mode_label(mode);
+const char* sort_btn_label(SortMode mode, bool /*reversed*/, bool /*compact*/) {
+    return sort_mode_label(mode);
 }
 }  // namespace
 
@@ -509,31 +508,34 @@ SortControlResult sort_controls(SortMode mode, bool reversed, bool has_custom_or
         ImGui::EndPopup();
     }
 
-    // 2. Reverse arrow button (right next to mode button).
+    // 2. Dual-arrow reverse button (right next to mode button).
     const ImVec2 ap(r.Max.x + 4.0f, start.y);
     ImGui::SetCursorScreenPos(ap);
     const bool arrow_clicked = ImGui::InvisibleButton("##reverse", ImVec2(28.0f, 28.0f));
     const bool arrow_hovered = ImGui::IsItemHovered();
     const ImRect ar(ap, ImVec2(ap.x + 28.0f, ap.y + 28.0f));
-    const Color abg = reversed ? Color{16, 185, 129, static_cast<std::uint8_t>(arrow_hovered ? 56 : 38)}
-                               : (arrow_hovered ? col::surface700 : col::surface800);
-    const Color aborder = reversed ? Color{52, 211, 153, 153} : col::surface700;
-    const Color afg = reversed ? col::emerald300 : (arrow_hovered ? col::zinc100 : col::zinc300);
+    const Color abg = arrow_hovered ? col::surface700 : col::surface800;
+    const Color active_col = arrow_hovered ? col::zinc100 : col::zinc200;
+    const Color inactive_col = col::zinc500;
     dl->AddRectFilled(ar.Min, ar.Max, abg.u32(), 6.0f);
-    dl->AddRect(ar.Min, ar.Max, aborder.u32(), 6.0f);
+    dl->AddRect(ar.Min, ar.Max, col::surface700.u32(), 6.0f);
     const float ax = ar.GetCenter().x;
-    const float atop = ar.Min.y + 9.5f;
-    const float abot = ar.Max.y - 9.5f;
-    const float ahead = 4.0f;
-    dl->AddLine(ImVec2(ax, atop), ImVec2(ax, abot), afg.u32(), 1.5f);
+    const float ay = ar.GetCenter().y;
+    constexpr float kHw = 4.0f;
+    constexpr float kGap = 1.5f;
+    constexpr float kH = 4.5f;
+    const ImVec2 up0(ax, ay - kGap - kH);
+    const ImVec2 up1(ax + kHw, ay - kGap);
+    const ImVec2 up2(ax - kHw, ay - kGap);
+    const ImVec2 dn0(ax, ay + kGap + kH);
+    const ImVec2 dn1(ax + kHw, ay + kGap);
+    const ImVec2 dn2(ax - kHw, ay + kGap);
     if (reversed) {
-        const ImVec2 tip_pt(ax, atop);
-        dl->AddLine(ImVec2(ax - ahead, atop + ahead), tip_pt, afg.u32(), 1.5f);
-        dl->AddLine(tip_pt, ImVec2(ax + ahead, atop + ahead), afg.u32(), 1.5f);
+        dl->AddTriangleFilled(up0, up1, up2, active_col.u32());
+        dl->AddTriangle(dn0, dn1, dn2, inactive_col.u32(), 1.2f);
     } else {
-        const ImVec2 tip_pt(ax, abot);
-        dl->AddLine(ImVec2(ax - ahead, abot - ahead), tip_pt, afg.u32(), 1.5f);
-        dl->AddLine(tip_pt, ImVec2(ax + ahead, abot - ahead), afg.u32(), 1.5f);
+        dl->AddTriangle(up0, up1, up2, inactive_col.u32(), 1.2f);
+        dl->AddTriangleFilled(dn0, dn1, dn2, active_col.u32());
     }
     if (arrow_hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     tooltip(reversed ? "Order: reversed \xE2\x80\x94 click for normal order" : "Order: normal \xE2\x80\x94 click to reverse");

@@ -323,11 +323,12 @@ direction in `quota-dashboard.card-sort-reversed.v1`; native clients store
 `sort_reversed` in their UI prefs JSON).
 
 The standalone **Sort order** button in the dashboard toolbar (outside Settings)
-selects between **A→Z**, **⚡ Most available**, **📉 Most underutilized**,
-**⏳ Use it or lose it**, and **✋ Custom order**, with an adjacent **↓ / ↑**
-arrow button that reverses the active order (keeping unavailable cards at the
-bottom; dragging a card into custom order resets reversal). Custom order appears once
-you have dragged a card; a drag always switches to and updates custom mode, and
+selects between **Name**, **Availability**, **Utilization**, **Expiring**, and
+**Custom**, with an adjacent dual **▲▼** button that reverses the active order
+(the active direction triangle is solid filled, the inactive triangle is
+outlined; unavailable cards stay at the bottom; dragging a card into custom
+order resets reversal). Custom appears once you have dragged a card; reversing
+works in Custom mode too. A drag always switches to and updates custom mode, and
 positions are computed from what's on screen, so you can drag while in any mode
 and the result is still "put it where I dropped it".
 
@@ -431,12 +432,15 @@ its hover graph, and two numbers: the **5h** session and the **wk** weekly cap
 metered headline (balance, else credits, else spend). Cards whose windows are
 pools of one length (Antigravity) show their first two, tagged by the word
 where their labels differ (`Pro`, `Flash`). Used % turns amber from 70% and
-red from 90%. Hovering the rest of a row opens the full card in its own small
+red from 90%. Hovering the **provider name** opens the full card in its own small
 window beside the list, like a tooltip that may reach past the window's edge;
 one card shows at a time (and while one is up its row's native `title` tooltips
 are suppressed so a browser tooltip never stacks over it), and it has no
 company / open console line, because
-clicking a row's logo opens that provider's console in the browser. The
+clicking a row's logo opens that provider's console in the browser. Clicking and
+dragging anywhere else on the row (outside the logo, provider name and active
+sparkline) reorders rows vertically with a dimmed source row, an insertion line,
+and a floating ghost preview. The
 window takes exactly the list's height (it grows while the Settings pane is
 open), and the list and the full cards each keep their own window size
 (`list_width`, `cards_width`, `cards_height` in the prefs file). The rules

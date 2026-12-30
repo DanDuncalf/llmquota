@@ -178,14 +178,14 @@ function mergeProviderSlice(
 }
 
 const SORT_TITLE: Record<SortMode, string> = {
-  alpha: 'A→Z — alphabetical by provider label',
+  alpha: 'Name — alphabetical by provider label (▼ A→Z, ▲ Z→A)',
   availability:
-    'Most available — highest remaining % on the plan\'s highest-level window, then metered balance, then unavailable',
+    "Availability — remaining % on the plan's highest-level window, then metered balance, then unavailable",
   underutilized:
-    'Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable',
+    'Utilization — burn vs. elapsed window time (▼ least used first, ▲ most used first)',
   expiring:
-    'Use it or lose it — least window time left with ≥10% free still to use first (highest % of window clock elapsed), then metered, then low-headroom/unknown-reset, then unavailable',
-  custom: 'Your drag-and-drop order',
+    'Expiring — window time left with ≥10% free (▼ soonest first, ▲ latest first)',
+  custom: 'Custom — your drag-and-drop order (▼ saved order, ▲ reversed)',
 };
 
 /** Fallback alert settings before the first /api/settings response arrives. */
@@ -970,7 +970,15 @@ export function Dashboard() {
         (ordered.length === 0 ? (
           <EmptyState />
         ) : layout === 'list' ? (
-          <CompactList rows={listRows} topRecommendation={topRecommendation} />
+          <CompactList
+            rows={listRows}
+            topRecommendation={topRecommendation}
+            onMove={(src, target) => {
+              const keys = ordered.map((g) => cardKey(g.provider, g.account));
+              const next = moveKey(keys, src, target);
+              if (next) commitOrder(next);
+            }}
+          />
         ) : (
           <div
             className="mt-3 animate-fade-in grid gap-3"
@@ -1134,16 +1142,13 @@ function SortControl({
   onToggleReversed: () => void;
 }) {
   const sortOptions: { value: SortMode; label: string }[] = [
-    { value: 'alpha', label: 'A→Z' },
-    { value: 'availability', label: 'Most available' },
-    { value: 'underutilized', label: 'Most underutilized' },
-    { value: 'expiring', label: 'Use it or lose it' },
-    ...(hasCustomOrder ? [{ value: 'custom' as SortMode, label: 'Custom order' }] : []),
+    { value: 'alpha', label: 'Name' },
+    { value: 'availability', label: 'Availability' },
+    { value: 'underutilized', label: 'Utilization' },
+    { value: 'expiring', label: 'Expiring' },
+    ...(hasCustomOrder ? [{ value: 'custom' as SortMode, label: 'Custom' }] : []),
   ];
-  const label =
-    sortMode === 'alpha' && sortReversed
-      ? 'Z→A'
-      : (sortOptions.find((o) => o.value === sortMode)?.label ?? 'A→Z');
+  const label = sortOptions.find((o) => o.value === sortMode)?.label ?? 'Name';
 
   return (
     <div className="flex items-center gap-1">
@@ -1192,13 +1197,9 @@ function SortControl({
         aria-pressed={sortReversed}
         aria-label={sortReversed ? 'Order reversed — click for normal order' : 'Reverse sort order'}
         title={sortReversed ? 'Order: reversed — click for normal order' : 'Order: normal — click to reverse'}
-        className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-500/60 ${
-          sortReversed
-            ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-            : 'border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700 hover:text-zinc-100'
-        }`}
+        className="flex h-7 w-7 items-center justify-center rounded-md border border-surface-700 bg-surface-800 text-zinc-200 transition-colors hover:bg-surface-700 hover:text-zinc-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-500/60"
       >
-        {sortReversed ? <ArrowUpIcon /> : <ArrowDownIcon />}
+        <SortDirectionIcon reversed={sortReversed} />
       </button>
     </div>
   );
@@ -1974,19 +1975,26 @@ function CollapseIcon() {
   );
 }
 
-function ArrowDownIcon() {
+function SortDirectionIcon({ reversed }: { reversed: boolean }) {
   return (
-    <Icon>
-      <path d="M12 5v14M6 13l6 6 6-6" />
-    </Icon>
-  );
-}
-
-function ArrowUpIcon() {
-  return (
-    <Icon>
-      <path d="M12 19V5M6 11l6-6 6 6" />
-    </Icon>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 4.5 16.5 10h-9z"
+        fill={reversed ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth={reversed ? 1.4 : 1.5}
+        strokeLinejoin="round"
+        opacity={reversed ? 1 : 0.38}
+      />
+      <path
+        d="M12 19.5 16.5 14h-9z"
+        fill={reversed ? 'none' : 'currentColor'}
+        stroke="currentColor"
+        strokeWidth={reversed ? 1.5 : 1.4}
+        strokeLinejoin="round"
+        opacity={reversed ? 0.38 : 1}
+      />
+    </svg>
   );
 }
 

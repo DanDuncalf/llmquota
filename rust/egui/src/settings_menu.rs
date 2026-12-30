@@ -138,55 +138,45 @@ pub struct LocalSettings<'a> {
     pub access: Option<&'a serde_json::Value>,
 }
 
-const SORT_OPTIONS: [(&str, &str, &str, &str); 5] = [
-    ("alpha", "A→Z", "A→Z", "A→Z — alphabetical by provider label"),
-    ("availability", "Most available", "Available", "Most available — highest remaining % on the plan's highest-level window, then metered balance, then unavailable"),
-    ("underutilized", "Most underutilized", "Underutilized", "Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable"),
-    ("expiring", "Use it or lose it", "Expiring", "Use it or lose it — least window time left with ≥10% free still to use first, then metered, then low-headroom/unknown-reset, then unavailable"),
-    ("custom", "Custom order", "Custom", "Your drag-and-drop order"),
+const SORT_OPTIONS: [(&str, &str, &str); 5] = [
+    ("alpha", "Name", "Name — alphabetical by provider label (▼ A→Z, ▲ Z→A)"),
+    ("availability", "Availability", "Availability — remaining % on the plan's highest-level window, then metered balance, then unavailable"),
+    ("underutilized", "Utilization", "Utilization — burn vs. elapsed window time (▼ least used first, ▲ most used first)"),
+    ("expiring", "Expiring", "Expiring — window time left with ≥10% free (▼ soonest first, ▲ latest first)"),
+    ("custom", "Custom", "Custom — your drag-and-drop order (▼ saved order, ▲ reversed)"),
 ];
 
 /// Standalone toolbar sort controls for right-to-left header layout:
-/// draws the reverse arrow button first (rightmost) and the mode dropdown
-/// second so left-to-right they read `[Sort mode ▾] [↓/↑]`.
+/// draws the dual-arrow reverse button first (rightmost) and the mode dropdown
+/// second so left-to-right they read `[Sort mode ▾] [▲▼]`.
 pub fn sort_controls(
     ui: &mut egui::Ui,
     sort_mode: &str,
     sort_reversed: bool,
     has_custom_order: bool,
-    compact: bool,
+    _compact: bool,
 ) -> Option<SortControlAction> {
     let mut out = None;
 
-    // 1. Reverse arrow button (rightmost in RTL).
+    // 1. Reverse dual-arrow button (rightmost in RTL).
     let (arrow_rect, arrow_resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
     if ui.is_rect_visible(arrow_rect) {
         let hovered = arrow_resp.hovered();
-        let (bg, border, fg) = if sort_reversed {
-            (
-                palette::rgba(0x10, 0xB9, 0x81, if hovered { 56 } else { 38 }),
-                palette::rgba(0x34, 0xD3, 0x99, 153),
-                EMERALD_300(),
-            )
-        } else {
-            (
-                if hovered { SURFACE_700() } else { SURFACE_800() },
-                SURFACE_700(),
-                if hovered { ZINC_100() } else { ZINC_300() },
-            )
-        };
+        let bg = if hovered { SURFACE_700() } else { SURFACE_800() };
+        let active_fg = if hovered { ZINC_100() } else { ZINC_200() };
         ui.painter().rect_filled(arrow_rect, egui::CornerRadius::same(6), bg);
         ui.painter().rect_stroke(
             arrow_rect,
             egui::CornerRadius::same(6),
-            egui::Stroke::new(1.0_f32, border),
+            egui::Stroke::new(1.0_f32, SURFACE_700()),
             egui::StrokeKind::Inside,
         );
         crate::theme::draw_sort_arrow_icon(
             ui.painter(),
             egui::Rect::from_center_size(arrow_rect.center(), egui::vec2(14.0, 14.0)),
             sort_reversed,
-            fg,
+            active_fg,
+            ZINC_500(),
         );
     }
     if arrow_resp.hovered() {
@@ -203,14 +193,8 @@ pub fn sort_controls(
     arrow_resp.on_hover_text(arrow_tip);
 
     // 2. Mode dropdown button.
-    let active_opt = SORT_OPTIONS.iter().find(|(m, _, _, _)| *m == sort_mode).unwrap_or(&SORT_OPTIONS[0]);
-    let btn_label = if sort_mode == "alpha" && sort_reversed {
-        "Z→A"
-    } else if compact {
-        active_opt.2
-    } else {
-        active_opt.1
-    };
+    let active_opt = SORT_OPTIONS.iter().find(|(m, _, _)| *m == sort_mode).unwrap_or(&SORT_OPTIONS[0]);
+    let btn_label = active_opt.1;
     let font = egui::FontId::proportional(11.5);
     let text_galley = ui.painter().layout_no_wrap(btn_label.to_string(), font.clone(), ZINC_300());
     let btn_w = (text_galley.size().x + 28.0).ceil();
@@ -246,9 +230,9 @@ pub fn sort_controls(
         ui.memory_mut(|m| m.toggle_popup(popup_id));
     }
     let tip = if sort_reversed {
-        format!("{} (reversed)", active_opt.3)
+        format!("{} (reversed)", active_opt.2)
     } else {
-        active_opt.3.to_string()
+        active_opt.2.to_string()
     };
     resp = resp.on_hover_text(tip);
 
@@ -257,7 +241,7 @@ pub fn sort_controls(
         let mut close = false;
         egui::Frame::default().inner_margin(egui::Margin::symmetric(4, 4)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(0.0, 2.0);
-            for (mode, label, _short, title) in SORT_OPTIONS {
+            for (mode, label, title) in SORT_OPTIONS {
                 if mode == "custom" && !has_custom_order {
                     continue;
                 }
@@ -648,30 +632,6 @@ fn pane_check(ui: &mut egui::Ui, label: &str, on: bool, busy: bool, tip: &str) -
     r.on_hover_text(tip).clicked() && v != on
 }
 
-/// A drop-down list of named values inside a pane (same look as the
-/// numeric lists); returns the picked value.
-fn name_field(ui: &mut egui::Ui, st: &mut PaneState, idx: usize, title: &str, options: &[(&str, &str)], current: &str) -> Option<String> {
-    let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| *l).unwrap_or("");
-    let mut pick = None;
-    let open = st.open_list == Some(idx);
-    if labeled_list_button(ui, title, shown, open, false).clicked() {
-        st.open_list = if open { None } else { Some(idx) };
-    }
-    if st.open_list == Some(idx) {
-        list_frame(ui, |ui| {
-            for (v, l) in options {
-                if menu_option(ui, l, *v == current, true, false, None) {
-                    pick = Some(v.to_string());
-                }
-            }
-        });
-        if pick.is_some() {
-            st.open_list = None;
-        }
-    }
-    pick
-}
-
 /// Width of a field's label, left of its list or box.
 const LABEL_W: f32 = 92.0;
 
@@ -715,19 +675,6 @@ fn list_button(ui: &mut egui::Ui, shown: &str, open: bool, busy: bool) -> egui::
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     resp
-}
-
-/// The open list's frame, drawn in the pane under its button.
-fn list_frame(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::default()
-        .fill(SURFACE_800())
-        .stroke(egui::Stroke::new(1.0_f32, SURFACE_600()))
-        .corner_radius(egui::CornerRadius::same(4))
-        .inner_margin(egui::Margin::symmetric(0, 2))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-            add(ui);
-        });
 }
 
 /// Per-pane state kept between frames while the pane is open.

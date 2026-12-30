@@ -1135,6 +1135,7 @@ impl LlmQuotaApp {
         if toggle_layout {
             self.prefs.layout = if list { "cards" } else { "list" }.to_string();
             self.hover = None;
+            self.drag_key = None;
             self.save_prefs();
         }
         if let Some(sa) = sort_action {
@@ -1327,8 +1328,41 @@ impl LlmQuotaApp {
         const SPARK_W: f32 = 72.0;
         let mut row_hit: Option<(String, egui::Rect)> = None;
         let mut over_spark = false;
+        let is_dragging_any = self.drag_key.is_some();
+        let dragged_idx = self
+            .drag_key
+            .as_deref()
+            .and_then(|dk| self.groups.iter().position(|g| g.key == dk));
+        let hover_target: Option<String> = if let (Some(dk), Some(p)) = (self.drag_key.as_deref(), pointer) {
+            let exact = self
+                .card_rects
+                .iter()
+                .find(|(k, r)| k.as_str() != dk && r.contains(p))
+                .map(|(k, _)| k.clone());
+            exact.or_else(|| {
+                let first = self.groups.first().and_then(|g| self.card_rects.get(&g.key).map(|r| (&g.key, r)));
+                let last = self.groups.last().and_then(|g| self.card_rects.get(&g.key).map(|r| (&g.key, r)));
+                if let Some((fk, fr)) = first {
+                    if p.y < fr.top() && fk.as_str() != dk {
+                        return Some(fk.clone());
+                    }
+                }
+                if let Some((lk, lr)) = last {
+                    if p.y > lr.bottom() && lk.as_str() != dk {
+                        return Some(lk.clone());
+                    }
+                }
+                None
+            })
+        } else {
+            None
+        };
+        let mut row_rects: Vec<(String, egui::Rect)> = Vec::with_capacity(self.groups.len());
+        let mut started_drag: Option<(String, egui::Vec2, egui::Vec2)> = None;
+        let mut stopped_drag = false;
+        let mut list_x = ui.cursor().left();
 
-        egui::Frame::default()
+        let frame_resp = egui::Frame::default()
             .fill(theme::SURFACE_850())
             .stroke(theme::card_border_stroke())
             .corner_radius(egui::CornerRadius::same(8))
@@ -1339,16 +1373,31 @@ impl LlmQuotaApp {
                     let spec = spec_by_id.get(g.provider.as_str()).copied();
                     let key = pulse_key(&g.provider, g.account.as_deref());
                     let summary = compact::row_summary(spec, g, now);
-                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(content_w, ROW_H), egui::Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(content_w, ROW_H), egui::Sense::click_and_drag());
+                    if i == 0 {
+                        list_x = rect.left();
+                    }
+                    row_rects.push((g.key.clone(), rect));
                     let painter = ui.painter_at(rect);
-                    let highlighted = self.hover.as_ref().is_some_and(|(k, _)| k == &g.key);
-                    if highlighted {
+                    let is_dragged = self.drag_key.as_deref() == Some(g.key.as_str());
+                    let is_drop_target = hover_target.as_deref() == Some(g.key.as_str());
+                    let highlighted = !is_dragging_any && self.hover.as_ref().is_some_and(|(k, _)| k == &g.key);
+                    if is_dragged {
+                        painter.rect_filled(rect, egui::CornerRadius::ZERO, theme::SURFACE_900());
+                    } else if is_drop_target || highlighted {
                         painter.rect_filled(rect, egui::CornerRadius::ZERO, theme::SURFACE_800());
                     }
                     if i > 0 {
                         painter.hline(rect.x_range(), rect.top(), egui::Stroke::new(1.0_f32, theme::SURFACE_700()));
                     }
-                    let fade = |c: egui::Color32| if summary.unavailable { c.gamma_multiply(0.6) } else { c };
+                    let row_alpha = if is_dragged {
+                        0.32
+                    } else if summary.unavailable {
+                        0.6
+                    } else {
+                        1.0
+                    };
+                    let fade = |c: egui::Color32| if row_alpha < 1.0 { c.gamma_multiply(row_alpha) } else { c };
 
                     // Logo (or a letter tile).
                     let logo_rect = egui::Rect::from_center_size(
@@ -1383,7 +1432,7 @@ impl LlmQuotaApp {
                         None => g.console_url.as_deref().filter(|u| !u.is_empty()),
                     };
                     let logo_hit = egui::Rect::from_x_y_ranges(logo_rect.left() - 3.0..=logo_rect.right() + 3.0, rect.y_range());
-                    let over_logo = console.is_some() && resp.hovered() && pointer.is_some_and(|p| logo_hit.contains(p));
+                    let over_logo = !is_dragging_any && console.is_some() && resp.hovered() && pointer.is_some_and(|p| logo_hit.contains(p));
                     if over_logo {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         if resp.clicked() {
@@ -1399,7 +1448,7 @@ impl LlmQuotaApp {
                     let values_left_min = rect.right() - 10.0 - 104.0;
                     if summary.values.is_empty() {
                         let text = if summary.unavailable { "unavailable" } else { "—" };
-                        let r = painter.text(egui::pos2(x, cy), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(11.0), theme::ZINC_500());
+                        let r = painter.text(egui::pos2(x, cy), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(11.0), fade(theme::ZINC_500()));
                         x = r.left();
                     }
                     let mut titles = Vec::new();
@@ -1413,7 +1462,7 @@ impl LlmQuotaApp {
                         let r = painter.text(egui::pos2(x, cy), egui::Align2::RIGHT_CENTER, &v.text, theme::mono_font(12.0), fade(col));
                         x = r.left() - 2.0;
                         if !v.tag.is_empty() {
-                            let r = painter.text(egui::pos2(x, cy + 1.0), egui::Align2::RIGHT_CENTER, &v.tag, theme::mono_font(10.0), theme::ZINC_500());
+                            let r = painter.text(egui::pos2(x, cy + 1.0), egui::Align2::RIGHT_CENTER, &v.tag, theme::mono_font(10.0), fade(theme::ZINC_500()));
                             x = r.left();
                         }
                         x -= 8.0;
@@ -1438,6 +1487,9 @@ impl LlmQuotaApp {
                                 .layout(egui::Layout::left_to_right(egui::Align::Center))
                                 .id_salt(("spark", &g.key)),
                         );
+                        if is_dragged {
+                            child.multiply_opacity(0.32);
+                        }
                         pulse_widget::draw_sparkline(&mut child, &pv, &refresh_note, labels);
                     }
                     let name_left = logo_rect.right() + 8.0;
@@ -1451,29 +1503,209 @@ impl LlmQuotaApp {
                     let alias = pulse_view_settings.settings.alias(&g.provider, g.account.as_deref());
                     if let Some(a) = alias.or(g.account.as_deref().filter(|a| !a.is_empty())) {
                         let col = if alias.is_some() { theme::ZINC_300() } else { theme::ZINC_500() };
-                        let r = np.text(egui::pos2(nx, cy), egui::Align2::LEFT_CENTER, format!(" · {a}"), egui::FontId::proportional(12.0), col);
+                        let r = np.text(egui::pos2(nx, cy), egui::Align2::LEFT_CENTER, format!(" · {a}"), egui::FontId::proportional(12.0), fade(col));
                         nx = r.right();
                     }
                     if g.all_buckets.iter().any(|b| llmquota_egui::model::is_next_pick(b, top)) {
-                        np.text(egui::pos2(nx + 4.0, cy), egui::Align2::LEFT_CENTER, "★", egui::FontId::proportional(10.0), theme::AMBER_300());
+                        let sr = np.text(egui::pos2(nx + 4.0, cy), egui::Align2::LEFT_CENTER, "★", egui::FontId::proportional(10.0), fade(theme::AMBER_300()));
+                        nx = sr.right();
+                    }
+                    let name_right = (nx + 4.0).clamp(name_left, name_rect.right());
+                    let name_hit = egui::Rect::from_min_max(
+                        egui::pos2(name_left, rect.top()),
+                        egui::pos2(name_right, rect.bottom()),
+                    );
+
+                    // Insertion indicator bar for the hovered drop target.
+                    if is_drop_target {
+                        let line_y = if dragged_idx.is_some_and(|di| i < di) {
+                            rect.top() + 1.0
+                        } else {
+                            rect.bottom() - 1.0
+                        };
+                        painter.hline(rect.x_range(), line_y, egui::Stroke::new(2.0_f32, theme::AMBER_300()));
                     }
 
                     let in_spark = has_spark && pointer.is_some_and(|p| spark_rect.contains(p));
-                    if resp.hovered() || resp.clicked() {
+                    let over_name = !is_dragging_any && pointer.is_some_and(|p| name_hit.contains(p));
+                    if !is_dragging_any && (resp.hovered() || resp.clicked()) {
                         if in_spark || over_logo {
                             over_spark = true;
-                        } else {
+                        } else if over_name {
                             row_hit = Some((g.key.clone(), rect));
+                        } else if resp.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
                         }
+                    }
+                    if resp.drag_started() {
+                        let grab_pt = ui
+                            .input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos()))
+                            .unwrap_or_else(|| rect.center());
+                        let in_excluded = logo_hit.contains(grab_pt)
+                            || (has_spark && spark_rect.contains(grab_pt))
+                            || name_hit.contains(grab_pt);
+                        if !in_excluded {
+                            let raw_offset = grab_pt - rect.min;
+                            let offset = egui::vec2(
+                                raw_offset.x.clamp(0.0, rect.width()),
+                                raw_offset.y.clamp(0.0, rect.height()),
+                            );
+                            started_drag = Some((g.key.clone(), offset, rect.size()));
+                            self.hover = None;
+                            ui.memory_mut(|m| m.close_popup());
+                        }
+                    }
+                    if resp.drag_stopped() {
+                        stopped_drag = true;
                     }
                     if over_logo {
                         resp.on_hover_text(format!("Open the {label} console"));
-                    } else if !titles.is_empty() && resp.hovered() && !in_spark && pointer.is_some_and(|p| p.x >= values_left) {
+                    } else if !is_dragging_any && !titles.is_empty() && resp.hovered() && !in_spark && pointer.is_some_and(|p| p.x >= values_left) {
                         titles.reverse();
                         resp.on_hover_text(titles.join("\n"));
                     }
                 }
             });
+        let _ = frame_resp;
+
+        self.card_rects = row_rects.iter().cloned().collect();
+        if self.drag_key.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.drag_key = None;
+        }
+        let mut pending_reorder: Option<Vec<String>> = None;
+        let pointer_released = ui.input(|i| i.pointer.any_released() || !i.pointer.primary_down());
+        if let Some((src, offset, size)) = started_drag {
+            self.drag_key = Some(src);
+            self.drag_offset = offset;
+            self.drag_size = size;
+            self.hover = None;
+            ui.ctx().request_repaint();
+        } else if self.drag_key.is_some() && (stopped_drag || pointer_released) {
+            if let Some(src) = self.drag_key.take() {
+                if let Some(pos) = pointer {
+                    let target = row_rects
+                        .iter()
+                        .find(|(k, r)| k.as_str() != src.as_str() && r.contains(pos))
+                        .map(|(k, _)| k.clone())
+                        .or_else(|| {
+                            if let Some((fk, fr)) = row_rects.first() {
+                                if pos.y < fr.top() && fk.as_str() != src.as_str() {
+                                    return Some(fk.clone());
+                                }
+                            }
+                            if let Some((lk, lr)) = row_rects.last() {
+                                if pos.y > lr.bottom() && lk.as_str() != src.as_str() {
+                                    return Some(lk.clone());
+                                }
+                            }
+                            None
+                        });
+                    if let Some(target_key) = target {
+                        let current_keys: Vec<String> = self.groups.iter().map(|g| g.key.clone()).collect();
+                        pending_reorder = move_key(&current_keys, &src, &target_key);
+                    }
+                }
+            }
+        }
+
+        // Floating ghosted row preview while dragging in compact list mode.
+        if let (Some(drag_key), Some(pos)) = (self.drag_key.as_deref(), pointer) {
+            self.hover = None;
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            if let Some((gi, g)) = self.groups.iter().enumerate().find(|(_, g)| g.key == drag_key) {
+                let spec = spec_by_id.get(g.provider.as_str()).copied();
+                let summary = compact::row_summary(spec, g, now);
+                let label = spec.map(|s| s.label.as_str()).filter(|l| !l.is_empty()).unwrap_or(g.sort_label.as_str());
+                let ghost_size = egui::vec2(content_w, ROW_H);
+                let ghost_pos = egui::pos2(list_x, pos.y - self.drag_offset.y);
+                egui::Area::new(egui::Id::new("compact_drag_ghost"))
+                    .order(egui::Order::Tooltip)
+                    .interactable(false)
+                    .fixed_pos(ghost_pos)
+                    .show(ui.ctx(), |ui| {
+                        let ghost_rect = egui::Rect::from_min_size(ghost_pos, ghost_size);
+                        let shadow = egui::Shadow {
+                            offset: [0, 4],
+                            blur: 14,
+                            spread: 0,
+                            color: egui::Color32::from_black_alpha(95),
+                        };
+                        ui.painter().add(shadow.as_shape(ghost_rect, egui::CornerRadius::same(6)));
+                        ui.multiply_opacity(0.82);
+                        let painter = ui.painter();
+                        painter.rect_filled(ghost_rect, egui::CornerRadius::same(6), theme::SURFACE_850());
+                        painter.rect_stroke(
+                            ghost_rect,
+                            egui::CornerRadius::same(6),
+                            egui::Stroke::new(1.0_f32, theme::SURFACE_600()),
+                            egui::StrokeKind::Inside,
+                        );
+                        let cy = ghost_rect.center().y;
+                        let logo_rect = egui::Rect::from_center_size(
+                            egui::pos2(ghost_rect.left() + 18.0, cy),
+                            egui::vec2(16.0, 16.0),
+                        );
+                        match &logos[gi] {
+                            Some(tex) => {
+                                painter.image(
+                                    tex.id(),
+                                    logo_rect,
+                                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                    egui::Color32::WHITE,
+                                );
+                            }
+                            None => {
+                                painter.rect_filled(logo_rect, egui::CornerRadius::same(4), theme::SURFACE_600());
+                                painter.text(
+                                    logo_rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    label.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default(),
+                                    theme::semibold_font(9.0),
+                                    theme::ZINC_200(),
+                                );
+                            }
+                        }
+                        let mut x = ghost_rect.right() - 10.0;
+                        if summary.values.is_empty() {
+                            let text = if summary.unavailable { "unavailable" } else { "—" };
+                            let r = painter.text(egui::pos2(x, cy), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(11.0), theme::ZINC_500());
+                            x = r.left();
+                        }
+                        for v in summary.values.iter().rev() {
+                            let col = match v.tone {
+                                compact::RowTone::Normal => theme::ZINC_100(),
+                                compact::RowTone::Warn => theme::AMBER_300(),
+                                compact::RowTone::Danger => palette::rgb(0xF8, 0x71, 0x71),
+                                compact::RowTone::Money => theme::BLUE_300(),
+                            };
+                            let r = painter.text(egui::pos2(x, cy), egui::Align2::RIGHT_CENTER, &v.text, theme::mono_font(12.0), col);
+                            x = r.left() - 2.0;
+                            if !v.tag.is_empty() {
+                                let r = painter.text(egui::pos2(x, cy + 1.0), egui::Align2::RIGHT_CENTER, &v.tag, theme::mono_font(10.0), theme::ZINC_500());
+                                x = r.left();
+                            }
+                            x -= 8.0;
+                        }
+                        let name_left = logo_rect.right() + 8.0;
+                        let name_clip = egui::Rect::from_min_max(
+                            egui::pos2(name_left, ghost_rect.top()),
+                            egui::pos2((x - 8.0).max(name_left), ghost_rect.bottom()),
+                        );
+                        let np = ui.painter_at(name_clip);
+                        let r = np.text(egui::pos2(name_left, cy), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(12.0), theme::ZINC_200());
+                        let mut nx = r.right();
+                        let alias = pulse_view_settings.settings.alias(&g.provider, g.account.as_deref());
+                        if let Some(a) = alias.or(g.account.as_deref().filter(|a| !a.is_empty())) {
+                            let col = if alias.is_some() { theme::ZINC_300() } else { theme::ZINC_500() };
+                            let r = np.text(egui::pos2(nx, cy), egui::Align2::LEFT_CENTER, format!(" · {a}"), egui::FontId::proportional(12.0), col);
+                            nx = r.right();
+                        }
+                        if g.all_buckets.iter().any(|b| llmquota_egui::model::is_next_pick(b, top)) {
+                            np.text(egui::pos2(nx + 4.0, cy), egui::Align2::LEFT_CENTER, "★", egui::FontId::proportional(10.0), theme::AMBER_300());
+                        }
+                    });
+            }
+        }
 
         // Hover card: open on a row, stay while the pointer is on the card (its
         // own window) or a pane it opened; close shortly after leaving both.
@@ -1599,6 +1831,13 @@ impl LlmQuotaApp {
             }
         }
         (self.overlay_hovered, self.overlay_menu_open) = overlay_seen;
+        if let Some(next_order) = pending_reorder {
+            self.prefs.set_order(next_order);
+            self.prefs.sort_mode = SortMode::Custom.as_str().to_string();
+            self.prefs.sort_reversed = false;
+            self.save_prefs();
+            self.rebuild_groups();
+        }
         for cmd in pending_cmds {
             self.send_command(cmd);
         }

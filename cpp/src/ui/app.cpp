@@ -222,6 +222,7 @@ void App::header(float content_w) {
                         [list](ImDrawList* idl, ImRect r, ImU32 c) { draw_layout_icon(idl, r, list, c); })) {
             c_.toggle_layout();
             hover_.reset();
+            drag_key_.reset();
         }
         const float sw = sort_controls_width(c_.sort_mode(), c_.sort_reversed(), list);
         x -= 6 + sw;
@@ -330,6 +331,34 @@ void App::compact_list(float content_w) {
     const ImVec2 mouse = ImGui::GetMousePos();
 
     constexpr float kRowH = 32.0f, kSparkW = 72.0f;
+    constexpr const char* kCompactRowPayload = "LLMQ_ROW";
+    std::optional<std::string> dragging;
+    if (const ImGuiPayload* pl = ImGui::GetDragDropPayload(); pl && pl->IsDataType(kCompactRowPayload))
+        dragging = std::string(static_cast<const char*>(pl->Data), static_cast<std::size_t>(pl->DataSize));
+    if (dragging && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        ImGui::ClearDragDrop();
+        dragging.reset();
+    }
+    std::optional<std::size_t> dragged_idx;
+    if (dragging) {
+        for (std::size_t i = 0; i < groups.size(); ++i)
+            if (groups[i].key == *dragging) dragged_idx = i;
+    }
+    std::optional<std::string> hover_target;
+    if (dragging) {
+        for (const auto& [k, r] : card_rects_)
+            if (k != *dragging && r.Contains(mouse)) hover_target = k;
+        if (!hover_target && !groups.empty()) {
+            if (auto it = card_rects_.find(groups.front().key); it != card_rects_.end() && mouse.y < it->second.Min.y && groups.front().key != *dragging)
+                hover_target = groups.front().key;
+            else if (auto it2 = card_rects_.find(groups.back().key); it2 != card_rects_.end() && mouse.y > it2->second.Max.y && groups.back().key != *dragging)
+                hover_target = groups.back().key;
+        }
+    }
+    std::map<std::string, ImRect> rects;
+    std::optional<std::pair<std::string, std::string>> drop;
+    float list_x = ImGui::GetCursorScreenPos().x;
+
     std::optional<std::pair<std::string, ImRect>> row_hit;
     bool over_spark = false;
     const bool list_win_hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup |
@@ -345,26 +374,86 @@ void App::compact_list(float content_w) {
             const RowSummary summary = row_summary(spec, g, now);
             ImGui::PushID(g.key.c_str());
             const ImVec2 rp = ImGui::GetCursorScreenPos();
+            if (i == 0) list_x = rp.x;
             const ImRect rect(rp, ImVec2(rp.x + content_w, rp.y + kRowH));
-            ImGui::SetNextItemAllowOverlap();
-            ImGui::InvisibleButton("##row", rect.GetSize());
-            // Geometric row hit box like egui's rect.contains(pointer): a
-            // tooltip or overlapping spark button never shrinks or blocks it.
-            const bool row_hovered = list_win_hovered && !overlay_hovered_ && rect.Contains(mouse);
-            const bool row_clicked = ImGui::IsItemClicked();
-            if (hover_ && hover_->first == g.key) dl->AddRectFilled(rect.Min, rect.Max, col::surface800.u32());
-            if (i > 0) dl->AddLine(rect.Min, ImVec2(rect.Max.x, rect.Min.y), col::surface700.u32());
-            auto fade = [&](Color c) { return summary.unavailable ? c.with_alpha(static_cast<std::uint8_t>(c.a * 0.6f)) : c; };
+            rects.emplace(g.key, rect);
             const float cy = rect.GetCenter().y;
 
-            // Logo, or a letter tile.
+            // Precompute geometry & hit zones before InvisibleButton so
+            // BeginDragDropSource can attach immediately to "##row".
             const ImRect logo(ImVec2(rect.Min.x + 10, cy - 8), ImVec2(rect.Min.x + 26, cy + 8));
+            const ImRect logo_hit(ImVec2(logo.Min.x - 3, rect.Min.y), ImVec2(logo.Max.x + 3, rect.Max.y));
             const std::string label = spec && !spec->label.empty() ? spec->label : g.sort_label;
-            // The logo opens the provider's console (the hover card has no footer here).
             std::optional<std::string> console;
             if (spec && spec->url && !spec->url->empty()) console = *spec->url;
             else if (!spec && g.console_url && !g.console_url->empty()) console = *g.console_url;
-            const bool over_logo = console && ImRect(ImVec2(logo.Min.x - 3, rect.Min.y), ImVec2(logo.Max.x + 3, rect.Max.y)).Contains(mouse) && row_hovered;
+
+            float x_calc = rect.Max.x - 10;
+            if (summary.values.empty()) {
+                const char* t = summary.unavailable ? "unavailable" : "\xE2\x80\x94";
+                x_calc -= text_size(t, 11.0f).x;
+            }
+            for (auto it = summary.values.rbegin(); it != summary.values.rend(); ++it) {
+                x_calc -= text_size(it->text, 12.0f, Face::Mono).x;
+                if (!it->tag.empty()) x_calc -= 2 + text_size(it->tag, 10.0f, Face::Mono).x;
+                x_calc -= 8;
+            }
+            const float values_left = std::min(x_calc, rect.Max.x - 10 - 104);
+            const ImRect spark(ImVec2(values_left - 4 - kSparkW, cy - 10), ImVec2(values_left - 4, cy + 10));
+            const auto pi = pulses.find(key);
+            std::optional<PulseView> pv;
+            PulseViewNote vn;
+            bool has_spark = false;
+            if (pi != pulses.end()) {
+                vn = pulse_view_and_note(g.provider, d->pulse_settings ? &*d->pulse_settings : nullptr);
+                pv = select_pulse_view(*pi->second, vn.view_seconds);
+                has_spark = std::isfinite(pv->totals.total) && pv->totals.total > 0.0;
+            }
+            const float name_left = logo.Max.x + 8;
+            const ImRect name(ImVec2(name_left, rect.Min.y), ImVec2(std::max(spark.Min.x - 6, name_left), rect.Max.y));
+            const ImVec2 ls = text_size(label, 12.0f);
+            float name_end = name_left + ls.x;
+            const auto alias = d->pulse_settings ? d->pulse_settings->settings.alias(g.provider, g.account) : std::nullopt;
+            std::string acct;
+            if (alias || (g.account && !g.account->empty())) {
+                acct = " \xC2\xB7 " + (alias ? *alias : *g.account);
+                name_end += text_size(acct, 12.0f).x;
+            }
+            const bool is_next = std::ranges::any_of(g.all_buckets, [&](const Bucket& b) { return is_next_pick(b, top); });
+            if (is_next) name_end += 4 + text_size("\xE2\x98\x85", 10.0f).x;
+            const ImRect name_hit(ImVec2(name_left, rect.Min.y), ImVec2(std::clamp(name_end + 4.0f, name_left, name.Max.x), rect.Max.y));
+
+            ImGui::SetNextItemAllowOverlap();
+            ImGui::InvisibleButton("##row", rect.GetSize());
+            const bool row_hovered = list_win_hovered && !overlay_hovered_ && rect.Contains(mouse);
+            const bool row_clicked = ImGui::IsItemClicked();
+            const ImVec2 click_pos = ImGui::GetIO().MouseClickedPos[0];
+            const bool click_in_excluded = (console && logo_hit.Contains(click_pos)) ||
+                                           (has_spark && spark.Contains(click_pos)) ||
+                                           name_hit.Contains(click_pos);
+            if (!click_in_excluded && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
+                ImGui::SetDragDropPayload(kCompactRowPayload, g.key.data(), g.key.size());
+                ImGui::EndDragDropSource();
+            }
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kCompactRowPayload)) {
+                    drop = std::pair{std::string(static_cast<const char*>(payload->Data), static_cast<std::size_t>(payload->DataSize)), g.key};
+                }
+                ImGui::EndDragDropTarget();
+            }
+
+            const bool is_dragged = dragging && *dragging == g.key;
+            const bool is_drop_target = hover_target && *hover_target == g.key;
+            if (is_dragged)
+                dl->AddRectFilled(rect.Min, rect.Max, col::surface900.u32());
+            else if (is_drop_target || (!dragging && hover_ && hover_->first == g.key))
+                dl->AddRectFilled(rect.Min, rect.Max, col::surface800.u32());
+            if (i > 0) dl->AddLine(rect.Min, ImVec2(rect.Max.x, rect.Min.y), col::surface700.u32());
+            const float row_alpha = is_dragged ? 0.32f : (summary.unavailable ? 0.6f : 1.0f);
+            auto fade = [&](Color c) { return row_alpha < 1.0f ? c.with_alpha(static_cast<std::uint8_t>(c.a * row_alpha)) : c; };
+
+            // The logo opens the provider's console (the hover card has no footer here).
+            const bool over_logo = !dragging && console && logo_hit.Contains(mouse) && row_hovered;
             if (over_logo) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 ImGui::SetTooltip("Open the %s console", label.c_str());
@@ -372,7 +461,7 @@ void App::compact_list(float content_w) {
             }
             if (ImTextureData* tex = logo_texture(g.provider)) {
                 dl->AddImage(tex->GetTexRef(), logo.Min, logo.Max, ImVec2(0, 0), ImVec2(1, 1),
-                             IM_COL32(255, 255, 255, summary.unavailable ? 153 : 255));
+                             IM_COL32(255, 255, 255, static_cast<int>(255 * row_alpha)));
             } else {
                 dl->AddRectFilled(logo.Min, logo.Max, fade(col::surface600).u32(), 4.0f);
                 const std::string letter = label.empty() ? std::string() : std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(label[0]))));
@@ -386,7 +475,7 @@ void App::compact_list(float content_w) {
                 const char* t = summary.unavailable ? "unavailable" : "\xE2\x80\x94";
                 const ImVec2 sz = text_size(t, 11.0f);
                 x -= sz.x;
-                draw_text(dl, ImVec2(x, cy - sz.y / 2), t, 11.0f, col::zinc500);
+                draw_text(dl, ImVec2(x, cy - sz.y / 2), t, 11.0f, fade(col::zinc500));
             }
             for (auto it = summary.values.rbegin(); it != summary.values.rend(); ++it) {
                 const Color c = it->tone == RowTone::Warn ? col::amber300
@@ -399,59 +488,172 @@ void App::compact_list(float content_w) {
                 if (!it->tag.empty()) {
                     const ImVec2 ts = text_size(it->tag, 10.0f, Face::Mono);
                     x -= 2 + ts.x;
-                    draw_text(dl, ImVec2(x, cy - ts.y / 2 + 1), it->tag, 10.0f, col::zinc500, Face::Mono);
+                    draw_text(dl, ImVec2(x, cy - ts.y / 2 + 1), it->tag, 10.0f, fade(col::zinc500), Face::Mono);
                 }
                 x -= 8;
                 titles = it->title + (titles.empty() ? "" : "\n" + titles);
             }
-            const float values_left = std::min(x, rect.Max.x - 10 - 104);
 
             // Sparkline, then the name in what is left.
-            const ImRect spark(ImVec2(values_left - 4 - kSparkW, cy - 10), ImVec2(values_left - 4, cy + 10));
-            bool has_spark = false;
-            if (auto pi = pulses.find(key); pi != pulses.end()) {
-                const PulseViewNote vn = pulse_view_and_note(g.provider, d->pulse_settings ? &*d->pulse_settings : nullptr);
+            if (pv) {
                 const auto mi = models.find(key);
-                const PulseView pv = select_pulse_view(*pi->second, vn.view_seconds);
-                has_spark = std::isfinite(pv.totals.total) && pv.totals.total > 0.0;
                 ImGui::SetCursorScreenPos(spark.Min);
-                draw_sparkline(pv, vn.note, mi != models.end() ? mi->second->catalog_labels : no_labels);
+                if (is_dragged) ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.32f);
+                draw_sparkline(*pv, vn.note, mi != models.end() ? mi->second->catalog_labels : no_labels);
+                if (is_dragged) ImGui::PopStyleVar();
             }
-            const float name_left = logo.Max.x + 8;
-            const ImRect name(ImVec2(name_left, rect.Min.y), ImVec2(std::max(spark.Min.x - 6, name_left), rect.Max.y));
             dl->PushClipRect(name.Min, name.Max, true);
-            const ImVec2 ls = text_size(label, 12.0f);
             draw_text(dl, ImVec2(name_left, cy - ls.y / 2), label, 12.0f, fade(col::zinc200));
             float nx = name_left + ls.x;
-            const auto alias = d->pulse_settings ? d->pulse_settings->settings.alias(g.provider, g.account) : std::nullopt;
-            if (alias || (g.account && !g.account->empty())) {
-                const std::string acct = " \xC2\xB7 " + (alias ? *alias : *g.account);
-                draw_text(dl, ImVec2(nx, cy - ls.y / 2), acct, 12.0f, alias ? col::zinc300 : col::zinc500);
+            if (!acct.empty()) {
+                draw_text(dl, ImVec2(nx, cy - ls.y / 2), acct, 12.0f, fade(alias ? col::zinc300 : col::zinc500));
                 nx += text_size(acct, 12.0f).x;
             }
-            if (std::ranges::any_of(g.all_buckets, [&](const Bucket& b) { return is_next_pick(b, top); }))
-                draw_text(dl, ImVec2(nx + 4, cy - text_size("\xE2\x98\x85", 10.0f).y / 2), "\xE2\x98\x85", 10.0f, col::amber300);
+            if (is_next)
+                draw_text(dl, ImVec2(nx + 4, cy - text_size("\xE2\x98\x85", 10.0f).y / 2), "\xE2\x98\x85", 10.0f, fade(col::amber300));
             dl->PopClipRect();
 
+            // Drop-target insertion line.
+            if (is_drop_target) {
+                const float line_y = (dragged_idx && i < *dragged_idx) ? rect.Min.y + 1.0f : rect.Max.y - 1.0f;
+                dl->AddLine(ImVec2(rect.Min.x, line_y), ImVec2(rect.Max.x, line_y), col::amber300.u32(), 2.0f);
+            }
+
             const bool in_spark = has_spark && spark.Contains(mouse);  // no graph drawn, no graph tooltip
-            if (row_hovered || row_clicked) {
+            const bool over_name = !dragging && name_hit.Contains(mouse);
+            if (!dragging && (row_hovered || row_clicked)) {
                 if (in_spark || over_logo)
                     over_spark = true;
-                else
+                else if (over_name)
                     row_hit = std::pair{g.key, rect};
+                else if (row_hovered)
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             }
             // Never stack a native-style tooltip rollover over an open hover card.
-            if (!titles.empty() && row_hovered && !hover_ && !in_spark && mouse.x >= values_left) ImGui::SetTooltip("%s", titles.c_str());
+            if (!dragging && !titles.empty() && row_hovered && !hover_ && !in_spark && mouse.x >= values_left) ImGui::SetTooltip("%s", titles.c_str());
             ImGui::SetCursorScreenPos(ImVec2(rp.x, rp.y + kRowH));
             ImGui::PopID();
         }
     }
 
-    // Hover card: open on a row, stay while the pointer is on the card (its
+    card_rects_ = std::move(rects);
+    std::optional<std::string> active_drag;
+    if (const ImGuiPayload* pl = ImGui::GetDragDropPayload(); pl && pl->IsDataType(kCompactRowPayload))
+        active_drag = std::string(static_cast<const char*>(pl->Data), static_cast<std::size_t>(pl->DataSize));
+    if (active_drag && !dragging) request_frame_after(0.0);
+    if (!active_drag) {
+        drag_key_.reset();
+    } else if (drag_key_ != active_drag) {
+        drag_key_ = active_drag;
+        hover_.reset();
+        overlay_.reset();
+        const auto it = card_rects_.find(*active_drag);
+        if (it != card_rects_.end()) {
+            const ImVec2 click = ImGui::GetIO().MouseClickedPos[0];
+            drag_offset_.x = std::clamp(click.x - it->second.Min.x, 0.0f, it->second.GetWidth());
+            drag_offset_.y = std::clamp(click.y - it->second.Min.y, 0.0f, it->second.GetHeight());
+        } else {
+            drag_offset_ = ImVec2(content_w * 0.5f, kRowH * 0.5f);
+        }
+    }
+    if (active_drag && !drop) {
+        hover_.reset();
+        overlay_.reset();
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+        const auto git = std::ranges::find_if(groups, [&](const CardGroup& cg) { return cg.key == *active_drag; });
+        if (git != groups.end()) {
+            const CardGroup& g = *git;
+            const CardSpec* spec = d->card(g.provider);
+            const RowSummary summary = row_summary(spec, g, now);
+            const std::string label = spec && !spec->label.empty() ? spec->label : g.sort_label;
+            const ImVec2 ghost_pos(list_x, mouse.y - drag_offset_.y);
+            constexpr float kPad = 12.0f;
+            ImGui::SetNextWindowPos(ImVec2(ghost_pos.x - kPad, ghost_pos.y - kPad), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(content_w + kPad * 2.0f, kRowH + kPad * 2.0f), ImGuiCond_Always);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+            constexpr ImGuiWindowFlags kGhostFlags =
+                ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground;
+            if (ImGui::Begin("##compact_drag_ghost", nullptr, kGhostFlags)) {
+                ImDrawList* gdl = ImGui::GetWindowDrawList();
+                const ImVec2 gmax(ghost_pos.x + content_w, ghost_pos.y + kRowH);
+                gdl->AddRectFilled(ImVec2(ghost_pos.x - 6.0f, ghost_pos.y - 1.0f), ImVec2(gmax.x + 6.0f, gmax.y + 9.0f), IM_COL32(0, 0, 0, 20), 10.0f);
+                gdl->AddRectFilled(ImVec2(ghost_pos.x - 3.0f, ghost_pos.y), ImVec2(gmax.x + 3.0f, gmax.y + 6.0f), IM_COL32(0, 0, 0, 30), 8.0f);
+                gdl->AddRectFilled(ImVec2(ghost_pos.x - 1.0f, ghost_pos.y + 1.0f), ImVec2(gmax.x + 1.0f, gmax.y + 3.0f), IM_COL32(0, 0, 0, 42), 7.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.82f);
+                gdl->AddRectFilled(ghost_pos, gmax, col::surface850.with_alpha(230).u32(), 6.0f);
+                gdl->AddRect(ghost_pos, gmax, col::surface600.u32(), 6.0f);
+                const float cy = ghost_pos.y + kRowH * 0.5f;
+                const ImRect logo(ImVec2(ghost_pos.x + 10, cy - 8), ImVec2(ghost_pos.x + 26, cy + 8));
+                if (ImTextureData* tex = logo_texture(g.provider)) {
+                    gdl->AddImage(tex->GetTexRef(), logo.Min, logo.Max, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, 210));
+                } else {
+                    gdl->AddRectFilled(logo.Min, logo.Max, col::surface600.u32(), 4.0f);
+                    const std::string letter = label.empty() ? std::string() : std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(label[0]))));
+                    draw_text_clipped(gdl, logo, letter, 9.0f, col::zinc200, Face::Bold, 0.5f);
+                }
+                float x = gmax.x - 10;
+                if (summary.values.empty()) {
+                    const char* t = summary.unavailable ? "unavailable" : "\xE2\x80\x94";
+                    const ImVec2 sz = text_size(t, 11.0f);
+                    x -= sz.x;
+                    draw_text(gdl, ImVec2(x, cy - sz.y / 2), t, 11.0f, col::zinc500);
+                }
+                for (auto it = summary.values.rbegin(); it != summary.values.rend(); ++it) {
+                    const Color c = it->tone == RowTone::Warn ? col::amber300
+                                    : it->tone == RowTone::Danger ? hex(0xF87171)
+                                    : it->tone == RowTone::Money ? col::blue300
+                                                                 : col::zinc100;
+                    const ImVec2 vs = text_size(it->text, 12.0f, Face::Mono);
+                    x -= vs.x;
+                    draw_text(gdl, ImVec2(x, cy - vs.y / 2), it->text, 12.0f, c, Face::Mono);
+                    if (!it->tag.empty()) {
+                        const ImVec2 ts = text_size(it->tag, 10.0f, Face::Mono);
+                        x -= 2 + ts.x;
+                        draw_text(gdl, ImVec2(x, cy - ts.y / 2 + 1), it->tag, 10.0f, col::zinc500, Face::Mono);
+                    }
+                    x -= 8;
+                }
+                const float name_left = logo.Max.x + 8;
+                const ImRect name_clip(ImVec2(name_left, ghost_pos.y), ImVec2(std::max(x - 8, name_left), gmax.y));
+                gdl->PushClipRect(name_clip.Min, name_clip.Max, true);
+                const ImVec2 ls = text_size(label, 12.0f);
+                draw_text(gdl, ImVec2(name_left, cy - ls.y / 2), label, 12.0f, col::zinc200);
+                float nx = name_left + ls.x;
+                const auto alias = d->pulse_settings ? d->pulse_settings->settings.alias(g.provider, g.account) : std::nullopt;
+                if (alias || (g.account && !g.account->empty())) {
+                    const std::string acct = " \xC2\xB7 " + (alias ? *alias : *g.account);
+                    draw_text(gdl, ImVec2(nx, cy - ls.y / 2), acct, 12.0f, alias ? col::zinc300 : col::zinc500);
+                    nx += text_size(acct, 12.0f).x;
+                }
+                if (std::ranges::any_of(g.all_buckets, [&](const Bucket& b) { return is_next_pick(b, top); }))
+                    draw_text(gdl, ImVec2(nx + 4, cy - text_size("\xE2\x98\x85", 10.0f).y / 2), "\xE2\x98\x85", 10.0f, col::amber300);
+                gdl->PopClipRect();
+                ImGui::PopStyleVar();
+            }
+            ImGui::End();
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar(2);
+        }
+    }
+    if (drop) {
+        c_.move_card(drop->first, drop->second);
+        hover_.reset();
+        overlay_.reset();
+        return;
+    }
+
+    // Hover card: open on a row's name, stay while the pointer is on the card (its
     // own window) or a pane it opened, close shortly after leaving both.
     const bool on_card = overlay_ && overlay_hovered_;
     const bool menu_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
-    if (row_hit) {
+    if (active_drag) {
+        hover_.reset();
+        hover_left_at_.reset();
+    } else if (row_hit) {
         if (!hover_ || hover_->first != row_hit->first) overlay_extent_ = ImVec2(0, 0);
         hover_ = row_hit;
         hover_left_at_.reset();

@@ -34,40 +34,34 @@ std::span<const SortMode> available_sort_modes(bool has_custom_order) {
 
 const char* sort_mode_label(SortMode mode) {
     switch (mode) {
-        case SortMode::Alpha: return "A\xE2\x86\x92Z";
-        case SortMode::Availability: return "\xE2\x9A\xA1 Most available";
-        case SortMode::Underutilized: return "\xE2\x86\x98 Most underutilized";
-        case SortMode::Expiring: return "\xE2\x97\xB7 Use it or lose it";
-        case SortMode::Custom: return "\xE2\xA0\xBF Custom order";
-    }
-    return "";
-}
-
-const char* sort_mode_short_label(SortMode mode, bool reversed) {
-    switch (mode) {
-        case SortMode::Alpha: return reversed ? "Z\xE2\x86\x92" "A" : "A\xE2\x86\x92" "Z";
-        case SortMode::Availability: return "Available";
-        case SortMode::Underutilized: return "Underutilized";
+        case SortMode::Alpha: return "Name";
+        case SortMode::Availability: return "Availability";
+        case SortMode::Underutilized: return "Utilization";
         case SortMode::Expiring: return "Expiring";
         case SortMode::Custom: return "Custom";
     }
     return "";
 }
 
+const char* sort_mode_short_label(SortMode mode, bool /*reversed*/) {
+    return sort_mode_label(mode);
+}
+
 const char* sort_mode_title(SortMode mode) {
     switch (mode) {
-        case SortMode::Alpha: return "A\xE2\x86\x92Z \xE2\x80\x94 alphabetical by provider label";
+        case SortMode::Alpha:
+            return "Name \xE2\x80\x94 alphabetical by provider label (\xE2\x96\xBC A\xE2\x86\x92Z, \xE2\x96\xB2 Z\xE2\x86\x92" "A)";
         case SortMode::Availability:
-            return "Most available \xE2\x80\x94 highest remaining % on the plan's highest-level window, then metered "
+            return "Availability \xE2\x80\x94 remaining % on the plan's highest-level window, then metered "
                    "balance, then unavailable";
         case SortMode::Underutilized:
-            return "Most underutilized \xE2\x80\x94 lowest burn vs. elapsed window time, then metered/exhausted, then "
-                   "unavailable";
+            return "Utilization \xE2\x80\x94 burn vs. elapsed window time (\xE2\x96\xBC least used first, "
+                   "\xE2\x96\xB2 most used first)";
         case SortMode::Expiring:
-            return "Use it or lose it \xE2\x80\x94 least window time left with \xE2\x89\xA5" "10% free still to use "
-                   "first (highest % of window clock elapsed), then metered, then low-headroom/unknown-reset, then "
-                   "unavailable";
-        case SortMode::Custom: return "Your drag-and-drop order";
+            return "Expiring \xE2\x80\x94 window time left with \xE2\x89\xA5" "10% free (\xE2\x96\xBC soonest "
+                   "first, \xE2\x96\xB2 latest first)";
+        case SortMode::Custom:
+            return "Custom \xE2\x80\x94 your drag-and-drop order (\xE2\x96\xBC saved order, \xE2\x96\xB2 reversed)";
     }
     return "";
 }

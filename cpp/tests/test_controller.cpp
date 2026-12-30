@@ -70,6 +70,14 @@ TEST_CASE("controller: sorting and drag-and-drop order") {
     CHECK(app.sort_mode() == SortMode::Custom);
     CHECK_FALSE(app.sort_reversed());
     CHECK(keys() == std::vector<std::string>{"claude:", "gemini:a@example.com", "orphan:"});
+    // Reversing in custom mode flips live cards and keeps unavailable pinned at the bottom.
+    app.toggle_sort_reversed();
+    CHECK(app.sort_mode() == SortMode::Custom);
+    CHECK(app.sort_reversed());
+    CHECK(keys() == std::vector<std::string>{"gemini:a@example.com", "claude:", "orphan:"});
+    app.toggle_sort_reversed();
+    CHECK_FALSE(app.sort_reversed());
+    CHECK(keys() == std::vector<std::string>{"claude:", "gemini:a@example.com", "orphan:"});
     CHECK(app.prefs().custom_order.size() == 3);
     CHECK(app.prefs().list_layout());
     app.toggle_layout();

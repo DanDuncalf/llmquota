@@ -573,24 +573,36 @@ pub fn draw_settings_icon(painter: &egui::Painter, r: egui::Rect, col: egui::Col
     }
 }
 
-/// Sort direction arrow: pointing down for normal order, up when reversed.
-pub fn draw_sort_arrow_icon(painter: &egui::Painter, rect: egui::Rect, reversed: bool, color: egui::Color32) {
+/// Sort direction indicator: stacked up/down triangles on one button.
+/// The active direction is solid filled; the inactive direction is outlined.
+pub fn draw_sort_arrow_icon(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    reversed: bool,
+    active_col: egui::Color32,
+    inactive_col: egui::Color32,
+) {
     let cx = rect.center().x;
-    let top = rect.top() + rect.height() * 0.2;
-    let bot = rect.bottom() - rect.height() * 0.2;
-    let head = rect.width() * 0.28;
-    let stroke = egui::Stroke::new((rect.width() / 14.0 * 1.5).max(1.2), color);
-    painter.line_segment([egui::pos2(cx, top), egui::pos2(cx, bot)], stroke);
+    let cy = rect.center().y;
+    let hw = rect.width() * 0.28;
+    let gap = rect.height() * 0.09;
+    let h = rect.height() * 0.30;
+    let up = vec![
+        egui::pos2(cx, cy - gap - h),
+        egui::pos2(cx + hw, cy - gap),
+        egui::pos2(cx - hw, cy - gap),
+    ];
+    let down = vec![
+        egui::pos2(cx, cy + gap + h),
+        egui::pos2(cx + hw, cy + gap),
+        egui::pos2(cx - hw, cy + gap),
+    ];
     if reversed {
-        painter.add(egui::Shape::line(
-            vec![egui::pos2(cx - head, top + head), egui::pos2(cx, top), egui::pos2(cx + head, top + head)],
-            stroke,
-        ));
+        painter.add(egui::Shape::convex_polygon(up, active_col, egui::Stroke::new(0.8_f32, active_col)));
+        painter.add(egui::Shape::closed_line(down, egui::Stroke::new(1.2_f32, inactive_col)));
     } else {
-        painter.add(egui::Shape::line(
-            vec![egui::pos2(cx - head, bot - head), egui::pos2(cx, bot), egui::pos2(cx + head, bot - head)],
-            stroke,
-        ));
+        painter.add(egui::Shape::closed_line(up, egui::Stroke::new(1.2_f32, inactive_col)));
+        painter.add(egui::Shape::convex_polygon(down, active_col, egui::Stroke::new(0.8_f32, active_col)));
     }
 }
 

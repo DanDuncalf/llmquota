@@ -2391,4 +2391,43 @@ mod tests {
         );
         assert!(today_naive_date().year() >= 1970);
     }
+
+    #[test]
+    fn custom_sort_reverses_live_cards_and_keeps_unavailable_at_bottom() {
+        let mk_group = |id: &str, label: &str, unavail: bool| {
+            let mut b = mk_bucket("5h", id);
+            b.unavailable = unavail;
+            b.capacity.used_pct = if unavail { 0.0 } else { 10.0 };
+            CardGroup {
+                key: format!("{id}:"),
+                provider: id.into(),
+                account: None,
+                title: label.into(),
+                sort_label: label.into(),
+                palette: String::new(),
+                console_url: None,
+                rows: vec![],
+                all_buckets: vec![b],
+            }
+        };
+
+        let live_a = mk_group("a", "Alpha", false);
+        let live_b = mk_group("b", "Beta", false);
+        let dead = mk_group("c", "Gamma", true);
+
+        let order = vec!["b:".to_string(), "a:".to_string(), "c:".to_string()];
+        let run = |reversed: bool| -> Vec<String> {
+            let mut groups = vec![live_a.clone(), live_b.clone(), dead.clone()];
+            sort_groups(&mut groups, SortMode::Custom, &order, &[], 0);
+            if reversed {
+                groups.reverse();
+            }
+            let (live, unavail): (Vec<_>, Vec<_>) =
+                groups.into_iter().partition(|g| !crate::compact::fully_unavailable(g));
+            live.into_iter().chain(unavail).map(|g| g.key).collect()
+        };
+
+        assert_eq!(run(false), vec!["b:", "a:", "c:"]);
+        assert_eq!(run(true), vec!["a:", "b:", "c:"]);
+    }
 }
