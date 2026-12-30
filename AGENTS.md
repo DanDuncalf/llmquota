@@ -115,8 +115,10 @@ Product overview and user-facing install: [`README.md`](README.md).
    `package.json` (bump via `npm version <patch|minor|major> --no-git-tag-version`
    + README Version history row, bump/tag before each push to `master`, never
    reuse/move a pushed tag or force-push `master`). Full runbook:
-   `docs/operations.md#releasing-and-pushing`. Commit only with user approval or
-   when the task calls for it.
+   `docs/operations.md#releasing-and-pushing`. On non-main branches (anything
+   other than `main`/`master`), once verification passes and there are no open
+   questions, automatically commit and push without asking; always ask before
+   committing or pushing to `main`/`master`.
 10. **Local deployed service (this machine).** `llmquotad` runs at logon from
     the **`LLM Quota Dashboard`** scheduled task on `127.0.0.1:8787` (written by
     the tray's **Launch at Login** or `llmquota autostart on`). Stop it with
