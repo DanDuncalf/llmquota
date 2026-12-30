@@ -1,0 +1,1052 @@
+namespace llmquota_blood
+
+// Core quota data model, tolerant JSON parser, shared status/window/sort
+// rules, and compact-row summary helpers mirroring rust/core/src/rules.rs,
+// rust/egui/src/model.rs, and src/ui/lib/compactRow.ts.
+
+@derive(Copy, Eq, Show)
+pub enum SortMode {
+    Alpha,
+    Availability,
+    Underutilized,
+    Expiring,
+    Custom,
+}
+
+pub fn SortMode.as_str(m: SortMode) -> str {
+    match m {
+        .Alpha => "alpha"
+        .Availability => "availability"
+        .Underutilized => "underutilized"
+        .Expiring => "expiring"
+        .Custom => "custom"
+    }
+}
+
+pub fn SortMode.label(m: SortMode) -> str {
+    match m {
+        .Alpha => "Name"
+        .Availability => "Availability"
+        .Underutilized => "Utilization"
+        .Expiring => "Expiring"
+        .Custom => "Custom"
+    }
+}
+
+pub fn SortMode.description(m: SortMode) -> str {
+    match m {
+        .Alpha => "Name \u{2014} alphabetical by provider label (\u{25BC} A\u{2192}Z, \u{25B2} Z\u{2192}A)"
+        .Availability => "Availability \u{2014} remaining % on the plan's highest-level window, then metered balance, then unavailable"
+        .Underutilized => "Utilization \u{2014} burn vs. elapsed window time (\u{25BC} least used first, \u{25B2} most used first)"
+        .Expiring => "Expiring \u{2014} window time left with \u{2265}10% free (\u{25BC} soonest first, \u{25B2} latest first)"
+        .Custom => "Custom \u{2014} your drag-and-drop order (\u{25BC} saved order, \u{25B2} reversed)"
+    }
+}
+
+pub fn SortMode.from_u8(v: u8) -> SortMode {
+    match v {
+        1u8 => .Availability
+        2u8 => .Underutilized
+        3u8 => .Expiring
+        4u8 => .Custom
+        _ => .Alpha
+    }
+}
+
+pub fn SortMode.to_u8(m: SortMode) -> u8 {
+    match m {
+        .Alpha => 0u8
+        .Availability => 1u8
+        .Underutilized => 2u8
+        .Expiring => 3u8
+        .Custom => 4u8
+    }
+}
+
+pub fn SortMode.from_str_lossy(s: str) -> SortMode {
+    match s {
+        "availability" => .Availability
+        "underutilized" => .Underutilized
+        "expiring" => .Expiring
+        "custom" => .Custom
+        _ => .Alpha
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum StatusKind {
+    Cooldown,
+    HighPriority,
+    High,
+    Moderate,
+    Low,
+    Metered,
+    Unavailable,
+    Info,
+}
+
+pub fn StatusKind.label(st: StatusKind) -> str {
+    match st {
+        .Cooldown => "COOLDOWN"
+        .HighPriority => "HIGH PRIORITY"
+        .High => "HIGH"
+        .Moderate => "MODERATE"
+        .Low => "LOW"
+        .Metered => "METERED"
+        .Unavailable => "UNAVAILABLE"
+        .Info => "INFO"
+    }
+}
+
+pub fn StatusKind.rank(st: StatusKind) -> u8 {
+    match st {
+        .HighPriority => 0u8
+        .High => 1u8
+        .Moderate => 2u8
+        .Low => 3u8
+        .Metered => 4u8
+        .Cooldown => 5u8
+        .Info => 6u8
+        .Unavailable => 7u8
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum RowTone {
+    Normal,
+    Warn,
+    Danger,
+    Money,
+}
+
+pub struct BucketCapacity {
+    pub used_pct: f64 = 0.0
+    pub has_used_pct: bool = false
+    pub reset_in_seconds: i64 = 0
+    pub has_reset_seconds: bool = false
+    pub reset_unknown: bool = false
+    pub balance_usd: f64 = 0.0
+    pub has_balance_usd: bool = false
+    pub balance_credits: f64 = 0.0
+    pub has_balance_credits: bool = false
+    pub spend_usd: f64 = 0.0
+    pub has_spend_usd: bool = false
+    pub limit_label: str = ""
+}
+
+pub struct Bucket {
+    pub provider: str = ""
+    pub model_id: str = ""
+    pub window_label: str = ""
+    pub tier_type: str = ""
+    pub account: str = ""
+    pub routing_priority: i64 = 100
+    pub waste_risk: str = ""
+    pub waste_score: f64 = 0.0
+    pub unavailable: bool = false
+    pub unavailable_reason: str = ""
+    pub info_only: bool = false
+    pub notes: str = ""
+    pub console_url: str = ""
+    pub updated_at: str = ""
+    pub cached: bool = false
+    pub capacity: BucketCapacity = BucketCapacity {}
+}
+
+pub struct CardWindow {
+    pub id: str = ""
+    pub label: str = ""
+    pub kind: str = ""
+    pub tier: str = ""
+    pub hours: f64 = 0.0
+    pub display: str = ""
+}
+
+pub struct CardSpec {
+    pub id: str = ""
+    pub label: str = ""
+    pub company: str = ""
+    pub url: str = ""
+    pub website: str = ""
+    pub palette: str = "zinc"
+    pub order: i64 = 0
+    pub shown: bool = true
+    pub source: str = ""
+    pub has_scraper: bool = false
+    pub raw_json: str = ""
+    pub windows: Vec<CardWindow> = []
+}
+
+pub struct CardGroup {
+    pub key: str = ""
+    pub provider: str = ""
+    pub account: str = ""
+    pub title: str = ""
+    pub sort_label: str = ""
+    pub console_url: str = ""
+    pub lead_status: StatusKind = .Unavailable
+    pub buckets: Vec<Bucket> = []
+    pub pending: bool = false
+}
+
+pub struct CompactValue {
+    pub tag: str = ""
+    pub text: str = ""
+    pub tone: RowTone = .Normal
+}
+
+pub struct CompactSummary {
+    pub values: Vec<CompactValue> = []
+    pub unavailable: bool = false
+    pub is_next_pick: bool = false
+}
+
+pub struct DashboardSnapshot {
+    pub version: str = ""
+    pub generated_at: str = ""
+    pub source: str = ""
+    pub top_provider: str = ""
+    pub top_model_id: str = ""
+    pub top_account: str = ""
+    pub buckets: Vec<Bucket> = []
+    pub cards: Vec<CardSpec> = []
+    pub has_state: bool = false
+}
+
+pub const EXHAUSTED_PRIORITY: i64 = 99
+pub const MIN_FREE_PCT: f64 = 10.0
+
+pub fn card_key(provider: str, account: str) -> str {
+    if account.is_empty() {
+        "${provider}:"
+    } else {
+        "${provider}:${account}"
+    }
+}
+
+pub fn status_of_bucket(b: Bucket) -> StatusKind {
+    if b.unavailable {
+        .Unavailable
+    } else if b.info_only {
+        .Info
+    } else if b.routing_priority >= EXHAUSTED_PRIORITY {
+        .Cooldown
+    } else if b.tier_type == "metered" {
+        .Metered
+    } else {
+        match b.waste_risk {
+            "high_priority" => .HighPriority
+            "high" => .High
+            "moderate" => .Moderate
+            "low" => .Low
+            _ => if b.capacity.has_used_pct && b.capacity.used_pct >= 90.0 {
+                .HighPriority
+            } else if b.capacity.has_used_pct && b.capacity.used_pct >= 70.0 {
+                .High
+            } else {
+                .Moderate
+            }
+        }
+    }
+}
+
+pub fn is_metered(b: Bucket) -> bool {
+    b.tier_type == "metered"
+}
+
+pub fn is_plan_row(b: Bucket) -> bool {
+    !b.unavailable && !b.info_only && !is_metered(b)
+}
+
+pub fn fully_unavailable(g: CardGroup) -> bool {
+    if g.pending { return false }
+    if g.buckets.is_empty() { return true }
+    for b in g.buckets {
+        if !b.unavailable && !b.info_only {
+            return false
+        }
+    }
+    true
+}
+
+pub fn find_card(cards: [CardSpec], provider: str) -> Option<u64> {
+    for i in 0..cards.len() {
+        if cards[i].id == provider {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn window_hours_for(spec: Option<CardSpec>, b: Bucket) -> f64 {
+    if spec is .Some(sp) {
+        for w in sp.windows {
+            if w.id == b.model_id && w.hours > 0.0 {
+                return w.hours
+            }
+        }
+    }
+    let id_lo = std.text.ascii_lower_str(b.model_id)
+    let lbl_lo = std.text.ascii_lower_str(b.window_label)
+    if id_lo.contains("5h") || lbl_lo.contains("5h") || lbl_lo.contains("5-hour") || lbl_lo.contains("5 hour") {
+        5.0
+    } else if id_lo.contains("week") || lbl_lo.contains("week") || id_lo.contains("7d") {
+        168.0
+    } else if id_lo.contains("month") || lbl_lo.contains("month") || id_lo.contains("30d") {
+        720.0
+    } else if id_lo.contains("day") || id_lo.contains("daily") || lbl_lo.contains("day") || lbl_lo.contains("daily") {
+        24.0
+    } else {
+        0.0
+    }
+}
+
+pub fn pool_order_rank(b: Bucket) -> u8 {
+    let lbl = std.text.ascii_lower_str(b.window_label)
+    let mid = std.text.ascii_lower_str(b.model_id)
+    if b.provider == "gemini" && (lbl.contains("claude") || mid.contains("claude")) {
+        1u8
+    } else {
+        0u8
+    }
+}
+
+pub fn has_spent_weekly(buckets: [Bucket], spec: Option<CardSpec>) -> bool {
+    for b in buckets {
+        if is_plan_row(b) {
+            let h = window_hours_for(spec, b)
+            if h >= 120.0 && b.capacity.has_used_pct && b.capacity.used_pct >= 99.0 {
+                return true
+            }
+        }
+    }
+    false
+}
+
+pub fn is_suppressed_window(b: Bucket, all: [Bucket], spec: Option<CardSpec>) -> bool {
+    if !is_plan_row(b) { return false }
+    let h = window_hours_for(spec, b)
+    if h > 0.0 && h <= 8.0 && b.capacity.has_used_pct && b.capacity.used_pct <= 0.1 {
+        return has_spent_weekly(all, spec)
+    }
+    false
+}
+
+pub fn is_next_pick(b: Bucket, snap: DashboardSnapshot) -> bool {
+    if snap.top_provider.is_empty() { return false }
+    b.provider == snap.top_provider
+        && b.model_id == snap.top_model_id
+        && b.account == snap.top_account
+}
+
+// Builds one CardGroup per shown provider+account, omitting hidden cards.
+pub fn build_groups(snap: DashboardSnapshot) -> Vec<CardGroup> {
+    let groups: Vec<CardGroup> = []
+    let key_to_idx: Map<str, u64> = Map.new()
+    let hidden: Set<str> = Set.new()
+
+    for c in snap.cards {
+        if !c.shown {
+            let _ = hidden.insert(c.id.clone())
+        }
+    }
+
+    for b in snap.buckets {
+        if hidden.contains(b.provider) {
+            continue
+        }
+        let k = card_key(b.provider, b.account)
+        if key_to_idx.lookup(k) is .Some(idx) {
+            groups[idx].buckets.push(b.clone())
+        } else {
+            let label = match find_card(snap.cards, b.provider) {
+                .Some(ci) => if snap.cards[ci].label.is_empty() { b.provider.clone() } else { snap.cards[ci].label.clone() }
+                .None => b.provider.clone()
+            }
+            let title = if b.account.is_empty() {
+                label.clone()
+            } else {
+                "${label} \u{00B7} ${b.account}"
+            }
+            let url = match find_card(snap.cards, b.provider) {
+                .Some(ci) => if snap.cards[ci].url.is_empty() { b.console_url.clone() } else { snap.cards[ci].url.clone() }
+                .None => b.console_url.clone()
+            }
+            let idx = groups.len()
+            key_to_idx.insert(k.clone(), idx)
+            let bs: Vec<Bucket> = []
+            bs.push(b.clone())
+            groups.push(CardGroup {
+                key: k,
+                provider: b.provider.clone(),
+                account: b.account.clone(),
+                title: title,
+                sort_label: label,
+                console_url: url,
+                lead_status: .Unavailable,
+                buckets: move bs,
+                pending: false,
+            })
+        }
+    }
+
+    // Add pending groups for shown cards that have no reported buckets yet.
+    for c in snap.cards {
+        if !c.shown { continue }
+        let seen = for g in groups {
+            if g.provider == c.id { break true }
+        } else {
+            false
+        }
+        if !seen {
+            let k = card_key(c.id, "")
+            let label = if c.label.is_empty() { c.id.clone() } else { c.label.clone() }
+            groups.push(CardGroup {
+                key: k,
+                provider: c.id.clone(),
+                account: "",
+                title: label.clone(),
+                sort_label: label,
+                console_url: c.url.clone(),
+                lead_status: .Unavailable,
+                buckets: [],
+                pending: true,
+            })
+        }
+    }
+
+    // Compute lead status and order buckets (plan windows first, Gemini pools before Claude pools, metered last).
+    for i in 0..groups.len() {
+        let best: StatusKind = .Unavailable
+        let has_best = false
+        for b in groups[i].buckets {
+            let st = status_of_bucket(b)
+            if !has_best || st.rank() < best.rank() {
+                best = st
+                has_best = true
+            }
+        }
+        groups[i].lead_status = best
+        groups[i].buckets.sort_by { a, b =>
+            let ca = bucket_order_class(a)
+            let cb = bucket_order_class(b)
+            if ca < cb { .Less }
+            else if ca > cb { .Greater }
+            else {
+                let pa = pool_order_rank(a)
+                let pb = pool_order_rank(b)
+                if pa < pb { .Less }
+                else if pa > pb { .Greater }
+                else { cmp_str_ci(a.window_label, b.window_label) }
+            }
+        }
+    }
+
+    groups
+}
+
+fn bucket_order_class(b: Bucket) -> u8 {
+    if b.unavailable { 3u8 }
+    else if b.info_only { 2u8 }
+    else if is_metered(b) { 1u8 }
+    else { 0u8 }
+}
+
+pub fn cmp_str_ci(a: str, b: str) -> Ordering {
+    let al = std.text.ascii_lower_str(a)
+    let bl = std.text.ascii_lower_str(b)
+    let na = al.len()
+    let nb = bl.len()
+    let n = if na < nb { na } else { nb }
+    for i in 0..n {
+        let ba = al.byte(i)
+        let bb = bl.byte(i)
+        if ba < bb { return .Less }
+        if ba > bb { return .Greater }
+    }
+    if na < nb { .Less } else if na > nb { .Greater } else { .Equal }
+}
+
+fn cmp_f64_desc(a: f64, b: f64) -> Ordering {
+    if a > b { .Less } else if a < b { .Greater } else { .Equal }
+}
+
+// Primary plan window index for availability/utilization/expiring ranking.
+fn primary_plan_idx(g: CardGroup, cards: [CardSpec]) -> Option<u64> {
+    let spec: Option<CardSpec> = match find_card(cards, g.provider) {
+        .Some(ci) => .Some(cards[ci].clone())
+        .None => .None
+    }
+    let best_idx: Option<u64> = .None
+    let best_hours: f64 = -1.0
+    let best_free: f64 = -1.0
+    for i in 0..g.buckets.len() {
+        let b = g.buckets[i]
+        if !is_plan_row(b) { continue }
+        let h = window_hours_for(spec, b)
+        let free = if b.capacity.has_used_pct { 100.0 - b.capacity.used_pct } else { 0.0 }
+        let take = if best_idx.is_none() {
+            true
+        } else if h > best_hours + 0.5 {
+            true
+        } else if h + 0.5 >= best_hours && free > best_free {
+            true
+        } else {
+            false
+        }
+        if take {
+            best_idx = .Some(i)
+            best_hours = h
+            best_free = free
+        }
+    }
+    best_idx
+}
+
+fn max_metered_balance(g: CardGroup) -> f64 {
+    let best: f64 = -1.0
+    for b in g.buckets {
+        if is_metered(b) && !b.unavailable && b.capacity.has_balance_usd {
+            if b.capacity.balance_usd > best {
+                best = b.capacity.balance_usd
+            }
+        }
+    }
+    best
+}
+
+fn rank_availability(g: CardGroup, cards: [CardSpec]) -> (u8, f64) {
+    if fully_unavailable(g) { return (3u8, 0.0) }
+    if primary_plan_idx(g, cards) is .Some(pi) {
+        let b = g.buckets[pi]
+        let free = if b.capacity.has_used_pct { 100.0 - b.capacity.used_pct } else { 0.0 }
+        if b.routing_priority >= EXHAUSTED_PRIORITY || free <= 0.0 {
+            let bal = max_metered_balance(g)
+            if bal >= 0.0 { return (1u8, bal) }
+            return (2u8, free)
+        }
+        return (0u8, free)
+    }
+    let bal = max_metered_balance(g)
+    if bal >= 0.0 { (1u8, bal) } else { (2u8, 0.0) }
+}
+
+fn rank_utilization(g: CardGroup, cards: [CardSpec]) -> (u8, f64) {
+    if fully_unavailable(g) { return (3u8, 0.0) }
+    let spec: Option<CardSpec> = match find_card(cards, g.provider) {
+        .Some(ci) => .Some(cards[ci].clone())
+        .None => .None
+    }
+    if primary_plan_idx(g, cards) is .Some(pi) {
+        let b = g.buckets[pi]
+        let used = if b.capacity.has_used_pct { b.capacity.used_pct } else { 0.0 }
+        let h = window_hours_for(spec, b)
+        if !b.capacity.reset_unknown && b.capacity.has_reset_seconds && h > 0.0 && used < 99.0 {
+            let total_s = h * 3600.0
+            let elapsed = ((total_s - b.capacity.reset_in_seconds.to_f64()) / total_s) * 100.0
+            let clamped = if elapsed < 0.0 { 0.0 } else if elapsed > 100.0 { 100.0 } else { elapsed }
+            return (0u8, clamped - used)
+        }
+        return (1u8, 100.0 - used)
+    }
+    let bal = max_metered_balance(g)
+    if bal >= 0.0 { (1u8, bal) } else { (2u8, 0.0) }
+}
+
+fn rank_expiring(g: CardGroup, cards: [CardSpec]) -> (u8, f64) {
+    if fully_unavailable(g) { return (3u8, 0.0) }
+    let spec: Option<CardSpec> = match find_card(cards, g.provider) {
+        .Some(ci) => .Some(cards[ci].clone())
+        .None => .None
+    }
+    let best_elapsed: f64 = -1.0
+    let found = false
+    for b in g.buckets {
+        if !is_plan_row(b) { continue }
+        if b.capacity.reset_unknown || !b.capacity.has_reset_seconds { continue }
+        let h = window_hours_for(spec, b)
+        if h <= 0.0 { continue }
+        let free = if b.capacity.has_used_pct { 100.0 - b.capacity.used_pct } else { 0.0 }
+        if free < MIN_FREE_PCT { continue }
+        let total_s = h * 3600.0
+        let elapsed = ((total_s - b.capacity.reset_in_seconds.to_f64()) / total_s) * 100.0
+        if !found || elapsed > best_elapsed {
+            best_elapsed = elapsed
+            found = true
+        }
+    }
+    if found { return (0u8, best_elapsed) }
+    let bal = max_metered_balance(g)
+    if bal >= 0.0 { (1u8, bal) } else { (2u8, 0.0) }
+}
+
+fn custom_rank_of(order: [str], key: str) -> Option<u64> {
+    for i in 0..order.len() {
+        if order[i] == key { return .Some(i) }
+    }
+    .None
+}
+
+// Sorts groups, applies optional reversal, then partitions unavailable cards to the bottom.
+pub fn order_groups(
+    groups: [CardGroup],
+    mode: SortMode,
+    reversed: bool,
+    custom_order: [str],
+    cards: [CardSpec],
+    hide_unavailable: bool,
+) -> Vec<CardGroup> {
+    let list: Vec<CardGroup> = groups.to_vec()
+    match mode {
+        .Custom => list.sort_by { a, b =>
+            match (custom_rank_of(custom_order, a.key), custom_rank_of(custom_order, b.key)) {
+                (.Some(ra), .Some(rb)) => if ra < rb { .Less } else if ra > rb { .Greater } else { .Equal }
+                (.Some(_), .None) => .Less
+                (.None, .Some(_)) => .Greater
+                (.None, .None) => cmp_str_ci(a.title, b.title)
+            }
+        }
+        .Alpha => list.sort_by { a, b => cmp_str_ci(a.title, b.title) }
+        .Availability => list.sort_by { a, b =>
+            let (ta, sa) = rank_availability(a, cards)
+            let (tb, sb) = rank_availability(b, cards)
+            if ta < tb { .Less } else if ta > tb { .Greater }
+            else {
+                let c = cmp_f64_desc(sa, sb)
+                if c == .Equal { cmp_str_ci(a.title, b.title) } else { c }
+            }
+        }
+        .Underutilized => list.sort_by { a, b =>
+            let (ta, sa) = rank_utilization(a, cards)
+            let (tb, sb) = rank_utilization(b, cards)
+            if ta < tb { .Less } else if ta > tb { .Greater }
+            else {
+                let c = cmp_f64_desc(sa, sb)
+                if c == .Equal { cmp_str_ci(a.title, b.title) } else { c }
+            }
+        }
+        .Expiring => list.sort_by { a, b =>
+            let (ta, sa) = rank_expiring(a, cards)
+            let (tb, sb) = rank_expiring(b, cards)
+            if ta < tb { .Less } else if ta > tb { .Greater }
+            else {
+                let c = cmp_f64_desc(sa, sb)
+                if c == .Equal { cmp_str_ci(a.title, b.title) } else { c }
+            }
+        }
+    }
+
+    if reversed {
+        let rev: Vec<CardGroup> = []
+        let i = list.len()
+        while i > 0 {
+            i -= 1
+            rev.push(list[i].clone())
+        }
+        list = move rev
+    }
+
+    let live: Vec<CardGroup> = []
+    let dead: Vec<CardGroup> = []
+    for g in list {
+        if fully_unavailable(g) {
+            dead.push(g.clone())
+        } else {
+            live.push(g.clone())
+        }
+    }
+    if !hide_unavailable {
+        for g in dead {
+            live.push(g.clone())
+        }
+    }
+    live
+}
+
+// Reorders `keys` by moving `source_key` to `target_key`'s position.
+pub fn move_key(keys: [str], source_key: str, target_key: str) -> Option<Vec<str>> {
+    if source_key == target_key { return .None }
+    let src_opt: Option<u64> = .None
+    let dst_opt: Option<u64> = .None
+    for i in 0..keys.len() {
+        if keys[i] == source_key { src_opt = .Some(i) }
+        if keys[i] == target_key { dst_opt = .Some(i) }
+    }
+    let .Some(src) = src_opt else { return .None }
+    let .Some(dst) = dst_opt else { return .None }
+    let out: Vec<str> = []
+    for i in 0..keys.len() {
+        if i == src { continue }
+        if i == dst && src > dst {
+            out.push(keys[src].clone())
+        }
+        out.push(keys[i].clone())
+        if i == dst && src < dst {
+            out.push(keys[src].clone())
+        }
+    }
+    .Some(move out)
+}
+
+pub fn format_pct(pct: f64) -> str {
+    let clamped = if pct < 0.0 { 0.0 } else if pct > 999.0 { 999.0 } else { pct }
+    let tenths = (clamped * 10.0 + 0.5).to_i64()
+    let whole = tenths / 10
+    let frac = tenths % 10
+    if frac == 0 {
+        "${whole}%"
+    } else {
+        "${whole}.${frac}%"
+    }
+}
+
+pub fn format_usd(amount: f64) -> str {
+    let neg = amount < 0.0
+    let abs = if neg { -amount } else { amount }
+    let cents = (abs * 100.0 + 0.5).to_i64()
+    let dollars = cents / 100
+    let rem = cents % 100
+    let rem_s = if rem < 10 { "0${rem}" } else { "${rem}" }
+    let sym = "$"
+    if neg { "-${sym}${dollars}.${rem_s}" } else { "${sym}${dollars}.${rem_s}" }
+}
+
+pub fn format_duration(secs: i64) -> str {
+    if secs <= 0 { return "0m" }
+    let days = secs / 86400
+    let hours = (secs % 86400) / 3600
+    let mins = (secs % 3600) / 60
+    if days > 0 {
+        "${days}d ${hours}h"
+    } else if hours > 0 {
+        "${hours}h ${mins}m"
+    } else if mins > 0 {
+        "${mins}m"
+    } else {
+        "${secs}s"
+    }
+}
+
+pub fn format_reset(cap: BucketCapacity) -> str {
+    if cap.reset_unknown {
+        "unknown"
+    } else if cap.has_reset_seconds {
+        format_duration(cap.reset_in_seconds)
+    } else {
+        "\u{2014}"
+    }
+}
+
+fn tone_for_pct(pct: f64) -> RowTone {
+    if pct >= 90.0 { .Danger }
+    else if pct >= 70.0 { .Warn }
+    else { .Normal }
+}
+
+fn short_tag(spec: Option<CardSpec>, b: Bucket) -> str {
+    let h = window_hours_for(spec, b)
+    if h > 0.0 && h <= 8.0 { "5h" }
+    else if h >= 500.0 { "mo" }
+    else if h >= 120.0 { "wk" }
+    else if h >= 20.0 { "day" }
+    else { "" }
+}
+
+pub fn compact_row_summary(g: CardGroup, cards: [CardSpec], snap: DashboardSnapshot) -> CompactSummary {
+    let spec: Option<CardSpec> = match find_card(cards, g.provider) {
+        .Some(ci) => .Some(cards[ci].clone())
+        .None => .None
+    }
+    let next = false
+    for b in g.buckets {
+        if is_next_pick(b, snap) { next = true }
+    }
+    if fully_unavailable(g) {
+        return CompactSummary { values: [], unavailable: true, is_next_pick: next }
+    }
+    let vals: Vec<CompactValue> = []
+    for b in g.buckets {
+        if !is_plan_row(b) { continue }
+        if is_suppressed_window(b, g.buckets, spec) { continue }
+        if vals.len() >= 2 { break }
+        if b.capacity.has_used_pct {
+            vals.push(CompactValue {
+                tag: short_tag(spec, b),
+                text: format_pct(b.capacity.used_pct),
+                tone: tone_for_pct(b.capacity.used_pct),
+            })
+        }
+    }
+    if vals.is_empty() {
+        for b in g.buckets {
+            if !is_metered(b) || b.unavailable { continue }
+            if b.capacity.has_balance_usd {
+                vals.push(CompactValue {
+                    tag: "",
+                    text: format_usd(b.capacity.balance_usd),
+                    tone: .Money,
+                })
+                break
+            } else if b.capacity.has_balance_credits {
+                vals.push(CompactValue {
+                    tag: "cr",
+                    text: "${b.capacity.balance_credits.to_i64()}",
+                    tone: .Money,
+                })
+                break
+            } else if b.capacity.has_spend_usd {
+                vals.push(CompactValue {
+                    tag: "spent",
+                    text: format_usd(b.capacity.spend_usd),
+                    tone: .Money,
+                })
+                break
+            }
+        }
+    }
+    CompactSummary {
+        values: move vals,
+        unavailable: false,
+        is_next_pick: next,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tolerant JSON parsing of GET /api/quota-state
+// ---------------------------------------------------------------------------
+
+fn cursor_str_opt(c: std.json.Cursor, key: str) -> Option<str> {
+    let opt = c.opt_field(key) catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(v) => {
+            let k = v.kind() catch { std.json.Bad { .. } => .Null }
+            if k == .Str {
+                let s = v.as_str() catch { std.json.Bad { .. } => return .None }
+                .Some(s)
+            } else { .None }
+        }
+        .None => .None
+    }
+}
+
+fn cursor_str_field(c: std.json.Cursor, key: str) -> str {
+    cursor_str_opt(c, key) ?? ""
+}
+
+fn cursor_bool_field(c: std.json.Cursor, key: str, fallback: bool) -> bool {
+    let opt = c.opt_field(key) catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(v) => {
+            let k = v.kind() catch { std.json.Bad { .. } => .Null }
+            if k == .Bool { v.as_bool() catch { std.json.Bad { .. } => fallback } } else { fallback }
+        }
+        .None => fallback
+    }
+}
+
+fn cursor_f64_opt(c: std.json.Cursor, key: str) -> Option<f64> {
+    let opt = c.opt_field(key) catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(v) => {
+            let k = v.kind() catch { std.json.Bad { .. } => .Null }
+            if k == .Number {
+                let n = v.as_f64() catch { std.json.Bad { .. } => return .None }
+                .Some(n)
+            } else { .None }
+        }
+        .None => .None
+    }
+}
+
+fn cursor_i64_opt(c: std.json.Cursor, key: str) -> Option<i64> {
+    let opt = c.opt_field(key) catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(v) => {
+            let k = v.kind() catch { std.json.Bad { .. } => .Null }
+            if k == .Number {
+                let n = v.as_i64() catch { std.json.Bad { .. } => {
+                    let f = v.as_f64() catch { std.json.Bad { .. } => return .None }
+                    return .Some(f.to_i64())
+                } }
+                .Some(n)
+            } else { .None }
+        }
+        .None => .None
+    }
+}
+
+fn parse_capacity(c: std.json.Cursor) -> BucketCapacity {
+    let cap = BucketCapacity {}
+    if cursor_f64_opt(c, "used_pct") is .Some(v) {
+        cap.used_pct = v
+        cap.has_used_pct = true
+    }
+    if cursor_i64_opt(c, "reset_in_seconds") is .Some(v) {
+        cap.reset_in_seconds = v
+        cap.has_reset_seconds = true
+    }
+    cap.reset_unknown = cursor_bool_field(c, "reset_unknown", false)
+    if cursor_f64_opt(c, "balance_usd") is .Some(v) {
+        cap.balance_usd = v
+        cap.has_balance_usd = true
+    }
+    if cursor_f64_opt(c, "balance_credits") is .Some(v) {
+        cap.balance_credits = v
+        cap.has_balance_credits = true
+    }
+    if cursor_f64_opt(c, "spend_usd") is .Some(v) {
+        cap.spend_usd = v
+        cap.has_spend_usd = true
+    }
+    cap.limit_label = cursor_str_field(c, "limit_label")
+    cap
+}
+
+fn parse_bucket(c: std.json.Cursor) -> Bucket {
+    let cap = match c.opt_field("capacity") catch { std.json.Bad { .. } => .None } {
+        .Some(cc) => parse_capacity(cc)
+        .None => BucketCapacity {}
+    }
+    let prio = match cursor_i64_opt(c, "routing_priority") {
+        .Some(v) => v
+        .None => 100
+    }
+    let wscore = match cursor_f64_opt(c, "waste_score") {
+        .Some(v) => v
+        .None => 0.0
+    }
+    Bucket {
+        provider: cursor_str_field(c, "provider"),
+        model_id: cursor_str_field(c, "model_id"),
+        window_label: cursor_str_field(c, "window_label"),
+        tier_type: cursor_str_field(c, "tier_type"),
+        account: cursor_str_field(c, "account"),
+        routing_priority: prio,
+        waste_risk: cursor_str_field(c, "waste_risk"),
+        waste_score: wscore,
+        unavailable: cursor_bool_field(c, "unavailable", false),
+        unavailable_reason: cursor_str_field(c, "unavailable_reason"),
+        info_only: cursor_bool_field(c, "info_only", false),
+        notes: cursor_str_field(c, "notes"),
+        console_url: cursor_str_field(c, "console_url"),
+        updated_at: cursor_str_field(c, "updated_at"),
+        cached: cursor_bool_field(c, "cached", false),
+        capacity: move cap,
+    }
+}
+
+fn parse_card_window(c: std.json.Cursor) -> CardWindow {
+    let h = match cursor_f64_opt(c, "hours") {
+        .Some(v) => v
+        .None => 0.0
+    }
+    CardWindow {
+        id: cursor_str_field(c, "id"),
+        label: cursor_str_field(c, "label"),
+        kind: cursor_str_field(c, "kind"),
+        tier: cursor_str_field(c, "tier"),
+        hours: h,
+        display: cursor_str_field(c, "display"),
+    }
+}
+
+fn utf8_opt(bytes: [u8]) -> Option<str> {
+    let s = std.text.from_utf8_slice(bytes) catch { std.Malformed { .. } => return .None }
+    .Some(s)
+}
+
+fn parse_card(c: std.json.Cursor) -> CardSpec {
+    let wins: Vec<CardWindow> = []
+    if (c.opt_field("windows") catch { std.json.Bad { .. } => .None }) is .Some(warr) {
+        let wk = warr.kind() catch { std.json.Bad { .. } => .Null }
+        if wk == .Array {
+            let wc = warr
+            loop {
+                match wc.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => wins.push(parse_card_window(item))
+                    .None => break
+                }
+            }
+        }
+    }
+    let ord = match cursor_i64_opt(c, "order") {
+        .Some(v) => v
+        .None => 0
+    }
+    let raw_bytes = c.raw() catch { std.json.Bad { .. } => [] }
+    let raw = utf8_opt(raw_bytes) ?? ""
+    CardSpec {
+        id: cursor_str_field(c, "id"),
+        label: cursor_str_field(c, "label"),
+        company: cursor_str_field(c, "company"),
+        url: cursor_str_field(c, "url"),
+        website: cursor_str_field(c, "website"),
+        palette: cursor_str_field(c, "palette"),
+        order: ord,
+        shown: cursor_bool_field(c, "shown", true),
+        source: cursor_str_field(c, "source"),
+        has_scraper: cursor_bool_field(c, "has_scraper", false),
+        raw_json: raw,
+        windows: move wins,
+    }
+}
+
+pub fn parse_dashboard_json(body: str) -> DashboardSnapshot fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(body)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let k = root.kind()?
+    if k != .Object { fail std.json.Bad { at: 0u64, expected: "object", found: .Other } }
+
+    let snap = DashboardSnapshot {}
+    snap.version = cursor_str_field(root, "version")
+
+    if (root.opt_field("state") catch { std.json.Bad { .. } => .None }) is .Some(st) {
+        let sk = st.kind() catch { std.json.Bad { .. } => .Null }
+        if sk == .Object {
+            snap.has_state = true
+            snap.generated_at = cursor_str_field(st, "generated_at")
+            snap.source = cursor_str_field(st, "source")
+            if (st.opt_field("buckets") catch { std.json.Bad { .. } => .None }) is .Some(barr) {
+                let bk = barr.kind() catch { std.json.Bad { .. } => .Null }
+                if bk == .Array {
+                    let bc = barr
+                    loop {
+                        match bc.next_elem() catch { std.json.Bad { .. } => .None } {
+                            .Some(item) => snap.buckets.push(parse_bucket(item))
+                            .None => break
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (root.opt_field("summary") catch { std.json.Bad { .. } => .None }) is .Some(sum) {
+        let sk = sum.kind() catch { std.json.Bad { .. } => .Null }
+        if sk == .Object {
+            if (sum.opt_field("top_recommendation") catch { std.json.Bad { .. } => .None }) is .Some(top) {
+                let tk = top.kind() catch { std.json.Bad { .. } => .Null }
+                if tk == .Object {
+                    snap.top_provider = cursor_str_field(top, "provider")
+                    snap.top_model_id = cursor_str_field(top, "model_id")
+                    snap.top_account = cursor_str_field(top, "account")
+                }
+            }
+        }
+    }
+
+    if (root.opt_field("cards") catch { std.json.Bad { .. } => .None }) is .Some(carr) {
+        let ck = carr.kind() catch { std.json.Bad { .. } => .Null }
+        if ck == .Array {
+            let cc = carr
+            loop {
+                match cc.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => snap.cards.push(parse_card(item))
+                    .None => break
+                }
+            }
+        }
+    }
+
+    snap
+}

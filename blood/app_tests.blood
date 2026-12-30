@@ -1,0 +1,60 @@
+namespace llmquota_blood
+
+fn make_test_state() -> AppState {
+    let snap = parse_dashboard_json(TEST_FIXTURE) catch { std.json.Bad { .. } => DashboardSnapshot {} }
+    let s = AppState {
+        api_base: "http://127.0.0.1:8787",
+        live_mode: false,
+        online: true,
+        snapshot: move snap,
+        status_text: "Updated",
+    }
+    s.rebuild_groups()
+    s
+}
+
+test "headless UI renders compact list, sort popup, reversal, layout toggle, and theme" {
+    provide { std.sys.MemFs, std.sys.Process.Test, http.Client.Stub(http.ClientStubConfig {}) } {
+        let s = make_test_state()
+        let w = ui.Scene.open<Msg>(256u64, 420.0, 560.0)
+        let sh = ui.FakeShell {}
+
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+        assert s.groups.len() == 5
+
+        // Open sort menu overlay.
+        w.input_with(mut s, .Activate { id: ui.key("root_stack").child("root").child("header").child("sort_btn") }, draw_app, on_msg)
+        assert s.sort_menu_open
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+
+        // Pick Utilization mode (index 2); menu closes.
+        let _ = on_msg(mut s, .SetSortMode(2u8), ui.Cmds.new<Msg>())
+        assert !s.sort_menu_open
+        assert s.prefs.sort_mode == "underutilized"
+
+        // Toggle sort direction (fills up arrow).
+        let _ = on_msg(mut s, .ToggleSortReversed, ui.Cmds.new<Msg>())
+        assert s.prefs.sort_reversed
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+
+        // Move second row up -> switches to Custom order and resets reversal.
+        let _ = on_msg(mut s, .MoveUp(1u64), ui.Cmds.new<Msg>())
+        assert s.prefs.sort_mode == "custom"
+        assert !s.prefs.sort_reversed
+
+        // Toggle compact list -> full card grid.
+        let _ = on_msg(mut s, .ToggleLayout, ui.Cmds.new<Msg>())
+        assert !s.prefs.is_list()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+
+        // Toggle Dark -> Light theme.
+        let _ = on_msg(mut s, .ToggleTheme, ui.Cmds.new<Msg>())
+        assert !s.prefs.is_dark()
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+
+        // Toggle Registry view.
+        let _ = on_msg(mut s, .ToggleCardsView, ui.Cmds.new<Msg>())
+        assert s.view == .Cards
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_app)
+    }
+}

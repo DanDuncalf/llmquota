@@ -1,0 +1,75 @@
+namespace llmquota_blood
+
+// Plain-file UI preferences under the LLMQuota data folder (blood-prefs.json).
+// Never writes to OS registries or credential stores.
+
+@derive(std.Json, Eq)
+pub struct BloodPrefs {
+    pub layout: str = "list"
+    pub sort_mode: str = "alpha"
+    pub sort_reversed: bool = false
+    pub hide_unavailable: bool = false
+    pub theme: str = "dark"
+    pub custom_order: Vec<str> = []
+}
+
+pub fn BloodPrefs.is_list(p: BloodPrefs) -> bool {
+    p.layout != "cards"
+}
+
+pub fn BloodPrefs.is_dark(p: BloodPrefs) -> bool {
+    p.theme != "light"
+}
+
+pub fn BloodPrefs.normalized(move p: BloodPrefs) -> BloodPrefs {
+    if p.layout != "cards" { p.layout = "list" }
+    if p.theme != "light" { p.theme = "dark" }
+    p.sort_mode = SortMode.from_str_lossy(p.sort_mode).as_str()
+    p
+}
+
+pub fn default_prefs_path() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("LLMQUOTA_DATA_DIR") is .Some(d) {
+        if !d.is_empty() {
+            return std.path.join(d, "blood-prefs.json")
+        }
+    }
+    if std.sys.Env.var("LOCALAPPDATA") is .Some(appdata) {
+        if !appdata.is_empty() {
+            return std.path.join(std.path.join(appdata, "LLMQuota"), "blood-prefs.json")
+        }
+    }
+    if std.sys.Env.var("XDG_DATA_HOME") is .Some(xdg) {
+        if !xdg.is_empty() {
+            return std.path.join(std.path.join(xdg, "llmquota"), "blood-prefs.json")
+        }
+    }
+    if std.sys.Env.var("HOME") is .Some(home) {
+        if !home.is_empty() {
+            return std.path.join(std.path.join(home, ".local/share/llmquota"), "blood-prefs.json")
+        }
+    }
+    "blood-prefs.json"
+}
+
+pub fn load_prefs(path: str) -> BloodPrefs needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => return BloodPrefs {}
+        std.Malformed { .. } => return BloodPrefs {}
+    }
+    let parsed = std.json.decode<BloodPrefs>(text) catch { std.json.Bad { .. } => return BloodPrefs {} }
+    parsed.normalized()
+}
+
+fn parent_dir_opt(path: str) -> Option<str> {
+    let p = std.path.parent(path) catch { NotFound => return .None }
+    if p.is_empty() { .None } else { .Some(p) }
+}
+
+pub fn save_prefs(path: str, prefs: BloodPrefs) needs { std.sys.Fs } {
+    if parent_dir_opt(path) is .Some(parent) {
+        let _ = std.sys.Fs.make_dir_all(parent) catch { std.sys.IoError { .. } => return }
+    }
+    let body = std.json.encode<BloodPrefs>(prefs)
+    let _ = std.sys.write_text(path, body) catch { std.sys.IoError { .. } => return }
+}

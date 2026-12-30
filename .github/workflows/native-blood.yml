@@ -1,0 +1,110 @@
+name: native-blood
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'blood/**'
+      - 'scripts/build-native.mjs'
+      - 'package.json'
+      - '.github/workflows/native-blood.yml'
+
+env:
+  BLOOD_VERSION: '0.0.28'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux Clang/LLD dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld libfreetype6-dev libharfbuzz-dev libfontconfig1-dev \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev libdbus-1-dev
+
+      - name: Install Blood (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver="$BLOOD_VERSION"
+          platform="$(uname -sm)"
+          case "$platform" in
+            "Darwin arm64") host="macos-arm64" ;;
+            "Linux x86_64") host="linux-x86_64" ;;
+            "Linux aarch64") host="linux-arm64" ;;
+            *) echo "Unsupported platform: $platform" >&2; exit 1 ;;
+          esac
+          archive="blood-${ver}-${host}.tar.gz"
+          base="https://github.com/anomalyco/blood/releases/download/v${ver}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "${base}/${archive}" -o "${tmp}/${archive}"
+          curl -fsSL "${base}/SHA256SUMS.txt" -o "${tmp}/SHA256SUMS.txt"
+          (
+            cd "$tmp"
+            grep "  ${archive}\$" SHA256SUMS.txt > archive.sha256
+            if command -v sha256sum >/dev/null; then sha256sum -c archive.sha256
+            else shasum -a 256 -c archive.sha256; fi
+          )
+          install_dir="$HOME/.local/blood"
+          rm -rf "$install_dir"
+          mkdir -p "$install_dir"
+          tar -xzf "${tmp}/${archive}" -C "$install_dir"
+          echo "$install_dir" >> "$GITHUB_PATH"
+          "$install_dir/blood" --version
+
+      - name: Install Blood (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'install-blood.ps1'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1' -OutFile $installer -UseBasicParsing
+          & $installer -Version $env:BLOOD_VERSION -NoPathUpdate
+          $bloodBin = Join-Path $env:LOCALAPPDATA 'Programs\Blood\bin'
+          Add-Content -Path $env:GITHUB_PATH -Value $bloodBin
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path $vswhere) {
+            $vs = & $vswhere -latest -products * -property installationPath
+            $llvmBin = Join-Path $vs 'VC\Tools\Llvm\x64\bin'
+            if (Test-Path (Join-Path $llvmBin 'clang.exe')) {
+              Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+              Add-Content -Path $env:GITHUB_ENV -Value ("BLOOD_CC=" + (Join-Path $llvmBin 'clang.exe'))
+            }
+          }
+          & (Join-Path $bloodBin 'blood.exe') --version
+
+      - name: Check
+        working-directory: blood
+        run: blood check --all-errors
+
+      - name: Test
+        working-directory: blood
+        run: blood test
+
+      - name: Lint
+        working-directory: blood
+        run: blood lint
+
+      - name: Build release binary
+        working-directory: blood
+        shell: bash
+        run: |
+          mkdir -p ../bin
+          ext=""
+          [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          blood build llmquota_blood.main -o "../bin/llmquota-blood${ext}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llmquota-blood-${{ matrix.os }}
+          path: bin/llmquota-blood*
+          if-no-files-found: error

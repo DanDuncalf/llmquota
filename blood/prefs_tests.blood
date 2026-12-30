@@ -1,0 +1,35 @@
+namespace llmquota_blood
+
+test "prefs load missing and corrupt return defaults and round-trip in MemFs" {
+    provide { std.sys.MemFs } {
+        let missing = load_prefs("/data/blood-prefs.json")
+        assert missing.is_list()
+        assert missing.is_dark()
+        assert missing.sort_mode == "alpha"
+        assert !missing.sort_reversed
+        assert !missing.hide_unavailable
+
+        std.sys.Fs.make_dir_all("/data")?
+        std.sys.write_text("/data/blood-prefs.json", "{not valid json")?
+        let corrupt = load_prefs("/data/blood-prefs.json")
+        assert corrupt.sort_mode == "alpha"
+
+        let saved = BloodPrefs {
+            layout: "cards",
+            sort_mode: "expiring",
+            sort_reversed: true,
+            hide_unavailable: true,
+            theme: "light",
+            custom_order: ["claude:", "deepseek:"],
+        }
+        save_prefs("/data/blood-prefs.json", saved)
+        let loaded = load_prefs("/data/blood-prefs.json")
+        assert !loaded.is_list()
+        assert !loaded.is_dark()
+        assert loaded.sort_mode == "expiring"
+        assert loaded.sort_reversed
+        assert loaded.hide_unavailable
+        assert loaded.custom_order.len() == 2
+        assert loaded.custom_order[0] == "claude:"
+    }
+}

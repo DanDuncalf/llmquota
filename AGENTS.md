@@ -17,14 +17,15 @@ Product overview and user-facing install: [`README.md`](README.md).
   (`rust/cli`) is the agent query plus `scrape`, `cards check`, `reset-state`,
   `gemini-login`, `autostart`, `stop` and `migrate`. Shared quota
   rules, state, cards and settings live in `rust/core`.
-- Three UIs coexist by design with purposefully redundant presentation code,
+- Four UIs coexist by design with purposefully redundant presentation code,
   all on the same HTTP API: the React web UI (`src/ui/`, TypeScript, built by
   Vite into the committed `dist-ui/`, viewed in a browser), the egui client
-  (`rust/egui/`, mirror rules in `rust/egui/README.md`) and the C++ Dear ImGui
-  client (`cpp/`). The four shipped executables are `llmquotad`, `llmquota`,
-  `llmquota-egui` and `llmquota-imgui` (no webview `-app` binary). The native
-  clients start `llmquotad --launch` when the API is down, and can also show
-  other machines' llmquotad, added from a link with a key (remote access:
+  (`rust/egui/`, mirror rules in `rust/egui/README.md`), the C++ Dear ImGui
+  client (`cpp/`), and the Blood native client (`blood/`, `blood/README.md`).
+  The five shipped executables are `llmquotad`, `llmquota`, `llmquota-egui`,
+  `llmquota-imgui`, and `llmquota-blood` (no webview `-app` binary). The native
+  clients start `llmquotad --launch` when the API is down; egui and C++ can also
+  show other machines' llmquotad, added from a link with a key (remote access:
   `docs/rust.md#lan-mode-and-remote-access`).
 - Node is only for the web UI: `src/ui/` plus the shared TypeScript it
   imports (`src/lib/`, `src/cards/`, `src/types/quota.ts`, `src/version.ts`).
@@ -97,8 +98,9 @@ Product overview and user-facing install: [`README.md`](README.md).
    `cargo run -p llmquota-parity -- record --only http-surface` and the new
    goldens in the same commit (`rust/parity/README.md`).
 7. **Release executables go in `bin/`.** `npm run native:build` builds the Rust
-   workspace release and the C++ client (`cpp/`, CMake) and stages `llmquotad`,
-   `llmquota`, `llmquota-egui` and `llmquota-imgui` (`.exe` on
+   workspace release, the C++ client (`cpp/`, CMake), and the Blood client
+   (`blood/`, `blood build` when installed) and stages `llmquotad`,
+   `llmquota`, `llmquota-egui`, `llmquota-imgui`, and `llmquota-blood` (`.exe` on
    Windows) together into `<repo>/bin/` via `scripts/build-native.mjs` (Cargo
    intermediates stay in `rust/target/`, CMake's in `cpp/build/release/`). `bin/` binaries are gitignored — never commit them.
    `dist-ui/` is a web bundle and remains committed.
@@ -162,6 +164,7 @@ Find your primary role and read only the listed docs/sections before editing:
 | **Token usage / logs / pulse / catalogs** (`rust/scrapers/src/usage/`, pulse settings) | `docs/usage.md` + `docs/architecture.md#extending` (`SOURCES` single-list rule) | `docs/dashboard.md` refresh-rate/pulse UI sections if changing schedules/settings; Antigravity catalog specifics in `docs/setup.md` (linked from `usage.md`) |
 | **Native Rust client** (`rust/egui/`) | `rust/egui/README.md` (build → `bin/`, run, scope, mirror rules) | `docs/dashboard.md#window-semantics-and-shared-routing-rules` and `rust/core/src/rules.rs` when mirroring status/pool/order logic |
 | **Native C++ client** (`cpp/`) | `cpp/README.md` (build, run, layout) | `rust/egui/README.md` (scope limits and mirror rules it shares with egui) |
+| **Native Blood client** (`blood/`) | `blood/README.md` (setup, check/lint/test/build, scope) | `docs/dashboard.md#window-semantics-and-shared-routing-rules` and `rust/core/src/rules.rs` when mirroring status/pool/order logic |
 | **Daemon / tray / autostart / install** (`rust/daemon`, `rust/platform`) | `docs/rust.md` | `docs/operations.md#running-at-login` |
 | **Ops / release / tooling** (`scripts/`, `package.json`, CI, `rust/parity`) | `docs/operations.md` | `rust/parity/README.md` for goldens; `docs/setup.md#secrets` and `#operational-tuning` (scoped sections only) |
 | **Pure quota math / availability** (`rust/core/src/rules.rs`, `calculator.rs`, the UI's `src/lib/`) | `docs/dashboard.md` (Waste Risk + shared window rules) | `docs/agent.md` and `docs/api.md` (consumers of the shared rules; keep the TypeScript copies in step) |

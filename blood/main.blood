@@ -1,0 +1,14 @@
+namespace llmquota_blood
+
+pub fn main() -> u8 {
+    let cfg = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
+    provide { std.sys.Host, tls.Disabled, http.DnsLookup, http.ClientFetch(cfg), ui.WindowHost } {
+        let state = new_live_state()
+        let res = fetch_quota_state(state.api_base)
+        apply_fetch(mut state, move res)
+        if !state.online {
+            launch_daemon_detached()
+        }
+        ui.run("LLMQuota (Blood)", 420.0, 560.0, move state, draw_app, on_msg)
+    }
+}

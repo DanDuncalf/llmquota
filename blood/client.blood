@@ -1,0 +1,192 @@
+namespace llmquota_blood
+
+// Strictly loopback-only HTTP client for the local llmquotad API.
+// Error messages never interpolate response bodies, tokens, or secrets.
+
+pub const DEFAULT_API_BASE: str = "http://127.0.0.1:8787"
+
+pub struct FetchResult {
+    pub ok: bool = false
+    pub snapshot: DashboardSnapshot = DashboardSnapshot {}
+    pub error: str = ""
+}
+
+pub struct WriteOutcome {
+    pub ok: bool = false
+    pub message: str = ""
+}
+
+// Accepts only http://127.0.0.1[:port], http://localhost[:port], or http://[::1][:port].
+pub fn is_loopback_http_url(raw: str) -> bool {
+    let s = raw.trim()
+    if !s.starts_with("http://") { return false }
+    let rest = s[7..s.len()]
+    let slash = rest.find("/") catch { NotFound => rest.len() }
+    let host = rest[0..slash].clone()
+    let bare = if host.starts_with("[") {
+        let end = host.find("]") catch { NotFound => return false }
+        host[1..end].clone()
+    } else {
+        let colon = host.find(":") catch { NotFound => host.len() }
+        host[0..colon].clone()
+    }
+    let lo = std.text.ascii_lower_str(bare)
+    lo == "127.0.0.1" || lo == "localhost" || lo == "::1"
+}
+
+pub fn normalize_base_url(raw: str) -> str {
+    let trimmed = raw.trim()
+    let end = trimmed.len()
+    while end > 0u64 && trimmed.byte(end - 1u64) == '/' {
+        end -= 1u64
+    }
+    let s = trimmed[0..end]
+    if is_loopback_http_url(s) {
+        s.clone()
+    } else {
+        DEFAULT_API_BASE
+    }
+}
+
+pub fn api_base_url() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("LLMQUOTA_API_URL") is .Some(v) {
+        if is_loopback_http_url(v) {
+            return normalize_base_url(v)
+        }
+    }
+    DEFAULT_API_BASE
+}
+
+pub fn sanitize_http_error(status: u16) -> str {
+    match status {
+        401u16 => "Unauthorized (HTTP 401)"
+        403u16 => "Forbidden (HTTP 403)"
+        404u16 => "Not found (HTTP 404)"
+        429u16 => "Rate limited (HTTP 429)"
+        _ => "API error (HTTP ${status})"
+    }
+}
+
+pub fn fetch_quota_state(base: str) -> FetchResult needs { http.Client } {
+    let url = "${base}/api/quota-state"
+    let req = http.ClientRequest.get(url)
+        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 5_000, total_ms: 8_000, idle_ms: 5_000 })
+        .with_max_response_bytes(4 * 1024 * 1024)
+    let resp = http.Client.execute(req) catch {
+        err => {
+            let msg = match err.status() {
+                .Some(st) => sanitize_http_error(st)
+                .None => "API offline at ${base}"
+            }
+            return FetchResult { error: msg }
+        }
+    }
+    if resp.status < 200u16 || resp.status >= 300u16 {
+        return FetchResult { error: sanitize_http_error(resp.status) }
+    }
+    let body = resp.text() catch {
+        err => return FetchResult { error: match err.status() { .Some(st) => sanitize_http_error(st), .None => "Malformed response from API" } }
+    }
+    let snap = parse_dashboard_json(body) catch { std.json.Bad { .. } => return FetchResult { error: "Invalid quota-state JSON" } }
+    FetchResult { ok: true, snapshot: move snap, error: "" }
+}
+
+fn fetch_csrf_token(base: str) -> Option<str> needs { http.Client } {
+    let req = http.ClientRequest.get("${base}/api/session")
+        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 4_000, total_ms: 6_000, idle_ms: 4_000 })
+    let resp = http.Client.execute(req) catch { http.ClientError.Request { .. } | http.ClientError.Response { .. } => return .None }
+    if resp.status < 200u16 || resp.status >= 300u16 { return .None }
+    let body = resp.text() catch { http.ClientError.Request { .. } | http.ClientError.Response { .. } => return .None }
+    let bytes = std.bytes.of_str(body)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let opt = root.opt_field("token") catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(v) => {
+            let tok = v.as_str() catch { std.json.Bad { .. } => return .None }
+            if tok.is_empty() { .None } else { .Some(tok) }
+        }
+        .None => .None
+    }
+}
+
+pub fn refresh_card_api(base: str, provider: str) -> WriteOutcome needs { http.Client } {
+    let .Some(token) = fetch_csrf_token(base) else {
+        return WriteOutcome { ok: false, message: "Could not obtain session token" }
+    }
+    let req = http.ClientRequest.post("${base}/api/cards/${provider}/refresh")
+        .with_header("X-LLMQuota-Token", token) catch {
+            http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken =>
+                return WriteOutcome { ok: false, message: "Invalid header" }
+        }
+    let req = req.with_json_body(r#"{"force":true}"#)
+        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 15_000, total_ms: 20_000, idle_ms: 10_000 })
+    let resp = http.Client.execute(req) catch {
+        err => return WriteOutcome { ok: false, message: match err.status() { .Some(st) => "${provider}: ${sanitize_http_error(st)}", .None => "${provider}: refresh failed" } }
+    }
+    if resp.status >= 200u16 && resp.status < 300u16 {
+        WriteOutcome { ok: true, message: "${provider}: refreshed" }
+    } else {
+        WriteOutcome { ok: false, message: "${provider}: ${sanitize_http_error(resp.status)}" }
+    }
+}
+
+pub fn set_card_shown_api(base: str, card: CardSpec, shown: bool) -> WriteOutcome needs { http.Client } {
+    let .Some(token) = fetch_csrf_token(base) else {
+        return WriteOutcome { ok: false, message: "Could not obtain session token" }
+    }
+    let body = build_card_shown_json(card, shown)
+    if body.is_empty() {
+        return WriteOutcome { ok: false, message: "${card.id}: missing card spec" }
+    }
+    let req = http.ClientRequest.put("${base}/api/cards/${card.id}")
+        .with_header("X-LLMQuota-Token", token) catch {
+            http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken =>
+                return WriteOutcome { ok: false, message: "Invalid header" }
+        }
+    let req = req.with_json_body(body)
+        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 6_000, total_ms: 8_000, idle_ms: 5_000 })
+    let resp = http.Client.execute(req) catch {
+        err => return WriteOutcome { ok: false, message: match err.status() { .Some(st) => "${card.id}: ${sanitize_http_error(st)}", .None => "${card.id}: update failed" } }
+    }
+    if resp.status >= 200u16 && resp.status < 300u16 {
+        let verb = if shown { "shown" } else { "hidden" }
+        WriteOutcome { ok: true, message: "${card.id}: ${verb}" }
+    } else {
+        WriteOutcome { ok: false, message: "${card.id}: ${sanitize_http_error(resp.status)}" }
+    }
+}
+
+// Updates `"shown": true|false` in a card's raw JSON object without dropping other fields.
+pub fn build_card_shown_json(card: CardSpec, shown: bool) -> str {
+    if card.raw_json.is_empty() { return "" }
+    let flag = if shown { "true" } else { "false" }
+    let s = card.raw_json.trim()
+    if !s.starts_with("{") || !s.ends_with("}") { return "" }
+    if s.contains("\"shown\":true") {
+        return s.replace("\"shown\":true", "\"shown\":${flag}")
+    }
+    if s.contains("\"shown\":false") {
+        return s.replace("\"shown\":false", "\"shown\":${flag}")
+    }
+    if s.contains("\"shown\": true") {
+        return s.replace("\"shown\": true", "\"shown\": ${flag}")
+    }
+    if s.contains("\"shown\": false") {
+        return s.replace("\"shown\": false", "\"shown\": ${flag}")
+    }
+    let inner = s[1..(s.len() - 1)]
+    if inner.trim().is_empty() {
+        "{\"shown\":${flag}}"
+    } else {
+        "{\"shown\":${flag},${inner}}"
+    }
+}
+
+pub fn launch_daemon_detached() needs { std.sys.Process } {
+    let cmd = std.sys.command("llmquotad")
+    cmd.args.push("--launch")
+    let _ = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { .. } => return
+        std.sys.Nonzero { .. } => return
+    }
+}

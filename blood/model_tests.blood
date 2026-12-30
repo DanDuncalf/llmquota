@@ -1,0 +1,197 @@
+namespace llmquota_blood
+
+const TEST_FIXTURE: str = r#"{
+  "version": "0.14.9",
+  "state": {
+    "generated_at": "2026-12-30T10:00:00Z",
+    "source": "mock",
+    "buckets": [
+      {
+        "provider": "claude",
+        "model_id": "c-5h",
+        "window_label": "5h session",
+        "tier_type": "rolling_window",
+        "routing_priority": 10,
+        "waste_risk": "moderate",
+        "capacity": { "used_pct": 12.0, "reset_in_seconds": 7200, "reset_unknown": false }
+      },
+      {
+        "provider": "claude",
+        "model_id": "c-wk",
+        "window_label": "Weekly",
+        "tier_type": "rolling_window",
+        "routing_priority": 10,
+        "waste_risk": "high",
+        "capacity": { "used_pct": 75.0, "reset_in_seconds": 259200, "reset_unknown": false }
+      },
+      {
+        "provider": "gemini",
+        "model_id": "g-claude",
+        "window_label": "Claude · Weekly",
+        "tier_type": "rolling_window",
+        "account": "a@example.com",
+        "routing_priority": 10,
+        "waste_risk": "low",
+        "capacity": { "used_pct": 5.0, "reset_in_seconds": 500000, "reset_unknown": false }
+      },
+      {
+        "provider": "gemini",
+        "model_id": "g-gemini",
+        "window_label": "Gemini · Weekly",
+        "tier_type": "rolling_window",
+        "account": "a@example.com",
+        "routing_priority": 10,
+        "waste_risk": "low",
+        "capacity": { "used_pct": 20.0, "reset_in_seconds": 500000, "reset_unknown": false }
+      },
+      {
+        "provider": "deepseek",
+        "model_id": "ds-bal",
+        "window_label": "Balance",
+        "tier_type": "metered",
+        "routing_priority": 50,
+        "capacity": { "balance_usd": 20.5, "reset_unknown": true }
+      },
+      {
+        "provider": "orphan",
+        "model_id": "o-5h",
+        "window_label": "5h",
+        "tier_type": "rolling_window",
+        "unavailable": true,
+        "unavailable_reason": "missing key",
+        "capacity": { "reset_unknown": true }
+      },
+      {
+        "provider": "hidden_card",
+        "model_id": "h-5h",
+        "window_label": "5h",
+        "tier_type": "rolling_window",
+        "capacity": { "used_pct": 10.0 }
+      }
+    ]
+  },
+  "summary": {
+    "top_recommendation": { "provider": "claude", "model_id": "c-5h", "account": "" }
+  },
+  "cards": [
+    { "id": "claude", "label": "Claude", "shown": true, "url": "https://claude.ai/settings/usage", "windows": [
+      { "id": "c-5h", "label": "5h session", "hours": 5 },
+      { "id": "c-wk", "label": "Weekly", "hours": 168 }
+    ]},
+    { "id": "gemini", "label": "Antigravity", "shown": true, "windows": [
+      { "id": "g-claude", "label": "Claude · Weekly", "hours": 168 },
+      { "id": "g-gemini", "label": "Gemini · Weekly", "hours": 168 }
+    ]},
+    { "id": "deepseek", "label": "DeepSeek", "shown": true },
+    { "id": "orphan", "label": "Orphan", "shown": true },
+    { "id": "hidden_card", "label": "Hidden", "shown": false },
+    { "id": "pending_one", "label": "Pending", "shown": true }
+  ]
+}"#
+
+test "parse fixture, hide hidden cards, add pending cards, and order pools" {
+    let snap = parse_dashboard_json(TEST_FIXTURE)?
+    assert snap.version == "0.14.9"
+    assert snap.has_state
+    assert snap.buckets.len() == 7
+    assert snap.cards.len() == 6
+
+    let groups = build_groups(snap)
+    // hidden_card excluded; claude, gemini:a@example.com, deepseek, orphan, pending_one = 5
+    assert groups.len() == 5
+
+    // Antigravity Claude pool sorts after Gemini pool.
+    let found_gem = false
+    for g in groups {
+        if g.provider == "gemini" {
+            found_gem = true
+            assert g.buckets.len() == 2
+            assert g.buckets[0].model_id == "g-gemini"
+            assert g.buckets[1].model_id == "g-claude"
+        }
+    }
+    assert found_gem
+}
+
+test "sorting modes, custom reversal, and unavailable pinned at bottom" {
+    let snap = parse_dashboard_json(TEST_FIXTURE)?
+    let raw = build_groups(snap)
+
+    let alpha = order_groups(raw.view_of(), .Alpha, false, [], snap.cards.view_of(), false)
+    assert alpha[0].key == "gemini:a@example.com"
+    assert alpha[4].key == "orphan:"
+
+    let alpha_rev = order_groups(raw.view_of(), .Alpha, true, [], snap.cards.view_of(), false)
+    assert alpha_rev[0].key == "pending_one:"
+    assert alpha_rev[4].key == "orphan:"
+
+    // Custom order reverses live cards while keeping unavailable orphan at the bottom.
+    let custom_order: Vec<str> = ["claude:", "deepseek:", "gemini:a@example.com", "pending_one:"]
+    let c_norm = order_groups(raw.view_of(), .Custom, false, custom_order.view_of(), snap.cards.view_of(), false)
+    assert c_norm[0].key == "claude:"
+    assert c_norm[1].key == "deepseek:"
+    assert c_norm[4].key == "orphan:"
+
+    let c_rev = order_groups(raw.view_of(), .Custom, true, custom_order.view_of(), snap.cards.view_of(), false)
+    assert c_rev[0].key == "pending_one:"
+    assert c_rev[1].key == "gemini:a@example.com"
+    assert c_rev[2].key == "deepseek:"
+    assert c_rev[3].key == "claude:"
+    assert c_rev[4].key == "orphan:"
+
+    // Hide unavailable removes orphan.
+    let hidden = order_groups(raw.view_of(), .Alpha, false, [], snap.cards.view_of(), true)
+    assert hidden.len() == 4
+}
+
+test "move_key reorders forward and backward" {
+    let keys: Vec<str> = ["a", "b", "c", "d"]
+    let .Some(m1) = move_key(keys.view_of(), "c", "a") else { assert false; return }
+    assert m1 == ["c", "a", "b", "d"]
+    let .Some(m2) = move_key(keys.view_of(), "a", "c") else { assert false; return }
+    assert m2 == ["b", "c", "a", "d"]
+    assert move_key(keys.view_of(), "a", "a").is_none()
+}
+
+test "reset_unknown renders unknown never zero seconds" {
+    let cap = BucketCapacity { reset_unknown: true, reset_in_seconds: 0, has_reset_seconds: true }
+    assert format_reset(cap) == "unknown"
+    assert format_duration(7200) == "2h 0m"
+    assert format_usd(20.5) == "$20.50"
+    assert format_pct(75.0) == "75%"
+    assert format_pct(12.34) == "12.3%"
+}
+
+test "compact_row_summary computes tones and next pick" {
+    let snap = parse_dashboard_json(TEST_FIXTURE)?
+    let raw = build_groups(snap)
+    for g in raw {
+        if g.provider == "claude" {
+            let cs = compact_row_summary(g, snap.cards.view_of(), snap)
+            assert !cs.unavailable
+            assert cs.is_next_pick
+            assert cs.values.len() == 2
+            assert cs.values[0].tag == "5h"
+            assert cs.values[0].tone == .Normal
+            assert cs.values[1].tag == "wk"
+            assert cs.values[1].tone == .Warn
+        } else if g.provider == "deepseek" {
+            let cs = compact_row_summary(g, snap.cards.view_of(), snap)
+            assert cs.values.len() == 1
+            assert cs.values[0].text == "$20.50"
+            assert cs.values[0].tone == .Money
+        } else if g.provider == "orphan" {
+            let cs = compact_row_summary(g, snap.cards.view_of(), snap)
+            assert cs.unavailable
+            assert cs.values.is_empty()
+        }
+    }
+}
+
+test "sort mode labels are direction-neutral" {
+    assert SortMode.Alpha.label() == "Name"
+    assert SortMode.Availability.label() == "Availability"
+    assert SortMode.Underutilized.label() == "Utilization"
+    assert SortMode.Expiring.label() == "Expiring"
+    assert SortMode.Custom.label() == "Custom"
+}

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Cross-platform native release build: builds the Rust workspace's three
-// executables (llmquotad, llmquota, llmquota-egui) and the C++
-// Dear ImGui client (llmquota-imgui, from cpp/ with CMake) and stages them
-// together in <repo>/bin/, so each client finds llmquotad beside it.
+// executables (llmquotad, llmquota, llmquota-egui), the C++ Dear ImGui client
+// (llmquota-imgui, from cpp/ with CMake), and the Blood native client
+// (llmquota-blood, from blood/ with blood) and stages them together in
+// <repo>/bin/, so each client finds llmquotad beside it.
 // Cargo intermediates stay in rust/target/ and CMake's in cpp/build/release/;
 // only final executables go to bin/.
 import { spawnSync } from 'node:child_process';
@@ -56,6 +57,8 @@ fs.mkdirSync(binDir, { recursive: true });
 const staged = Object.keys(packages).map((name) => [name, path.join(repoRoot, 'rust', 'target', 'release', name + ext)]);
 const imgui = buildImgui();
 if (imgui) staged.push(['llmquota-imgui', imgui]);
+const blood = buildBlood();
+if (blood) staged.push(['llmquota-blood', blood]);
 for (const [name, src] of staged) {
   const dest = path.join(binDir, name + ext);
   try {
@@ -110,4 +113,59 @@ function buildImgui() {
     process.exit(1);
   }
   return exe;
+}
+
+// blood from PATH, %LOCALAPPDATA%\Programs\Blood\bin (Windows), or ~/.blood/bin.
+function findBlood() {
+  const exeName = process.platform === 'win32' ? 'blood.exe' : 'blood';
+  if (spawnSync('blood', ['--version'], { stdio: 'ignore' }).status === 0) return 'blood';
+  const candidates = process.platform === 'win32'
+    ? [
+        process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs', 'Blood', 'bin', exeName),
+        path.join(os.homedir(), '.blood', 'bin', exeName),
+      ]
+    : [
+        path.join(os.homedir(), '.blood', 'bin', exeName),
+        path.join(os.homedir(), '.local', 'blood', exeName),
+      ];
+  return candidates.find((p) => p && fs.existsSync(p)) ?? null;
+}
+
+// On Windows, locate Visual Studio's bundled LLVM x64 bin directory for clang.exe + lld-link.exe.
+function findVsLlvmBin() {
+  if (process.platform !== 'win32') return null;
+  const vswhere = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+  if (!fs.existsSync(vswhere)) return null;
+  const found = spawnSync(vswhere, ['-latest', '-products', '*', '-property', 'installationPath'], { encoding: 'utf8' });
+  const vs = found.status === 0 ? found.stdout.trim() : '';
+  const dir = vs && path.join(vs, 'VC', 'Tools', 'Llvm', 'x64', 'bin');
+  return dir && fs.existsSync(path.join(dir, 'clang.exe')) ? dir : null;
+}
+
+// Build blood/ into bin/llmquota-blood(.exe); skips gracefully if blood is not installed.
+function buildBlood() {
+  const blood = findBlood();
+  if (!blood) {
+    console.warn('blood not found (PATH or standard install dir): skipping the Blood client llmquota-blood.');
+    return null;
+  }
+  const source = path.join(repoRoot, 'blood');
+  const outExe = path.join(binDir, 'llmquota-blood' + ext);
+  const bloodEnv = { ...env };
+  const llvmBin = findVsLlvmBin();
+  if (llvmBin) {
+    bloodEnv.PATH = `${llvmBin}${path.delimiter}${bloodEnv.PATH ?? ''}`;
+    if (!bloodEnv.BLOOD_CC) bloodEnv.BLOOD_CC = path.join(llvmBin, 'clang.exe');
+  }
+  const run = spawnSync(blood, ['build', 'llmquota_blood.main', '-o', outExe], {
+    cwd: source,
+    stdio: 'inherit',
+    env: bloodEnv,
+  });
+  if (run.error || run.status !== 0) {
+    console.error(`blood build failed${run.error ? `: ${run.error.message}` : ''}`);
+    process.exit(run.status || 1);
+  }
+  console.log(`Release binary staged at bin/llmquota-blood${ext}`);
+  return null;
 }
