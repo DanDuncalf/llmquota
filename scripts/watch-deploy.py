@@ -6,7 +6,7 @@ Run in a focused console window:
 
 Checks origin every 60s (default) or immediately when Enter is pressed.
 On a new commit: pull -> kill all servers/clients -> release rebuild -> relaunch
-the daemon and both native clients. Flags: --branch, --interval, --once, --force.
+the daemon and all native clients. Flags: --branch, --interval, --once, --force.
 """
 import argparse
 import datetime
@@ -23,7 +23,7 @@ BIN = ROOT / "bin"
 DATA = ROOT / "data"
 EXE = ".exe" if os.name == "nt" else ""
 SERVER_PROCS = ["llmquotad"]
-CLIENT_PROCS = ["llmquota-egui", "llmquota-imgui"]
+CLIENT_PROCS = ["llmquota-egui", "llmquota-imgui", "llmquota-blood"]
 ALL_PROCS = SERVER_PROCS + CLIENT_PROCS
 
 
@@ -159,18 +159,20 @@ def launch_detached(exe, args=()):
 
 
 def launch_all():
-    say("Launching daemon and both native clients...")
+    active_clients = [name for name in CLIENT_PROCS if (BIN / f"{name}{EXE}").exists()]
+    expected = SERVER_PROCS + active_clients
+    say("Launching daemon and native clients...")
     launch_detached(BIN / f"llmquotad{EXE}", ["--launch"])
     time.sleep(3)
-    for name in CLIENT_PROCS:
+    for name in active_clients:
         launch_detached(BIN / f"{name}{EXE}")
     port = daemon_port()
     ok = wait_healthy(port)
     say(f"Daemon health check on port {port}: {'OK' if ok else 'FAILED / not responding yet'}")
-    for name in ALL_PROCS:
+    for name in expected:
         pids = running_pids(name)
         say(f"  {name}{EXE}: {'running PID ' + ', '.join(pids) if pids else 'NOT RUNNING'}")
-    return ok and all(running_pids(n) for n in ALL_PROCS)
+    return ok and all(running_pids(n) for n in expected)
 
 
 def running_pids(name):
