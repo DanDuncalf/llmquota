@@ -123,3 +123,20 @@ if(LLMQUOTA_IMGUI_TESTS)
   target_compile_definitions(llmquota-imgui-tests PRIVATE LQ_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../rust/vectors")
   add_test(NAME unit COMMAND llmquota-imgui-tests)
 endif()
+
+if(LLMQUOTA_IMGUI_APP AND LLMQUOTA_IMGUI_TESTS)
+  add_executable(llmquota-imgui-ui-tests
+    tests/main.cpp
+    tests/test_menus.cpp
+    src/ui/theme.cpp
+    src/ui/fonts.cpp
+    src/ui/widgets.cpp
+    src/ui/menus.cpp
+    ${LQ_FONT_SOURCES}
+  )
+  target_link_libraries(llmquota-imgui-ui-tests PRIVATE llmquota_core lq_imgui lq_doctest)
+  if(WIN32)
+    target_link_libraries(llmquota-imgui-ui-tests PRIVATE advapi32)
+  endif()
+  add_test(NAME ui COMMAND llmquota-imgui-ui-tests)
+endif()

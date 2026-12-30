@@ -495,7 +495,7 @@ SortControlResult sort_controls(SortMode mode, bool reversed, bool has_custom_or
         for (SortMode m : modes) {
             const bool active = m == mode;
             if (active) ImGui::PushStyleColor(ImGuiCol_Text, col::emerald300.vec4());
-            if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), active)) {
+            if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), active, 0, ImVec2(196.0f - 24.0f, 0.0f))) {
                 out.mode = m;
                 ImGui::CloseCurrentPopup();
             }
@@ -503,9 +503,8 @@ SortControlResult sort_controls(SortMode mode, bool reversed, bool has_custom_or
             tooltip(sort_mode_title(m));
         }
         vspace(4.0f);
-        ImGui::PopStyleColor(4);
-        ImGui::PopStyleVar(3);
-        ImGui::EndPopup();
+        pop_pane_style();
+        end_menu_popup();
     }
 
     // 2. Dual-arrow reverse button (right next to mode button).

@@ -88,7 +88,8 @@ void tooltip(std::string_view s) {
     if (s.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) return;
     FontScope f(Face::Regular, 12.0f);
     if (ImGui::BeginTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+        const float max_wrap = std::max(140.0f, ImGui::GetMainViewport()->WorkSize.x - 24.0f);
+        ImGui::PushTextWrapPos(std::min(ImGui::GetFontSize() * 30.0f, max_wrap));
         ImGui::TextUnformatted(s.data(), s.data() + s.size());
         ImGui::PopTextWrapPos();
         ImGui::EndTooltip();

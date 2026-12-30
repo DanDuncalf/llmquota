@@ -236,9 +236,12 @@ pub fn sort_controls(
     };
     resp = resp.on_hover_text(tip);
 
-    let popup_out = show_pane_popup(ui, popup_id, &resp, 196.0, |ui| {
+    let popup_out = show_pane_popup(ui, popup_id, &resp, 224.0, |ui| {
         let mut picked: Option<String> = None;
         let mut close = false;
+        let mut hovered_title: Option<&str> = None;
+        let inner_w = ui.available_width();
+        let row_w = (inner_w - 8.0).max(120.0);
         egui::Frame::default().inner_margin(egui::Margin::symmetric(4, 4)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(0.0, 2.0);
             for (mode, label, title) in SORT_OPTIONS {
@@ -246,7 +249,7 @@ pub fn sort_controls(
                     continue;
                 }
                 let active = mode == sort_mode;
-                let (row_rect, row_resp) = ui.allocate_exact_size(egui::vec2(188.0, 24.0), egui::Sense::click());
+                let (row_rect, row_resp) = ui.allocate_exact_size(egui::vec2(row_w, 24.0), egui::Sense::click());
                 if ui.is_rect_visible(row_rect) {
                     if row_resp.hovered() {
                         ui.painter().rect_filled(row_rect, egui::CornerRadius::same(4), SURFACE_700());
@@ -260,14 +263,32 @@ pub fn sort_controls(
                     }
                 }
                 if row_resp.hovered() {
+                    hovered_title = Some(title);
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 if row_resp.clicked() {
                     picked = Some(mode.to_string());
                     close = true;
                 }
-                row_resp.on_hover_text(title);
             }
+
+            let desc = hovered_title.unwrap_or(active_opt.2);
+            ui.add_space(4.0);
+            let (div_rect, _) = ui.allocate_exact_size(egui::vec2(row_w, 1.0), egui::Sense::hover());
+            ui.painter().hline(div_rect.x_range(), div_rect.center().y, egui::Stroke::new(1.0_f32, SURFACE_700()));
+            ui.add_space(4.0);
+            egui::Frame::default()
+                .inner_margin(egui::Margin::symmetric(6, 2))
+                .show(ui, |ui| {
+                    let desc_w = (inner_w - 20.0).max(120.0);
+                    ui.set_min_width(desc_w);
+                    ui.set_max_width(desc_w);
+                    ui.set_min_height(44.0);
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(desc).size(11.0).color(ZINC_400()))
+                            .wrap(),
+                    );
+                });
         });
         (picked, close)
     });
@@ -1034,6 +1055,8 @@ fn bottom_id(vp: egui::ViewportId) -> egui::Id {
 /// card's own window); `pane_bottom` then says how far they reach.
 pub fn begin_viewport_frame(ctx: &egui::Context, grow: bool) {
     let vp = ctx.viewport_id();
+    let tip_w = (ctx.screen_rect().width() - 24.0).clamp(160.0, 280.0);
+    ctx.style_mut(|s| s.spacing.tooltip_width = tip_w);
     ctx.data_mut(|d| {
         d.insert_temp(grow_id(vp), grow);
         d.insert_temp(bottom_id(vp), 0.0_f32);
@@ -1504,5 +1527,107 @@ mod tests {
         let tiny = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(20.0, 22.0));
         let clamped = row_text_rect(tiny, TICK_COLUMN_PAD);
         assert_eq!(clamped.left(), clamped.right());
+    }
+
+    #[test]
+    fn sort_controls_popup_and_rollover_fit_in_small_view() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 200.0));
+
+        let run_frame = |events: Vec<egui::Event>| -> (Option<SortControlAction>, egui::Rect, egui::Rect, egui::FullOutput) {
+            let mut action = None;
+            let mut arrow_rect = egui::Rect::NOTHING;
+            let mut mode_rect = egui::Rect::NOTHING;
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| {
+                begin_viewport_frame(ctx, true);
+                egui::TopBottomPanel::top("tb")
+                    .frame(egui::Frame::NONE)
+                    .exact_height(28.0)
+                    .show(ctx, |ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let right = ui.max_rect().right();
+                            arrow_rect = egui::Rect::from_min_size(
+                                egui::pos2(right - 28.0, 0.0),
+                                egui::vec2(28.0, 28.0),
+                            );
+                            action = sort_controls(ui, "alpha", false, true, true);
+                            mode_rect = egui::Rect::from_min_size(
+                                egui::pos2(arrow_rect.left() - 60.0, 0.0),
+                                egui::vec2(52.0, 28.0),
+                            );
+                        });
+                    });
+            });
+            (action, arrow_rect, mode_rect, output)
+        };
+
+        let find_text_rect = |out: &egui::FullOutput, needle: &str| -> Option<egui::Rect> {
+            for clipped in &out.shapes {
+                if let egui::Shape::Text(t) = &clipped.shape {
+                    if t.galley.job.text == needle {
+                        return Some(t.galley.rect.translate(t.pos.to_vec2()));
+                    }
+                }
+            }
+            None
+        };
+
+        // Initial layout frame sets clamped tooltip width for small view.
+        let (_, arrow_rect, mode_rect, _) = run_frame(vec![]);
+        let tip_w = ctx.style().spacing.tooltip_width;
+        assert!((160.0..=280.0).contains(&tip_w), "unexpected tooltip_width={tip_w}");
+
+        // Click the Sort mode button to open its popup.
+        let mode_pt = mode_rect.center();
+        let click_down = |pos| vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+        ];
+        let click_up = |pos| vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ];
+        run_frame(click_down(mode_pt));
+        run_frame(click_up(mode_pt));
+        let (_, _, _, open_out) = run_frame(vec![]);
+
+        let bottom = pane_bottom(&ctx, egui::ViewportId::ROOT);
+        assert!(bottom > 170.0, "expected popup + rollover description bottom > 170.0, got {bottom}");
+        assert!(ctx.memory(|m| m.any_popup_open()), "expected sort popup to be open");
+
+        // Locate the actual rendered "Availability" label and hover it.
+        let avail_rect = find_text_rect(&open_out, "Availability")
+            .expect("expected Availability row text to be rendered in popup");
+        let avail_pt = avail_rect.center();
+        let (_, _, _, hover_out) = run_frame(vec![egui::Event::PointerMoved(avail_pt)]);
+        let hover_desc = hover_out.shapes.iter().find_map(|cs| {
+            if let egui::Shape::Text(t) = &cs.shape {
+                if t.galley.job.text.starts_with("Availability \u{2014}") {
+                    return Some(t.galley.rect.translate(t.pos.to_vec2()));
+                }
+            }
+            None
+        });
+        let desc_rect = hover_desc.expect("expected inline wrapped Availability description on hover");
+        assert!(desc_rect.width() >= 140.0, "description too narrow: {desc_rect:?}");
+        assert!(desc_rect.left() >= 0.0 && desc_rect.right() <= screen.right(), "description clipped: {desc_rect:?}");
+        let bottom_hovered = pane_bottom(&ctx, egui::ViewportId::ROOT);
+        assert!(bottom_hovered > 170.0, "expected hovered description area bottom > 170.0, got {bottom_hovered}");
+
+        // Click the Availability row to select it and close the popup.
+        run_frame(click_down(avail_pt));
+        let (picked, _, _, _) = run_frame(click_up(avail_pt));
+        assert_eq!(picked, Some(SortControlAction::Mode("availability".into())));
+
+        // Click the dual-arrow reverse button.
+        let arrow_pt = arrow_rect.center();
+        run_frame(click_down(arrow_pt));
+        let (rev, _, _, _) = run_frame(click_up(arrow_pt));
+        assert_eq!(rev, Some(SortControlAction::ToggleReversed));
     }
 }
