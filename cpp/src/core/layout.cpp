@@ -43,6 +43,17 @@ const char* sort_mode_label(SortMode mode) {
     return "";
 }
 
+const char* sort_mode_short_label(SortMode mode, bool reversed) {
+    switch (mode) {
+        case SortMode::Alpha: return reversed ? "Z\xE2\x86\x92" "A" : "A\xE2\x86\x92" "Z";
+        case SortMode::Availability: return "Available";
+        case SortMode::Underutilized: return "Underutilized";
+        case SortMode::Expiring: return "Expiring";
+        case SortMode::Custom: return "Custom";
+    }
+    return "";
+}
+
 const char* sort_mode_title(SortMode mode) {
     switch (mode) {
         case SortMode::Alpha: return "A\xE2\x86\x92Z \xE2\x80\x94 alphabetical by provider label";

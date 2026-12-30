@@ -82,6 +82,7 @@ UiPrefs load_prefs(const std::filesystem::path& path) {
         if (!it->is_string()) return {};
         p.sort_mode = it->get<std::string>();
     }
+    if (auto it = j.find("sort_reversed"); it != j.end() && it->is_boolean()) p.sort_reversed = it->get<bool>();
     auto choice = [&](const char* key, std::initializer_list<const char*> allowed, std::string& out) {
         auto it = j.find(key);
         if (it == j.end() || !it->is_string()) return;
@@ -122,6 +123,7 @@ void save_prefs(const std::filesystem::path& path, const UiPrefs& prefs) {
     namespace fs = std::filesystem;
     if (path.has_parent_path()) fs::create_directories(path.parent_path());
     nlohmann::json j = {{"custom_order", prefs.custom_order}, {"sort_mode", prefs.sort_mode},
+                              {"sort_reversed", prefs.sort_reversed},
                               {"layout", prefs.layout},           {"theme", prefs.theme},
                               {"hide_unavailable", prefs.hide_unavailable}, {"on_top", prefs.on_top}};
     nlohmann::json& jm = j;

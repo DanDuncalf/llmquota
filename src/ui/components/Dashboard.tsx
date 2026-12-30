@@ -58,7 +58,6 @@ import {
   LOG_HOURS_OPTIONS,
   LOG_KEEP_CUSTOM,
   LOG_KEEP_OPTIONS,
-  NameField,
   OK_BTN,
   REFRESH_CUSTOM,
   VIEW_CUSTOM,
@@ -113,11 +112,13 @@ import {
   loadDashboardLayout,
   loadHideUnavailable,
   loadSortMode,
+  loadSortReversed,
   moveKey,
   saveCardOrder,
   saveDashboardLayout,
   saveHideUnavailable,
   saveSortMode,
+  saveSortReversed,
 } from '../lib/cardOrder.js';
 import type { DashboardLayout, SortMode } from '../lib/cardOrder.js';
 import { useTheme } from '../lib/theme.js';
@@ -229,6 +230,7 @@ export function Dashboard() {
     // "custom" without a stored order has nothing to say — fall back to A→Z.
     return saved === 'custom' && loadCardOrder().length === 0 ? 'alpha' : saved;
   });
+  const [sortReversed, setSortReversed] = useState<boolean>(loadSortReversed);
   const [customOrder, setCustomOrder] = useState<string[]>(loadCardOrder);
   // The web page has no small list (the desktop clients do): it always shows
   // the full cards. The list's code stays, behind COMPACT_VIEW.
@@ -556,10 +558,11 @@ export function Dashboard() {
   // card still waiting for its first scrape keeps its place.
   const ordered = useMemo(() => {
     const sorted = sortGroups(grouped, sortMode, customOrder, specs);
+    if (sortReversed) sorted.reverse();
     const dead = (g: ProviderGroup) => !g.pending && isFullyUnavailable(g.buckets);
     const live = sorted.filter((g) => !dead(g));
     return hideUnavailable ? live : [...live, ...sorted.filter(dead)];
-  }, [grouped, sortMode, customOrder, specs, hideUnavailable]);
+  }, [grouped, sortMode, sortReversed, customOrder, specs, hideUnavailable]);
 
   const visibleProviders = useMemo(
     () => [...new Set(ordered.map((g) => g.provider))],
@@ -631,6 +634,8 @@ export function Dashboard() {
     saveCardOrder(keys);
     setSortMode('custom');
     saveSortMode('custom');
+    setSortReversed(false);
+    saveSortReversed(false);
   }, []);
 
   // --- drag & drop ---------------------------------------------------------
@@ -684,6 +689,14 @@ export function Dashboard() {
   const handleSortChange = useCallback((mode: SortMode) => {
     setSortMode(mode);
     saveSortMode(mode);
+  }, []);
+
+  const handleToggleSortReversed = useCallback(() => {
+    setSortReversed((prev) => {
+      const next = !prev;
+      saveSortReversed(next);
+      return next;
+    });
   }, []);
 
   const modelsByProvider = useMemo(() => {
@@ -830,11 +843,19 @@ export function Dashboard() {
         cardCount={cards.length}
         error={state.error}
         updatedAt={state.data?.state.generated_at}
+        sortControl={
+          view === 'dashboard' ? (
+            <SortControl
+              sortMode={sortMode}
+              sortReversed={sortReversed}
+              hasCustomOrder={customOrder.length > 0}
+              onSortChange={handleSortChange}
+              onToggleReversed={handleToggleSortReversed}
+            />
+          ) : null
+        }
         settings={
           <SettingsMenu
-            sortMode={sortMode}
-            onSortChange={handleSortChange}
-            hasCustomOrder={customOrder.length > 0}
             theme={theme}
             onThemeChange={setTheme}
             hideUnavailable={hideUnavailable}
@@ -1099,10 +1120,91 @@ const THEME_CHOICES: { value: ThemePref; label: string; icon: ReactNode }[] = [
   { value: 'dark', label: 'Dark', icon: <MoonIcon /> },
 ];
 
-function SettingsMenu({
+function SortControl({
   sortMode,
-  onSortChange,
+  sortReversed,
   hasCustomOrder,
+  onSortChange,
+  onToggleReversed,
+}: {
+  sortMode: SortMode;
+  sortReversed: boolean;
+  hasCustomOrder: boolean;
+  onSortChange: (mode: SortMode) => void;
+  onToggleReversed: () => void;
+}) {
+  const sortOptions: { value: SortMode; label: string }[] = [
+    { value: 'alpha', label: 'A→Z' },
+    { value: 'availability', label: 'Most available' },
+    { value: 'underutilized', label: 'Most underutilized' },
+    { value: 'expiring', label: 'Use it or lose it' },
+    ...(hasCustomOrder ? [{ value: 'custom' as SortMode, label: 'Custom order' }] : []),
+  ];
+  const label =
+    sortMode === 'alpha' && sortReversed
+      ? 'Z→A'
+      : (sortOptions.find((o) => o.value === sortMode)?.label ?? 'A→Z');
+
+  return (
+    <div className="flex items-center gap-1">
+      <HamburgerMenu
+        label={`Sort order: ${label}`}
+        title={`${SORT_TITLE[sortMode]}${sortReversed ? ' (reversed)' : ''}`}
+        width={196}
+        buttonClassName={TOOL_BTN}
+        icon={
+          <>
+            <span className="truncate">{label}</span>
+            <span aria-hidden="true" className="text-[9px] text-zinc-500">▾</span>
+          </>
+        }
+      >
+        {(close) => (
+          <div className="py-1" role="menu" aria-label="Sort order">
+            {sortOptions.map((opt) => {
+              const active = opt.value === sortMode;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  title={SORT_TITLE[opt.value]}
+                  onClick={() => {
+                    onSortChange(opt.value);
+                    close();
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-700 ${
+                    active ? 'text-emerald-300' : 'text-zinc-200'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  {active && <span className="text-[10px]">✓</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </HamburgerMenu>
+      <button
+        type="button"
+        onClick={onToggleReversed}
+        aria-pressed={sortReversed}
+        aria-label={sortReversed ? 'Order reversed — click for normal order' : 'Reverse sort order'}
+        title={sortReversed ? 'Order: reversed — click for normal order' : 'Order: normal — click to reverse'}
+        className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-500/60 ${
+          sortReversed
+            ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+            : 'border-surface-700 bg-surface-800 text-zinc-300 hover:bg-surface-700 hover:text-zinc-100'
+        }`}
+      >
+        {sortReversed ? <ArrowUpIcon /> : <ArrowDownIcon />}
+      </button>
+    </div>
+  );
+}
+
+function SettingsMenu({
   theme,
   onThemeChange,
   hideUnavailable,
@@ -1126,9 +1228,6 @@ function SettingsMenu({
   onAlertsChange,
   onLogsChange,
 }: {
-  sortMode: SortMode;
-  onSortChange: (mode: SortMode) => void;
-  hasCustomOrder: boolean;
   theme: ThemePref;
   onThemeChange: (theme: ThemePref) => void;
   hideUnavailable: boolean;
@@ -1160,20 +1259,13 @@ function SettingsMenu({
     <HamburgerMenu
       busy={busy}
       label="Settings"
-      title="Settings: order, theme, refresh, graph view and alerts"
+      title="Settings: theme, refresh, graph view and alerts"
       icon={<SlidersIcon />}
       width={248}
       buttonClassName={TOOL_BTN}
     >
       {(close) => {
         const fieldBusy = busy || locked;
-        const sortOptions: { value: SortMode; label: string }[] = [
-          { value: 'alpha', label: 'A→Z' },
-          { value: 'availability', label: 'Most available' },
-          { value: 'underutilized', label: 'Most underutilized' },
-          { value: 'expiring', label: 'Use it or lose it' },
-          ...(hasCustomOrder ? [{ value: 'custom' as SortMode, label: 'Custom order' }] : []),
-        ];
         // Picks apply at once and keep the pane open, like the card's ☰.
         return (
           <div className="space-y-2.5 px-3 py-2">
@@ -1194,13 +1286,6 @@ function SettingsMenu({
               ↻ Reload data
             </button>
             <Group label="View" />
-            <NameField
-              label="Order"
-              value={sortMode}
-              options={sortOptions}
-              title={SORT_TITLE[sortMode]}
-              onChange={onSortChange}
-            />
             <div className="flex items-center gap-1.5">
               <span className="mr-1 text-zinc-400" title="Theme" aria-label="Theme">
                 <ThemeIcon />
@@ -1676,6 +1761,7 @@ function Header({
   onToggleLayout,
   cardCount,
   error,
+  sortControl,
   settings,
   updatedAt,
 }: {
@@ -1685,6 +1771,7 @@ function Header({
   onToggleLayout: () => void;
   cardCount: number;
   error: string | null;
+  sortControl?: ReactNode;
   settings: ReactNode;
   /** When the scraper last wrote state.json: the one update time on screen. */
   updatedAt?: string;
@@ -1741,6 +1828,7 @@ function Header({
           {layout === 'list' ? <ExpandIcon /> : <CollapseIcon />}
         </button>
       )}
+      {sortControl}
       {settings}
       {view === 'dashboard' ? (
         <button
@@ -1882,6 +1970,22 @@ function CollapseIcon() {
   return (
     <Icon>
       <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+    </Icon>
+  );
+}
+
+function ArrowDownIcon() {
+  return (
+    <Icon>
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </Icon>
+  );
+}
+
+function ArrowUpIcon() {
+  return (
+    <Icon>
+      <path d="M12 19V5M6 11l6-6 6 6" />
     </Icon>
   );
 }

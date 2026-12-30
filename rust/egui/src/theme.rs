@@ -573,6 +573,27 @@ pub fn draw_settings_icon(painter: &egui::Painter, r: egui::Rect, col: egui::Col
     }
 }
 
+/// Sort direction arrow: pointing down for normal order, up when reversed.
+pub fn draw_sort_arrow_icon(painter: &egui::Painter, rect: egui::Rect, reversed: bool, color: egui::Color32) {
+    let cx = rect.center().x;
+    let top = rect.top() + rect.height() * 0.2;
+    let bot = rect.bottom() - rect.height() * 0.2;
+    let head = rect.width() * 0.28;
+    let stroke = egui::Stroke::new((rect.width() / 14.0 * 1.5).max(1.2), color);
+    painter.line_segment([egui::pos2(cx, top), egui::pos2(cx, bot)], stroke);
+    if reversed {
+        painter.add(egui::Shape::line(
+            vec![egui::pos2(cx - head, top + head), egui::pos2(cx, top), egui::pos2(cx + head, top + head)],
+            stroke,
+        ));
+    } else {
+        painter.add(egui::Shape::line(
+            vec![egui::pos2(cx - head, bot - head), egui::pos2(cx, bot), egui::pos2(cx + head, bot - head)],
+            stroke,
+        ));
+    }
+}
+
 /// Theme: a circle, its right half filled.
 pub fn draw_theme_icon(painter: &egui::Painter, r: egui::Rect, col: egui::Color32) {
     let c = r.center();

@@ -8,6 +8,8 @@ use std::path::Path;
 pub struct UiPrefs {
     pub custom_order: Vec<String>,
     pub sort_mode: String,
+    /// Reverse the active sort order (unavailable cards stay at the bottom).
+    pub sort_reversed: bool,
     /// "list" (the compact list, default) or "cards" (the grid of narrow cards).
     pub layout: String,
     /// "system" (default), "light" or "dark".
@@ -68,6 +70,7 @@ impl Default for UiPrefs {
         Self {
             custom_order: Vec::new(),
             sort_mode: "alpha".to_string(),
+            sort_reversed: false,
             layout: "list".to_string(),
             theme: "system".to_string(),
             hide_unavailable: false,
@@ -233,6 +236,7 @@ mod tests {
         let saved = UiPrefs {
             custom_order: vec!["claude:".into(), "openai:".into()],
             sort_mode: "custom".into(),
+            sort_reversed: true,
             layout: "cards".into(),
             theme: "light".into(),
             hide_unavailable: true,
@@ -265,6 +269,7 @@ mod tests {
         let old = load(&path);
         assert!(old.list_layout());
         assert_eq!(old.theme, "system");
+        assert!(!old.sort_reversed);
         // Always on top defaults to on in the small list only.
         assert_eq!(old.on_top, "list");
         assert!(old.on_top_now());

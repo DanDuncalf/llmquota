@@ -29,6 +29,7 @@ struct Server {
 struct UiPrefs {
     std::vector<std::string> custom_order;
     std::string sort_mode = "alpha";
+    bool sort_reversed = false;    // reverse the active sort order (unavailable stays at bottom)
     std::string layout = "list";   // "list" (the compact list) or "cards" (the grid of narrow cards)
     std::string theme = "system";  // "system", "light" or "dark"
     bool hide_unavailable = false;  // leave cards with no usable window out

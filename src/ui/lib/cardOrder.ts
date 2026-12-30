@@ -11,6 +11,7 @@
 
 export const CARD_ORDER_KEY = 'quota-dashboard.card-order.v1';
 export const SORT_MODE_KEY = 'quota-dashboard.card-sort.v1';
+export const SORT_REVERSED_KEY = 'quota-dashboard.card-sort-reversed.v1';
 export const CARD_DENSITY_KEY = 'quota-dashboard.card-density.v1';
 
 /**
@@ -82,6 +83,12 @@ export function saveSortMode(mode: SortMode): void {
     /* ignore */
   }
 }
+
+export const loadSortReversed = (): boolean =>
+  loadChoice(SORT_REVERSED_KEY, ['on', 'off'] as const, 'off') === 'on';
+
+export const saveSortReversed = (reversed: boolean): void =>
+  saveChoice(SORT_REVERSED_KEY, reversed ? 'on' : 'off');
 
 /**
  * Card density.

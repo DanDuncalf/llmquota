@@ -17,6 +17,7 @@ namespace lq {
 
 std::span<const SortMode> available_sort_modes(bool has_custom_order);
 const char* sort_mode_label(SortMode mode);
+const char* sort_mode_short_label(SortMode mode, bool reversed);
 const char* sort_mode_title(SortMode mode);
 
 std::size_t column_count(float avail_w);

@@ -79,11 +79,17 @@ fn EMERALD_300() -> egui::Color32 {
     palette::rgb(0x6E, 0xE7, 0xB7)
 }
 
+/// Action returned by the standalone toolbar sort controls.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SortControlAction {
+    Mode(String),
+    ToggleReversed,
+}
+
 /// What the Settings menu asked for: a server write, or a local choice.
 #[derive(Debug)]
 pub enum SettingsAction {
     Server(Command),
-    Sort(String),
     HideUnavailable(bool),
     Theme(String),
     OnTop(String),
@@ -121,8 +127,6 @@ pub const ADMIN_WARNING: &str = "Share the admin link only with devices you cont
 
 /// The local (per-client) choices the Settings menu shows.
 pub struct LocalSettings<'a> {
-    pub sort_mode: &'a str,
-    pub has_custom_order: bool,
     pub hide_unavailable: bool,
     pub theme: &'a str,
     /// "list", "always" or "off".
@@ -134,13 +138,160 @@ pub struct LocalSettings<'a> {
     pub access: Option<&'a serde_json::Value>,
 }
 
-const SORT_OPTIONS: [(&str, &str, &str); 5] = [
-    ("alpha", "A→Z", "A→Z — alphabetical by provider label"),
-    ("availability", "Most available", "Most available — highest remaining % on the plan's highest-level window, then metered balance, then unavailable"),
-    ("underutilized", "Most underutilized", "Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable"),
-    ("expiring", "Use it or lose it", "Use it or lose it — least window time left with ≥10% free still to use first, then metered, then low-headroom/unknown-reset, then unavailable"),
-    ("custom", "Custom order", "Your drag-and-drop order"),
+const SORT_OPTIONS: [(&str, &str, &str, &str); 5] = [
+    ("alpha", "A→Z", "A→Z", "A→Z — alphabetical by provider label"),
+    ("availability", "Most available", "Available", "Most available — highest remaining % on the plan's highest-level window, then metered balance, then unavailable"),
+    ("underutilized", "Most underutilized", "Underutilized", "Most underutilized — lowest burn vs. elapsed window time, then metered/exhausted, then unavailable"),
+    ("expiring", "Use it or lose it", "Expiring", "Use it or lose it — least window time left with ≥10% free still to use first, then metered, then low-headroom/unknown-reset, then unavailable"),
+    ("custom", "Custom order", "Custom", "Your drag-and-drop order"),
 ];
+
+/// Standalone toolbar sort controls for right-to-left header layout:
+/// draws the reverse arrow button first (rightmost) and the mode dropdown
+/// second so left-to-right they read `[Sort mode ▾] [↓/↑]`.
+pub fn sort_controls(
+    ui: &mut egui::Ui,
+    sort_mode: &str,
+    sort_reversed: bool,
+    has_custom_order: bool,
+    compact: bool,
+) -> Option<SortControlAction> {
+    let mut out = None;
+
+    // 1. Reverse arrow button (rightmost in RTL).
+    let (arrow_rect, arrow_resp) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+    if ui.is_rect_visible(arrow_rect) {
+        let hovered = arrow_resp.hovered();
+        let (bg, border, fg) = if sort_reversed {
+            (
+                palette::rgba(0x10, 0xB9, 0x81, if hovered { 56 } else { 38 }),
+                palette::rgba(0x34, 0xD3, 0x99, 153),
+                EMERALD_300(),
+            )
+        } else {
+            (
+                if hovered { SURFACE_700() } else { SURFACE_800() },
+                SURFACE_700(),
+                if hovered { ZINC_100() } else { ZINC_300() },
+            )
+        };
+        ui.painter().rect_filled(arrow_rect, egui::CornerRadius::same(6), bg);
+        ui.painter().rect_stroke(
+            arrow_rect,
+            egui::CornerRadius::same(6),
+            egui::Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        );
+        crate::theme::draw_sort_arrow_icon(
+            ui.painter(),
+            egui::Rect::from_center_size(arrow_rect.center(), egui::vec2(14.0, 14.0)),
+            sort_reversed,
+            fg,
+        );
+    }
+    if arrow_resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if arrow_resp.clicked() {
+        out = Some(SortControlAction::ToggleReversed);
+    }
+    let arrow_tip = if sort_reversed {
+        "Order: reversed — click for normal order"
+    } else {
+        "Order: normal — click to reverse"
+    };
+    arrow_resp.on_hover_text(arrow_tip);
+
+    // 2. Mode dropdown button.
+    let active_opt = SORT_OPTIONS.iter().find(|(m, _, _, _)| *m == sort_mode).unwrap_or(&SORT_OPTIONS[0]);
+    let btn_label = if sort_mode == "alpha" && sort_reversed {
+        "Z→A"
+    } else if compact {
+        active_opt.2
+    } else {
+        active_opt.1
+    };
+    let font = egui::FontId::proportional(11.5);
+    let text_galley = ui.painter().layout_no_wrap(btn_label.to_string(), font.clone(), ZINC_300());
+    let btn_w = (text_galley.size().x + 28.0).ceil();
+    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(btn_w, 28.0), egui::Sense::click());
+    let popup_id = resp.id.with("sort_popup");
+    let open = ui.memory(|m| m.is_popup_open(popup_id));
+    if ui.is_rect_visible(rect) {
+        let hovered = resp.hovered();
+        let bg = if hovered || open { SURFACE_700() } else { SURFACE_800() };
+        let fg = if hovered || open { ZINC_100() } else { ZINC_300() };
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(6), bg);
+        ui.painter().rect_stroke(
+            rect,
+            egui::CornerRadius::same(6),
+            egui::Stroke::new(1.0_f32, SURFACE_700()),
+            egui::StrokeKind::Inside,
+        );
+        let text_pos = egui::pos2(rect.left() + 8.0, rect.center().y - text_galley.size().y / 2.0);
+        ui.painter().galley(text_pos, text_galley, fg);
+        // Tiny downward caret on the right.
+        let cx = rect.right() - 10.0;
+        let cy = rect.center().y;
+        let caret = egui::Stroke::new(1.3, ZINC_500());
+        ui.painter().add(egui::Shape::line(
+            vec![egui::pos2(cx - 3.0, cy - 1.5), egui::pos2(cx, cy + 1.5), egui::pos2(cx + 3.0, cy - 1.5)],
+            caret,
+        ));
+    }
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked() {
+        ui.memory_mut(|m| m.toggle_popup(popup_id));
+    }
+    let tip = if sort_reversed {
+        format!("{} (reversed)", active_opt.3)
+    } else {
+        active_opt.3.to_string()
+    };
+    resp = resp.on_hover_text(tip);
+
+    let popup_out = show_pane_popup(ui, popup_id, &resp, 196.0, |ui| {
+        let mut picked: Option<String> = None;
+        let mut close = false;
+        egui::Frame::default().inner_margin(egui::Margin::symmetric(4, 4)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(0.0, 2.0);
+            for (mode, label, _short, title) in SORT_OPTIONS {
+                if mode == "custom" && !has_custom_order {
+                    continue;
+                }
+                let active = mode == sort_mode;
+                let (row_rect, row_resp) = ui.allocate_exact_size(egui::vec2(188.0, 24.0), egui::Sense::click());
+                if ui.is_rect_visible(row_rect) {
+                    if row_resp.hovered() {
+                        ui.painter().rect_filled(row_rect, egui::CornerRadius::same(4), SURFACE_700());
+                    }
+                    let fg = if active { EMERALD_300() } else { ZINC_200() };
+                    let g = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(12.0), fg);
+                    ui.painter().galley(egui::pos2(row_rect.left() + 8.0, row_rect.center().y - g.size().y / 2.0), g, fg);
+                    if active {
+                        let ck = ui.painter().layout_no_wrap("\u{2713}".to_string(), egui::FontId::proportional(11.0), EMERALD_300());
+                        ui.painter().galley(egui::pos2(row_rect.right() - 18.0, row_rect.center().y - ck.size().y / 2.0), ck, EMERALD_300());
+                    }
+                }
+                if row_resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if row_resp.clicked() {
+                    picked = Some(mode.to_string());
+                    close = true;
+                }
+                row_resp.on_hover_text(title);
+            }
+        });
+        (picked, close)
+    });
+    if let Some(m) = popup_out {
+        out = Some(SortControlAction::Mode(m));
+    }
+    out
+}
 
 /// The toolbar's Settings (gear) button and its menu.
 pub fn settings_menu(
@@ -182,7 +333,7 @@ pub fn settings_menu(
     if resp.clicked() && !busy {
         ui.memory_mut(|m| m.toggle_popup(popup_id));
     }
-    resp = resp.on_hover_text("Settings: order, theme, refresh, graph view and alerts");
+    resp = resp.on_hover_text("Settings: theme, refresh, graph view and alerts");
 
     let settings = &pulse.settings;
     let alerts = &settings.alerts;
@@ -207,15 +358,6 @@ pub fn settings_menu(
             }
 
             section_divider(ui, "VIEW");
-            let orders: Vec<(&str, &str)> = SORT_OPTIONS
-                .iter()
-                .filter(|(mode, _, _)| *mode != "custom" || local.has_custom_order)
-                .map(|(mode, label, _)| (*mode, *label))
-                .collect();
-            if let Some(m) = name_field(ui, &mut st, 10, "Order", &orders, local.sort_mode) {
-                action = Some(SettingsAction::Sort(m));
-            }
-            ui.add_space(8.0);
             if let Some(t) = theme_row(ui, local.theme) {
                 action = Some(SettingsAction::Theme(t));
             }

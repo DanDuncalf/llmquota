@@ -18,8 +18,6 @@ namespace lq::ui {
 
 // The local (per-client) choices the Settings menu shows.
 struct LocalSettings {
-    std::string sort_mode;
-    bool has_custom_order = false;
     bool hide_unavailable = false;
     std::string theme;
     std::string on_top;  // "list", "always" or "off"
@@ -28,9 +26,6 @@ struct LocalSettings {
     const Json* access = nullptr;     // this machine's GET /api/access, while it is on screen
 };
 namespace act {
-struct Sort {
-    std::string mode;
-};
 struct HideUnavailable {
     bool hide;
 };
@@ -71,7 +66,7 @@ struct ResetKey {
 };
 }  // namespace act
 using SettingsAction =
-    std::variant<Command, act::Sort, act::HideUnavailable, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
+    std::variant<Command, act::HideUnavailable, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
                  act::AddServer, act::EditServer, act::RemoveServer, act::CopyServerLink, act::CopyText,
                  act::ToggleShowLinks, act::OpenServers, act::OpenRemoteAccess, act::SetLan, act::SetTls, act::ResetKey>;
 
@@ -81,6 +76,13 @@ Color server_dot(ServerRow::State s);
 // Panes open at full height and the window grows to fit them (the small list,
 // the hover card's own window).
 void set_popups_grow_window(bool grow);
+struct SortControlResult {
+    std::optional<SortMode> mode;
+    bool toggle_reversed = false;
+};
+float sort_controls_width(SortMode mode, bool reversed, bool compact);
+SortControlResult sort_controls(SortMode mode, bool reversed, bool has_custom_order, bool compact);
+
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local);
 // The bodies of the Servers and Remote access dialogs, `width` points wide.
 std::optional<SettingsAction> servers_list(const std::vector<ServerRow>& rows, float width);

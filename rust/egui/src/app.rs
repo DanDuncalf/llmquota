@@ -838,6 +838,9 @@ impl LlmQuotaApp {
             &d.cards,
             now_epoch(),
         );
+        if self.prefs.sort_reversed {
+            groups.reverse();
+        }
         // Cards with no usable window sit at the bottom, or leave if asked.
         let (live, dead): (Vec<CardGroup>, Vec<CardGroup>) =
             groups.into_iter().partition(|g| !compact::fully_unavailable(g));
@@ -853,6 +856,12 @@ impl LlmQuotaApp {
             self.save_prefs();
             self.rebuild_groups();
         }
+    }
+
+    fn toggle_sort_reversed(&mut self) {
+        self.prefs.sort_reversed = !self.prefs.sort_reversed;
+        self.save_prefs();
+        self.rebuild_groups();
     }
 
     fn drain_events(&mut self) {
@@ -956,9 +965,10 @@ impl LlmQuotaApp {
         }
     }
 
-    fn draw_header(&mut self, ui: &mut egui::Ui, _content_w: f32) {
+    fn draw_header(&mut self, ui: &mut egui::Ui, content_w: f32) {
         let mut next_view: Option<View> = None;
         let mut toggle_layout = false;
+        let mut sort_action: Option<settings_menu::SortControlAction> = None;
         let mut action: Option<SettingsAction> = None;
 
         let card_count = self.snapshot.as_ref().map(|d| d.cards.len()).unwrap_or(0);
@@ -1025,13 +1035,17 @@ impl LlmQuotaApp {
             }
             self.draw_switcher(ui);
             // The one update time on screen: when the scraper last wrote state.json
-            // (left out while a version warning needs the room).
-            if let Some(age) = time_since_rfc3339(generated_at, now_epoch()).filter(|_| mismatch.is_none()) {
-                ui.add(
-                    egui::Label::new(egui::RichText::new(format!("updated {age}")).size(10.0).color(theme::ZINC_500()))
-                        .selectable(false),
-                )
-                .on_hover_text("When the data was last written");
+            // (left out while a version warning or narrow compact list needs the room).
+            if (!list || content_w >= 460.0)
+                && mismatch.is_none()
+            {
+                if let Some(age) = time_since_rfc3339(generated_at, now_epoch()) {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(format!("updated {age}")).size(10.0).color(theme::ZINC_500()))
+                            .selectable(false),
+                    )
+                    .on_hover_text("When the data was last written");
+                }
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1082,8 +1096,6 @@ impl LlmQuotaApp {
                     let _ = self.handle.tx.send(Command::Discover);
                 }
                 let local = settings_menu::LocalSettings {
-                    sort_mode: &self.prefs.sort_mode,
-                    has_custom_order: !self.prefs.order().is_empty(),
                     hide_unavailable: self.prefs.hide_unavailable,
                     theme: &self.prefs.theme,
                     on_top: &self.prefs.on_top,
@@ -1102,6 +1114,13 @@ impl LlmQuotaApp {
                     {
                         toggle_layout = true;
                     }
+                    sort_action = settings_menu::sort_controls(
+                        ui,
+                        &self.prefs.sort_mode,
+                        self.prefs.sort_reversed,
+                        !self.prefs.order().is_empty(),
+                        list,
+                    );
                 }
             });
         });
@@ -1118,11 +1137,16 @@ impl LlmQuotaApp {
             self.hover = None;
             self.save_prefs();
         }
+        if let Some(sa) = sort_action {
+            match sa {
+                settings_menu::SortControlAction::Mode(mode) => self.set_sort_mode(SortMode::from_str_lossy(&mode)),
+                settings_menu::SortControlAction::ToggleReversed => self.toggle_sort_reversed(),
+            }
+        }
         match action {
             Some(SettingsAction::Server(cmd)) => {
                 self.send_command(cmd);
             }
-            Some(SettingsAction::Sort(mode)) => self.set_sort_mode(SortMode::from_str_lossy(&mode)),
             Some(SettingsAction::HideUnavailable(hide)) => {
                 self.prefs.hide_unavailable = hide;
                 self.save_prefs();
@@ -1963,6 +1987,7 @@ impl LlmQuotaApp {
                         if let Some(next_order) = move_key(&current_keys, &src, &target_key) {
                             self.prefs.set_order(next_order);
                             self.prefs.sort_mode = SortMode::Custom.as_str().to_string();
+                            self.prefs.sort_reversed = false;
                             self.save_prefs();
                             self.rebuild_groups();
                         }

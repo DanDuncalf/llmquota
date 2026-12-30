@@ -178,19 +178,9 @@ void App::header(float content_w) {
     }
     // Which server is on screen, with two or more.
     const float switch_w = switcher(ImVec2(ver_x, start.y));
-    // The one update time on screen: when the scraper last wrote state.json.
-    // Left out while a version warning needs the room.
-    if (auto age = d && !mismatch ? time_since_rfc3339(d->state.generated_at, now_epoch()) : std::nullopt) {
-        const std::string upd = "updated " + *age;
-        const ImVec2 us = text_size(upd, 10.0f);
-        const ImVec2 up(ver_x + switch_w, start.y + (row_h - us.y) / 2 + 1);
-        // Left out where it would run under the buttons on the right.
-        if (up.x + us.x < start.x + content_w - 112.0f) draw_text(dl, up, upd, 10.0f, col::zinc500);
-        request_frame_after(1.0);
-    }
 
-    // Right to left: Cards (or Dashboard), Settings, expand. The small list
-    // has no Cards button: it is reached from the full cards.
+    // Right to left: Cards (or Dashboard), Settings, expand, sort controls.
+    // The small list has no Cards button: it is reached from the full cards.
     const bool show_view = !(list && c_.view == View::Dashboard);
     const char* view_label = c_.view == View::Dashboard ? "Cards" : "Dashboard";
     const float view_w = show_view ? text_size(view_label, 12.0f).x + 20 : -6.0f;
@@ -214,11 +204,10 @@ void App::header(float content_w) {
         footer.push_back(std::format("fetched {} \xC2\xB7 state {}", fetched, *st));
     else
         footer.push_back("fetched " + fetched);
-    const LocalSettings local{c_.prefs().sort_mode, !c_.prefs().order().empty(), c_.prefs().hide_unavailable,
-                              c_.prefs().theme, c_.prefs().on_top, std::move(footer), c_.server_rows(), c_.access()};
+    const LocalSettings local{c_.prefs().hide_unavailable, c_.prefs().theme, c_.prefs().on_top,
+                              std::move(footer), c_.server_rows(), c_.access()};
     if (auto action = settings_menu(pulse, c_.settings_pending() || c_.read_only(), local)) {
         if (auto* cmd = std::get_if<Command>(&*action)) c_.send(std::move(*cmd));
-        else if (auto* sort = std::get_if<act::Sort>(&*action)) c_.set_sort_mode(sort_mode_from(sort->mode));
         else if (auto* hide = std::get_if<act::HideUnavailable>(&*action)) c_.set_hide_unavailable(hide->hide);
         else if (auto* theme = std::get_if<act::Theme>(&*action)) c_.set_theme(theme->theme);
         else if (auto* top = std::get_if<act::OnTop>(&*action)) c_.set_on_top(top->on_top);
@@ -234,6 +223,21 @@ void App::header(float content_w) {
             c_.toggle_layout();
             hover_.reset();
         }
+        const float sw = sort_controls_width(c_.sort_mode(), c_.sort_reversed(), list);
+        x -= 6 + sw;
+        ImGui::SetCursorScreenPos(ImVec2(x, start.y));
+        const auto sr = sort_controls(c_.sort_mode(), c_.sort_reversed(), !c_.prefs().order().empty(), list);
+        if (sr.mode) c_.set_sort_mode(*sr.mode);
+        if (sr.toggle_reversed) c_.toggle_sort_reversed();
+    }
+    // The one update time on screen: when the scraper last wrote state.json.
+    // Left out while a version warning or narrow toolbar needs the room.
+    if (auto age = d && !mismatch ? time_since_rfc3339(d->state.generated_at, now_epoch()) : std::nullopt) {
+        const std::string upd = "updated " + *age;
+        const ImVec2 us = text_size(upd, 10.0f);
+        const ImVec2 up(ver_x + switch_w, start.y + (row_h - us.y) / 2 + 1);
+        if (up.x + us.x < x - 8.0f) draw_text(dl, up, upd, 10.0f, col::zinc500);
+        request_frame_after(1.0);
     }
     ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + row_h));
     ImGui::Dummy(ImVec2(content_w, 0));

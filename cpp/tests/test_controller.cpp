@@ -61,6 +61,15 @@ TEST_CASE("controller: sorting and drag-and-drop order") {
     CHECK(keys() == std::vector<std::string>{"gemini:a@example.com", "claude:", "orphan:"});
     app.set_sort_mode(SortMode::Alpha);
     CHECK(keys() == std::vector<std::string>{"claude:", "gemini:a@example.com", "orphan:"});
+    app.toggle_sort_reversed();
+    CHECK(app.sort_reversed());
+    // Reversing flips live cards while keeping unavailable cards at the bottom.
+    CHECK(keys() == std::vector<std::string>{"gemini:a@example.com", "claude:", "orphan:"});
+    // Dropping a card switches to custom order and resets reversal.
+    app.move_card("claude:", "gemini:a@example.com");
+    CHECK(app.sort_mode() == SortMode::Custom);
+    CHECK_FALSE(app.sort_reversed());
+    CHECK(keys() == std::vector<std::string>{"claude:", "gemini:a@example.com", "orphan:"});
     CHECK(app.prefs().custom_order.size() == 3);
     CHECK(app.prefs().list_layout());
     app.toggle_layout();

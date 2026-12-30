@@ -127,7 +127,7 @@ alert 1 to 100 % used. A value applies when it is picked, or with Set (or
 Enter) in the pop-up, after which the list reads *Custom (value)*; the pane stays open, and its Refresh, Hide, Edit and
 Delete buttons sit at the bottom. The **Settings** button in the toolbar
 (slider icon) opens a pane built the same way, each list with its label beside
-it: *Reload data* at the top; then VIEW with *Order* and the theme buttons
+it: *Reload data* at the top; then VIEW with the theme buttons
 (System, Light, Dark);
 UPDATES AND ALERTS with *Refresh rate*, *Graph view* and *Alert at* (the
 presets and **Custom…**, same limits as the card pane); OPTIONS with every
@@ -318,10 +318,15 @@ them locally:
 
 Cards can be dragged into any arrangement; that arrangement becomes the
 **custom** order and is remembered in `localStorage`
-(`quota-dashboard.card-order.v1`, mode in `quota-dashboard.card-sort.v1`).
+(`quota-dashboard.card-order.v1`, mode in `quota-dashboard.card-sort.v1`,
+direction in `quota-dashboard.card-sort-reversed.v1`; native clients store
+`sort_reversed` in their UI prefs JSON).
 
-The **Card order** list box selects between **A→Z**, **⚡ Most available**,
-**📉 Most underutilized**, **⏳ Use it or lose it**, and **✋ Custom order**. Custom order appears once
+The standalone **Sort order** button in the dashboard toolbar (outside Settings)
+selects between **A→Z**, **⚡ Most available**, **📉 Most underutilized**,
+**⏳ Use it or lose it**, and **✋ Custom order**, with an adjacent **↓ / ↑**
+arrow button that reverses the active order (keeping unavailable cards at the
+bottom; dragging a card into custom order resets reversal). Custom order appears once
 you have dragged a card; a drag always switches to and updates custom mode, and
 positions are computed from what's on screen, so you can drag while in any mode
 and the result is still "put it where I dropped it".

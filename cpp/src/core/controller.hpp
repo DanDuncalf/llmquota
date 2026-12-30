@@ -42,6 +42,7 @@ public:
     void drain_events();
 
     void set_sort_mode(SortMode mode);
+    void toggle_sort_reversed();
     void toggle_layout();
     void set_theme(std::string theme);
     void set_on_top(std::string on_top);
@@ -54,6 +55,7 @@ public:
 
     const UiPrefs& prefs() const { return prefs_; }
     SortMode sort_mode() const { return sort_mode_from(prefs_.sort_mode); }
+    bool sort_reversed() const { return prefs_.sort_reversed; }
     const DashboardResponse* snapshot() const { return snapshot_.get(); }
     const std::vector<CardGroup>& groups() const { return groups_; }
     const std::string& status_text() const { return status_text_; }

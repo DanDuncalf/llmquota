@@ -445,13 +445,111 @@ std::optional<SettingsAction> remote_access_body(const Json& access, bool show, 
 }
 
 
+namespace {
+const char* sort_btn_label(SortMode mode, bool reversed, bool compact) {
+    if (mode == SortMode::Alpha && reversed) return "Z\xE2\x86\x92" "A";
+    return compact ? sort_mode_short_label(mode, reversed) : sort_mode_label(mode);
+}
+}  // namespace
+
+float sort_controls_width(SortMode mode, bool reversed, bool compact) {
+    const ImVec2 ts = text_size(sort_btn_label(mode, reversed, compact), 11.5f);
+    const float mode_w = std::ceil(ts.x + 26.0f);
+    return mode_w + 4.0f + 28.0f;
+}
+
+SortControlResult sort_controls(SortMode mode, bool reversed, bool has_custom_order, bool compact) {
+    SortControlResult out;
+    ImGui::PushID("sort_controls");
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    // 1. Mode dropdown button.
+    const char* label = sort_btn_label(mode, reversed, compact);
+    const ImVec2 ts = text_size(label, 11.5f);
+    const float mode_w = std::ceil(ts.x + 26.0f);
+    const bool open = ImGui::IsPopupOpen("sort_popup");
+    const bool clicked = ImGui::InvisibleButton("##mode", ImVec2(mode_w, 28.0f));
+    const bool hovered = ImGui::IsItemHovered();
+    const ImRect r(start, ImVec2(start.x + mode_w, start.y + 28.0f));
+    const Color bg = hovered || open ? col::surface700 : col::surface800;
+    const Color fg = hovered || open ? col::zinc100 : col::zinc300;
+    dl->AddRectFilled(r.Min, r.Max, bg.u32(), 6.0f);
+    dl->AddRect(r.Min, r.Max, col::surface700.u32(), 6.0f);
+    draw_text(dl, ImVec2(r.Min.x + 8.0f, r.GetCenter().y - ts.y / 2.0f), label, 11.5f, fg);
+    // Tiny downward caret on the right.
+    const float cx = r.Max.x - 10.0f;
+    const float cy = r.GetCenter().y;
+    const ImVec2 caret_mid(cx, cy + 1.5f);
+    dl->AddLine(ImVec2(cx - 3.0f, cy - 1.5f), caret_mid, col::zinc500.u32(), 1.3f);
+    dl->AddLine(caret_mid, ImVec2(cx + 3.0f, cy - 1.5f), col::zinc500.u32(), 1.3f);
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    std::string mode_tip = sort_mode_title(mode);
+    if (reversed) mode_tip += " (reversed)";
+    tooltip(mode_tip);
+    if (clicked) ImGui::OpenPopup("sort_popup");
+
+    if (begin_menu_popup("sort_popup", r, 196.0f)) {
+        push_pane_style();
+        vspace(4.0f);
+        const auto modes = available_sort_modes(has_custom_order);
+        for (SortMode m : modes) {
+            const bool active = m == mode;
+            if (active) ImGui::PushStyleColor(ImGuiCol_Text, col::emerald300.vec4());
+            if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), active)) {
+                out.mode = m;
+                ImGui::CloseCurrentPopup();
+            }
+            if (active) ImGui::PopStyleColor();
+            tooltip(sort_mode_title(m));
+        }
+        vspace(4.0f);
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar(3);
+        ImGui::EndPopup();
+    }
+
+    // 2. Reverse arrow button (right next to mode button).
+    const ImVec2 ap(r.Max.x + 4.0f, start.y);
+    ImGui::SetCursorScreenPos(ap);
+    const bool arrow_clicked = ImGui::InvisibleButton("##reverse", ImVec2(28.0f, 28.0f));
+    const bool arrow_hovered = ImGui::IsItemHovered();
+    const ImRect ar(ap, ImVec2(ap.x + 28.0f, ap.y + 28.0f));
+    const Color abg = reversed ? Color{16, 185, 129, static_cast<std::uint8_t>(arrow_hovered ? 56 : 38)}
+                               : (arrow_hovered ? col::surface700 : col::surface800);
+    const Color aborder = reversed ? Color{52, 211, 153, 153} : col::surface700;
+    const Color afg = reversed ? col::emerald300 : (arrow_hovered ? col::zinc100 : col::zinc300);
+    dl->AddRectFilled(ar.Min, ar.Max, abg.u32(), 6.0f);
+    dl->AddRect(ar.Min, ar.Max, aborder.u32(), 6.0f);
+    const float ax = ar.GetCenter().x;
+    const float atop = ar.Min.y + 9.5f;
+    const float abot = ar.Max.y - 9.5f;
+    const float ahead = 4.0f;
+    dl->AddLine(ImVec2(ax, atop), ImVec2(ax, abot), afg.u32(), 1.5f);
+    if (reversed) {
+        const ImVec2 tip_pt(ax, atop);
+        dl->AddLine(ImVec2(ax - ahead, atop + ahead), tip_pt, afg.u32(), 1.5f);
+        dl->AddLine(tip_pt, ImVec2(ax + ahead, atop + ahead), afg.u32(), 1.5f);
+    } else {
+        const ImVec2 tip_pt(ax, abot);
+        dl->AddLine(ImVec2(ax - ahead, abot - ahead), tip_pt, afg.u32(), 1.5f);
+        dl->AddLine(tip_pt, ImVec2(ax + ahead, abot - ahead), afg.u32(), 1.5f);
+    }
+    if (arrow_hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    tooltip(reversed ? "Order: reversed \xE2\x80\x94 click for normal order" : "Order: normal \xE2\x80\x94 click to reverse");
+    if (arrow_clicked) out.toggle_reversed = true;
+
+    ImGui::PopID();
+    return out;
+}
+
 std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool busy, const LocalSettings& local) {
     ImGui::PushID("settings_menu");
     const bool open = ImGui::IsPopupOpen("menu");
     ImRect r;
     const ImGuiID pane_id = ImGui::GetID("pane");
     // The local choices stay usable while a settings write is in flight.
-    if (trigger(ImVec2(30, 28), false, open, true, "Settings: order, theme, refresh, graph view and alerts", r, true)) {
+    if (trigger(ImVec2(30, 28), false, open, true, "Settings: theme, refresh, graph view and alerts", r, true)) {
         ImGui::OpenPopup("menu");
         g_panes.erase(pane_id);
     }
@@ -470,23 +568,6 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         tooltip("Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider");
 
         group("VIEW");
-        {
-            ImGui::PushID("order");
-            std::string shown;
-            const auto modes = available_sort_modes(local.has_custom_order);
-            for (SortMode m : modes)
-                if (local.sort_mode == sort_mode_str(m)) shown = sort_mode_label(m);
-            row_label("Order");
-            if (ImGui::BeginCombo("##list", shown.c_str())) {
-                for (SortMode m : modes) {
-                    if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), local.sort_mode == sort_mode_str(m)))
-                        action = act::Sort{std::string(sort_mode_str(m))};
-                    tooltip(sort_mode_title(m));
-                }
-                ImGui::EndCombo();
-            }
-            ImGui::PopID();
-        }
         if (auto t = theme_row(local.theme)) action = act::Theme{*t};
 
         group("UPDATES AND ALERTS");

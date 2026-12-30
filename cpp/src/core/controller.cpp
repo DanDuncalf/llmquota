@@ -116,6 +116,7 @@ void Controller::rebuild_groups() {
     }
     groups_ = build_groups(snapshot_->cards, snapshot_->state.buckets);
     sort_groups(groups_, sort_mode(), prefs_.order(), snapshot_->cards, now_epoch());
+    if (prefs_.sort_reversed) std::reverse(groups_.begin(), groups_.end());
     // Cards with no usable window sit at the bottom, or leave if asked.
     auto dead = std::stable_partition(groups_.begin(), groups_.end(), [](const CardGroup& g) { return !fully_unavailable(g); });
     if (prefs_.hide_unavailable) groups_.erase(dead, groups_.end());
@@ -124,6 +125,12 @@ void Controller::rebuild_groups() {
 void Controller::set_sort_mode(SortMode mode) {
     if (prefs_.sort_mode == sort_mode_str(mode)) return;
     prefs_.sort_mode = std::string(sort_mode_str(mode));
+    save();
+    rebuild_groups();
+}
+
+void Controller::toggle_sort_reversed() {
+    prefs_.sort_reversed = !prefs_.sort_reversed;
     save();
     rebuild_groups();
 }
@@ -168,6 +175,7 @@ void Controller::move_card(const std::string& source, const std::string& target)
     if (!next) return;
     prefs_.set_order(std::move(*next));
     prefs_.sort_mode = std::string(sort_mode_str(SortMode::Custom));
+    prefs_.sort_reversed = false;
     save();
     rebuild_groups();
 }
