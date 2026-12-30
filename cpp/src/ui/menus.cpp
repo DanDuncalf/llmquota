@@ -147,10 +147,10 @@ std::optional<std::optional<std::int64_t>> choice(const char* id, const char* ti
     row_label(title);
     ImGui::BeginDisabled(busy);
     if (ImGui::BeginCombo("##list", shown.c_str())) {
-        if (!default_label.empty() && ImGui::Selectable(default_label.c_str(), !current)) pick = std::optional<std::int64_t>{};
+        if (!default_label.empty() && ImGui::Selectable(default_label.c_str(), false)) pick = std::optional<std::int64_t>{};
         for (std::int64_t v : presets)
-            if (ImGui::Selectable(fmt(v).c_str(), current == v)) pick = std::optional<std::int64_t>{v};
-        if (ImGui::Selectable("Custom\xE2\x80\xA6", is_custom)) {
+            if (ImGui::Selectable(fmt(v).c_str(), false)) pick = std::optional<std::int64_t>{v};
+        if (ImGui::Selectable("Custom\xE2\x80\xA6", false)) {
             if (current) std::snprintf(st.custom[idx].data(), st.custom[idx].size(), "%lld", static_cast<long long>(*current / limits.per_unit));
             else st.custom[idx][0] = '\0';
             st.custom_open[idx] = true;  // opened below, once the list has closed
@@ -485,23 +485,38 @@ SortControlResult sort_controls(SortMode mode, bool reversed, bool has_custom_or
     if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     std::string mode_tip = sort_mode_title(mode);
     if (reversed) mode_tip += " (reversed)";
-    tooltip(mode_tip);
+    if (!open) tooltip(mode_tip);
     if (clicked) ImGui::OpenPopup("sort_popup");
 
-    if (begin_menu_popup("sort_popup", r, 196.0f)) {
+    constexpr float kSortPopupW = 224.0f;
+    if (begin_menu_popup("sort_popup", r, kSortPopupW)) {
         push_pane_style();
+        const float inner_w = kSortPopupW - 24.0f;
+        const char* hovered_desc = nullptr;
         vspace(4.0f);
         const auto modes = available_sort_modes(has_custom_order);
         for (SortMode m : modes) {
-            const bool active = m == mode;
-            if (active) ImGui::PushStyleColor(ImGuiCol_Text, col::emerald300.vec4());
-            if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), active, 0, ImVec2(196.0f - 24.0f, 0.0f))) {
+            if (ImGui::Selectable(std::string(sort_mode_label(m)).c_str(), false, 0, ImVec2(inner_w, 0.0f))) {
                 out.mode = m;
                 ImGui::CloseCurrentPopup();
             }
-            if (active) ImGui::PopStyleColor();
-            tooltip(sort_mode_title(m));
+            if (ImGui::IsItemHovered()) {
+                hovered_desc = sort_mode_title(m);
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
         }
+        vspace(6.0f);
+        const ImVec2 div_p = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddLine(div_p, ImVec2(div_p.x + inner_w, div_p.y), col::surface700.u32());
+        ImGui::Dummy(ImVec2(inner_w, 1.0f));
+        vspace(6.0f);
+        const char* desc = hovered_desc ? hovered_desc : sort_mode_title(mode);
+        const float desc_top = ImGui::GetCursorPosY();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner_w);
+        text(desc, 11.0f, col::zinc400);
+        ImGui::PopTextWrapPos();
+        const float used_h = ImGui::GetCursorPosY() - desc_top;
+        if (used_h < 44.0f) ImGui::Dummy(ImVec2(inner_w, 44.0f - used_h));
         vspace(4.0f);
         pop_pane_style();
         end_menu_popup();

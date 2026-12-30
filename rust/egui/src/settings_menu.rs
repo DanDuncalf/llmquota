@@ -234,7 +234,9 @@ pub fn sort_controls(
     } else {
         active_opt.2.to_string()
     };
-    resp = resp.on_hover_text(tip);
+    if !open {
+        resp = resp.on_hover_text(tip);
+    }
 
     let popup_out = show_pane_popup(ui, popup_id, &resp, 224.0, |ui| {
         let mut picked: Option<String> = None;
@@ -338,7 +340,9 @@ pub fn settings_menu(
     if resp.clicked() && !busy {
         ui.memory_mut(|m| m.toggle_popup(popup_id));
     }
-    resp = resp.on_hover_text("Settings: theme, refresh, graph view and alerts");
+    if !open {
+        resp = resp.on_hover_text("Settings: theme, refresh, graph view and alerts");
+    }
 
     let settings = &pulse.settings;
     let alerts = &settings.alerts;
@@ -904,7 +908,9 @@ pub fn card_menu(
         ui.memory_mut(|m| m.toggle_popup(popup_id));
         ui.data_mut(|d| d.remove::<PaneState>(state_id));
     }
-    resp = resp.on_hover_text("Card options");
+    if !open {
+        resp = resp.on_hover_text("Card options");
+    }
 
     let (global_refresh, override_refresh, effective_refresh, quiet) =
         card_refresh_state(provider, pulse);
@@ -1102,6 +1108,18 @@ fn show_pane_popup<T>(
         return None;
     }
     let screen_rect = ui.ctx().screen_rect();
+    // Transparent backdrop below the popup (Order::Middle < Foreground) so all
+    // mouse-over and click events for the rest of the app are swallowed while
+    // this list box / pane popup is open.
+    let backdrop_resp = egui::Area::new(popup_id.with("backdrop"))
+        .order(egui::Order::Middle)
+        .fixed_pos(screen_rect.min)
+        .constrain(false)
+        .interactable(true)
+        .show(ui.ctx(), |ui| {
+            ui.allocate_exact_size(screen_rect.size(), egui::Sense::click_and_drag()).1
+        })
+        .inner;
     let height_id = popup_id.with("height");
     let prev_height = ui.ctx().data_mut(|d| d.get_temp::<f32>(height_id));
     let vp = ui.ctx().viewport_id();
@@ -1166,13 +1184,14 @@ fn show_pane_popup<T>(
     });
     let esc_pressed = custom.is_none() && ui.input(|i| i.key_pressed(egui::Key::Escape));
     let clicked_outside = !trigger_resp.clicked()
-        && ui.input(|i| {
-            i.pointer.any_click()
-                && i.pointer
-                    .interact_pos()
-                    .or_else(|| i.pointer.latest_pos())
-                    .is_some_and(|p| !area_resp.response.rect.contains(p) && !custom.is_some_and(|r| r.contains(p)))
-        });
+        && (backdrop_resp.clicked()
+            || ui.input(|i| {
+                i.pointer.any_click()
+                    && i.pointer
+                        .interact_pos()
+                        .or_else(|| i.pointer.latest_pos())
+                        .is_some_and(|p| !area_resp.response.rect.contains(p) && !custom.is_some_and(|r| r.contains(p)))
+            }));
 
     let (cmd, close) = out;
     if close || esc_pressed || clicked_outside {
@@ -1624,10 +1643,86 @@ mod tests {
         let (picked, _, _, _) = run_frame(click_up(avail_pt));
         assert_eq!(picked, Some(SortControlAction::Mode("availability".into())));
 
+        // Let egui retire the closed popup backdrop layer before the next click.
+        run_frame(vec![]);
+
         // Click the dual-arrow reverse button.
         let arrow_pt = arrow_rect.center();
         run_frame(click_down(arrow_pt));
         let (rev, _, _, _) = run_frame(click_up(arrow_pt));
         assert_eq!(rev, Some(SortControlAction::ToggleReversed));
+    }
+
+    #[test]
+    fn sort_popup_swallows_background_hover_and_click() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 220.0));
+        let bg_rect = egui::Rect::from_min_size(egui::pos2(16.0, 110.0), egui::vec2(100.0, 40.0));
+        let bg_pt = bg_rect.center();
+
+        let run_frame = |events: Vec<egui::Event>| -> (bool, bool, egui::Rect) {
+            let mut bg_hovered = false;
+            let mut bg_clicked = false;
+            let mut mode_rect = egui::Rect::NOTHING;
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                begin_viewport_frame(ctx, true);
+                egui::TopBottomPanel::top("tb")
+                    .frame(egui::Frame::NONE)
+                    .exact_height(28.0)
+                    .show(ctx, |ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let right = ui.max_rect().right();
+                            let _ = sort_controls(ui, "alpha", false, true, true);
+                            mode_rect = egui::Rect::from_min_size(
+                                egui::pos2(right - 28.0 - 60.0, 0.0),
+                                egui::vec2(52.0, 28.0),
+                            );
+                        });
+                    });
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let resp = ui.allocate_rect(bg_rect, egui::Sense::click());
+                    bg_hovered = resp.hovered();
+                    bg_clicked = resp.clicked();
+                });
+            });
+            (bg_hovered, bg_clicked, mode_rect)
+        };
+
+        let click_down = |pos| vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+        ];
+        let click_up = |pos| vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ];
+
+        // Baseline: with popup closed, background widget receives hover.
+        run_frame(vec![egui::Event::PointerMoved(bg_pt)]);
+        let (hovered_closed, _, mode_rect) = run_frame(vec![egui::Event::PointerMoved(bg_pt)]);
+        assert!(hovered_closed, "expected background widget to be hovered when popup is closed");
+
+        // Open the sort popup.
+        let mode_pt = mode_rect.center();
+        run_frame(click_down(mode_pt));
+        run_frame(click_up(mode_pt));
+        run_frame(vec![]);
+        assert!(ctx.memory(|m| m.any_popup_open()), "expected sort popup to be open");
+
+        // While open, moving over the background widget must swallow hover.
+        let (hovered_open_1, _, _) = run_frame(vec![egui::Event::PointerMoved(bg_pt)]);
+        let (hovered_open_2, _, _) = run_frame(vec![egui::Event::PointerMoved(bg_pt)]);
+        assert!(!hovered_open_1 && !hovered_open_2, "expected popup backdrop to swallow background hover");
+
+        // Clicking outside closes the popup without clicking the background widget.
+        run_frame(click_down(bg_pt));
+        let (_, clicked_bg, _) = run_frame(click_up(bg_pt));
+        assert!(!clicked_bg, "expected popup backdrop to swallow background click");
+        assert!(!ctx.memory(|m| m.any_popup_open()), "expected clicking outside to close sort popup");
     }
 }

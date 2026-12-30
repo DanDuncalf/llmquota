@@ -116,7 +116,7 @@ TEST_CASE("menus: sort_controls popup opens, selects mode, reverses, and leaves 
     CHECK(h.errors.empty());
     REQUIRE(GImGui->OpenPopupStack.Size > 0);
 
-    // Frame 4: hover over the open popup items (triggers tooltip wrapping).
+    // Frame 4: hover over the open popup items (inline details footer shown inside 224px popup).
     ImRect popup_rect;
     h.run_frame([&] {
         draw();
@@ -124,6 +124,8 @@ TEST_CASE("menus: sort_controls popup opens, selects mode, reverses, and leaves 
             popup_rect = pw->Rect();
         }
     });
+    CHECK(popup_rect.GetWidth() >= 220.0f);
+    CHECK(popup_rect.GetHeight() >= 150.0f);
     const ImVec2 second_item(popup_rect.GetCenter().x, popup_rect.Min.y + 34.0f);
     h.move_mouse(second_item);
     h.run_frame([&] { draw(); });

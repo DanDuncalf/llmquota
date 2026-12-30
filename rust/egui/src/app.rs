@@ -1329,6 +1329,7 @@ impl LlmQuotaApp {
         let mut row_hit: Option<(String, egui::Rect)> = None;
         let mut over_spark = false;
         let is_dragging_any = self.drag_key.is_some();
+        let main_popup_open = ui.memory(|m| m.any_popup_open());
         let dragged_idx = self
             .drag_key
             .as_deref()
@@ -1432,7 +1433,7 @@ impl LlmQuotaApp {
                         None => g.console_url.as_deref().filter(|u| !u.is_empty()),
                     };
                     let logo_hit = egui::Rect::from_x_y_ranges(logo_rect.left() - 3.0..=logo_rect.right() + 3.0, rect.y_range());
-                    let over_logo = !is_dragging_any && console.is_some() && resp.hovered() && pointer.is_some_and(|p| logo_hit.contains(p));
+                    let over_logo = !is_dragging_any && !main_popup_open && console.is_some() && resp.hovered() && pointer.is_some_and(|p| logo_hit.contains(p));
                     if over_logo {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         if resp.clicked() {
@@ -1527,8 +1528,8 @@ impl LlmQuotaApp {
                     }
 
                     let in_spark = has_spark && pointer.is_some_and(|p| spark_rect.contains(p));
-                    let over_name = !is_dragging_any && pointer.is_some_and(|p| name_hit.contains(p));
-                    if !is_dragging_any && (resp.hovered() || resp.clicked()) {
+                    let over_name = !is_dragging_any && !main_popup_open && pointer.is_some_and(|p| name_hit.contains(p));
+                    if !is_dragging_any && !main_popup_open && (resp.hovered() || resp.clicked()) {
                         if in_spark || over_logo {
                             over_spark = true;
                         } else if over_name {
@@ -1537,7 +1538,7 @@ impl LlmQuotaApp {
                             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
                         }
                     }
-                    if resp.drag_started() {
+                    if !main_popup_open && resp.drag_started() {
                         let grab_pt = ui
                             .input(|i| i.pointer.press_origin().or_else(|| i.pointer.interact_pos()))
                             .unwrap_or_else(|| rect.center());
@@ -1560,7 +1561,7 @@ impl LlmQuotaApp {
                     }
                     if over_logo {
                         resp.on_hover_text(format!("Open the {label} console"));
-                    } else if !is_dragging_any && !titles.is_empty() && resp.hovered() && !in_spark && pointer.is_some_and(|p| p.x >= values_left) {
+                    } else if !is_dragging_any && !main_popup_open && !titles.is_empty() && resp.hovered() && !in_spark && pointer.is_some_and(|p| p.x >= values_left) {
                         titles.reverse();
                         resp.on_hover_text(titles.join("\n"));
                     }
@@ -1711,8 +1712,11 @@ impl LlmQuotaApp {
         // own window) or a pane it opened; close shortly after leaving both.
         let on_card = self.overlay_hovered
             || self.hover_card_rect.is_some_and(|r| pointer.is_some_and(|p| r.contains(p)));
-        let menu_open = ui.memory(|m| m.any_popup_open()) || self.overlay_menu_open;
-        if let Some(hit) = row_hit {
+        let menu_open = self.overlay_menu_open;
+        if main_popup_open {
+            self.hover = None;
+            self.hover_left_at = None;
+        } else if let Some(hit) = row_hit {
             self.hover = Some(hit);
             self.hover_left_at = None;
         } else if over_spark || (!on_card && !menu_open) {
