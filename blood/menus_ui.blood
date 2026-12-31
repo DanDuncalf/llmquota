@@ -1,0 +1,642 @@
+namespace llmquota_blood
+
+// Menus, modals, popovers, and the enhanced Cards Registry view:
+// - Sort mode dropdown (direction-neutral labels, hover-reactive description footer)
+// - Per-card ☰ menu popover (alias, refresh, graph view, alert at, quiet note, hide, OK)
+// - Full Settings popover (PUT /api/settings)
+// - Enhanced Cards Registry view (search, filter pills, metadata columns, Pick Providers…)
+// - Provider Discovery & First-Run Onboarding modal (GET /api/discover, POST /api/cards/select)
+// - Multi-server switcher & Remote Access dialog (GET/PUT /api/access, POST /api/access/reset)
+
+fn make_field_edit_msg(slot: u8, move text: str) -> Msg {
+    .FieldEdit { slot: slot, text: move text }
+}
+
+fn draw_sort_popup(s: AppState, p: Palette, active_mode: SortMode, mut v: ui.View<Msg>) {
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.bg, 0.01))
+        overlay: true
+    })
+    let menu_st = v.style(ui.Style {
+        bg: .Some(p.surface800)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 6.0
+        pad: ui.Insets.all(6.0)
+        overlay: true
+    })
+    let div_st = v.style(ui.Style { bg: .Some(p.surface700) })
+    let desc_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(p.text400) })
+    let row_st = v.style(ui.Style {
+        hover_bg: .Some(p.surface700)
+        radius: 4.0
+        pad: ui.Insets.xy(8.0, 5.0)
+        font: ui.Font.sized(12.0, ui.FACE_REGULAR)
+        color: .Some(p.text200)
+        hover_color: .Some(p.text100)
+    })
+
+    v.col("sort_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 10.0, top: 44.0, right: 10.0, bottom: 10.0, specified: true }, align: .End, style: backdrop_st }) { mut v =>
+        v.on_click(.ClosePopups)
+        v.col("sort_menu", ui.Box { w: .Fixed(228.0), gap: 2.0, style: menu_st }) { mut v =>
+            let has_custom = !s.prefs.active_order().is_empty()
+            let hovered_opt: Option<u8> = .None
+            for i in 0..5u8 {
+                let m = SortMode.from_u8(i)
+                if m == .Custom && !has_custom { continue }
+                let opt_key = "opt_${i}"
+                let opt_id = ui.key("root_stack").child("sort_backdrop").child("sort_menu").child(opt_key)
+                if v.is_hovered(opt_id) {
+                    hovered_opt = .Some(i)
+                }
+                v.button_styled(opt_key, m.label(), row_st, .SetSortMode(i))
+            }
+            v.spacer("sp1", .Fill, .Fixed(4.0))
+            v.rect("sdiv", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+            v.spacer("sp2", .Fill, .Fixed(4.0))
+            let shown_mode = match hovered_opt {
+                .Some(hv) => SortMode.from_u8(hv)
+                .None => match s.sort_hover_mode {
+                    .Some(hv) => SortMode.from_u8(hv)
+                    .None => active_mode
+                }
+            }
+            v.text("sort_desc", shown_mode.description(), desc_st)
+        }
+    }
+}
+
+fn chip_btn_style(mut v: ui.View<Msg>, p: Palette, active: bool) -> ui.StyleId {
+    if active {
+        v.style(ui.Style {
+            bg: .Some(ui.Color.with_alpha(p.accent, 0.20))
+            border_w: 1.0
+            border: .Some(ui.Color.with_alpha(p.accent, 0.65))
+            radius: 4.0
+            pad: ui.Insets.xy(6.0, 3.0)
+            font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD)
+            color: .Some(p.accent)
+        })
+    } else {
+        v.style(ui.Style {
+            bg: .Some(p.surface850)
+            hover_bg: .Some(p.surface700)
+            border_w: 1.0
+            border: .Some(p.surface700)
+            radius: 4.0
+            pad: ui.Insets.xy(6.0, 3.0)
+            font: ui.Font.sized(10.0, ui.FACE_REGULAR)
+            color: .Some(p.text300)
+        })
+    }
+}
+
+fn draw_settings_popup(s: AppState, p: Palette, tool_btn_st: ui.StyleId, mut v: ui.View<Msg>) {
+    let ps = s.snapshot.pulse_settings
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.bg, 0.15))
+        overlay: true
+    })
+    let menu_st = v.style(ui.Style {
+        bg: .Some(p.surface800)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 8.0
+        pad: ui.Insets.all(10.0)
+        overlay: true
+    })
+    let sec_st = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_BOLD), color: .Some(p.text500) })
+    let muted_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(p.text500) })
+    let fld_st = v.style(ui.Style {
+        bg: .Some(p.surface850)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 4.0
+        pad: ui.Insets.xy(6.0, 3.0)
+        font: ui.Font.sized(10.5, ui.FACE_MONO)
+        color: .Some(p.text100)
+    })
+
+    v.col("settings_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 10.0, top: 44.0, right: 10.0, bottom: 10.0, specified: true }, align: .End, style: backdrop_st }) { mut v =>
+        v.on_click(.ClosePopups)
+        v.scroll("settings_scroll", ui.Box { w: .Fixed(268.0), h: .Hug, max_h: 520.0, style: menu_st }) { mut v =>
+            v.col("settings_menu", ui.Box { w: .Fill, gap: 7.0 }) { mut v =>
+                v.row("s_top", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    v.button_styled("reload", "\u{21BB} Reload", tool_btn_st, .Refresh)
+                    v.space()
+                    v.button_styled("servers_btn", "Servers\u{2026}", tool_btn_st, .OpenServers)
+                }
+
+                ui.kit.divider_h(mut v, "d1", p.tokens)
+                v.text("th_lbl", "THEME", sec_st)
+                v.row("th_row", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    let st_sys = chip_btn_style(mut v, p, s.prefs.theme == "system")
+                    let st_lt = chip_btn_style(mut v, p, s.prefs.theme == "light")
+                    let st_dk = chip_btn_style(mut v, p, s.prefs.theme == "dark")
+                    v.button_styled("t_sys", "System", st_sys, .SetTheme(0u8))
+                    v.button_styled("t_lt", "Light", st_lt, .SetTheme(1u8))
+                    v.button_styled("t_dk", "Dark", st_dk, .SetTheme(2u8))
+                }
+
+                ui.kit.divider_h(mut v, "d2", p.tokens)
+                v.text("rf_lbl", "REFRESH RATE", sec_st)
+                v.row("rf_row", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    let r10 = chip_btn_style(mut v, p, ps.refresh_seconds == 10)
+                    let r20 = chip_btn_style(mut v, p, ps.refresh_seconds == 20)
+                    let r60 = chip_btn_style(mut v, p, ps.refresh_seconds == 60)
+                    let r120 = chip_btn_style(mut v, p, ps.refresh_seconds == 120)
+                    let r300 = chip_btn_style(mut v, p, ps.refresh_seconds == 300)
+                    v.button_styled("rf10", "10s", r10, .SetGlobalRefresh(10))
+                    v.button_styled("rf20", "20s", r20, .SetGlobalRefresh(20))
+                    v.button_styled("rf60", "1m", r60, .SetGlobalRefresh(60))
+                    v.button_styled("rf120", "2m", r120, .SetGlobalRefresh(120))
+                    v.button_styled("rf300", "5m", r300, .SetGlobalRefresh(300))
+                }
+                v.row("rf_cust", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.field("rf_in", "10-300s", s.input_custom_refresh, ui.FieldSpec { w: .Fixed(90.0), h: .Fixed(26.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_CUSTOM_REFRESH, move t)
+                    }
+                    v.button_styled("rf_apply", "Custom", tool_btn_st, .ApplyCustomRefresh)
+                }
+
+                v.text("gv_lbl", "GRAPH VIEW", sec_st)
+                v.row("gv_row", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                    let v15 = chip_btn_style(mut v, p, ps.view_seconds == 900)
+                    let v60 = chip_btn_style(mut v, p, ps.view_seconds == 3600)
+                    let v8h = chip_btn_style(mut v, p, ps.view_seconds == 28800)
+                    let v24 = chip_btn_style(mut v, p, ps.view_seconds == 86400)
+                    v.button_styled("gv15", "15m", v15, .SetGlobalView(900))
+                    v.button_styled("gv60", "1h", v60, .SetGlobalView(3600))
+                    v.button_styled("gv8h", "8h", v8h, .SetGlobalView(28800))
+                    v.button_styled("gv24", "24h", v24, .SetGlobalView(86400))
+                }
+                v.row("gv_cust", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.field("gv_in", "5-1440m", s.input_custom_view, ui.FieldSpec { w: .Fixed(90.0), h: .Fixed(26.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_CUSTOM_VIEW, move t)
+                    }
+                    v.button_styled("gv_apply", "Custom", tool_btn_st, .ApplyCustomView)
+                }
+
+                ui.kit.switch(mut v, "smart_quiet", "Smart quiet (5 min when idle)", ps.smart_quiet, .ToggleSmartQuiet, p.tokens)
+
+                ui.kit.divider_h(mut v, "d3", p.tokens)
+                v.text("al_lbl", "ALERT AT", sec_st)
+                v.row("al_row", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                    let a50 = chip_btn_style(mut v, p, ps.alerts.used_pct_threshold == 50)
+                    let a75 = chip_btn_style(mut v, p, ps.alerts.used_pct_threshold == 75)
+                    let a80 = chip_btn_style(mut v, p, ps.alerts.used_pct_threshold == 80)
+                    let a90 = chip_btn_style(mut v, p, ps.alerts.used_pct_threshold == 90)
+                    let a95 = chip_btn_style(mut v, p, ps.alerts.used_pct_threshold == 95)
+                    let a99 = chip_btn_style(mut v, p, ps.alerts.used_pct_threshold == 99)
+                    v.button_styled("a50", "50", a50, .SetGlobalAlert(50))
+                    v.button_styled("a75", "75", a75, .SetGlobalAlert(75))
+                    v.button_styled("a80", "80", a80, .SetGlobalAlert(80))
+                    v.button_styled("a90", "90", a90, .SetGlobalAlert(90))
+                    v.button_styled("a95", "95", a95, .SetGlobalAlert(95))
+                    v.button_styled("a99", "99", a99, .SetGlobalAlert(99))
+                }
+                v.row("al_cust", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.field("al_in", "1-100%", s.input_custom_alert, ui.FieldSpec { w: .Fixed(90.0), h: .Fixed(26.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_CUSTOM_ALERT, move t)
+                    }
+                    v.button_styled("al_apply", "Custom", tool_btn_st, .ApplyCustomAlert)
+                }
+
+                ui.kit.switch(mut v, "al_en", "Alerts enabled", ps.alerts.enabled, .ToggleAlertsEnabled, p.tokens)
+                ui.kit.switch(mut v, "al_un", "Alert when unavailable", ps.alerts.notify_unavailable, .ToggleAlertUnavailable, p.tokens)
+                ui.kit.switch(mut v, "al_to", "System notification", ps.alerts.toast, .ToggleAlertToast, p.tokens)
+
+                ui.kit.divider_h(mut v, "d4", p.tokens)
+                v.text("lg_lbl", "LOGS", sec_st)
+                ui.kit.switch(mut v, "lg_en", "Keep a log", ps.logs.enabled, .ToggleLogsEnabled, p.tokens)
+                v.row("lg_keep", ui.Box { w: .Fill, gap: 3.0, align: .Center }) { mut v =>
+                    v.text("lk_t", "Keep:", muted_st)
+                    let k1 = chip_btn_style(mut v, p, ps.logs.keep == 1)
+                    let k3 = chip_btn_style(mut v, p, ps.logs.keep == 3)
+                    let k7 = chip_btn_style(mut v, p, ps.logs.keep == 7)
+                    let k14 = chip_btn_style(mut v, p, ps.logs.keep == 14)
+                    v.button_styled("k1", "1", k1, .SetLogKeep(1))
+                    v.button_styled("k3", "3", k3, .SetLogKeep(3))
+                    v.button_styled("k7", "7", k7, .SetLogKeep(7))
+                    v.button_styled("k14", "14", k14, .SetLogKeep(14))
+                }
+                v.row("lg_hrs", ui.Box { w: .Fill, gap: 3.0, align: .Center }) { mut v =>
+                    v.text("lh_t", "Each:", muted_st)
+                    let h1 = chip_btn_style(mut v, p, ps.logs.hours == 1)
+                    let h6 = chip_btn_style(mut v, p, ps.logs.hours == 6)
+                    let h12 = chip_btn_style(mut v, p, ps.logs.hours == 12)
+                    let h24 = chip_btn_style(mut v, p, ps.logs.hours == 24)
+                    let h168 = chip_btn_style(mut v, p, ps.logs.hours == 168)
+                    v.button_styled("h1", "1h", h1, .SetLogHours(1))
+                    v.button_styled("h6", "6h", h6, .SetLogHours(6))
+                    v.button_styled("h12", "12h", h12, .SetLogHours(12))
+                    v.button_styled("h24", "24h", h24, .SetLogHours(24))
+                    v.button_styled("h168", "7d", h168, .SetLogHours(168))
+                }
+
+                ui.kit.divider_h(mut v, "d5", p.tokens)
+                ui.kit.switch(mut v, "hide_unavail", "Hide unavailable cards", s.prefs.hide_unavailable, .ToggleHideUnavailable, p.tokens)
+                v.text("ver_info", "LLMQuota Blood ${APP_VERSION} \u{00B7} ${s.prefs.active_alias()}", muted_st)
+                v.text("api_info", s.current_target().base, muted_st)
+                v.button_styled("close_btn", "OK", tool_btn_st, .ClosePopups)
+            }
+        }
+    }
+}
+
+fn draw_card_menu_popup(s: AppState, p: Palette, tool_btn_st: ui.StyleId, idx: u64, mut v: ui.View<Msg>) {
+    if idx >= s.groups.len() { return }
+    let g = s.groups[idx]
+    let ps = s.snapshot.pulse_settings
+    let cur_rf = effective_refresh_seconds(ps, g.provider)
+    let cur_gv = effective_view_seconds(ps, g.provider)
+    let cur_al = effective_alert_threshold(ps, g.provider)
+
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.bg, 0.25))
+        overlay: true
+    })
+    let menu_st = v.style(ui.Style {
+        bg: .Some(p.surface800)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 8.0
+        pad: ui.Insets.all(10.0)
+        overlay: true
+    })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(p.text100) })
+    let sec_st = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_BOLD), color: .Some(p.text500) })
+    let muted_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(p.text500) })
+    let fld_st = v.style(ui.Style {
+        bg: .Some(p.surface850)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 4.0
+        pad: ui.Insets.xy(6.0, 3.0)
+        font: ui.Font.sized(11.0, ui.FACE_REGULAR)
+        color: .Some(p.text100)
+    })
+
+    v.col("cmenu_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(14.0), align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
+        v.on_click(.ClosePopups)
+        v.scroll("cmenu_scroll", ui.Box { w: .Fixed(266.0), h: .Hug, max_h: 500.0, style: menu_st }) { mut v =>
+            v.col("cmenu_body", ui.Box { w: .Fill, gap: 7.0 }) { mut v =>
+                v.text("cm_title", g.title, title_st)
+
+                v.text("cm_al", "ACCOUNT NAME / ALIAS", sec_st)
+                v.row("cm_al_row", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.field("alias_in", "Name", s.input_alias, ui.FieldSpec { w: .Fill, h: .Fixed(26.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_ALIAS, move t)
+                    }
+                    v.button_styled("alias_save", "Save", tool_btn_st, .SaveCardAlias(idx))
+                }
+
+                ui.kit.divider_h(mut v, "cm_d1", p.tokens)
+                v.text("cm_rf", "REFRESH RATE", sec_st)
+                v.row("cm_rf_row", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                    let crd = chip_btn_style(mut v, p, !has_int_override(ps.cards.view_of(), g.provider))
+                    let cr10 = chip_btn_style(mut v, p, has_int_override(ps.cards.view_of(), g.provider) && cur_rf == 10)
+                    let cr60 = chip_btn_style(mut v, p, has_int_override(ps.cards.view_of(), g.provider) && cur_rf == 60)
+                    let cr300 = chip_btn_style(mut v, p, has_int_override(ps.cards.view_of(), g.provider) && cur_rf == 300)
+                    v.button_styled("crdef", "Def", crd, .SetCardRefresh { idx: idx, seconds: 0 })
+                    v.button_styled("cr10", "10s", cr10, .SetCardRefresh { idx: idx, seconds: 10 })
+                    v.button_styled("cr60", "1m", cr60, .SetCardRefresh { idx: idx, seconds: 60 })
+                    v.button_styled("cr300", "5m", cr300, .SetCardRefresh { idx: idx, seconds: 300 })
+                }
+                v.row("cm_rf_c", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.field("crf_in", "10-300s", s.input_card_refresh, ui.FieldSpec { w: .Fixed(88.0), h: .Fixed(26.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_CARD_REFRESH, move t)
+                    }
+                    v.button_styled("crf_ok", "Custom\u{2026}", tool_btn_st, .ApplyCardRefreshCustom(idx))
+                }
+
+                v.text("cm_gv", "GRAPH VIEW", sec_st)
+                v.row("cm_gv_row", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                    let cvd = chip_btn_style(mut v, p, !has_int_override(ps.card_views.view_of(), g.provider))
+                    let cv15 = chip_btn_style(mut v, p, has_int_override(ps.card_views.view_of(), g.provider) && cur_gv == 900)
+                    let cv60 = chip_btn_style(mut v, p, has_int_override(ps.card_views.view_of(), g.provider) && cur_gv == 3600)
+                    let cv24 = chip_btn_style(mut v, p, has_int_override(ps.card_views.view_of(), g.provider) && cur_gv == 86400)
+                    v.button_styled("cvdef", "Def", cvd, .SetCardView { idx: idx, seconds: 0 })
+                    v.button_styled("cv15", "15m", cv15, .SetCardView { idx: idx, seconds: 900 })
+                    v.button_styled("cv60", "1h", cv60, .SetCardView { idx: idx, seconds: 3600 })
+                    v.button_styled("cv24", "24h", cv24, .SetCardView { idx: idx, seconds: 86400 })
+                }
+                v.row("cm_gv_c", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.field("cgv_in", "5-1440m", s.input_card_view, ui.FieldSpec { w: .Fixed(88.0), h: .Fixed(26.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_CARD_VIEW, move t)
+                    }
+                    v.button_styled("cgv_ok", "Custom\u{2026}", tool_btn_st, .ApplyCardViewCustom(idx))
+                }
+
+                v.text("cm_at", "ALERT AT", sec_st)
+                v.row("cm_at_row", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                    let cad = chip_btn_style(mut v, p, !has_int_override(ps.alerts.cards.view_of(), g.provider))
+                    let ca80 = chip_btn_style(mut v, p, has_int_override(ps.alerts.cards.view_of(), g.provider) && cur_al == 80)
+                    let ca90 = chip_btn_style(mut v, p, has_int_override(ps.alerts.cards.view_of(), g.provider) && cur_al == 90)
+                    let ca95 = chip_btn_style(mut v, p, has_int_override(ps.alerts.cards.view_of(), g.provider) && cur_al == 95)
+                    v.button_styled("cadef", "Def", cad, .SetCardAlert { idx: idx, threshold: 0 })
+                    v.button_styled("ca80", "80%", ca80, .SetCardAlert { idx: idx, threshold: 80 })
+                    v.button_styled("ca90", "90%", ca90, .SetCardAlert { idx: idx, threshold: 90 })
+                    v.button_styled("ca95", "95%", ca95, .SetCardAlert { idx: idx, threshold: 95 })
+                }
+                v.row("cm_at_c", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.field("cat_in", "1-100%", s.input_card_alert, ui.FieldSpec { w: .Fixed(88.0), h: .Fixed(26.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_CARD_ALERT, move t)
+                    }
+                    v.button_styled("cat_ok", "Custom\u{2026}", tool_btn_st, .ApplyCardAlertCustom(idx))
+                }
+
+                v.text("cm_note", refresh_note_for(ps, g.provider), muted_st)
+                ui.kit.divider_h(mut v, "cm_d2", p.tokens)
+                v.row("cm_acts", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                    v.button_styled("cm_ref", "\u{21BB} Refresh", tool_btn_st, .CardRefresh(idx))
+                    v.button_styled("cm_hide", "Hide", tool_btn_st, .HideGroupCard(idx))
+                    v.space()
+                    v.button_styled("cm_ok", "OK", tool_btn_st, .ClosePopups)
+                }
+            }
+        }
+    }
+}
+
+fn has_int_override(list: [IntOverride], key: str) -> bool {
+    for ov in list {
+        if ov.key == key && ov.has_value { return true }
+    }
+    false
+}
+
+fn draw_cards_view(s: AppState, p: Palette, panel_st: ui.StyleId, tool_btn_st: ui.StyleId, mut v: ui.View<Msg>) {
+    let div_st = v.style(ui.Style { bg: .Some(p.surface700) })
+    let name_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(p.text200) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(p.text500) })
+    let err_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(p.amber) })
+    let fld_st = v.style(ui.Style {
+        bg: .Some(p.surface850)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 6.0
+        pad: ui.Insets.xy(8.0, 5.0)
+        font: ui.Font.sized(11.5, ui.FACE_REGULAR)
+        color: .Some(p.text100)
+    })
+
+    v.col("registry_wrap", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+        // Search + Pick Providers toolbar.
+        v.row("reg_top", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            v.field("reg_search", "Search providers\u{2026}", s.registry_search, ui.FieldSpec { w: .Fill, h: .Fixed(28.0), style: fld_st }) { move t =>
+                make_field_edit_msg(FIELD_SEARCH, move t)
+            }
+            if !s.prefs.active_server_opt().is_some() {
+                v.button_styled("pick_prov", "Pick Providers\u{2026}", tool_btn_st, .OpenDiscover)
+            }
+        }
+
+        // Filter pills.
+        v.row("reg_pills", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+            let p0 = chip_btn_style(mut v, p, s.registry_filter == 0u8)
+            let p1 = chip_btn_style(mut v, p, s.registry_filter == 1u8)
+            let p2 = chip_btn_style(mut v, p, s.registry_filter == 2u8)
+            let p3 = chip_btn_style(mut v, p, s.registry_filter == 3u8)
+            let p4 = chip_btn_style(mut v, p, s.registry_filter == 4u8)
+            v.button_styled("fp0", "All", p0, .SetRegistryFilter(0u8))
+            v.button_styled("fp1", "Shown", p1, .SetRegistryFilter(1u8))
+            v.button_styled("fp2", "Detected", p2, .SetRegistryFilter(2u8))
+            v.button_styled("fp3", "Has scraper", p3, .SetRegistryFilter(3u8))
+            v.button_styled("fp4", "No scraper", p4, .SetRegistryFilter(4u8))
+        }
+
+        v.col("registry_panel", ui.Box { w: .Fill, gap: 0.0, style: panel_st }) { mut v =>
+            let shown_rows: u64 = 0u64
+            for i in 0..s.snapshot.cards.len() {
+                let c = s.snapshot.cards[i]
+                if !card_matches_filter(c, s.registry_search, s.registry_filter) { continue }
+                if shown_rows > 0u64 {
+                    v.rect("rdiv_${i}", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
+                }
+                shown_rows += 1u64
+                let row_st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 7.0) })
+                let meta_parts = if !c.data_method.is_empty() {
+                    c.data_method
+                } else if c.has_scraper {
+                    "scraper"
+                } else {
+                    "manual / no scraper"
+                }
+                let upd_part = if c.updated_at.is_empty() { "" } else { " \u{00B7} ${c.updated_at}" }
+                v.row_ix(i, ui.Box { w: .Fill, gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                    v.col("rinfo", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        v.row("rl1", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                            v.text("cid", if c.label.is_empty() { c.id } else { c.label }, name_st)
+                            v.text("csrc", c.id, sub_st)
+                        }
+                        v.text("cmeta", "${meta_parts}${upd_part}", sub_st)
+                        if !c.problem.is_empty() {
+                            v.text("cprob", c.problem, err_st)
+                        }
+                    }
+                    let btn_lbl = if c.shown { "Hide" } else { "Show" }
+                    v.button_styled("ctog", btn_lbl, tool_btn_st, .CardToggleShown(i))
+                }
+            }
+            if shown_rows == 0u64 {
+                let empty_st = v.style(ui.Style { pad: ui.Insets.all(14.0), font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(p.text500) })
+                v.text("reg_empty", "No cards match this filter.", empty_st)
+            }
+        }
+    }
+}
+
+fn draw_discover_modal(s: AppState, p: Palette, tool_btn_st: ui.StyleId, mut v: ui.View<Msg>) {
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.bg, 0.45))
+        overlay: true
+    })
+    let modal_st = v.style(ui.Style {
+        bg: .Some(p.surface850)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 10.0
+        pad: ui.Insets.all(14.0)
+        overlay: true
+    })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD), color: .Some(p.text100) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.text400) })
+    let badge_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.emerald, 0.14))
+        border_w: 1.0
+        border: .Some(ui.Color.with_alpha(p.emerald, 0.40))
+        radius: 4.0
+        pad: ui.Insets.xy(5.0, 1.0)
+        font: ui.Font.sized(9.0, ui.FACE_BOLD)
+        color: .Some(p.emerald)
+    })
+
+    v.col("disc_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(18.0), align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
+        v.on_click(.DismissDiscover)
+        v.col("disc_modal", ui.Box { w: .Fixed(360.0), gap: 10.0, style: modal_st }) { mut v =>
+            v.row("dhdr", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                v.text("dtitle", "Pick Providers", title_st)
+                v.space()
+                v.button_styled("drescan", "\u{21BB} Rescan", tool_btn_st, .RescanDiscover)
+            }
+            if !s.discover_error.is_empty() {
+                let err_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.red) })
+                v.text("derr", s.discover_error, err_st)
+            } else if s.discover_data.detected.is_empty() {
+                v.text("dempty", "No local providers detected yet. Click Rescan or configure credentials.", sub_st)
+            } else {
+                v.scroll("dscroll", ui.Box { w: .Fill, h: .Hug, max_h: 320.0 }) { mut v =>
+                    v.col("dlist", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                        for i in 0..s.discover_data.detected.len() {
+                            let dp = s.discover_data.detected[i]
+                            let checked = s.is_discover_selected(dp.id)
+                            let row_st = v.style(ui.Style {
+                                bg: .Some(p.surface800)
+                                border_w: 1.0
+                                border: .Some(if checked { p.accent } else { p.surface700 })
+                                radius: 6.0
+                                pad: ui.Insets.xy(8.0, 6.0)
+                            })
+                            v.row_ix(i, ui.Box { w: .Fill, gap: 8.0, align: .Center, style: row_st }) { mut v =>
+                                v.on_click(.ToggleDiscoverItem(i))
+                                let mark = if checked { "\u{2611}" } else { "\u{2610}" }
+                                v.text("chk", mark, title_st)
+                                v.col("di", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                    v.row("dl1", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                        v.text("did", dp.id, title_st)
+                                        if !dp.confidence.is_empty() {
+                                            v.text("dconf", dp.confidence, badge_st)
+                                        }
+                                    }
+                                    if !dp.reason.is_empty() {
+                                        v.text("dreas", dp.reason, sub_st)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            v.row("dacts", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                v.button_styled("dskip", "Skip", tool_btn_st, .DismissDiscover)
+                v.space()
+                v.button_styled("dapply", "Apply", tool_btn_st, .ApplyDiscover)
+            }
+        }
+    }
+}
+
+fn draw_servers_modal(s: AppState, p: Palette, tool_btn_st: ui.StyleId, mut v: ui.View<Msg>) {
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.bg, 0.45))
+        overlay: true
+    })
+    let modal_st = v.style(ui.Style {
+        bg: .Some(p.surface850)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 10.0
+        pad: ui.Insets.all(14.0)
+        overlay: true
+    })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD), color: .Some(p.text100) })
+    let sec_st = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_BOLD), color: .Some(p.text500) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.text400) })
+    let fld_st = v.style(ui.Style {
+        bg: .Some(p.surface800)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 4.0
+        pad: ui.Insets.xy(7.0, 4.0)
+        font: ui.Font.sized(11.0, ui.FACE_REGULAR)
+        color: .Some(p.text100)
+    })
+
+    v.col("srv_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
+        v.on_click(.ClosePopups)
+        v.scroll("srv_scroll", ui.Box { w: .Fixed(368.0), h: .Hug, max_h: 540.0, style: modal_st }) { mut v =>
+            v.col("srv_modal", ui.Box { w: .Fill, gap: 9.0 }) { mut v =>
+                v.row("shdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("stitle", "Servers & Remote Access", title_st)
+                    v.space()
+                    v.button_styled("sclose", "\u{00D7}", tool_btn_st, .ClosePopups)
+                }
+
+                // Local server row.
+                let loc_active = s.prefs.active_server.is_empty()
+                let loc_st = v.style(ui.Style {
+                    bg: .Some(p.surface800)
+                    border_w: 1.0
+                    border: .Some(if loc_active { p.accent } else { p.surface700 })
+                    radius: 6.0
+                    pad: ui.Insets.xy(8.0, 6.0)
+                })
+                v.row("sloc", ui.Box { w: .Fill, gap: 6.0, align: .Center, style: loc_st }) { mut v =>
+                    v.on_click(.SwitchLocal)
+                    v.col("sli", ui.Box { w: .Fill, gap: 1.0 }) { mut v =>
+                        v.text("sln", s.prefs.local_name(), title_st)
+                        v.text("slu", s.local_api_base, sub_st)
+                    }
+                    let role_st = chip_btn_style(mut v, p, loc_active)
+                    v.text("slb", if loc_active { "Active" } else { "Use" }, role_st)
+                }
+
+                // Saved remote servers.
+                for i in 0..s.prefs.servers.len() {
+                    let srv = s.prefs.servers[i]
+                    let is_act = s.prefs.active_server == srv.id
+                    let row_st = v.style(ui.Style {
+                        bg: .Some(p.surface800)
+                        border_w: 1.0
+                        border: .Some(if is_act { p.accent } else { p.surface700 })
+                        radius: 6.0
+                        pad: ui.Insets.xy(8.0, 6.0)
+                    })
+                    v.row_ix(i, ui.Box { w: .Fill, gap: 6.0, align: .Center, style: row_st }) { mut v =>
+                        v.col("sri", ui.Box { w: .Fill, gap: 1.0 }) { mut v =>
+                            v.on_click(.SwitchServer(i))
+                            v.text("srn", if srv.alias.is_empty() { srv.url } else { srv.alias }, title_st)
+                            v.text("sru", srv.url, sub_st)
+                        }
+                        if !srv.role.is_empty() {
+                            let badge = if srv.role == "admin" { "Admin" } else { "Read-only" }
+                            let b_st = chip_btn_style(mut v, p, srv.role == "admin")
+                            v.text("srb", badge, b_st)
+                        }
+                        v.button_styled("srdel", "\u{00D7}", tool_btn_st, .RemoveServer(i))
+                    }
+                }
+
+                ui.kit.divider_h(mut v, "srv_d1", p.tokens)
+                v.text("add_lbl", "ADD REMOTE SERVER LINK (#key=...)", sec_st)
+                v.field("srv_link", "http://192.168.1.10:8787/#key=...", s.input_server_link, ui.FieldSpec { w: .Fill, h: .Fixed(28.0), style: fld_st }) { move t =>
+                    make_field_edit_msg(FIELD_SERVER_LINK, move t)
+                }
+                v.row("srv_alias_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    v.field("srv_alias", "Alias (optional)", s.input_server_alias, ui.FieldSpec { w: .Fill, h: .Fixed(28.0), style: fld_st }) { move t =>
+                        make_field_edit_msg(FIELD_SERVER_ALIAS, move t)
+                    }
+                    v.button_styled("srv_add", "Add", tool_btn_st, .AddServer)
+                }
+                if !s.server_form_error.is_empty() {
+                    let err_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(p.red) })
+                    v.text("srv_err", s.server_form_error, err_st)
+                }
+
+                // Local remote-access controls (GET/PUT /api/access, POST /api/access/reset).
+                if loc_active && s.access_info.has_data {
+                    ui.kit.divider_h(mut v, "srv_d2", p.tokens)
+                    v.text("acc_lbl", "THIS COMPUTER REMOTE ACCESS", sec_st)
+                    ui.kit.switch(mut v, "lan_sw", "Allow LAN connections", s.access_info.lan, .ToggleAccessLan, p.tokens)
+                    ui.kit.switch(mut v, "tls_sw", "Enable HTTPS for LAN", s.access_info.tls, .ToggleAccessTls, p.tokens)
+                    v.row("acc_rst", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+                        v.button_styled("rst_read", "Reset read key", tool_btn_st, .ResetAccessKey(0u8))
+                        v.button_styled("rst_admin", "Reset admin key", tool_btn_st, .ResetAccessKey(1u8))
+                    }
+                }
+                v.button_styled("srv_ok", "Done", tool_btn_st, .ClosePopups)
+            }
+        }
+    }
+}

@@ -1,0 +1,475 @@
+namespace llmquota_blood
+
+// Pure token-pulse math mirroring rust/egui/src/pulse.rs and src/lib/pulse.ts.
+// Okabe-Ito 3-stack colors: output orange, uncached input sky blue, cached input bluish green.
+
+pub const PULSE_BUCKET_MS: u64 = 15_000u64
+pub const PULSE_BUCKETS: u64 = 60u64
+pub const PULSE_VIEW_MIN: i64 = 300
+pub const PULSE_VIEW_MAX: i64 = 86_400
+pub const PULSE_REFRESH_MIN: i64 = 10
+pub const PULSE_REFRESH_MAX: i64 = 300
+
+pub const PULSE_COL_OUTPUT: u32 = 0xE69F00u32
+pub const PULSE_COL_UNCACHED: u32 = 0x56B4E9u32
+pub const PULSE_COL_CACHED: u32 = 0x009E73u32
+
+@derive(Copy)
+pub struct PulseBucketStat {
+    pub cached: f64 = 0.0
+    pub output: f64 = 0.0
+    pub uncached: f64 = 0.0
+    pub total: f64 = 0.0
+}
+
+pub struct PulseModelStat {
+    pub model: str = ""
+    pub total: f64 = 0.0
+    pub peak: f64 = 0.0
+    pub cached: f64 = 0.0
+    pub output: f64 = 0.0
+    pub uncached: f64 = 0.0
+}
+
+@derive(Copy)
+pub struct PulseTotals {
+    pub cached: f64 = 0.0
+    pub output: f64 = 0.0
+    pub uncached: f64 = 0.0
+    pub total: f64 = 0.0
+}
+
+pub struct PulseView {
+    pub buckets: Vec<PulseBucketStat> = []
+    pub models: Vec<PulseModelStat> = []
+    pub peak: f64 = 0.0
+    pub peak_tok_per_sec: f64 = 0.0
+    pub now_tok_per_sec: f64 = 0.0
+    pub totals: PulseTotals = PulseTotals {}
+    pub bucket_ms: u64 = PULSE_BUCKET_MS
+    pub range_seconds: i64 = 900
+}
+
+@derive(Copy, Eq, Show)
+pub enum XTickAnchor {
+    Start,
+    Middle,
+    End,
+}
+
+pub struct XAxisTick {
+    pub frac: f32 = 0.0
+    pub label: str = ""
+    pub anchor: XTickAnchor = .Start
+}
+
+pub fn format_pulse_view(seconds: i64) -> str {
+    if seconds < 3600 || seconds % 3600 != 0 {
+        let mins = (seconds.to_f64() / 60.0 + 0.5).to_i64()
+        "${mins} min"
+    } else if seconds == 3600 {
+        "1 hour"
+    } else {
+        "${seconds / 3600} hours"
+    }
+}
+
+pub fn format_pulse_span(seconds: i64) -> str {
+    if seconds % 3600 == 0 {
+        "${seconds / 3600}h"
+    } else {
+        let mins = (seconds.to_f64() / 60.0 + 0.5).to_i64()
+        "${mins}m"
+    }
+}
+
+pub fn format_pulse_refresh(seconds: i64) -> str {
+    if seconds < 60 {
+        "${seconds}s"
+    } else if seconds % 60 == 0 {
+        "${seconds / 60} min"
+    } else {
+        let tenths = ((seconds.to_f64() / 60.0) * 10.0 + 0.5).to_i64()
+        "${tenths / 10}.${tenths % 10} min"
+    }
+}
+
+fn finite_or_zero(v: f64) -> f64 {
+    if std.f64.is_finite(v) && v > 0.0 { v } else { 0.0 }
+}
+
+fn slice_tail_f64(xs: [f64], keep: u64) -> Vec<f64> {
+    let n = xs.len()
+    let start = if n > keep { n - keep } else { 0u64 }
+    let out: Vec<f64> = []
+    for i in start..n {
+        out.push(xs[i])
+    }
+    out
+}
+
+pub fn build_pulse_view(models: [UsagePulseModel], bucket_ms: u64, bucket_count: u64) -> PulseView {
+    let n = if bucket_count > 0u64 { bucket_count } else { 1u64 }
+    for m in models {
+        if m.cached.len() > n { n = m.cached.len() }
+        if m.output.len() > n { n = m.output.len() }
+        if m.uncached.len() > n { n = m.uncached.len() }
+    }
+    let buckets: Vec<PulseBucketStat> = []
+    for _i in 0..n {
+        buckets.push(PulseBucketStat {})
+    }
+    let stats: Vec<PulseModelStat> = []
+    let totals = PulseTotals {}
+
+    for m in models {
+        let cached: f64 = 0.0
+        let output: f64 = 0.0
+        let uncached: f64 = 0.0
+        let peak: f64 = 0.0
+        for i in 0..n {
+            let c = if i < m.cached.len() { finite_or_zero(m.cached[i]) } else { 0.0 }
+            let o = if i < m.output.len() { finite_or_zero(m.output[i]) } else { 0.0 }
+            let u = if i < m.uncached.len() { finite_or_zero(m.uncached[i]) } else { 0.0 }
+            let tot = c + o + u
+            buckets[i].cached += c
+            buckets[i].output += o
+            buckets[i].uncached += u
+            buckets[i].total += tot
+            cached += c
+            output += o
+            uncached += u
+            if tot > peak { peak = tot }
+        }
+        let mtot = cached + output + uncached
+        if mtot > 0.0 {
+            stats.push(PulseModelStat {
+                model: m.model.clone(),
+                total: mtot,
+                peak: peak,
+                cached: cached,
+                output: output,
+                uncached: uncached,
+            })
+        }
+        totals.cached += cached
+        totals.output += output
+        totals.uncached += uncached
+        totals.total += mtot
+    }
+
+    stats.sort_by { a, b =>
+        if a.total > b.total { .Less } else if a.total < b.total { .Greater } else { .Equal }
+    }
+
+    let peak: f64 = 0.0
+    for b in buckets {
+        if b.total > peak { peak = b.total }
+    }
+    let bms = if bucket_ms > 0u64 { bucket_ms } else { PULSE_BUCKET_MS }
+    let per_sec = bms.to_f64() / 1000.0
+    let last_tot = if buckets.is_empty() { 0.0 } else { buckets[buckets.len() - 1u64].total }
+    let range_raw = ((if bucket_count > 0u64 { bucket_count } else { 1u64 }) * bms) / 1000u64
+    let range_secs = if range_raw > 0u64 { range_raw.to_i64() } else { 1 }
+
+    PulseView {
+        buckets: move buckets,
+        models: move stats,
+        peak: peak,
+        peak_tok_per_sec: peak / per_sec,
+        now_tok_per_sec: last_tot / per_sec,
+        totals: move totals,
+        bucket_ms: bms,
+        range_seconds: range_secs,
+    }
+}
+
+// Picks exact preset grid or shortest covering grid cropped to its newest buckets.
+pub fn select_pulse_view(pulse: UsagePulseProvider, view_seconds: i64) -> PulseView {
+    let clamped = if view_seconds < PULSE_VIEW_MIN { PULSE_VIEW_MIN }
+        else if view_seconds > PULSE_VIEW_MAX { PULSE_VIEW_MAX }
+        else { view_seconds }
+    let wanted_ms = clamped.to_u64() * 1000u64
+
+    let range_ms: u64 = 86_400_000u64
+    let default_bms: u64 = 1_440_000u64
+    let bucket_count: u64 = 60u64
+    if wanted_ms <= 900_000u64 {
+        range_ms = 900_000u64
+        default_bms = PULSE_BUCKET_MS
+    } else if wanted_ms <= 3_600_000u64 {
+        range_ms = 3_600_000u64
+        default_bms = 60_000u64
+    } else if wanted_ms <= 28_800_000u64 {
+        range_ms = 28_800_000u64
+        default_bms = 480_000u64
+    }
+
+    let models: Vec<UsagePulseModel> = []
+    let bms: u64 = default_bms
+    if range_ms == 900_000u64 {
+        for m in pulse.models {
+            models.push(m.clone())
+        }
+    } else {
+        for vf in pulse.views {
+            if vf.range_ms == range_ms {
+                if vf.bucket_ms > 0u64 { bms = vf.bucket_ms }
+                for m in vf.models {
+                    models.push(m.clone())
+                }
+                break
+            }
+        }
+    }
+
+    let keep_f = wanted_ms.to_f64() / bms.to_f64() + 0.5
+    let keep = keep_f.to_u64()
+    if keep < 1u64 { keep = 1u64 }
+    if keep > bucket_count { keep = bucket_count }
+
+    let pv = if keep == bucket_count {
+        build_pulse_view(models.view_of(), bms, bucket_count)
+    } else {
+        let cropped: Vec<UsagePulseModel> = []
+        for m in models {
+            cropped.push(UsagePulseModel {
+                model: m.model.clone(),
+                cached: slice_tail_f64(m.cached.view_of(), keep),
+                output: slice_tail_f64(m.output.view_of(), keep),
+                uncached: slice_tail_f64(m.uncached.view_of(), keep),
+            })
+        }
+        build_pulse_view(cropped.view_of(), bms, keep)
+    }
+    let eff_s = (keep * bms) / 1000u64
+    pv.range_seconds = if eff_s > 0u64 { eff_s.to_i64() } else { 1 }
+    pv
+}
+
+// Returns bar segment heights [output, uncached, cached] (bottom-to-top).
+// Uses sqrt weighting with minimum visible segment height and total <= bar_h.
+pub fn bar_segment_heights(output: f64, uncached: f64, cached: f64, bar_h: f32, min_segment: f32) -> [f32; 3] {
+    let out: [f32; 3] = [0.0, 0.0, 0.0]
+    if !std.f32.is_finite(bar_h) || bar_h <= 0.0 {
+        return out
+    }
+    let vals: [f64; 3] = [output, uncached, cached]
+    let active: [bool; 3] = [false, false, false]
+    let active_count: u64 = 0u64
+    let weights: [f64; 3] = [0.0, 0.0, 0.0]
+    let wsum: f64 = 0.0
+    for i in 0..3u64 {
+        let v = vals[i]
+        if std.f64.is_finite(v) && v > 0.0 {
+            active[i] = true
+            active_count += 1u64
+            let w = std.f64.sqrt(v)
+            weights[i] = w
+            wsum += w
+        }
+    }
+    if active_count == 0u64 {
+        return out
+    }
+    if wsum <= 0.0 { wsum = 1.0 }
+    let max_min = bar_h / active_count.to_f32()
+    let raw_min = if min_segment < 0.0 { 0.0 } else { min_segment }
+    let min_h = if raw_min > max_min { max_min } else { raw_min }
+
+    let sum: f32 = 0.0
+    for i in 0..3u64 {
+        if active[i] {
+            let h = bar_h * (weights[i] / wsum).to_f32()
+            out[i] = if h < min_h { min_h } else { h }
+            sum += out[i]
+        }
+    }
+    if sum > bar_h {
+        let excess = sum - bar_h
+        // Trim excess from tallest active segments first without dropping below min_h.
+        for _step in 0..3u64 {
+            if excess <= 0.0 { break }
+            let best: u64 = 99u64
+            let best_h: f32 = -1.0
+            for i in 0..3u64 {
+                if active[i] && out[i] > min_h && out[i] > best_h {
+                    best = i
+                    best_h = out[i]
+                }
+            }
+            if best >= 3u64 { break }
+            let room = out[best] - min_h
+            let take = if room < excess { room } else { excess }
+            out[best] -= take
+            excess -= take
+        }
+        let s2 = out[0] + out[1] + out[2]
+        if s2 > bar_h && s2 > 0.0 {
+            let k = bar_h / s2
+            out[0] *= k
+            out[1] *= k
+            out[2] *= k
+        }
+    }
+    out
+}
+
+pub fn fmt_rate(tok_per_sec: f64) -> str {
+    if !std.f64.is_finite(tok_per_sec) || tok_per_sec <= 0.0 {
+        return "0"
+    }
+    if tok_per_sec >= 10_000.0 {
+        let k = (tok_per_sec / 1000.0 + 0.5).to_i64()
+        return "${k}k"
+    }
+    if tok_per_sec >= 1000.0 {
+        let tenths = ((tok_per_sec / 1000.0) * 10.0 + 0.5).to_i64()
+        return "${tenths / 10}.${tenths % 10}k"
+    }
+    if tok_per_sec >= 10.0 {
+        return "${(tok_per_sec + 0.5).to_i64()}"
+    }
+    if tok_per_sec < 0.01 {
+        return "<0.01"
+    }
+    if tok_per_sec >= 1.0 {
+        let tenths = (tok_per_sec * 10.0 + 0.5).to_i64()
+        let f = tenths % 10
+        if f == 0 { return "${tenths / 10}" }
+        return "${tenths / 10}.${f}"
+    }
+    let hundredths = (tok_per_sec * 100.0 + 0.5).to_i64()
+    if hundredths == 0 { return "<0.01" }
+    let w = hundredths / 100
+    let rem = hundredths % 100
+    if rem == 0 { return "${w}" }
+    if rem % 10 == 0 { return "${w}.${rem / 10}" }
+    if rem < 10 { return "${w}.0${rem}" }
+    "${w}.${rem}"
+}
+
+pub fn fmt_axis_tick(value: f64, peak: f64) -> str {
+    if !std.f64.is_finite(value) || value <= 0.0 {
+        return "0"
+    }
+    if value >= 1000.0 || peak >= 100.0 {
+        return fmt_rate(value)
+    }
+    let step = peak / 4.0
+    if step >= 1.0 {
+        "${(value + 0.5).to_i64()}"
+    } else if step >= 0.1 {
+        let tenths = (value * 10.0 + 0.5).to_i64()
+        "${tenths / 10}.${tenths % 10}"
+    } else if step >= 0.01 {
+        let h = (value * 100.0 + 0.5).to_i64()
+        let rem = h % 100
+        let rs = if rem < 10 { "0${rem}" } else { "${rem}" }
+        "${h / 100}.${rs}"
+    } else {
+        let th = (value * 1000.0 + 0.5).to_i64()
+        let rem = th % 1000
+        let rs = if rem < 10 { "00${rem}" } else if rem < 100 { "0${rem}" } else { "${rem}" }
+        "${th / 1000}.${rs}"
+    }
+}
+
+pub fn x_axis_ticks(range_seconds: i64) -> Vec<XAxisTick> {
+    let steps: u64 = if range_seconds <= 900 { 3u64 } else { 4u64 }
+    let out: Vec<XAxisTick> = []
+    for i in 0..(steps + 1u64) {
+        let frac = i.to_f32() / steps.to_f32()
+        let label = if i == steps {
+            "now"
+        } else {
+            let off_f = range_seconds.to_f64() * (1.0 - i.to_f64() / steps.to_f64()) + 0.5
+            "-${format_pulse_span(off_f.to_i64())}"
+        }
+        let anchor: XTickAnchor = if i == 0u64 { .Start }
+            else if i == steps { .End }
+            else { .Middle }
+        out.push(XAxisTick { frac: frac, label: label, anchor: anchor })
+    }
+    out
+}
+
+pub fn model_short_key(model: str) -> str {
+    let lo = std.text.ascii_lower_str(model)
+    let slash: Option<u64> = .None
+    for i in 0..lo.len() {
+        if lo.byte(i) == '/' { slash = .Some(i) }
+    }
+    match slash {
+        .Some(idx) => if idx + 1u64 < lo.len() { lo[(idx + 1u64)..lo.len()].clone() } else { lo }
+        .None => lo
+    }
+}
+
+pub fn catalog_label_for(pm: Option<ProviderModels>, id: str) -> str {
+    let .Some(m) = pm else { return id.clone() }
+    let key = model_short_key(id)
+    for pair in m.catalog_labels {
+        if pair.id == id { return pair.label.clone() }
+    }
+    for pair in m.catalog_labels {
+        if model_short_key(pair.id) == key { return pair.label.clone() }
+    }
+    id.clone()
+}
+
+pub fn find_pulse_for(snap: DashboardSnapshot, provider: str, account: str) -> Option<UsagePulseProvider> {
+    if !snap.has_pulse { return .None }
+    for p in snap.usage_pulse.providers {
+        if p.provider == provider && p.account == account {
+            return .Some(p.clone())
+        }
+    }
+    if account.is_empty() {
+        for p in snap.usage_pulse.providers {
+            if p.provider == provider && p.account.is_empty() {
+                return .Some(p.clone())
+            }
+        }
+    }
+    .None
+}
+
+pub fn find_models_for(snap: DashboardSnapshot, provider: str, account: str) -> Option<ProviderModels> {
+    for m in snap.provider_models {
+        if m.provider == provider && m.account == account {
+            return .Some(m.clone())
+        }
+    }
+    .None
+}
+
+pub fn effective_refresh_seconds(settings: PulseSettings, card_id: str) -> i64 {
+    for ov in settings.cards {
+        if ov.key == card_id && ov.has_value { return ov.value }
+    }
+    settings.refresh_seconds
+}
+
+pub fn effective_view_seconds(settings: PulseSettings, card_id: str) -> i64 {
+    for ov in settings.card_views {
+        if ov.key == card_id && ov.has_value { return ov.value }
+    }
+    settings.view_seconds
+}
+
+pub fn effective_alert_threshold(settings: PulseSettings, card_id: str) -> i64 {
+    for ov in settings.alerts.cards {
+        if ov.key == card_id && ov.has_value { return ov.value }
+    }
+    settings.alerts.used_pct_threshold
+}
+
+pub fn refresh_note_for(settings: PulseSettings, card_id: str) -> str {
+    let r = effective_refresh_seconds(settings, card_id)
+    if settings.smart_quiet {
+        "Refreshes every ${format_pulse_refresh(r)} \u{00B7} 5 min when idle"
+    } else {
+        "Refreshes every ${format_pulse_refresh(r)}"
+    }
+}

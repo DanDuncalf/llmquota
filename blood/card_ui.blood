@@ -1,0 +1,377 @@
+namespace llmquota_blood
+
+// Rich provider card matching rust/egui/src/provider_card.rs:
+// - Left status accent stripe + golden ★ NEXT border for top-recommended card
+// - Stale/cached reading age badge in amber beside lead status chip
+// - Canvas progress bar with elapsed-clock needle marker
+// - Per-window limit_label
+// - Renewal date resolved only from real renewal or declared billing
+// - Banked reset_credits section (deduped, sorted soonest-first)
+// - Metered rules: lone balance has no heading & is labeled BALANCE; both balance+spend shown
+// - Collapsible per-model TOKEN USAGE table
+// - Card footer: company website + open console ↗ (omitted in compact hover preview)
+
+fn paint_quota_bar(
+    mut c: ui.canvas.Ctx,
+    bar_w: f32,
+    bar_h: f32,
+    used_pct: f64,
+    elapsed_pct: Option<f64>,
+    track_col: ui.Color,
+    fill_col: ui.Color,
+    needle_col: ui.Color,
+) {
+    let mid_y = bar_h * 0.5
+    let track_st = ui.canvas.StrokeStyle { width: bar_h, ink: track_col, caps: 1u32 }
+    c.line(ui.canvas.Pt { x: 0.0, y: mid_y }, ui.canvas.Pt { x: bar_w, y: mid_y }, track_st)
+
+    let clamped = if used_pct < 0.0 { 0.0 } else if used_pct > 100.0 { 100.0 } else { used_pct }
+    let fill_w = (clamped / 100.0).to_f32() * bar_w
+    if fill_w > 1.0 {
+        let fill_st = ui.canvas.StrokeStyle { width: bar_h, ink: fill_col, caps: 1u32 }
+        c.line(ui.canvas.Pt { x: 0.0, y: mid_y }, ui.canvas.Pt { x: fill_w, y: mid_y }, fill_st)
+    }
+
+    if elapsed_pct is .Some(ep) {
+        let ex = (ep / 100.0).to_f32() * bar_w
+        let nx = if ex < 1.0 { 1.0 } else if ex > bar_w - 1.0 { bar_w - 1.0 } else { ex }
+        let nst = ui.canvas.StrokeStyle { width: 1.8, ink: needle_col }
+        c.line(ui.canvas.Pt { x: nx, y: 0.0 }, ui.canvas.Pt { x: nx, y: bar_h }, nst)
+    }
+}
+
+fn draw_provider_card(
+    s: AppState,
+    p: Palette,
+    tool_btn_st: ui.StyleId,
+    idx: u64,
+    as_overlay: bool,
+    card_w: f32,
+    mut v: ui.View<Msg>,
+) {
+    let g = s.groups[idx]
+    let spec: Option<CardSpec> = match find_card(s.snapshot.cards.view_of(), g.provider) {
+        .Some(ci) => .Some(s.snapshot.cards[ci].clone())
+        .None => .None
+    }
+    let has_next = for b in g.buckets {
+        if is_next_pick(b, s.snapshot) { break true }
+    } else { false }
+    let chip_col = status_color(p, g.lead_status)
+    let border_col = if has_next { p.amber }
+        else if as_overlay { p.surface600 }
+        else { p.surface700 }
+    let outer_st = v.style(ui.Style {
+        bg: .Some(p.surface850)
+        border_w: if has_next { 1.5 } else { 1.0 }
+        border: .Some(border_col)
+        radius: 10.0
+        clip_children: true
+    })
+    let stripe_st = v.style(ui.Style { bg: .Some(if has_next { p.amber } else { chip_col }) })
+    let body_st = v.style(ui.Style { pad: ui.Insets.all(11.0) })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(p.text100) })
+    let next_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.amber, 0.16))
+        border_w: 1.0
+        border: .Some(ui.Color.with_alpha(p.amber, 0.55))
+        radius: 4.0
+        pad: ui.Insets.xy(5.0, 1.5)
+        font: ui.Font.sized(9.0, ui.FACE_BOLD)
+        color: .Some(p.amber)
+    })
+    let chip_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(chip_col, 0.16))
+        border_w: 1.0
+        border: .Some(ui.Color.with_alpha(chip_col, 0.45))
+        radius: 4.0
+        pad: ui.Insets.xy(5.0, 1.5)
+        font: ui.Font.sized(9.0, ui.FACE_BOLD)
+        color: .Some(chip_col)
+    })
+    let stale_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.amber, 0.14))
+        border_w: 1.0
+        border: .Some(ui.Color.with_alpha(p.amber, 0.40))
+        radius: 4.0
+        pad: ui.Insets.xy(5.0, 1.5)
+        font: ui.Font.sized(9.0, ui.FACE_REGULAR)
+        color: .Some(p.amber)
+    })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.text400) })
+    let sec_st = v.style(ui.Style { font: ui.Font.sized(9.0, ui.FACE_BOLD), color: .Some(p.text500) })
+    let mono_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_MONO), color: .Some(p.text100) })
+    let money_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_MONO), color: .Some(p.blue) })
+    let link_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(p.surface800)
+        radius: 4.0
+        pad: ui.Insets.xy(3.0, 1.0)
+        font: ui.Font.sized(10.0, ui.FACE_REGULAR)
+        color: .Some(p.text400)
+        hover_color: .Some(p.accent)
+    })
+    let mini_btn = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(p.surface700)
+        radius: 4.0
+        pad: ui.Insets.xy(4.0, 2.0)
+        font: ui.Font.sized(10.5, ui.FACE_REGULAR)
+        color: .Some(p.text400)
+        hover_color: .Some(p.text100)
+    })
+
+    let display_title = group_display_title(g, s.snapshot.pulse_settings)
+    let stale_txt = stale_age_badge(g.buckets.view_of(), s.now_secs)
+    let bar_w: f32 = if card_w > 48.0 { card_w - 30.0 } else { 180.0 }
+
+    v.row("card_${idx}", ui.Box { w: .Fill, gap: 0.0, style: outer_st }) { mut v =>
+        // Left status accent stripe.
+        v.rect("stripe", ui.Box { w: .Fixed(3.0), h: .Fill, style: stripe_st })
+
+        v.col("cbody", ui.Box { w: .Fill, gap: 7.0, style: body_st }) { mut v =>
+            // Header: title + actions.
+            v.row("chead", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                v.text("ctitle", display_title, title_st)
+                v.space()
+                draw_pulse_sparkline(s, p, idx, g.provider, g.account, 54.0, 16.0, "cpulse", mut v)
+                if !as_overlay {
+                    v.button_styled("cmenu", "\u{2630}", mini_btn, .OpenCardMenu(idx))
+                }
+                v.button_styled("cref", "\u{21BB}", mini_btn, .CardRefresh(idx))
+                if as_overlay {
+                    v.button_styled("cclose", "\u{00D7}", tool_btn_st, .ClearHover)
+                }
+            }
+
+            // Lead status chip + NEXT badge + stale/cached age badge.
+            v.row("cchips", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                v.text("cstatus", g.lead_status.label(), chip_st)
+                if has_next {
+                    v.text("cnext", "\u{2605} NEXT", next_st)
+                }
+                if !stale_txt.is_empty() {
+                    v.text("cstale", stale_txt, stale_st)
+                }
+                v.space()
+                if !as_overlay && idx > 0u64 {
+                    v.button_styled("cup", "\u{25B2}", mini_btn, .MoveUp(idx))
+                }
+                if !as_overlay && idx + 1u64 < s.groups.len() {
+                    v.button_styled("cdn", "\u{25BC}", mini_btn, .MoveDown(idx))
+                }
+            }
+
+            // Buckets.
+            if g.buckets.is_empty() {
+                v.text("cpending", "Waiting for scraper data...", sub_st)
+            } else {
+                let live_count: u64 = 0u64
+                for b in g.buckets {
+                    if !is_suppressed_window(b, g.buckets.view_of(), spec) { live_count += 1u64 }
+                }
+                for bi in 0..g.buckets.len() {
+                    let b = g.buckets[bi]
+                    if is_suppressed_window(b, g.buckets.view_of(), spec) { continue }
+                    let bcol = status_color(p, status_of_bucket(b))
+                    v.col("b_${bi}", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                        if b.unavailable {
+                            let reason = if b.unavailable_reason.is_empty() {
+                                if b.notes.is_empty() { "unavailable" } else { b.notes }
+                            } else { b.unavailable_reason }
+                            v.row("br", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                v.text("bl", b.window_label, sub_st)
+                                v.space()
+                                v.text("bv", reason, sub_st)
+                            }
+                        } else if is_metered(b) {
+                            let has_bal = b.capacity.has_balance_usd
+                            let has_cr = b.capacity.has_balance_credits
+                            let has_spend = b.capacity.has_spend_usd
+                            let lone_bal = live_count == 1u64 && has_bal && !has_spend
+                            if lone_bal {
+                                v.row("mlone", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                    v.text("mb_lbl", "BALANCE", sec_st)
+                                    v.space()
+                                    v.text("mb_val", format_usd(b.capacity.balance_usd), money_st)
+                                }
+                            } else {
+                                if has_bal {
+                                    v.row("mbal", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                        v.text("ml1", if has_spend { "BALANCE" } else { b.window_label }, sub_st)
+                                        v.space()
+                                        v.text("mv1", format_usd(b.capacity.balance_usd), money_st)
+                                    }
+                                }
+                                if has_spend {
+                                    let slbl = if !b.capacity.spend_period_label.is_empty() {
+                                        "SPENT (${b.capacity.spend_period_label})"
+                                    } else { "SPENT" }
+                                    v.row("mspend", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                        v.text("ml2", slbl, sub_st)
+                                        v.space()
+                                        v.text("mv2", format_usd(b.capacity.spend_usd), mono_st)
+                                    }
+                                }
+                                if !has_bal && !has_spend {
+                                    let val_txt = if has_cr {
+                                        "${b.capacity.balance_credits.to_i64()} cr"
+                                    } else { "\u{2014}" }
+                                    v.row("mcr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                        v.text("ml3", b.window_label, sub_st)
+                                        v.space()
+                                        v.text("mv3", val_txt, money_st)
+                                    }
+                                }
+                            }
+                            if !b.capacity.limit_label.is_empty() {
+                                v.text("mlim", b.capacity.limit_label, sec_st)
+                            }
+                        } else if b.info_only {
+                            let note = if b.notes.is_empty() { "\u{2014}" } else { b.notes }
+                            v.text("info", "${b.window_label}: ${note}", sub_st)
+                        } else {
+                            let pct = if b.capacity.has_used_pct { b.capacity.used_pct } else { 0.0 }
+                            let rst = format_reset(b.capacity)
+                            let next_mark = if is_next_pick(b, s.snapshot) { " \u{2605}" } else { "" }
+                            let elapsed = bar_elapsed_pct(spec, b)
+                            v.row("pr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                v.text("pl", "${b.window_label}${next_mark}", sub_st)
+                                v.space()
+                                v.text("pp", "${format_pct(pct)} \u{00B7} ${rst}", mono_st)
+                            }
+                            let track_col = p.surface700
+                            let needle_col = ui.Color.with_alpha(p.text100, 0.85)
+                            v.canvas("bar_${bi}", ui.Size { w: bar_w, h: 9.0 }) { mut c, _t =>
+                                paint_quota_bar(mut c, bar_w, 9.0, pct, elapsed, track_col, bcol, needle_col)
+                            }
+                            if !b.capacity.limit_label.is_empty() {
+                                v.text("plim", b.capacity.limit_label, sec_st)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Renewal line (strictly from real renewal or declared billing).
+            let today_days = s.now_secs / 86400
+            if resolve_renewal(g.buckets.view_of(), spec, today_days) is .Some(ren) {
+                let verb = if ren.has_auto_renew && !ren.auto_renew { "ends" } else { "renews" }
+                let tilde = if ren.source == "derived" { "~" } else { "" }
+                let diff_d = ren.date_days - today_days
+                let rel = if diff_d > 0 { "in ${diff_d}d" } else if diff_d == 0 { "today" } else { "past due" }
+                let cy_part = if ren.cycle.is_empty() { "" } else { " \u{00B7} ${ren.cycle}" }
+                let ren_col = if diff_d >= 0 && diff_d <= 3 { p.amber } else { p.text400 }
+                let ren_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(ren_col) })
+                v.text("renewal", "\u{27F3} ${verb} ${tilde}${ren.date_str}${cy_part} \u{00B7} ${rel}", ren_st)
+            }
+
+            // Banked reset credits (deduped, sorted soonest-first).
+            let credits = dedup_sorted_credits(g.buckets.view_of())
+            if !credits.is_empty() {
+                ui.kit.divider_h(mut v, "crdiv", p.tokens)
+                v.row("crhdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                    v.text("crt", "USAGE LIMIT RESETS", sec_st)
+                    v.space()
+                    let cchip = v.style(ui.Style {
+                        bg: .Some(ui.Color.with_alpha(p.amber, 0.12))
+                        border_w: 1.0
+                        border: .Some(ui.Color.with_alpha(p.amber, 0.35))
+                        radius: 4.0
+                        pad: ui.Insets.xy(5.0, 1.0)
+                        font: ui.Font.sized(9.0, ui.FACE_REGULAR)
+                        color: .Some(p.amber)
+                    })
+                    v.text("crc", "\u{21BA} ${credits.len()} available", cchip)
+                }
+                for ci in 0..credits.len() {
+                    let cr = credits[ci]
+                    let ctitle = if cr.title.is_empty() { "Rate-limit reset" } else { cr.title }
+                    let exp_txt = if cr.has_expires_epoch {
+                        let rem = cr.expires_epoch - s.now_secs
+                        if rem <= 0 { "expired" } else { "in ${format_duration(rem)}" }
+                    } else if !cr.expires_at.is_empty() {
+                        cr.expires_at.clone()
+                    } else { "" }
+                    v.row_ix(ci, ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("cn", ctitle, sub_st)
+                        v.space()
+                        if !exp_txt.is_empty() {
+                            v.text("ce", exp_txt, sec_st)
+                        }
+                    }
+                }
+            }
+
+            // Collapsible per-model TOKEN USAGE table (only when traffic or monthly total exists).
+            if find_models_for(s.snapshot, g.provider, g.account) is .Some(pm) {
+                let has_traffic = for u in pm.usage {
+                    if u.total_tokens > 0 { break true }
+                } else { false }
+                let has_monthly_toks = pm.has_monthly && pm.monthly.total_tokens > 0
+                if has_traffic || has_monthly_toks {
+                    ui.kit.divider_h(mut v, "tmdiv", p.tokens)
+                    let expanded = s.is_models_expanded(g.key)
+                    let arrow = if expanded { "\u{25BE}" } else { "\u{25B8}" }
+                    let summary_tot = if has_monthly_toks {
+                        format_tokens(pm.monthly.total_tokens)
+                    } else {
+                        let sum_t: i64 = 0
+                        for u in pm.usage { sum_t += u.total_tokens }
+                        format_tokens(sum_t)
+                    }
+                    v.row("tmhdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
+                        v.on_click(.ToggleModels(idx))
+                        v.text("tmt", "${arrow} TOKEN USAGE", sec_st)
+                        v.space()
+                        v.text("tms", "${summary_tot} tok", sub_st)
+                    }
+                    if expanded {
+                        let max_rows: u64 = if pm.usage.len() < 6u64 { pm.usage.len() } else { 6u64 }
+                        for mi in 0..max_rows {
+                            let u = pm.usage[mi]
+                            if u.total_tokens <= 0 { continue }
+                            let mlabel = catalog_label_for(.Some(pm.clone()), u.model)
+                            let cost_s = if u.has_cost { " \u{00B7} ${format_usd(u.cost_usd)}" } else { "" }
+                            v.row_ix(mi, ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                v.text("ml", mlabel, sub_st)
+                                v.space()
+                                v.text("mv", "${format_tokens(u.total_tokens)}${cost_s}", mono_st)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Card footer (omitted in compact-list hover preview).
+            if !as_overlay {
+                let company_lbl = match spec {
+                    .Some(sp) => if !sp.company.is_empty() { sp.company.clone() } else { g.sort_label.clone() }
+                    .None => g.sort_label.clone()
+                }
+                let website_url = match spec {
+                    .Some(sp) => if !sp.website.is_empty() { sp.website.clone() } else { sp.url.clone() }
+                    .None => g.console_url.clone()
+                }
+                let console_url = match spec {
+                    .Some(sp) => if !sp.url.is_empty() { sp.url.clone() } else { g.console_url.clone() }
+                    .None => g.console_url.clone()
+                }
+                if !website_url.is_empty() || !console_url.is_empty() {
+                    ui.kit.divider_h(mut v, "cfdiv", p.tokens)
+                    v.row("cfoot", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                        if !website_url.is_empty() {
+                            v.button_styled("cweb", company_lbl, link_st, .OpenCardWebsite(idx))
+                        } else {
+                            v.text("ccomp", company_lbl, sec_st)
+                        }
+                        v.space()
+                        if !console_url.is_empty() {
+                            v.button_styled("ccon", "open console \u{2197}", link_st, .OpenCardConsole(idx))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

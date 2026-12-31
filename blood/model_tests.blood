@@ -117,22 +117,22 @@ test "sorting modes, custom reversal, and unavailable pinned at bottom" {
     let snap = parse_dashboard_json(TEST_FIXTURE)?
     let raw = build_groups(snap)
 
-    let alpha = order_groups(raw.view_of(), .Alpha, false, [], snap.cards.view_of(), false)
+    let alpha = order_groups(raw.view_of(), OrderOptions { mode: .Alpha }, [], snap.cards.view_of())
     assert alpha[0].key == "gemini:a@example.com"
     assert alpha[4].key == "orphan:"
 
-    let alpha_rev = order_groups(raw.view_of(), .Alpha, true, [], snap.cards.view_of(), false)
+    let alpha_rev = order_groups(raw.view_of(), OrderOptions { mode: .Alpha, reversed: true }, [], snap.cards.view_of())
     assert alpha_rev[0].key == "pending_one:"
     assert alpha_rev[4].key == "orphan:"
 
     // Custom order reverses live cards while keeping unavailable orphan at the bottom.
     let custom_order: Vec<str> = ["claude:", "deepseek:", "gemini:a@example.com", "pending_one:"]
-    let c_norm = order_groups(raw.view_of(), .Custom, false, custom_order.view_of(), snap.cards.view_of(), false)
+    let c_norm = order_groups(raw.view_of(), OrderOptions { mode: .Custom }, custom_order.view_of(), snap.cards.view_of())
     assert c_norm[0].key == "claude:"
     assert c_norm[1].key == "deepseek:"
     assert c_norm[4].key == "orphan:"
 
-    let c_rev = order_groups(raw.view_of(), .Custom, true, custom_order.view_of(), snap.cards.view_of(), false)
+    let c_rev = order_groups(raw.view_of(), OrderOptions { mode: .Custom, reversed: true }, custom_order.view_of(), snap.cards.view_of())
     assert c_rev[0].key == "pending_one:"
     assert c_rev[1].key == "gemini:a@example.com"
     assert c_rev[2].key == "deepseek:"
@@ -140,7 +140,7 @@ test "sorting modes, custom reversal, and unavailable pinned at bottom" {
     assert c_rev[4].key == "orphan:"
 
     // Hide unavailable removes orphan.
-    let hidden = order_groups(raw.view_of(), .Alpha, false, [], snap.cards.view_of(), true)
+    let hidden = order_groups(raw.view_of(), OrderOptions { mode: .Alpha, hide_unavailable: true }, [], snap.cards.view_of())
     assert hidden.len() == 4
 }
 
@@ -194,4 +194,80 @@ test "sort mode labels are direction-neutral" {
     assert SortMode.Underutilized.label() == "Utilization"
     assert SortMode.Expiring.label() == "Expiring"
     assert SortMode.Custom.label() == "Custom"
+}
+
+test "bar_elapsed_pct, renewal resolution, credits dedup, stale badge, and version mismatch" {
+    let spec = CardSpec {
+        id: "claude",
+        label: "Claude",
+        windows: [CardWindow { id: "c-5h", label: "5h", hours: 5.0 }],
+        has_billing: true,
+        billing: CardBilling { cycle: "monthly", date: "2027-01-15" },
+    }
+    let b = Bucket {
+        provider: "claude",
+        model_id: "c-5h",
+        capacity: BucketCapacity { reset_in_seconds: 9000, has_reset_seconds: true, reset_unknown: false },
+        last_updated: "2026-12-30T10:00:00Z",
+        reset_credits: [
+            UsageResetCredit { id: "r2", title: "Late", expires_at: "2027-01-20T00:00:00Z", expires_epoch: 2000, has_expires_epoch: true },
+            UsageResetCredit { id: "r1", title: "Soon", expires_at: "2027-01-05T00:00:00Z", expires_epoch: 1000, has_expires_epoch: true },
+            UsageResetCredit { id: "r1", title: "Dup", expires_at: "2027-01-05T00:00:00Z", expires_epoch: 1000, has_expires_epoch: true },
+        ],
+    }
+    let .Some(ep) = bar_elapsed_pct(.Some(spec.clone()), b) else { assert false; return }
+    assert ep > 49.9 && ep < 50.1
+
+    // Unknown reset never fabricates elapsed %.
+    let b_unk = Bucket { capacity: BucketCapacity { reset_unknown: true, reset_in_seconds: 0, has_reset_seconds: true } }
+    assert bar_elapsed_pct(.Some(spec.clone()), b_unk).is_none()
+
+    // Credits deduped and sorted soonest-first.
+    let creds = dedup_sorted_credits([b.clone()])
+    assert creds.len() == 2
+    assert creds[0].id == "r1"
+    assert creds[1].id == "r2"
+
+    // Renewal resolves from declared billing when no provider_api renewal exists.
+    let today_days = (parse_rfc3339_epoch_opt("2026-12-30T12:00:00Z") ?? 0) / 86400
+    let .Some(ren) = resolve_renewal([b.clone()], .Some(spec), today_days) else { assert false; return }
+    assert ren.source == "declared"
+    assert ren.cycle == "monthly"
+
+    // Stale badge triggers >= 5 min old.
+    let now_s = (parse_rfc3339_epoch_opt("2026-12-30T10:10:00Z") ?? 0)
+    assert stale_age_badge([b], now_s) == "10m ago"
+
+    // Version mismatch strips leading v.
+    assert server_version_mismatch("v0.14.9", "0.14.9") == ""
+    assert server_version_mismatch("v0.14.9", "0.15.0") == "0.15.0"
+}
+
+test "card_matches_filter, parse_server_link, and parse_discover_json" {
+    let c1 = CardSpec { id: "claude", label: "Claude", shown: true, detected: true, has_scraper: true }
+    let c2 = CardSpec { id: "manual", label: "Manual", shown: false, detected: false, has_scraper: false }
+    assert card_matches_filter(c1, "", 0u8)
+    assert card_matches_filter(c1, "cla", 1u8)
+    assert card_matches_filter(c1, "", 2u8)
+    assert card_matches_filter(c1, "", 3u8)
+    assert !card_matches_filter(c1, "", 4u8)
+    assert card_matches_filter(c2, "", 4u8)
+    assert !card_matches_filter(c2, "", 1u8)
+
+    let good = parse_server_link("http://192.168.1.50:8787/#key=ABCD1234EFGH5678IJKL9012MN&name=Office")
+    assert good.ok
+    assert good.url == "http://192.168.1.50:8787"
+    assert good.key == "ABCD1234EFGH5678IJKL9012MN"
+    assert good.name == "Office"
+
+    let https_l = parse_server_link("https://192.168.1.50:8787/#key=ABCD1234EFGH5678IJKL9012MN&fp=XYZ")
+    assert !https_l.ok
+    assert https_l.https
+    assert https_l.error.contains("pinning")
+
+    let disc = parse_discover_json(r#"{"needs_onboarding":true,"detected":[{"id":"claude","confidence":"high","reason":"CLI token","has_scraper":true,"shown":false}]}"#)?
+    assert disc.needs_onboarding
+    assert disc.detected.len() == 1
+    assert disc.detected[0].id == "claude"
+    assert disc.detected[0].has_scraper
 }

@@ -2,6 +2,13 @@ Package {
     name: "llmquota_blood"
     entry: "llmquota_blood.main"
     version: "0.14.9"
+    windows: Windows {
+        icon: "assets/llmquota-blood.ico"
+        product: "LLMQuota (Blood)"
+        description: "Native Blood desktop client for LLMQuota"
+        company: "Threadbull"
+        copyright: "Copyright (c) Threadbull"
+    }
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     test_caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     deps: [

@@ -119,6 +119,68 @@ pub enum RowTone {
     Money,
 }
 
+@derive(Copy, Eq, Show)
+pub struct PaletteChipColors {
+    pub bg_hex: u32
+    pub text_hex: u32
+    pub border_hex: u32
+}
+
+pub fn palette_chip_colors(name: str) -> PaletteChipColors {
+    match name {
+        "orange" => PaletteChipColors { bg_hex: 0xF97316u32, text_hex: 0xFDBA74u32, border_hex: 0xF97316u32 }
+        "emerald" => PaletteChipColors { bg_hex: 0x10B981u32, text_hex: 0x6EE7B7u32, border_hex: 0x10B981u32 }
+        "indigo" => PaletteChipColors { bg_hex: 0x6366F1u32, text_hex: 0xA5B4FCu32, border_hex: 0x6366F1u32 }
+        "sky" => PaletteChipColors { bg_hex: 0x0EA5E9u32, text_hex: 0x7DD3FCu32, border_hex: 0x0EA5E9u32 }
+        "fuchsia" => PaletteChipColors { bg_hex: 0xD946EFu32, text_hex: 0xF0ABFCu32, border_hex: 0xD946EFu32 }
+        "blue" => PaletteChipColors { bg_hex: 0x3B82F6u32, text_hex: 0x93C5FDu32, border_hex: 0x3B82F6u32 }
+        "teal" => PaletteChipColors { bg_hex: 0x14B8A6u32, text_hex: 0x5EEAD4u32, border_hex: 0x14B8A6u32 }
+        "violet" => PaletteChipColors { bg_hex: 0x8B5CF6u32, text_hex: 0xC4B5FDu32, border_hex: 0x8B5CF6u32 }
+        "rose" => PaletteChipColors { bg_hex: 0xF43F5Eu32, text_hex: 0xFDA4AFu32, border_hex: 0xF43F5Eu32 }
+        "amber" => PaletteChipColors { bg_hex: 0xF59E0Bu32, text_hex: 0xFCD34Du32, border_hex: 0xF59E0Bu32 }
+        _ => PaletteChipColors { bg_hex: 0x71717Au32, text_hex: 0xD4D4D8u32, border_hex: 0x71717Au32 }
+    }
+}
+
+pub struct UsageResetCredit {
+    pub id: str = ""
+    pub title: str = ""
+    pub description: str = ""
+    pub status: str = ""
+    pub reset_type: str = ""
+    pub granted_at: str = ""
+    pub expires_at: str = ""
+    pub expires_epoch: i64 = 0
+    pub has_expires_epoch: bool = false
+}
+
+pub struct QuotaRenewal {
+    pub at: str = ""
+    pub cycle: str = ""
+    pub auto_renew: bool = true
+    pub has_auto_renew: bool = false
+    pub plan: str = ""
+    pub source: str = ""
+    pub note: str = ""
+}
+
+pub struct CardBilling {
+    pub cycle: str = ""
+    pub date: str = ""
+    pub note: str = ""
+}
+
+pub struct ResolvedRenewal {
+    pub date_days: i64 = 0
+    pub date_str: str = ""
+    pub cycle: str = ""
+    pub auto_renew: bool = true
+    pub has_auto_renew: bool = false
+    pub plan: str = ""
+    pub source: str = ""
+    pub note: str = ""
+}
+
 pub struct BucketCapacity {
     pub used_pct: f64 = 0.0
     pub has_used_pct: bool = false
@@ -131,12 +193,14 @@ pub struct BucketCapacity {
     pub has_balance_credits: bool = false
     pub spend_usd: f64 = 0.0
     pub has_spend_usd: bool = false
+    pub spend_period_label: str = ""
     pub limit_label: str = ""
 }
 
 pub struct Bucket {
     pub provider: str = ""
     pub model_id: str = ""
+    pub display_name: str = ""
     pub window_label: str = ""
     pub tier_type: str = ""
     pub account: str = ""
@@ -149,8 +213,12 @@ pub struct Bucket {
     pub notes: str = ""
     pub console_url: str = ""
     pub updated_at: str = ""
+    pub last_updated: str = ""
     pub cached: bool = false
     pub capacity: BucketCapacity = BucketCapacity {}
+    pub has_renewal: bool = false
+    pub renewal: QuotaRenewal = QuotaRenewal {}
+    pub reset_credits: Vec<UsageResetCredit> = []
 }
 
 pub struct CardWindow {
@@ -173,6 +241,12 @@ pub struct CardSpec {
     pub shown: bool = true
     pub source: str = ""
     pub has_scraper: bool = false
+    pub detected: bool = false
+    pub problem: str = ""
+    pub data_method: str = ""
+    pub updated_at: str = ""
+    pub has_billing: bool = false
+    pub billing: CardBilling = CardBilling {}
     pub raw_json: str = ""
     pub windows: Vec<CardWindow> = []
 }
@@ -183,6 +257,7 @@ pub struct CardGroup {
     pub account: str = ""
     pub title: str = ""
     pub sort_label: str = ""
+    pub palette: str = "zinc"
     pub console_url: str = ""
     pub lead_status: StatusKind = .Unavailable
     pub buckets: Vec<Bucket> = []
@@ -201,8 +276,171 @@ pub struct CompactSummary {
     pub is_next_pick: bool = false
 }
 
+pub struct ModelLabelEntry {
+    pub id: str = ""
+    pub label: str = ""
+}
+
+pub struct ModelUsage {
+    pub model: str = ""
+    pub input_tokens: i64 = 0
+    pub output_tokens: i64 = 0
+    pub cached_tokens: i64 = 0
+    pub total_tokens: i64 = 0
+    pub cost_usd: f64 = 0.0
+    pub has_cost: bool = false
+}
+
+pub struct MonthlyModelUsage {
+    pub model: str = ""
+    pub input_tokens: i64 = 0
+    pub output_tokens: i64 = 0
+    pub cached_tokens: i64 = 0
+    pub total_tokens: i64 = 0
+    pub cost_usd: f64 = 0.0
+    pub has_cost: bool = false
+}
+
+pub struct MonthlyUsage {
+    pub total_tokens: i64 = 0
+    pub cost_usd: f64 = 0.0
+    pub has_cost: bool = false
+    pub models: Vec<MonthlyModelUsage> = []
+}
+
+pub struct ProviderModels {
+    pub provider: str = ""
+    pub account: str = ""
+    pub catalog: Vec<str> = []
+    pub catalog_labels: Vec<ModelLabelEntry> = []
+    pub catalog_source: str = ""
+    pub usage: Vec<ModelUsage> = []
+    pub usage_source: str = ""
+    pub last_activity: str = ""
+    pub has_monthly: bool = false
+    pub monthly: MonthlyUsage = MonthlyUsage {}
+    pub note: str = ""
+}
+
+pub struct UsagePulseModel {
+    pub model: str = ""
+    pub cached: Vec<f64> = []
+    pub output: Vec<f64> = []
+    pub uncached: Vec<f64> = []
+}
+
+pub struct UsagePulseView {
+    pub range_ms: u64 = 0u64
+    pub bucket_ms: u64 = 0u64
+    pub end_ms: u64 = 0u64
+    pub models: Vec<UsagePulseModel> = []
+}
+
+pub struct UsagePulseProvider {
+    pub provider: str = ""
+    pub account: str = ""
+    pub end_ms: u64 = 0u64
+    pub last_activity_ms: f64 = 0.0
+    pub has_last_activity_ms: bool = false
+    pub models: Vec<UsagePulseModel> = []
+    pub views: Vec<UsagePulseView> = []
+}
+
+pub struct UsagePulse {
+    pub bucket_ms: u64 = 15_000u64
+    pub buckets: u64 = 60u64
+    pub providers: Vec<UsagePulseProvider> = []
+}
+
+pub struct IntOverride {
+    pub key: str = ""
+    pub value: i64 = 0
+    pub has_value: bool = false
+}
+
+pub struct AliasEntry {
+    pub provider: str = ""
+    pub account: str = ""
+    pub alias: str = ""
+}
+
+pub struct AlertSettings {
+    pub enabled: bool = true
+    pub used_pct_threshold: i64 = 90
+    pub notify_unavailable: bool = true
+    pub toast: bool = true
+    pub cards: Vec<IntOverride> = []
+}
+
+@derive(Copy)
+pub struct LogSettings {
+    pub enabled: bool = true
+    pub keep: i64 = 3
+    pub hours: i64 = 24
+}
+
+pub struct PulseSettings {
+    pub refresh_seconds: i64 = 60
+    pub view_seconds: i64 = 900
+    pub smart_quiet: bool = true
+    pub cards: Vec<IntOverride> = []
+    pub card_views: Vec<IntOverride> = []
+    pub alerts: AlertSettings = AlertSettings {}
+    pub account_aliases: Vec<AliasEntry> = []
+    pub logs: LogSettings = LogSettings {}
+}
+
+pub fn PulseSettings.alias(ps: PulseSettings, provider: str, account: str) -> str {
+    for entry in ps.account_aliases {
+        if entry.provider == provider && entry.account == account {
+            let trimmed = entry.alias.trim()
+            if !trimmed.is_empty() { return trimmed.clone() }
+        }
+    }
+    ""
+}
+
+pub struct AlertItem {
+    pub id: str = ""
+    pub message: str = ""
+}
+
+pub struct DetectedProvider {
+    pub id: str = ""
+    pub confidence: str = ""
+    pub reason: str = ""
+    pub has_scraper: bool = false
+    pub shown: bool = false
+}
+
+pub struct DiscoverResponse {
+    pub needs_onboarding: bool = false
+    pub detected: Vec<DetectedProvider> = []
+}
+
+pub struct AccessInfo {
+    pub lan: bool = false
+    pub tls: bool = false
+    pub read_link: str = ""
+    pub admin_link: str = ""
+    pub role: str = ""
+    pub local: bool = true
+    pub has_data: bool = false
+}
+
+pub struct ParsedLink {
+    pub ok: bool = false
+    pub https: bool = false
+    pub url: str = ""
+    pub key: str = ""
+    pub fp: str = ""
+    pub name: str = ""
+    pub error: str = ""
+}
+
 pub struct DashboardSnapshot {
     pub version: str = ""
+    pub server_version: str = ""
     pub generated_at: str = ""
     pub source: str = ""
     pub top_provider: str = ""
@@ -210,6 +448,11 @@ pub struct DashboardSnapshot {
     pub top_account: str = ""
     pub buckets: Vec<Bucket> = []
     pub cards: Vec<CardSpec> = []
+    pub provider_models: Vec<ProviderModels> = []
+    pub has_pulse: bool = false
+    pub usage_pulse: UsagePulse = UsagePulse {}
+    pub pulse_settings: PulseSettings = PulseSettings {}
+    pub alerts: Vec<AlertItem> = []
     pub has_state: bool = false
 }
 
@@ -301,10 +544,24 @@ pub fn window_hours_for(spec: Option<CardSpec>, b: Bucket) -> f64 {
     }
 }
 
+pub fn bar_elapsed_pct(spec: Option<CardSpec>, b: Bucket) -> Option<f64> {
+    if b.capacity.reset_unknown || !b.capacity.has_reset_seconds {
+        return .None
+    }
+    let h = window_hours_for(spec, b)
+    if !std.f64.is_finite(h) || h <= 0.0 {
+        return .None
+    }
+    let elapsed = (1.0 - b.capacity.reset_in_seconds.to_f64() / (h * 3600.0)) * 100.0
+    if elapsed < 0.0 { .Some(0.0) }
+    else if elapsed > 100.0 { .Some(100.0) }
+    else { .Some(elapsed) }
+}
+
 pub fn pool_order_rank(b: Bucket) -> u8 {
     let lbl = std.text.ascii_lower_str(b.window_label)
     let mid = std.text.ascii_lower_str(b.model_id)
-    if b.provider == "gemini" && (lbl.contains("claude") || mid.contains("claude")) {
+    if b.provider == "gemini" && (lbl.contains("claude") || mid.contains("claude") || lbl.contains("gpt") || mid.contains("gpt")) {
         1u8
     } else {
         0u8
@@ -339,6 +596,15 @@ pub fn is_next_pick(b: Bucket, snap: DashboardSnapshot) -> bool {
         && b.account == snap.top_account
 }
 
+// Effective display title for a group, honoring account aliases when present.
+pub fn group_display_title(g: CardGroup, ps: PulseSettings) -> str {
+    let alias = ps.alias(g.provider, g.account)
+    if !alias.is_empty() {
+        return "${g.sort_label} \u{00B7} ${alias}"
+    }
+    g.title.clone()
+}
+
 // Builds one CardGroup per shown provider+account, omitting hidden cards.
 pub fn build_groups(snap: DashboardSnapshot) -> Vec<CardGroup> {
     let groups: Vec<CardGroup> = []
@@ -363,6 +629,10 @@ pub fn build_groups(snap: DashboardSnapshot) -> Vec<CardGroup> {
                 .Some(ci) => if snap.cards[ci].label.is_empty() { b.provider.clone() } else { snap.cards[ci].label.clone() }
                 .None => b.provider.clone()
             }
+            let pal = match find_card(snap.cards, b.provider) {
+                .Some(ci) => if snap.cards[ci].palette.is_empty() { "zinc" } else { snap.cards[ci].palette.clone() }
+                .None => "zinc"
+            }
             let title = if b.account.is_empty() {
                 label.clone()
             } else {
@@ -382,6 +652,7 @@ pub fn build_groups(snap: DashboardSnapshot) -> Vec<CardGroup> {
                 account: b.account.clone(),
                 title: title,
                 sort_label: label,
+                palette: pal,
                 console_url: url,
                 lead_status: .Unavailable,
                 buckets: move bs,
@@ -401,12 +672,14 @@ pub fn build_groups(snap: DashboardSnapshot) -> Vec<CardGroup> {
         if !seen {
             let k = card_key(c.id, "")
             let label = if c.label.is_empty() { c.id.clone() } else { c.label.clone() }
+            let pal = if c.palette.is_empty() { "zinc" } else { c.palette.clone() }
             groups.push(CardGroup {
                 key: k,
                 provider: c.id.clone(),
                 account: "",
                 title: label.clone(),
                 sort_label: label,
+                palette: pal,
                 console_url: c.url.clone(),
                 lead_status: .Unavailable,
                 buckets: [],
@@ -415,7 +688,6 @@ pub fn build_groups(snap: DashboardSnapshot) -> Vec<CardGroup> {
         }
     }
 
-    // Compute lead status and order buckets (plan windows first, Gemini pools before Claude pools, metered last).
     for i in 0..groups.len() {
         let best: StatusKind = .Unavailable
         let has_best = false
@@ -471,7 +743,6 @@ fn cmp_f64_desc(a: f64, b: f64) -> Ordering {
     if a > b { .Less } else if a < b { .Greater } else { .Equal }
 }
 
-// Primary plan window index for availability/utilization/expiring ranking.
 fn primary_plan_idx(g: CardGroup, cards: [CardSpec]) -> Option<u64> {
     let spec: Option<CardSpec> = match find_card(cards, g.provider) {
         .Some(ci) => .Some(cards[ci].clone())
@@ -587,17 +858,21 @@ fn custom_rank_of(order: [str], key: str) -> Option<u64> {
     .None
 }
 
-// Sorts groups, applies optional reversal, then partitions unavailable cards to the bottom.
+@derive(Copy)
+pub struct OrderOptions {
+    pub mode: SortMode = .Alpha
+    pub reversed: bool = false
+    pub hide_unavailable: bool = false
+}
+
 pub fn order_groups(
     groups: [CardGroup],
-    mode: SortMode,
-    reversed: bool,
+    opts: OrderOptions,
     custom_order: [str],
     cards: [CardSpec],
-    hide_unavailable: bool,
 ) -> Vec<CardGroup> {
     let list: Vec<CardGroup> = groups.to_vec()
-    match mode {
+    match opts.mode {
         .Custom => list.sort_by { a, b =>
             match (custom_rank_of(custom_order, a.key), custom_rank_of(custom_order, b.key)) {
                 (.Some(ra), .Some(rb)) => if ra < rb { .Less } else if ra > rb { .Greater } else { .Equal }
@@ -636,7 +911,7 @@ pub fn order_groups(
         }
     }
 
-    if reversed {
+    if opts.reversed {
         let rev: Vec<CardGroup> = []
         let i = list.len()
         while i > 0 {
@@ -655,7 +930,7 @@ pub fn order_groups(
             live.push(g.clone())
         }
     }
-    if !hide_unavailable {
+    if !opts.hide_unavailable {
         for g in dead {
             live.push(g.clone())
         }
@@ -663,7 +938,6 @@ pub fn order_groups(
     live
 }
 
-// Reorders `keys` by moving `source_key` to `target_key`'s position.
 pub fn move_key(keys: [str], source_key: str, target_key: str) -> Option<Vec<str>> {
     if source_key == target_key { return .None }
     let src_opt: Option<u64> = .None
@@ -727,6 +1001,35 @@ pub fn format_duration(secs: i64) -> str {
     }
 }
 
+pub fn format_age(secs: i64) -> str {
+    let s = if secs < 0 { 0 } else { secs }
+    if s < 60 { "${s}s ago" }
+    else if s < 3600 { "${s / 60}m ago" }
+    else if s < 86400 { "${s / 3600}h ago" }
+    else { "${s / 86400}d ago" }
+}
+
+pub fn format_tokens(n: i64) -> str {
+    let v = if n < 0 { 0 } else { n }
+    if v >= 1_000_000_000 {
+        let t = ((v.to_f64() / 1_000_000_000.0) * 10.0 + 0.5).to_i64()
+        "${t / 10}.${t % 10}B"
+    } else if v >= 1_000_000 {
+        let t = ((v.to_f64() / 1_000_000.0) * 10.0 + 0.5).to_i64()
+        "${t / 10}.${t % 10}M"
+    } else if v >= 1000 {
+        let t = ((v.to_f64() / 1000.0) * 10.0 + 0.5).to_i64()
+        let f = t % 10
+        if f == 0 { "${t / 10}k" } else { "${t / 10}.${f}k" }
+    } else {
+        "${v}"
+    }
+}
+
+pub fn format_tokens_short(n: i64) -> str {
+    format_tokens(n)
+}
+
 pub fn format_reset(cap: BucketCapacity) -> str {
     if cap.reset_unknown {
         "unknown"
@@ -734,6 +1037,257 @@ pub fn format_reset(cap: BucketCapacity) -> str {
         format_duration(cap.reset_in_seconds)
     } else {
         "\u{2014}"
+    }
+}
+
+pub fn server_version_mismatch(app_ver: str, server_ver: str) -> str {
+    let srv = server_ver.trim()
+    if srv.is_empty() { return "" }
+    let a = if app_ver.starts_with("v") { app_ver[1..app_ver.len()].clone() } else { app_ver.clone() }
+    let s = if srv.starts_with("v") { srv[1..srv.len()].clone() } else { srv.clone() }
+    if a == s { "" } else { s }
+}
+
+pub fn parse_rfc3339_epoch_opt(iso: str) -> Option<i64> {
+    if iso.trim().is_empty() { return .None }
+    let ts = std.time.parse_rfc3339(iso.trim()) catch { std.Malformed { .. } => return .None }
+    .Some(ts.ns / 1_000_000_000)
+}
+
+pub fn parse_date_days_opt(s: str) -> Option<i64> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let d = std.time.parse_date(t) catch { std.Malformed { .. } => return .None }
+    .Some(std.time.days_from_civil(d))
+}
+
+pub fn format_short_date_days(days: i64, today_days: i64) -> str {
+    let d = std.time.civil_from_days(days)
+    let td = std.time.civil_from_days(today_days)
+    let m = std.time.month_short(d.month)
+    let iso = std.time.format_date(d)
+    let day_s = if iso.len() >= 10u64 {
+        if iso.byte(8u64) == 0x30u8 { iso[9..10].clone() } else { iso[8..10].clone() }
+    } else {
+        iso
+    }
+    if d.year == td.year {
+        "${m} ${day_s}"
+    } else {
+        "${m} ${day_s}, ${d.year}"
+    }
+}
+
+fn advance_cycle_days(cycle: str, base_days: i64, today_days: i64) -> Option<i64> {
+    let cy = std.text.ascii_lower_str(cycle.trim())
+    let d = std.time.civil_from_days(base_days)
+    if cy == "monthly" || cy == "month" {
+        let cur = d
+        for _i in 0..240 {
+            let cd = std.time.days_from_civil(cur)
+            if cd >= today_days { return .Some(cd) }
+            if std.time.add_months_checked(cur, 1) is .Some(next) {
+                cur = next
+            } else {
+                return .None
+            }
+        }
+        .None
+    } else if cy == "annual" || cy == "yearly" || cy == "year" {
+        let cur = d
+        for _i in 0..50 {
+            let cd = std.time.days_from_civil(cur)
+            if cd >= today_days { return .Some(cd) }
+            if std.time.add_months_checked(cur, 12) is .Some(next) {
+                cur = next
+            } else {
+                return .None
+            }
+        }
+        .None
+    } else {
+        if base_days >= today_days { .Some(base_days) } else { .None }
+    }
+}
+
+// Resolves renewal strictly from real `renewal` or declared `billing` (never from window periods).
+pub fn resolve_renewal(buckets: [Bucket], spec: Option<CardSpec>, today_days: i64) -> Option<ResolvedRenewal> {
+    let first_est: Option<ResolvedRenewal> = .None
+    for b in buckets {
+        if !b.has_renewal { continue }
+        if parse_rfc3339_epoch_opt(b.renewal.at) is .Some(ep) {
+            let days = ep / 86400
+            let src = if b.renewal.source == "provider_api" { "provider_api" }
+                else if b.renewal.source == "declared" { "declared" }
+                else { "derived" }
+            let rr = ResolvedRenewal {
+                date_days: days,
+                date_str: format_short_date_days(days, today_days),
+                cycle: b.renewal.cycle.clone(),
+                auto_renew: b.renewal.auto_renew,
+                has_auto_renew: b.renewal.has_auto_renew,
+                plan: b.renewal.plan.clone(),
+                source: src.clone(),
+                note: b.renewal.note.clone(),
+            }
+            if src == "provider_api" {
+                return .Some(move rr)
+            }
+            if first_est.is_none() {
+                first_est = .Some(move rr)
+            }
+        }
+    }
+
+    if spec is .Some(sp) {
+        if sp.has_billing {
+            if parse_date_days_opt(sp.billing.date) is .Some(bd) {
+                if advance_cycle_days(sp.billing.cycle, bd, today_days) is .Some(next) {
+                    return .Some(ResolvedRenewal {
+                        date_days: next,
+                        date_str: format_short_date_days(next, today_days),
+                        cycle: sp.billing.cycle.clone(),
+                        auto_renew: true,
+                        has_auto_renew: false,
+                        plan: "",
+                        source: "declared",
+                        note: sp.billing.note.clone(),
+                    })
+                }
+            }
+        }
+    }
+
+    first_est
+}
+
+// Dedupes banked reset credits by id and sorts soonest-expiring first.
+pub fn dedup_sorted_credits(buckets: [Bucket]) -> Vec<UsageResetCredit> {
+    let out: Vec<UsageResetCredit> = []
+    let seen: Set<str> = Set.new()
+    for b in buckets {
+        for c in b.reset_credits {
+            let k = if c.id.is_empty() { "${c.title}:${c.expires_at}" } else { c.id.clone() }
+            if !seen.contains(k) {
+                let _ = seen.insert(k)
+                out.push(c.clone())
+            }
+        }
+    }
+    out.sort_by { a, b =>
+        let ta = if a.has_expires_epoch { a.expires_epoch } else { 9_223_372_036_854_775_807 }
+        let tb = if b.has_expires_epoch { b.expires_epoch } else { 9_223_372_036_854_775_807 }
+        if ta < tb { .Less } else if ta > tb { .Greater } else { .Equal }
+    }
+    out
+}
+
+// Returns amber stale/cached badge text when oldest live reading is cached or >= 5 min old.
+pub fn stale_age_badge(buckets: [Bucket], now_secs: i64) -> str {
+    let worst_ts: i64 = 0
+    let worst_cached = false
+    let found = false
+    for b in buckets {
+        if b.unavailable { continue }
+        let stamp = if !b.last_updated.is_empty() { b.last_updated } else { b.updated_at }
+        let .Some(ts) = parse_rfc3339_epoch_opt(stamp) else { continue }
+        let note_lo = std.text.ascii_lower_str(b.notes)
+        let is_cached = b.cached || note_lo.starts_with("cached")
+        let is_stale = is_cached || (now_secs - ts >= 300)
+        if is_stale && (!found || ts < worst_ts) {
+            worst_ts = ts
+            worst_cached = is_cached
+            found = true
+        }
+    }
+    if !found { return "" }
+    let age = format_age(now_secs - worst_ts)
+    if worst_cached { "cached \u{00B7} ${age}" } else { age }
+}
+
+// Registry filter: 0=All, 1=Shown, 2=Detected, 3=Has scraper, 4=No scraper.
+pub fn card_matches_filter(card: CardSpec, query: str, filter_idx: u8) -> bool {
+    let pass_pill = match filter_idx {
+        1u8 => card.shown
+        2u8 => card.detected
+        3u8 => card.has_scraper
+        4u8 => !card.has_scraper
+        _ => true
+    }
+    if !pass_pill { return false }
+    let q = std.text.ascii_lower_str(query.trim())
+    if q.is_empty() { return true }
+    std.text.ascii_lower_str(card.id).contains(q)
+        || std.text.ascii_lower_str(card.label).contains(q)
+        || std.text.ascii_lower_str(card.company).contains(q)
+        || std.text.ascii_lower_str(card.source).contains(q)
+        || std.text.ascii_lower_str(card.data_method).contains(q)
+}
+
+pub fn parse_server_link(raw: str) -> ParsedLink {
+    let s = raw.trim()
+    let https = false
+    let rest = ""
+    if s.starts_with("https://") {
+        https = true
+        rest = s[8..s.len()].clone()
+    } else if s.starts_with("http://") {
+        rest = s[7..s.len()].clone()
+    } else {
+        return ParsedLink { error: "Paste the whole link starting with http:// or https://" }
+    }
+    let hash_pos = rest.find("#") catch { NotFound => return ParsedLink { error: "The key is missing (expected #key=...)" } }
+    let before_hash = rest[0..hash_pos].clone()
+    let frag = rest[(hash_pos + 1u64)..rest.len()].clone()
+    let slash_pos = before_hash.find("/") catch { NotFound => before_hash.len() }
+    let authority = before_hash[0..slash_pos].clone()
+    if authority.is_empty() {
+        return ParsedLink { error: "Missing host in link" }
+    }
+    let key = ""
+    let fp = ""
+    let name = ""
+    let parts = frag.split("&")
+    for part in parts {
+        if part.starts_with("key=") {
+            let ksub = part[4..part.len()].clone()
+            let raw_k = ksub.replace("-", "").trim().clone()
+            key = std.text.ascii_upper_str(raw_k)
+        } else if part.starts_with("fp=") {
+            let fsub = part[3..part.len()].clone()
+            let raw_f = fsub.trim().clone()
+            fp = std.text.ascii_upper_str(raw_f)
+        } else if part.starts_with("name=") {
+            let nsub = part[5..part.len()].clone()
+            let raw_n = nsub.replace("+", " ").replace("%20", " ").trim().clone()
+            name = raw_n
+        }
+    }
+    if key.is_empty() {
+        return ParsedLink { error: "The key is missing" }
+    }
+    if key.len() < 16u64 {
+        return ParsedLink { error: "The key looks cut off" }
+    }
+    if https {
+        return ParsedLink {
+            ok: false,
+            https: true,
+            url: "https://${authority}",
+            key: key,
+            fp: fp,
+            name: name,
+            error: "HTTPS remote links require TLS certificate pinning, which is not yet supported in Blood client",
+        }
+    }
+    ParsedLink {
+        ok: true,
+        https: false,
+        url: "http://${authority}",
+        key: key,
+        fp: fp,
+        name: name,
+        error: "",
     }
 }
 
@@ -757,10 +1311,9 @@ pub fn compact_row_summary(g: CardGroup, cards: [CardSpec], snap: DashboardSnaps
         .Some(ci) => .Some(cards[ci].clone())
         .None => .None
     }
-    let next = false
-    for b in g.buckets {
-        if is_next_pick(b, snap) { next = true }
-    }
+    let next = for b in g.buckets {
+        if is_next_pick(b, snap) { break true }
+    } else { false }
     if fully_unavailable(g) {
         return CompactSummary { values: [], unavailable: true, is_next_pick: next }
     }
@@ -812,7 +1365,7 @@ pub fn compact_row_summary(g: CardGroup, cards: [CardSpec], snap: DashboardSnaps
 }
 
 // ---------------------------------------------------------------------------
-// Tolerant JSON parsing of GET /api/quota-state
+// Tolerant JSON parsing of GET /api/quota-state, /api/discover, /api/access
 // ---------------------------------------------------------------------------
 
 fn cursor_str_opt(c: std.json.Cursor, key: str) -> Option<str> {
@@ -875,6 +1428,59 @@ fn cursor_i64_opt(c: std.json.Cursor, key: str) -> Option<i64> {
     }
 }
 
+fn parse_f64_array(c: std.json.Cursor, key: str) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if (c.opt_field(key) catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => {
+                        let ik = item.kind() catch { std.json.Bad { .. } => .Null }
+                        if ik == .Number {
+                            let v = item.as_f64() catch { std.json.Bad { .. } => 0.0 }
+                            out.push(v)
+                        } else {
+                            out.push(0.0)
+                        }
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+    out
+}
+
+fn parse_str_array(c: std.json.Cursor, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if (c.opt_field(key) catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => {
+                        let ik = item.kind() catch { std.json.Bad { .. } => .Null }
+                        if ik == .Str {
+                            let s = utf8_from_cursor_str(item) ?? ""
+                            if !s.is_empty() { out.push(s) }
+                        }
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+    out
+}
+
+fn utf8_from_cursor_str(item: std.json.Cursor) -> Option<str> {
+    let s = item.as_str() catch { std.json.Bad { .. } => return .None }
+    .Some(s)
+}
+
 fn parse_capacity(c: std.json.Cursor) -> BucketCapacity {
     let cap = BucketCapacity {}
     if cursor_f64_opt(c, "used_pct") is .Some(v) {
@@ -898,8 +1504,47 @@ fn parse_capacity(c: std.json.Cursor) -> BucketCapacity {
         cap.spend_usd = v
         cap.has_spend_usd = true
     }
+    cap.spend_period_label = cursor_str_field(c, "spend_period_label")
     cap.limit_label = cursor_str_field(c, "limit_label")
     cap
+}
+
+fn parse_renewal(c: std.json.Cursor) -> QuotaRenewal {
+    let auto_opt = c.opt_field("auto_renew") catch { std.json.Bad { .. } => .None }
+    let has_auto = false
+    let auto_val = true
+    if auto_opt is .Some(av) {
+        let ak = av.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Bool {
+            has_auto = true
+            auto_val = av.as_bool() catch { std.json.Bad { .. } => true }
+        }
+    }
+    QuotaRenewal {
+        at: cursor_str_field(c, "at"),
+        cycle: cursor_str_field(c, "cycle"),
+        auto_renew: auto_val,
+        has_auto_renew: has_auto,
+        plan: cursor_str_field(c, "plan"),
+        source: cursor_str_field(c, "source"),
+        note: cursor_str_field(c, "note"),
+    }
+}
+
+fn parse_reset_credit(c: std.json.Cursor) -> UsageResetCredit {
+    let exp = cursor_str_field(c, "expires_at")
+    let exp_ep = parse_rfc3339_epoch_opt(exp)
+    UsageResetCredit {
+        id: cursor_str_field(c, "id"),
+        title: cursor_str_field(c, "title"),
+        description: cursor_str_field(c, "description"),
+        status: cursor_str_field(c, "status"),
+        reset_type: cursor_str_field(c, "reset_type"),
+        granted_at: cursor_str_field(c, "granted_at"),
+        expires_at: exp,
+        expires_epoch: exp_ep ?? 0,
+        has_expires_epoch: exp_ep.is_some(),
+    }
 }
 
 fn parse_bucket(c: std.json.Cursor) -> Bucket {
@@ -907,18 +1552,39 @@ fn parse_bucket(c: std.json.Cursor) -> Bucket {
         .Some(cc) => parse_capacity(cc)
         .None => BucketCapacity {}
     }
-    let prio = match cursor_i64_opt(c, "routing_priority") {
-        .Some(v) => v
-        .None => 100
+    let prio = cursor_i64_opt(c, "routing_priority") ?? 100
+    let wscore = cursor_f64_opt(c, "waste_score") ?? 0.0
+    let ren = QuotaRenewal {}
+    let has_ren = false
+    if (c.opt_field("renewal") catch { std.json.Bad { .. } => .None }) is .Some(rc) {
+        let rk = rc.kind() catch { std.json.Bad { .. } => .Null }
+        if rk == .Object {
+            ren = parse_renewal(rc)
+            has_ren = !ren.at.is_empty()
+        }
     }
-    let wscore = match cursor_f64_opt(c, "waste_score") {
-        .Some(v) => v
-        .None => 0.0
+    let credits: Vec<UsageResetCredit> = []
+    if (c.opt_field("reset_credits") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => credits.push(parse_reset_credit(item))
+                    .None => break
+                }
+            }
+        }
     }
+    let upd = cursor_str_field(c, "updated_at")
+    let lupd = cursor_str_field(c, "last_updated")
+    let wl = cursor_str_field(c, "window_label")
+    let dn = cursor_str_field(c, "display_name")
     Bucket {
         provider: cursor_str_field(c, "provider"),
         model_id: cursor_str_field(c, "model_id"),
-        window_label: cursor_str_field(c, "window_label"),
+        display_name: dn,
+        window_label: if wl.is_empty() { dn.clone() } else { wl },
         tier_type: cursor_str_field(c, "tier_type"),
         account: cursor_str_field(c, "account"),
         routing_priority: prio,
@@ -929,23 +1595,23 @@ fn parse_bucket(c: std.json.Cursor) -> Bucket {
         info_only: cursor_bool_field(c, "info_only", false),
         notes: cursor_str_field(c, "notes"),
         console_url: cursor_str_field(c, "console_url"),
-        updated_at: cursor_str_field(c, "updated_at"),
+        updated_at: if upd.is_empty() { lupd.clone() } else { upd.clone() },
+        last_updated: if lupd.is_empty() { upd } else { lupd },
         cached: cursor_bool_field(c, "cached", false),
         capacity: move cap,
+        has_renewal: has_ren,
+        renewal: move ren,
+        reset_credits: move credits,
     }
 }
 
 fn parse_card_window(c: std.json.Cursor) -> CardWindow {
-    let h = match cursor_f64_opt(c, "hours") {
-        .Some(v) => v
-        .None => 0.0
-    }
     CardWindow {
         id: cursor_str_field(c, "id"),
         label: cursor_str_field(c, "label"),
         kind: cursor_str_field(c, "kind"),
         tier: cursor_str_field(c, "tier"),
-        hours: h,
+        hours: cursor_f64_opt(c, "hours") ?? 0.0,
         display: cursor_str_field(c, "display"),
     }
 }
@@ -969,9 +1635,18 @@ fn parse_card(c: std.json.Cursor) -> CardSpec {
             }
         }
     }
-    let ord = match cursor_i64_opt(c, "order") {
-        .Some(v) => v
-        .None => 0
+    let bill = CardBilling {}
+    let has_bill = false
+    if (c.opt_field("billing") catch { std.json.Bad { .. } => .None }) is .Some(bc) {
+        let bk = bc.kind() catch { std.json.Bad { .. } => .Null }
+        if bk == .Object {
+            bill = CardBilling {
+                cycle: cursor_str_field(bc, "cycle"),
+                date: cursor_str_field(bc, "date"),
+                note: cursor_str_field(bc, "note"),
+            }
+            has_bill = !bill.date.is_empty()
+        }
     }
     let raw_bytes = c.raw() catch { std.json.Bad { .. } => [] }
     let raw = utf8_opt(raw_bytes) ?? ""
@@ -982,12 +1657,325 @@ fn parse_card(c: std.json.Cursor) -> CardSpec {
         url: cursor_str_field(c, "url"),
         website: cursor_str_field(c, "website"),
         palette: cursor_str_field(c, "palette"),
-        order: ord,
+        order: cursor_i64_opt(c, "order") ?? 0,
         shown: cursor_bool_field(c, "shown", true),
         source: cursor_str_field(c, "source"),
         has_scraper: cursor_bool_field(c, "has_scraper", false),
+        detected: cursor_bool_field(c, "detected", false),
+        problem: cursor_str_field(c, "problem"),
+        data_method: cursor_str_field(c, "data_method"),
+        updated_at: cursor_str_field(c, "updated_at"),
+        has_billing: has_bill,
+        billing: move bill,
         raw_json: raw,
         windows: move wins,
+    }
+}
+
+fn parse_pulse_model(c: std.json.Cursor) -> UsagePulseModel {
+    UsagePulseModel {
+        model: cursor_str_field(c, "model"),
+        cached: parse_f64_array(c, "cached"),
+        output: parse_f64_array(c, "output"),
+        uncached: parse_f64_array(c, "uncached"),
+    }
+}
+
+fn parse_pulse_view_frame(c: std.json.Cursor) -> UsagePulseView {
+    let models: Vec<UsagePulseModel> = []
+    if (c.opt_field("models") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => models.push(parse_pulse_model(item))
+                    .None => break
+                }
+            }
+        }
+    }
+    let rms = (cursor_i64_opt(c, "range_ms") ?? 0)
+    let bms = (cursor_i64_opt(c, "bucket_ms") ?? 0)
+    let ems = (cursor_i64_opt(c, "end_ms") ?? 0)
+    UsagePulseView {
+        range_ms: if rms > 0 { rms.to_u64() } else { 0u64 },
+        bucket_ms: if bms > 0 { bms.to_u64() } else { 0u64 },
+        end_ms: if ems > 0 { ems.to_u64() } else { 0u64 },
+        models: move models,
+    }
+}
+
+fn parse_pulse_provider(c: std.json.Cursor) -> UsagePulseProvider {
+    let models: Vec<UsagePulseModel> = []
+    if (c.opt_field("models") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => models.push(parse_pulse_model(item))
+                    .None => break
+                }
+            }
+        }
+    }
+    let views: Vec<UsagePulseView> = []
+    if (c.opt_field("views") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => views.push(parse_pulse_view_frame(item))
+                    .None => break
+                }
+            }
+        }
+    }
+    let ems = cursor_i64_opt(c, "end_ms") ?? 0
+    let la_opt = cursor_f64_opt(c, "last_activity_ms")
+    UsagePulseProvider {
+        provider: cursor_str_field(c, "provider"),
+        account: cursor_str_field(c, "account"),
+        end_ms: if ems > 0 { ems.to_u64() } else { 0u64 },
+        last_activity_ms: la_opt ?? 0.0,
+        has_last_activity_ms: la_opt.is_some(),
+        models: move models,
+        views: move views,
+    }
+}
+
+fn parse_usage_pulse(c: std.json.Cursor) -> UsagePulse {
+    let bms = cursor_i64_opt(c, "bucket_ms") ?? 15_000
+    let bc = cursor_i64_opt(c, "buckets") ?? 60
+    let providers: Vec<UsagePulseProvider> = []
+    if (c.opt_field("providers") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => providers.push(parse_pulse_provider(item))
+                    .None => break
+                }
+            }
+        }
+    }
+    UsagePulse {
+        bucket_ms: if bms > 0 { bms.to_u64() } else { 15_000u64 },
+        buckets: if bc > 0 { bc.to_u64() } else { 60u64 },
+        providers: move providers,
+    }
+}
+
+fn parse_int_overrides(c: std.json.Cursor, key: str) -> Vec<IntOverride> {
+    let out: Vec<IntOverride> = []
+    if (c.opt_field(key) catch { std.json.Bad { .. } => .None }) is .Some(obj) {
+        let ok = obj.kind() catch { std.json.Bad { .. } => .Null }
+        if ok == .Object {
+            let oc = obj
+            loop {
+                match oc.next_field() catch { std.json.Bad { .. } => .None } {
+                    .Some(fld) => {
+                        let k = std.json.Field.key_str(fld) catch { std.json.Bad { .. } => continue }
+                        let vk = fld.value.kind() catch { std.json.Bad { .. } => .Null }
+                        if vk == .Number {
+                            let val = fld.value.as_i64() catch { std.json.Bad { .. } => continue }
+                            out.push(IntOverride { key: k, value: val, has_value: true })
+                        } else {
+                            let fv = fld.value
+                            let _ = fv.skip_value() catch { std.json.Bad { .. } => continue }
+                        }
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+    out
+}
+
+fn parse_aliases(c: std.json.Cursor) -> Vec<AliasEntry> {
+    let out: Vec<AliasEntry> = []
+    if (c.opt_field("account_aliases") catch { std.json.Bad { .. } => .None }) is .Some(obj) {
+        let ok = obj.kind() catch { std.json.Bad { .. } => .Null }
+        if ok == .Object {
+            let oc = obj
+            loop {
+                match oc.next_field() catch { std.json.Bad { .. } => .None } {
+                    .Some(pf) => {
+                        let prov = std.json.Field.key_str(pf) catch { std.json.Bad { .. } => continue }
+                        let pk = pf.value.kind() catch { std.json.Bad { .. } => .Null }
+                        if pk == .Object {
+                            let ac = pf.value
+                            loop {
+                                match ac.next_field() catch { std.json.Bad { .. } => .None } {
+                                    .Some(af) => {
+                                        let acct = std.json.Field.key_str(af) catch { std.json.Bad { .. } => continue }
+                                        let ak = af.value.kind() catch { std.json.Bad { .. } => .Null }
+                                        if ak == .Str {
+                                            let al = utf8_from_cursor_str(af.value) ?? ""
+                                            if !al.is_empty() {
+                                                out.push(AliasEntry { provider: prov.clone(), account: acct, alias: al })
+                                            }
+                                        }
+                                    }
+                                    .None => break
+                                }
+                            }
+                        }
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+    out
+}
+
+fn parse_pulse_settings(c: std.json.Cursor) -> PulseSettings {
+    let ps = PulseSettings {}
+    // `/api/quota-state` wraps settings in `pulse_settings.settings`.
+    let src = match c.opt_field("settings") catch { std.json.Bad { .. } => .None } {
+        .Some(inner) => inner
+        .None => c
+    }
+    ps.refresh_seconds = cursor_i64_opt(src, "refresh_seconds") ?? 60
+    ps.view_seconds = cursor_i64_opt(src, "view_seconds") ?? 900
+    ps.smart_quiet = cursor_bool_field(src, "smart_quiet", true)
+    ps.cards = parse_int_overrides(src, "cards")
+    ps.card_views = parse_int_overrides(src, "card_views")
+    ps.account_aliases = parse_aliases(src)
+    if (src.opt_field("alerts") catch { std.json.Bad { .. } => .None }) is .Some(al) {
+        let ak = al.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Object {
+            ps.alerts = AlertSettings {
+                enabled: cursor_bool_field(al, "enabled", true),
+                used_pct_threshold: cursor_i64_opt(al, "used_pct_threshold") ?? 90,
+                notify_unavailable: cursor_bool_field(al, "notify_unavailable", true),
+                toast: cursor_bool_field(al, "toast", true),
+                cards: parse_int_overrides(al, "cards"),
+            }
+        }
+    }
+    if (src.opt_field("logs") catch { std.json.Bad { .. } => .None }) is .Some(lg) {
+        let lk = lg.kind() catch { std.json.Bad { .. } => .Null }
+        if lk == .Object {
+            ps.logs = LogSettings {
+                enabled: cursor_bool_field(lg, "enabled", true),
+                keep: cursor_i64_opt(lg, "keep") ?? 3,
+                hours: cursor_i64_opt(lg, "hours") ?? 24,
+            }
+        }
+    }
+    ps
+}
+
+fn parse_provider_models(c: std.json.Cursor) -> ProviderModels {
+    let labels: Vec<ModelLabelEntry> = []
+    if (c.opt_field("catalog_labels") catch { std.json.Bad { .. } => .None }) is .Some(obj) {
+        let ok = obj.kind() catch { std.json.Bad { .. } => .Null }
+        if ok == .Object {
+            let oc = obj
+            loop {
+                match oc.next_field() catch { std.json.Bad { .. } => .None } {
+                    .Some(fld) => {
+                        let k = std.json.Field.key_str(fld) catch { std.json.Bad { .. } => continue }
+                        let vk = fld.value.kind() catch { std.json.Bad { .. } => .Null }
+                        if vk == .Str {
+                            let val = utf8_from_cursor_str(fld.value) ?? ""
+                            labels.push(ModelLabelEntry { id: k, label: val })
+                        }
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+    let usage: Vec<ModelUsage> = []
+    if (c.opt_field("usage") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => {
+                        let cost_opt = cursor_f64_opt(item, "cost_usd")
+                        let inp = cursor_i64_opt(item, "input_tokens") ?? 0
+                        let outp = cursor_i64_opt(item, "output_tokens") ?? 0
+                        let cach = cursor_i64_opt(item, "cached_tokens") ?? 0
+                        let tot = cursor_i64_opt(item, "total_tokens") ?? (inp + outp + cach)
+                        usage.push(ModelUsage {
+                            model: cursor_str_field(item, "model"),
+                            input_tokens: inp,
+                            output_tokens: outp,
+                            cached_tokens: cach,
+                            total_tokens: tot,
+                            cost_usd: cost_opt ?? 0.0,
+                            has_cost: cost_opt.is_some(),
+                        })
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+    let monthly = MonthlyUsage {}
+    let has_monthly = false
+    if (c.opt_field("monthly") catch { std.json.Bad { .. } => .None }) is .Some(mc) {
+        let mk = mc.kind() catch { std.json.Bad { .. } => .Null }
+        if mk == .Object {
+            has_monthly = true
+            let cost_opt = cursor_f64_opt(mc, "cost_usd")
+            let mmodels: Vec<MonthlyModelUsage> = []
+            if (mc.opt_field("models") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+                let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+                if ak == .Array {
+                    let ac = arr
+                    loop {
+                        match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                            .Some(item) => {
+                                let mc_opt = cursor_f64_opt(item, "cost_usd")
+                                let inp = cursor_i64_opt(item, "input_tokens") ?? 0
+                                let outp = cursor_i64_opt(item, "output_tokens") ?? 0
+                                let cach = cursor_i64_opt(item, "cached_tokens") ?? 0
+                                let tot = cursor_i64_opt(item, "total_tokens") ?? (inp + outp + cach)
+                                mmodels.push(MonthlyModelUsage {
+                                    model: cursor_str_field(item, "model"),
+                                    input_tokens: inp,
+                                    output_tokens: outp,
+                                    cached_tokens: cach,
+                                    total_tokens: tot,
+                                    cost_usd: mc_opt ?? 0.0,
+                                    has_cost: mc_opt.is_some(),
+                                })
+                            }
+                            .None => break
+                        }
+                    }
+                }
+            }
+            monthly = MonthlyUsage {
+                total_tokens: cursor_i64_opt(mc, "total_tokens") ?? 0,
+                cost_usd: cost_opt ?? 0.0,
+                has_cost: cost_opt.is_some(),
+                models: move mmodels,
+            }
+        }
+    }
+    ProviderModels {
+        provider: cursor_str_field(c, "provider"),
+        account: cursor_str_field(c, "account"),
+        catalog: parse_str_array(c, "catalog"),
+        catalog_labels: move labels,
+        catalog_source: cursor_str_field(c, "catalog_source"),
+        usage: move usage,
+        usage_source: cursor_str_field(c, "usage_source"),
+        last_activity: cursor_str_field(c, "last_activity"),
+        has_monthly: has_monthly,
+        monthly: move monthly,
+        note: cursor_str_field(c, "note"),
     }
 }
 
@@ -1016,6 +2004,25 @@ pub fn parse_dashboard_json(body: str) -> DashboardSnapshot fails { std.json.Bad
                             .None => break
                         }
                     }
+                }
+            }
+            if (st.opt_field("provider_models") catch { std.json.Bad { .. } => .None }) is .Some(pmarr) {
+                let pk = pmarr.kind() catch { std.json.Bad { .. } => .Null }
+                if pk == .Array {
+                    let pc = pmarr
+                    loop {
+                        match pc.next_elem() catch { std.json.Bad { .. } => .None } {
+                            .Some(item) => snap.provider_models.push(parse_provider_models(item))
+                            .None => break
+                        }
+                    }
+                }
+            }
+            if (st.opt_field("usage_pulse") catch { std.json.Bad { .. } => .None }) is .Some(up) {
+                let uk = up.kind() catch { std.json.Bad { .. } => .Null }
+                if uk == .Object {
+                    snap.usage_pulse = parse_usage_pulse(up)
+                    snap.has_pulse = true
                 }
             }
         }
@@ -1048,5 +2055,79 @@ pub fn parse_dashboard_json(body: str) -> DashboardSnapshot fails { std.json.Bad
         }
     }
 
+    if (root.opt_field("pulse_settings") catch { std.json.Bad { .. } => .None }) is .Some(psv) {
+        let pk = psv.kind() catch { std.json.Bad { .. } => .Null }
+        if pk == .Object {
+            snap.pulse_settings = parse_pulse_settings(psv)
+        }
+    }
+
+    if (root.opt_field("alerts") catch { std.json.Bad { .. } => .None }) is .Some(aarr) {
+        let ak = aarr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = aarr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => {
+                        let id = cursor_str_field(item, "id")
+                        let msg = cursor_str_field(item, "message")
+                        if !id.is_empty() || !msg.is_empty() {
+                            snap.alerts.push(AlertItem { id: id, message: msg })
+                        }
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+
     snap
+}
+
+pub fn parse_discover_json(body: str) -> DiscoverResponse fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(body)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let k = root.kind()?
+    if k != .Object { fail std.json.Bad { at: 0u64, expected: "object", found: .Other } }
+    let detected: Vec<DetectedProvider> = []
+    if (root.opt_field("detected") catch { std.json.Bad { .. } => .None }) is .Some(arr) {
+        let ak = arr.kind() catch { std.json.Bad { .. } => .Null }
+        if ak == .Array {
+            let ac = arr
+            loop {
+                match ac.next_elem() catch { std.json.Bad { .. } => .None } {
+                    .Some(item) => {
+                        detected.push(DetectedProvider {
+                            id: cursor_str_field(item, "id"),
+                            confidence: cursor_str_field(item, "confidence"),
+                            reason: cursor_str_field(item, "reason"),
+                            has_scraper: cursor_bool_field(item, "has_scraper", false),
+                            shown: cursor_bool_field(item, "shown", false),
+                        })
+                    }
+                    .None => break
+                }
+            }
+        }
+    }
+    DiscoverResponse {
+        needs_onboarding: cursor_bool_field(root, "needs_onboarding", false),
+        detected: move detected,
+    }
+}
+
+pub fn parse_access_json(body: str) -> AccessInfo fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(body)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let k = root.kind()?
+    if k != .Object { fail std.json.Bad { at: 0u64, expected: "object", found: .Other } }
+    AccessInfo {
+        lan: cursor_bool_field(root, "lan", false),
+        tls: cursor_bool_field(root, "tls", false),
+        read_link: cursor_str_field(root, "read_link"),
+        admin_link: cursor_str_field(root, "admin_link"),
+        role: cursor_str_field(root, "role"),
+        local: cursor_bool_field(root, "local", true),
+        has_data: true,
+    }
 }

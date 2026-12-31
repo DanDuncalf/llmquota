@@ -1,19 +1,63 @@
 namespace llmquota_blood
 
-// Strictly loopback-only HTTP client for the local llmquotad API.
-// Error messages never interpolate response bodies, tokens, or secrets.
+// HTTP client for local llmquotad and optional remote llmquotad servers.
+// Error messages never interpolate response bodies, keys, tokens, or URLs.
 
 pub const DEFAULT_API_BASE: str = "http://127.0.0.1:8787"
+pub const KEY_HEADER: str = "X-LLMQuota-Key"
+pub const VERSION_HEADER: str = "x-llmquota-version"
+pub const DAEMON_SPAWN_COOLDOWN_MS: u64 = 15_000u64
+
+@derive(Copy, Eq, Show)
+pub enum PollKind {
+    Ready,
+    StatePending,
+    Offline,
+}
 
 pub struct FetchResult {
     pub ok: bool = false
+    pub kind: PollKind = .Offline
     pub snapshot: DashboardSnapshot = DashboardSnapshot {}
+    pub server_version: str = ""
     pub error: str = ""
 }
 
 pub struct WriteOutcome {
     pub ok: bool = false
+    pub unauthorized: bool = false
     pub message: str = ""
+    pub next_token: str = ""
+}
+
+pub struct DiscoverOutcome {
+    pub ok: bool = false
+    pub data: DiscoverResponse = DiscoverResponse {}
+    pub error: str = ""
+}
+
+pub struct AccessOutcome {
+    pub ok: bool = false
+    pub info: AccessInfo = AccessInfo {}
+    pub error: str = ""
+}
+
+pub struct ServerTarget {
+    pub base: str = DEFAULT_API_BASE
+    pub key: str = ""
+    pub fp: str = ""
+    pub is_remote: bool = false
+}
+
+pub struct CliConfig {
+    pub base_url: str = DEFAULT_API_BASE
+    pub fixed_base_url: bool = false
+    pub daemon_override: str = ""
+    pub data_dir: str = ""
+}
+
+pub fn ServerTarget.local(base: str) -> ServerTarget {
+    ServerTarget { base: base.clone(), key: "", fp: "", is_remote: false }
 }
 
 // Accepts only http://127.0.0.1[:port], http://localhost[:port], or http://[::1][:port].
@@ -34,6 +78,17 @@ pub fn is_loopback_http_url(raw: str) -> bool {
     lo == "127.0.0.1" || lo == "localhost" || lo == "::1"
 }
 
+pub fn is_http_or_https_url(raw: str) -> bool {
+    let s = raw.trim()
+    if s.starts_with("https://") {
+        s.len() > 8u64
+    } else if s.starts_with("http://") {
+        s.len() > 7u64
+    } else {
+        false
+    }
+}
+
 pub fn normalize_base_url(raw: str) -> str {
     let trimmed = raw.trim()
     let end = trimmed.len()
@@ -48,6 +103,97 @@ pub fn normalize_base_url(raw: str) -> str {
     }
 }
 
+pub fn strip_trailing_slash(raw: str) -> str {
+    let trimmed = raw.trim()
+    let end = trimmed.len()
+    while end > 0u64 && trimmed.byte(end - 1u64) == '/' {
+        end -= 1u64
+    }
+    trimmed[0..end].clone()
+}
+
+pub fn parse_endpoint_port(body: str) -> Option<u16> {
+    let bytes = std.bytes.of_str(body)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let opt = root.opt_field("port") catch { std.json.Bad { .. } => .None }
+    match opt {
+        .Some(v) => {
+            let p = v.as_i64() catch { std.json.Bad { .. } => return .None }
+            if p >= 1 && p <= 65535 { .Some(p.to_u16()) } else { .None }
+        }
+        .None => .None
+    }
+}
+
+pub fn read_endpoint_port(data_dir: str) -> Option<u16> needs { std.sys.Fs } {
+    if data_dir.is_empty() || data_dir == "." { return .None }
+    let path = std.path.join(data_dir, "endpoint.json")
+    let body = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => return .None
+        std.Malformed { .. } => return .None
+    }
+    parse_endpoint_port(body)
+}
+
+pub fn resolve_cli_config() -> CliConfig needs { std.sys.Env, std.sys.Fs } {
+    let data_dir = default_data_dir()
+    let base_arg = ""
+    let daemon_arg = ""
+    let i: u64 = 1u64
+    loop {
+        let .Some(a) = std.sys.Env.arg(i) else { break }
+        if a == "--base-url" {
+            if std.sys.Env.arg(i + 1u64) is .Some(v) {
+                base_arg = v
+                i += 1u64
+            }
+        } else if a.starts_with("--base-url=") {
+            base_arg = a[11..a.len()].clone()
+        } else if a == "--daemon" {
+            if std.sys.Env.arg(i + 1u64) is .Some(v) {
+                daemon_arg = v
+                i += 1u64
+            }
+        } else if a.starts_with("--daemon=") {
+            daemon_arg = a[9..a.len()].clone()
+        }
+        i += 1u64
+    }
+    if daemon_arg.is_empty() {
+        if std.sys.Env.var("LLMQUOTAD") is .Some(d) {
+            if !d.trim().is_empty() { daemon_arg = d.trim().clone() }
+        }
+    }
+    if !base_arg.is_empty() && is_loopback_http_url(base_arg) {
+        return CliConfig {
+            base_url: normalize_base_url(base_arg),
+            fixed_base_url: true,
+            daemon_override: daemon_arg,
+            data_dir: data_dir,
+        }
+    }
+    if std.sys.Env.var("LLMQUOTA_API_URL") is .Some(v) {
+        if is_loopback_http_url(v) {
+            return CliConfig {
+                base_url: normalize_base_url(v),
+                fixed_base_url: true,
+                daemon_override: daemon_arg,
+                data_dir: data_dir,
+            }
+        }
+    }
+    let resolved_base = match read_endpoint_port(data_dir) {
+        .Some(port) => "http://127.0.0.1:${port}"
+        .None => DEFAULT_API_BASE
+    }
+    CliConfig {
+        base_url: resolved_base,
+        fixed_base_url: false,
+        daemon_override: daemon_arg,
+        data_dir: data_dir,
+    }
+}
+
 pub fn api_base_url() -> str needs { std.sys.Env } {
     if std.sys.Env.var("LLMQUOTA_API_URL") is .Some(v) {
         if is_loopback_http_url(v) {
@@ -57,103 +203,457 @@ pub fn api_base_url() -> str needs { std.sys.Env } {
     DEFAULT_API_BASE
 }
 
+pub struct WriteRequest {
+    pub is_put: bool = false
+    pub path: str = ""
+    pub body: str = "{}"
+    pub label: str = ""
+    pub ok_msg: str = "ok"
+    pub cached_token: str = ""
+    pub timeout_ms: i64 = 6_000
+}
+
+pub fn should_spawn_daemon(healthy: bool, last_spawn_ms: Option<u64>, now_ms: u64) -> bool {
+    if healthy { return false }
+    let .Some(last) = last_spawn_ms else { return true }
+    if now_ms < last { return true }
+    (now_ms - last) >= DAEMON_SPAWN_COOLDOWN_MS
+}
+
+pub fn beside_exe_daemon(exe_path: str) -> str {
+    if exe_path.is_empty() { return "" }
+    let parent = std.path.parent(exe_path) catch { NotFound => return "" }
+    if parent.is_empty() { return "" }
+    let is_win = exe_path.ends_with(".exe") || exe_path.ends_with(".EXE")
+    let bin = if is_win { "llmquotad.exe" } else { "llmquotad" }
+    std.path.join(parent, bin)
+}
+
+pub fn find_daemon_path(explicit: str) -> str needs { std.sys.Process, std.sys.Fs } {
+    let trimmed = explicit.trim()
+    if !trimmed.is_empty() {
+        return trimmed.clone()
+    }
+    let self_p = std.sys.Process.self_path() catch { std.sys.IoError { .. } => return "llmquotad" }
+    let candidate = beside_exe_daemon(self_p)
+    let exists = std.sys.Fs.exists(candidate) catch { std.sys.IoError { .. } => false }
+    if !candidate.is_empty() && exists {
+        return candidate
+    }
+    "llmquotad"
+}
+
+pub fn browser_command_for(os_name: str, url: str) -> Option<(str, Vec<str>)> {
+    if !is_http_or_https_url(url) { return .None }
+    let s = url.trim().clone()
+    match os_name {
+        "windows" => .Some(("rundll32", ["url.dll,FileProtocolHandler", s]))
+        "macos" => .Some(("open", [s]))
+        _ => .Some(("xdg-open", [s]))
+    }
+}
+
+fn current_os_name() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("OS") is .Some(os_v) {
+        if os_v.contains("Windows") { return "windows" }
+    }
+    if std.sys.Env.var("OSTYPE") is .Some(t) {
+        if t.contains("darwin") { return "macos" }
+    }
+    "linux"
+}
+
+pub fn open_url_detached(url: str) -> bool needs { std.sys.Env, std.sys.Process } {
+    let .Some((prog, args)) = browser_command_for(current_os_name(), url) else {
+        return false
+    }
+    let cmd = std.sys.command(prog)
+    for a in args { cmd.args.push(a.clone()) }
+    let _ = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { .. } => return false
+        std.sys.Nonzero { .. } => return false
+    }
+    true
+}
+
+pub fn json_escape(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 0x22u8 { out = "${out}\\\"" }
+        else if b == 0x5Cu8 { out = "${out}\\\\" }
+        else if b == 0x0Au8 { out = "${out}\\n" }
+        else if b == 0x0Du8 { out = "${out}\\r" }
+        else if b == 0x09u8 { out = "${out}\\t" }
+        else { out = "${out}${s[i..(i + 1u64)]}" }
+    }
+    out
+}
+
 pub fn sanitize_http_error(status: u16) -> str {
     match status {
+        400u16 => "Rejected (HTTP 400)"
         401u16 => "Unauthorized (HTTP 401)"
         403u16 => "Forbidden (HTTP 403)"
         404u16 => "Not found (HTTP 404)"
+        409u16 => "Conflict: snapshot is mock data (HTTP 409)"
         429u16 => "Rate limited (HTTP 429)"
         _ => "API error (HTTP ${status})"
     }
 }
 
-pub fn fetch_quota_state(base: str) -> FetchResult needs { http.Client } {
+pub fn format_retry_after(prefix: str, retry_header: Option<str>) -> str {
+    if retry_header is .Some(raw) {
+        let trimmed = raw.trim()
+        let secs = std.num.parse_i64(trimmed) catch {
+            std.Malformed { .. } => 0
+            std.Overflow { .. } => 0
+        }
+        if secs > 0 {
+            return "${prefix}: rate limited \u{2014} retry in ${secs}s"
+        }
+    }
+    "${prefix}: rate limited \u{2014} retry shortly"
+}
+
+pub fn format_write_outcome_msg(label: str, ok_msg: str, status: u16, retry_header: Option<str>) -> str {
+    if status >= 200u16 && status < 300u16 {
+        ok_msg
+    } else if status == 409u16 {
+        "${label}: rejected (mock data / conflict, HTTP 409)"
+    } else if status == 429u16 {
+        format_retry_after(label, retry_header)
+    } else {
+        "${label}: ${sanitize_http_error(status)}"
+    }
+}
+
+fn attach_remote_key(move req: http.ClientRequest, target: ServerTarget) -> Option<http.ClientRequest> {
+    if !target.is_remote || target.key.is_empty() {
+        return .Some(move req)
+    }
+    let out = req.with_header(KEY_HEADER, target.key) catch {
+        http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken =>
+            return .None
+    }
+    .Some(move out)
+}
+
+fn attach_bearer_token(move req: http.ClientRequest, token: str) -> Option<http.ClientRequest> {
+    if token.is_empty() { return .None }
+    let out = req.with_header("Authorization", "Bearer ${token}") catch {
+        http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken =>
+            return .None
+    }
+    .Some(move out)
+}
+
+pub fn fetch_quota_state_target(target: ServerTarget) -> FetchResult needs { http.Client } {
+    if target.is_remote && target.base.starts_with("https://") {
+        return FetchResult {
+            ok: false,
+            kind: .Offline,
+            error: "HTTPS remote servers require TLS pinning (not yet supported in Blood client)",
+        }
+    }
+    let base = strip_trailing_slash(target.base)
     let url = "${base}/api/quota-state"
-    let req = http.ClientRequest.get(url)
+    let base_req = http.ClientRequest.get(url)
         .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 5_000, total_ms: 8_000, idle_ms: 5_000 })
-        .with_max_response_bytes(4 * 1024 * 1024)
+        .with_max_response_bytes(8 * 1024 * 1024)
+    let .Some(req) = attach_remote_key(move base_req, target) else {
+        return FetchResult { ok: false, kind: .Offline, error: "Invalid server key header" }
+    }
     let resp = http.Client.execute(req) catch {
         err => {
             let msg = match err.status() {
                 .Some(st) => sanitize_http_error(st)
                 .None => "API offline at ${base}"
             }
-            return FetchResult { error: msg }
+            return FetchResult { ok: false, kind: .Offline, error: msg }
+        }
+    }
+    let srv_ver = resp.header(VERSION_HEADER) ?? ""
+    if resp.status == 503u16 {
+        return FetchResult {
+            ok: false,
+            kind: .StatePending,
+            server_version: srv_ver,
+            error: "Waiting for initial scrape...",
         }
     }
     if resp.status < 200u16 || resp.status >= 300u16 {
-        return FetchResult { error: sanitize_http_error(resp.status) }
+        return FetchResult {
+            ok: false,
+            kind: .Offline,
+            server_version: srv_ver,
+            error: sanitize_http_error(resp.status),
+        }
     }
     let body = resp.text() catch {
-        err => return FetchResult { error: match err.status() { .Some(st) => sanitize_http_error(st), .None => "Malformed response from API" } }
+        err => return FetchResult {
+            ok: false,
+            kind: .Offline,
+            server_version: srv_ver,
+            error: match err.status() { .Some(st) => sanitize_http_error(st), .None => "Malformed response from API" },
+        }
     }
-    let snap = parse_dashboard_json(body) catch { std.json.Bad { .. } => return FetchResult { error: "Invalid quota-state JSON" } }
-    FetchResult { ok: true, snapshot: move snap, error: "" }
+    let snap = parse_dashboard_json(body) catch {
+        std.json.Bad { .. } => return FetchResult {
+            ok: false,
+            kind: .Offline,
+            server_version: srv_ver,
+            error: "Invalid quota-state JSON",
+        }
+    }
+    snap.server_version = if !srv_ver.is_empty() { srv_ver.clone() } else { snap.version.clone() }
+    FetchResult { ok: true, kind: .Ready, snapshot: move snap, server_version: srv_ver, error: "" }
 }
 
-fn fetch_csrf_token(base: str) -> Option<str> needs { http.Client } {
-    let req = http.ClientRequest.get("${base}/api/session")
+pub fn fetch_session_token(base: str) -> Option<str> needs { http.Client } {
+    let b = strip_trailing_slash(base)
+    let req = http.ClientRequest.get("${b}/api/session")
         .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 4_000, total_ms: 6_000, idle_ms: 4_000 })
-    let resp = http.Client.execute(req) catch { http.ClientError.Request { .. } | http.ClientError.Response { .. } => return .None }
+    let resp = http.Client.execute(req) catch {
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } => return .None
+    }
     if resp.status < 200u16 || resp.status >= 300u16 { return .None }
-    let body = resp.text() catch { http.ClientError.Request { .. } | http.ClientError.Response { .. } => return .None }
+    let body = resp.text() catch {
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } => return .None
+    }
     let bytes = std.bytes.of_str(body)
     let root = std.json.Cursor.new(bytes.view_of())
     let opt = root.opt_field("token") catch { std.json.Bad { .. } => .None }
     match opt {
         .Some(v) => {
             let tok = v.as_str() catch { std.json.Bad { .. } => return .None }
-            if tok.is_empty() { .None } else { .Some(tok) }
+            let trimmed = tok.trim()
+            if trimmed.is_empty() { .None } else { .Some(trimmed.clone()) }
         }
         .None => .None
     }
 }
 
-pub fn refresh_card_api(base: str, provider: str) -> WriteOutcome needs { http.Client } {
-    let .Some(token) = fetch_csrf_token(base) else {
-        return WriteOutcome { ok: false, message: "Could not obtain session token" }
-    }
-    let req = http.ClientRequest.post("${base}/api/cards/${provider}/refresh")
-        .with_header("X-LLMQuota-Token", token) catch {
-            http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken =>
-                return WriteOutcome { ok: false, message: "Invalid header" }
-        }
-    let req = req.with_json_body(r#"{"force":true}"#)
-        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 15_000, total_ms: 20_000, idle_ms: 10_000 })
-    let resp = http.Client.execute(req) catch {
-        err => return WriteOutcome { ok: false, message: match err.status() { .Some(st) => "${provider}: ${sanitize_http_error(st)}", .None => "${provider}: refresh failed" } }
-    }
-    if resp.status >= 200u16 && resp.status < 300u16 {
-        WriteOutcome { ok: true, message: "${provider}: refreshed" }
+fn send_authed_json_once(
+    target: ServerTarget,
+    is_put: bool,
+    path: str,
+    body: str,
+    token: str,
+    timeout_ms: i64,
+) -> (u16, Option<str>, bool) needs { http.Client } {
+    let base = strip_trailing_slash(target.base)
+    let url = "${base}${path}"
+    let req0 = if is_put { http.ClientRequest.put(url) } else { http.ClientRequest.post(url) }
+    let req1 = if target.is_remote {
+        let .Some(r) = attach_remote_key(move req0, target) else { return (0u16, .None, false) }
+        move r
     } else {
-        WriteOutcome { ok: false, message: "${provider}: ${sanitize_http_error(resp.status)}" }
+        let .Some(r) = attach_bearer_token(move req0, token) else { return (0u16, .None, false) }
+        move r
+    }
+    let req = req1.with_json_body(body)
+        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: timeout_ms.to_u64(), total_ms: (timeout_ms + 5_000).to_u64(), idle_ms: 10_000 })
+    let resp = http.Client.execute(req) catch {
+        err => {
+            let st = err.status() ?? 0u16
+            return (st, .None, true)
+        }
+    }
+    (resp.status, resp.header("Retry-After"), true)
+}
+
+// Sends a write request with lazy cached Bearer token (local) or X-LLMQuota-Key (remote),
+// retrying once on HTTP 401 for local token rotation.
+pub fn send_write_with_retry(target: ServerTarget, req: WriteRequest) -> WriteOutcome needs { http.Client } {
+    if target.is_remote && target.base.starts_with("https://") {
+        return WriteOutcome { ok: false, message: "${req.label}: HTTPS remote TLS pinning unsupported" }
+    }
+    let tok = if target.is_remote {
+        ""
+    } else if !req.cached_token.is_empty() {
+        req.cached_token.clone()
+    } else {
+        match fetch_session_token(target.base) {
+            .Some(t) => t
+            .None => return WriteOutcome { ok: false, message: "Could not obtain session token" }
+        }
+    }
+    let (status, retry_hdr, sent) = send_authed_json_once(target, req.is_put, req.path, req.body, tok, req.timeout_ms)
+    if !sent {
+        return WriteOutcome { ok: false, message: "${req.label}: invalid auth header" }
+    }
+    if status == 401u16 && !target.is_remote {
+        let .Some(fresh) = fetch_session_token(target.base) else {
+            return WriteOutcome { ok: false, unauthorized: true, message: "${req.label}: ${sanitize_http_error(401u16)}", next_token: "" }
+        }
+        let (st2, rh2, _sent2) = send_authed_json_once(target, req.is_put, req.path, req.body, fresh, req.timeout_ms)
+        let ok2 = st2 >= 200u16 && st2 < 300u16
+        return WriteOutcome {
+            ok: ok2,
+            unauthorized: st2 == 401u16,
+            message: format_write_outcome_msg(req.label, req.ok_msg, st2, rh2),
+            next_token: fresh,
+        }
+    }
+    let ok = status >= 200u16 && status < 300u16
+    WriteOutcome {
+        ok: ok,
+        unauthorized: status == 401u16 || status == 403u16,
+        message: if status == 0u16 { "${req.label}: API unreachable" } else { format_write_outcome_msg(req.label, req.ok_msg, status, retry_hdr) },
+        next_token: tok,
     }
 }
 
-pub fn set_card_shown_api(base: str, card: CardSpec, shown: bool) -> WriteOutcome needs { http.Client } {
-    let .Some(token) = fetch_csrf_token(base) else {
-        return WriteOutcome { ok: false, message: "Could not obtain session token" }
-    }
+pub fn refresh_card_target(target: ServerTarget, provider: str, cached_token: str) -> WriteOutcome needs { http.Client } {
+    send_write_with_retry(
+        target,
+        WriteRequest {
+            is_put: false,
+            path: "/api/cards/${provider}/refresh",
+            body: r#"{"force":true}"#,
+            label: provider.clone(),
+            ok_msg: "${provider}: refreshed",
+            cached_token: cached_token.clone(),
+            timeout_ms: 15_000,
+        },
+    )
+}
+
+pub fn set_card_shown_target(target: ServerTarget, card: CardSpec, shown: bool, cached_token: str) -> WriteOutcome needs { http.Client } {
     let body = build_card_shown_json(card, shown)
     if body.is_empty() {
-        return WriteOutcome { ok: false, message: "${card.id}: missing card spec" }
+        return WriteOutcome { ok: false, message: "${card.id}: missing card spec", next_token: cached_token.clone() }
     }
-    let req = http.ClientRequest.put("${base}/api/cards/${card.id}")
-        .with_header("X-LLMQuota-Token", token) catch {
-            http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken =>
-                return WriteOutcome { ok: false, message: "Invalid header" }
-        }
-    let req = req.with_json_body(body)
-        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 6_000, total_ms: 8_000, idle_ms: 5_000 })
+    let verb = if shown { "shown" } else { "hidden" }
+    send_write_with_retry(
+        target,
+        WriteRequest {
+            is_put: true,
+            path: "/api/cards/${card.id}",
+            body: body,
+            label: card.id.clone(),
+            ok_msg: "${card.id}: ${verb}",
+            cached_token: cached_token.clone(),
+            timeout_ms: 6_000,
+        },
+    )
+}
+
+pub fn put_settings_target(target: ServerTarget, json_body: str, label: str, cached_token: str) -> WriteOutcome needs { http.Client } {
+    send_write_with_retry(
+        target,
+        WriteRequest {
+            is_put: true,
+            path: "/api/settings",
+            body: json_body.clone(),
+            label: label.clone(),
+            ok_msg: "${label}: saved",
+            cached_token: cached_token.clone(),
+            timeout_ms: 6_000,
+        },
+    )
+}
+
+pub fn discover_api(base: str) -> DiscoverOutcome needs { http.Client } {
+    let b = strip_trailing_slash(base)
+    let req = http.ClientRequest.get("${b}/api/discover")
+        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 8_000, total_ms: 10_000, idle_ms: 6_000 })
     let resp = http.Client.execute(req) catch {
-        err => return WriteOutcome { ok: false, message: match err.status() { .Some(st) => "${card.id}: ${sanitize_http_error(st)}", .None => "${card.id}: update failed" } }
+        err => return DiscoverOutcome { error: match err.status() { .Some(st) => sanitize_http_error(st), .None => "Discovery unreachable" } }
     }
-    if resp.status >= 200u16 && resp.status < 300u16 {
-        let verb = if shown { "shown" } else { "hidden" }
-        WriteOutcome { ok: true, message: "${card.id}: ${verb}" }
+    if resp.status < 200u16 || resp.status >= 300u16 {
+        return DiscoverOutcome { error: sanitize_http_error(resp.status) }
+    }
+    let body = resp.text() catch {
+        err => return DiscoverOutcome { error: match err.status() { .Some(st) => sanitize_http_error(st), .None => "Malformed discovery response" } }
+    }
+    let data = parse_discover_json(body) catch {
+        std.json.Bad { .. } => return DiscoverOutcome { error: "Invalid discovery JSON" }
+    }
+    DiscoverOutcome { ok: true, data: move data, error: "" }
+}
+
+pub fn select_cards_api(base: str, shown_ids: [str], dismiss_only: bool, cached_token: str) -> WriteOutcome needs { http.Client } {
+    let body = if dismiss_only {
+        r#"{"dismiss_only":true}"#
     } else {
-        WriteOutcome { ok: false, message: "${card.id}: ${sanitize_http_error(resp.status)}" }
+        let items = ""
+        for i in 0..shown_ids.len() {
+            if i > 0u64 { items = "${items}," }
+            items = "${items}\"${json_escape(shown_ids[i])}\""
+        }
+        "{\"shown\":[${items}]}"
     }
+    let ok_msg = if dismiss_only { "Onboarding dismissed" } else { "Updated cards (${shown_ids.len()} shown)" }
+    send_write_with_retry(
+        ServerTarget.local(base),
+        WriteRequest {
+            is_put: false,
+            path: "/api/cards/select",
+            body: body,
+            label: "Card selection",
+            ok_msg: ok_msg,
+            cached_token: cached_token.clone(),
+            timeout_ms: 8_000,
+        },
+    )
+}
+
+pub fn fetch_access_target(target: ServerTarget) -> AccessOutcome needs { http.Client } {
+    if target.is_remote && target.base.starts_with("https://") {
+        return AccessOutcome { error: "HTTPS remote servers require TLS pinning (not yet supported)" }
+    }
+    let b = strip_trailing_slash(target.base)
+    let req0 = http.ClientRequest.get("${b}/api/access")
+        .with_timeout(http.ClientTimeout { connect_ms: 2_000, headers_ms: 5_000, total_ms: 8_000, idle_ms: 5_000 })
+    let .Some(req) = attach_remote_key(move req0, target) else {
+        return AccessOutcome { error: "Invalid server key header" }
+    }
+    let resp = http.Client.execute(req) catch {
+        err => return AccessOutcome { error: match err.status() { .Some(st) => sanitize_http_error(st), .None => "Access info unreachable" } }
+    }
+    if resp.status < 200u16 || resp.status >= 300u16 {
+        return AccessOutcome { error: sanitize_http_error(resp.status) }
+    }
+    let body = resp.text() catch {
+        err => return AccessOutcome { error: match err.status() { .Some(st) => sanitize_http_error(st), .None => "Malformed access response" } }
+    }
+    let info = parse_access_json(body) catch {
+        std.json.Bad { .. } => return AccessOutcome { error: "Invalid access JSON" }
+    }
+    AccessOutcome { ok: true, info: move info, error: "" }
+}
+
+pub fn put_access_api(target: ServerTarget, json_body: str, label: str, cached_token: str) -> WriteOutcome needs { http.Client } {
+    send_write_with_retry(
+        target,
+        WriteRequest {
+            is_put: true,
+            path: "/api/access",
+            body: json_body.clone(),
+            label: label.clone(),
+            ok_msg: "${label}: updated",
+            cached_token: cached_token.clone(),
+            timeout_ms: 6_000,
+        },
+    )
+}
+
+pub fn reset_access_key_api(base: str, role: str, cached_token: str) -> WriteOutcome needs { http.Client } {
+    let body = "{\"key\":\"${json_escape(role)}\"}"
+    send_write_with_retry(
+        ServerTarget.local(base),
+        WriteRequest {
+            is_put: false,
+            path: "/api/access/reset",
+            body: body,
+            label: "Key reset",
+            ok_msg: "Key reset \u{2014} share the new link",
+            cached_token: cached_token.clone(),
+            timeout_ms: 6_000,
+        },
+    )
 }
 
 // Updates `"shown": true|false` in a card's raw JSON object without dropping other fields.
@@ -182,8 +682,9 @@ pub fn build_card_shown_json(card: CardSpec, shown: bool) -> str {
     }
 }
 
-pub fn launch_daemon_detached() needs { std.sys.Process } {
-    let cmd = std.sys.command("llmquotad")
+pub fn launch_daemon_detached(daemon_path: str) needs { std.sys.Process } {
+    let prog = if daemon_path.trim().is_empty() { "llmquotad" } else { daemon_path.trim().clone() }
+    let cmd = std.sys.command(prog)
     cmd.args.push("--launch")
     let _ = std.sys.Process.run(cmd) catch {
         std.sys.IoError { .. } => return

@@ -8,6 +8,7 @@ test "prefs load missing and corrupt return defaults and round-trip in MemFs" {
         assert missing.sort_mode == "alpha"
         assert !missing.sort_reversed
         assert !missing.hide_unavailable
+        assert missing.theme == "system"
 
         std.sys.Fs.make_dir_all("/data")?
         std.sys.write_text("/data/blood-prefs.json", "{not valid json")?
@@ -20,7 +21,20 @@ test "prefs load missing and corrupt return defaults and round-trip in MemFs" {
             sort_reversed: true,
             hide_unavailable: true,
             theme: "light",
+            on_top: "always",
             custom_order: ["claude:", "deepseek:"],
+            servers: [
+                RemoteServer {
+                    id: "srv-1",
+                    alias: "Office",
+                    url: "http://192.168.1.10:8787",
+                    key: "TESTKEY1234567890",
+                    role: "read",
+                },
+            ],
+            active_server: "srv-1",
+            alerts_armed: true,
+            alerts_seen: ["a1"],
         }
         save_prefs("/data/blood-prefs.json", saved)
         let loaded = load_prefs("/data/blood-prefs.json")
@@ -29,7 +43,28 @@ test "prefs load missing and corrupt return defaults and round-trip in MemFs" {
         assert loaded.sort_mode == "expiring"
         assert loaded.sort_reversed
         assert loaded.hide_unavailable
+        assert loaded.on_top == "always"
         assert loaded.custom_order.len() == 2
-        assert loaded.custom_order[0] == "claude:"
+        assert loaded.servers.len() == 1
+        assert loaded.active_server == "srv-1"
+        assert loaded.active_alias() == "Office"
     }
+}
+
+test "take_new_alerts performs silent first-arm then edge-only firing" {
+    let p = BloodPrefs {}
+    let first = p.take_new_alerts(["a1", "a2"])
+    assert first.is_empty()
+    assert p.alerts_armed
+
+    let same = p.take_new_alerts(["a1", "a2"])
+    assert same.is_empty()
+
+    let edge = p.take_new_alerts(["a2", "a3"])
+    assert edge.len() == 1
+    assert edge[0] == "a3"
+
+    let back = p.take_new_alerts(["a1", "a2", "a3"])
+    assert back.len() == 1
+    assert back[0] == "a1"
 }

@@ -11,29 +11,76 @@ test "loopback URL validation rejects remote and non-http hosts" {
     assert normalize_base_url("http://evil.example/") == DEFAULT_API_BASE
 }
 
-test "fetch_quota_state and CSRF refresh work via http.Client.Stub" {
+test "endpoint.json port parsing, daemon cooldown, and browser command" {
+    let .Some(port) = parse_endpoint_port(r#"{"port":9123,"pid":42}"#) else { assert false; return }
+    assert port == 9123u16
+    assert parse_endpoint_port(r#"{"port":0}"#).is_none()
+
+    assert !should_spawn_daemon(true, .None, 100_000u64)
+    assert should_spawn_daemon(false, .None, 0u64)
+    assert !should_spawn_daemon(false, .Some(1_000u64), 15_999u64)
+    assert should_spawn_daemon(false, .Some(1_000u64), 16_000u64)
+
+    assert beside_exe_daemon("/app/bin/llmquota-blood") == "/app/bin/llmquotad"
+    assert browser_command_for("linux", "javascript:alert(1)").is_none()
+    assert browser_command_for("windows", "file:///C:/foo").is_none()
+    let .Some((prog, args)) = browser_command_for("linux", "https://threadbull.com") else { assert false; return }
+    assert prog == "xdg-open"
+    assert args.len() == 1
+}
+
+test "fetch_quota_state_target, 503 pending, and Bearer auth write work via http.Client.Stub" {
     provide { http.Client.Stub(http.ClientStubConfig {}) } {
         http.ClientStubCtrl.on_get("/api/quota-state", 200u16, TEST_FIXTURE)
         http.ClientStubCtrl.on_get("/api/session", 200u16, r#"{"token":"tok_123"}"#)
         http.ClientStubCtrl.on_post("/api/cards/claude/refresh", 200u16, r#"{"ok":true}"#)
+        http.ClientStubCtrl.on_get("/api/discover", 200u16, r#"{"needs_onboarding":false,"detected":[{"id":"claude","confidence":"high","reason":"ok","has_scraper":true,"shown":true}]}"#)
+        http.ClientStubCtrl.on_get("/api/access", 200u16, r#"{"lan":false,"tls":false,"role":"admin","local":true}"#)
 
-        let res = fetch_quota_state("http://127.0.0.1:8787")
+        let target = ServerTarget.local("http://127.0.0.1:8787")
+        let res = fetch_quota_state_target(target)
         assert res.ok
+        assert res.kind == .Ready
         assert res.snapshot.buckets.len() == 7
 
-        let w = refresh_card_api("http://127.0.0.1:8787", "claude")
+        let w = refresh_card_target(target, "claude", "")
         assert w.ok
+        assert w.next_token == "tok_123"
         assert w.message == "claude: refreshed"
+
+        let d = discover_api("http://127.0.0.1:8787")
+        assert d.ok
+        assert d.data.detected.len() == 1
+
+        let a = fetch_access_target(target)
+        assert a.ok
+        assert a.info.has_data
     }
 }
 
-test "sanitize_http_error never leaks response body text" {
+test "sanitize_http_error, 409 mock, 429 retry-after, and HTTPS remote block never leak bodies" {
     provide { http.Client.Stub(http.ClientStubConfig {}) } {
         http.ClientStubCtrl.on_get("/api/quota-state", 401u16, "SECRET_TOKEN_XYZ")
-        let res = fetch_quota_state("http://127.0.0.1:8787")
+        let res = fetch_quota_state_target(ServerTarget.local("http://127.0.0.1:8787"))
         assert !res.ok
         assert res.error == "Unauthorized (HTTP 401)"
         assert !res.error.contains("SECRET_TOKEN_XYZ")
+
+        let https_res = fetch_quota_state_target(ServerTarget { base: "https://192.168.1.2:8787", key: "SECRET", is_remote: true })
+        assert !https_res.ok
+        assert https_res.error.contains("TLS pinning")
+        assert !https_res.error.contains("SECRET")
+    }
+    assert format_write_outcome_msg("claude", "ok", 409u16, .None).contains("409")
+    assert format_write_outcome_msg("claude", "ok", 429u16, .Some("12")).contains("12s")
+}
+
+test "HTTP 503 is classified as StatePending for 3s polling cadence" {
+    provide { http.Client.Stub(http.ClientStubConfig {}) } {
+        http.ClientStubCtrl.on_get("/api/quota-state", 503u16, "starting")
+        let pend = fetch_quota_state_target(ServerTarget.local("http://127.0.0.1:8787"))
+        assert !pend.ok
+        assert pend.kind == .StatePending
     }
 }
 

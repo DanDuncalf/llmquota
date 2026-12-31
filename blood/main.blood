@@ -4,11 +4,14 @@ pub fn main() -> u8 {
     let cfg = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
     provide { std.sys.Host, tls.Disabled, http.DnsLookup, http.ClientFetch(cfg), ui.WindowHost } {
         let state = new_live_state()
-        let res = fetch_quota_state(state.api_base)
-        apply_fetch(mut state, move res)
-        if !state.online {
-            launch_daemon_detached()
-        }
-        ui.run("LLMQuota (Blood)", 420.0, 560.0, move state, draw_app, on_msg)
+        let theme: ui.tokens.Theme = if state.prefs.is_dark() { .Dark } else { .Light }
+        let sh = ui.Window.open(440.0, 620.0, "LLMQuota", theme, ui.SurfaceMode.Standard {})
+        if !sh.is_open() { return 2u8 }
+        defer sh.close()
+        let scene = ui.Scene.new<Msg>(440.0, 620.0)
+        // Dispatch .Boot before entering the event loop so live polling & timer arm automatically.
+        ui.dispatch_with(mut scene, mut state, .Boot, draw_app, on_msg)
+        ui.Window.run_with(mut sh, mut scene, mut state, 16u64, draw_app, on_msg)
+        0u8
     }
 }

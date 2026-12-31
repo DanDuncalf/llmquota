@@ -1,0 +1,251 @@
+namespace llmquota_blood
+
+// Canvas branding (animated Threadbull logo) and Okabe-Ito 3-stack token-pulse
+// sparkline + interactive expanded chart popover.
+
+fn paint_threadbull_logo(mut c: ui.canvas.Ctx, t_ns: u64, active_col: ui.Color, accent_col: ui.Color) {
+    // Subtle breathing glow ring + geometric bull-head mark (18x18 logical box).
+    let cx: f32 = 9.0
+    let cy: f32 = 9.8
+    let phase = (t_ns % 3_000_000_000u64).to_f32() / 3_000_000_000.0
+    let pulse = 0.65 + 0.35 * std.f32.sin(phase * 6.2831853)
+    let horn_st = ui.canvas.StrokeStyle { width: 1.5, ink: ui.Color.scale_alpha(accent_col, pulse), caps: 1u32 }
+    let ring_st = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.with_alpha(accent_col, 0.32 * pulse) }
+
+    // Outer subtle arc.
+    c.arc(ui.canvas.Pt { x: cx, y: 9.0 }, 8.0, 0.0, 6.2831853, ring_st)
+
+    // Horns (left & right quadratic curves sweeping upward).
+    c.quad_bezier(
+        ui.canvas.Pt { x: cx - 3.2, y: cy - 2.6 },
+        ui.canvas.Pt { x: cx - 7.0, y: cy - 4.0 },
+        ui.canvas.Pt { x: cx - 5.2, y: cy - 7.2 },
+        horn_st,
+    )
+    c.quad_bezier(
+        ui.canvas.Pt { x: cx + 3.2, y: cy - 2.6 },
+        ui.canvas.Pt { x: cx + 7.0, y: cy - 4.0 },
+        ui.canvas.Pt { x: cx + 5.2, y: cy - 7.2 },
+        horn_st,
+    )
+
+    // Stylized geometric bull face.
+    c.tri_solid(
+        ui.canvas.Pt { x: cx - 4.0, y: cy - 2.8 },
+        ui.canvas.Pt { x: cx + 4.0, y: cy - 2.8 },
+        ui.canvas.Pt { x: cx, y: cy + 4.6 },
+        active_col,
+        0u32,
+    )
+    // Snout accent triangle.
+    c.tri_solid(
+        ui.canvas.Pt { x: cx - 2.0, y: cy + 1.4 },
+        ui.canvas.Pt { x: cx + 2.0, y: cy + 1.4 },
+        ui.canvas.Pt { x: cx, y: cy + 4.6 },
+        accent_col,
+        0u32,
+    )
+}
+
+// Draws Okabe-Ito 3-stack pulse bars via vertical strokes (<= 180 strokes for 60 buckets,
+// staying well inside pkg/ui's CTX_STROKES = 256 limit without dropping bars).
+fn paint_pulse_bars(mut c: ui.canvas.Ctx, x0: f32, y_bottom: f32, w: f32, h: f32, pv: PulseView, gap_ratio: f32) {
+    let n = pv.buckets.len()
+    if n == 0u64 || pv.peak <= 0.0 || w <= 0.0 || h <= 0.0 { return }
+    let max_bars: u64 = 60u64
+    let step_group: u64 = if n > max_bars { (n + max_bars - 1u64) / max_bars } else { 1u64 }
+    let draw_n = (n + step_group - 1u64) / step_group
+    let unit = w / draw_n.to_f32()
+    let bar_w_raw = unit * (1.0 - gap_ratio)
+    let bar_w = if bar_w_raw < 0.7 { 0.7 } else { bar_w_raw }
+    let min_seg: f32 = if h < 30.0 { 1.4 } else { 2.2 }
+
+    let col_out = ui.Color.from_rgb(PULSE_COL_OUTPUT, 1.0)
+    let col_unc = ui.Color.from_rgb(PULSE_COL_UNCACHED, 1.0)
+    let col_cac = ui.Color.from_rgb(PULSE_COL_CACHED, 1.0)
+    let cols: [ui.Color; 3] = [col_out, col_unc, col_cac]
+
+    for gi in 0..draw_n {
+        let start = gi * step_group
+        let end = if start + step_group < n { start + step_group } else { n }
+        let s_out: f64 = 0.0
+        let s_unc: f64 = 0.0
+        let s_cac: f64 = 0.0
+        for bi in start..end {
+            s_out += pv.buckets[bi].output
+            s_unc += pv.buckets[bi].uncached
+            s_cac += pv.buckets[bi].cached
+        }
+        let tot = s_out + s_unc + s_cac
+        if !std.f64.is_finite(tot) || tot <= 0.0 { continue }
+        let scaled = (tot / pv.peak).to_f32() * h
+        let bar_h = if scaled > h { h } else { scaled }
+        let hs = bar_segment_heights(s_out, s_unc, s_cac, bar_h, min_seg)
+        let cx = x0 + (gi.to_f32() + 0.5) * unit
+        let y = y_bottom
+        for si in 0..3u64 {
+            let hh = hs[si]
+            if hh <= 0.0 { continue }
+            let seg_top = y - hh
+            let st = ui.canvas.StrokeStyle { width: bar_w, ink: cols[si] }
+            c.line(ui.canvas.Pt { x: cx, y: y }, ui.canvas.Pt { x: cx, y: seg_top }, st)
+            y = seg_top
+        }
+    }
+}
+
+fn draw_pulse_sparkline(
+    s: AppState,
+    p: Palette,
+    group_idx: u64,
+    provider: str,
+    account: str,
+    w: f32,
+    h: f32,
+    key_name: str,
+    mut v: ui.View<Msg>,
+) {
+    let .Some(pp) = find_pulse_for(s.snapshot, provider, account) else { return }
+    let view_s = effective_view_seconds(s.snapshot.pulse_settings, provider)
+    let pv = select_pulse_view(pp, view_s)
+    if !std.f64.is_finite(pv.totals.total) || pv.totals.total <= 0.0 {
+        return
+    }
+    let box_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x0A0C0Eu32, 1.0))
+        border_w: 1.0
+        border: .Some(p.surface700)
+        radius: 3.0
+        pad: ui.Insets.all(1.0)
+    })
+    v.row(key_name, ui.Box { w: .Fixed(w + 2.0), h: .Fixed(h + 2.0), style: box_st }) { mut v =>
+        v.on_click(.OpenPulse(group_idx))
+        v.canvas("spark", ui.Size { w: w, h: h }) { mut c, _t =>
+            paint_pulse_bars(mut c, 0.0, h, w, h, pv, 0.22)
+        }
+    }
+}
+
+fn draw_pulse_popup(s: AppState, p: Palette, tool_btn_st: ui.StyleId, idx: u64, mut v: ui.View<Msg>) {
+    if idx >= s.groups.len() { return }
+    let g = s.groups[idx]
+    let .Some(pp) = find_pulse_for(s.snapshot, g.provider, g.account) else { return }
+    let view_s = effective_view_seconds(s.snapshot.pulse_settings, g.provider)
+    let pv = select_pulse_view(pp, view_s)
+    let pm = find_models_for(s.snapshot, g.provider, g.account)
+    let title = group_display_title(g, s.snapshot.pulse_settings)
+    let note = refresh_note_for(s.snapshot.pulse_settings, g.provider)
+    let ticks = x_axis_ticks(pv.range_seconds)
+
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color.with_alpha(p.bg, 0.35))
+        overlay: true
+    })
+    let card_st = v.style(ui.Style {
+        bg: .Some(p.surface850)
+        border_w: 1.0
+        border: .Some(p.surface600)
+        radius: 8.0
+        pad: ui.Insets.all(12.0)
+        overlay: true
+    })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(p.text100) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.text400) })
+    let muted_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(p.text500) })
+    let mono_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MONO), color: .Some(p.text200) })
+    let chart_bg_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x0A0C0Eu32, 1.0))
+        border_w: 1.0
+        border: .Some(p.surface700)
+        radius: 4.0
+        pad: ui.Insets.xy(6.0, 6.0)
+    })
+
+    v.col("pulse_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(16.0), align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
+        v.on_click(.ClosePopups)
+        v.col("pulse_modal", ui.Box { w: .Fixed(320.0), gap: 8.0, style: card_st }) { mut v =>
+            v.row("phdr", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                v.text("ptitle", "${title} \u{00B7} ${format_pulse_span(pv.range_seconds)}", title_st)
+                v.space()
+                v.button_styled("pclose", "\u{00D7}", tool_btn_st, .ClosePopups)
+            }
+
+            // Peak / current tok/s summary.
+            v.row("prates", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                v.text("peak", "Peak ${fmt_rate(pv.peak_tok_per_sec)} tok/s", mono_st)
+                v.text("now", "Now ${fmt_rate(pv.now_tok_per_sec)} tok/s", sub_st)
+                v.space()
+                v.text("total", "${format_tokens(pv.totals.total.to_i64())} tok", sub_st)
+            }
+
+            // Expanded stacked bar chart with Y-axis scale ticks and X-axis time ticks.
+            let chart_w: f32 = 248.0
+            let chart_h: f32 = 96.0
+            let grid_col = ui.Color.from_rgb(0x27272Au32, 1.0)
+            let axis_col = ui.Color.from_rgb(0x3F3F46u32, 1.0)
+            let y_top = fmt_axis_tick(pv.peak_tok_per_sec, pv.peak_tok_per_sec)
+            let y_mid = fmt_axis_tick(pv.peak_tok_per_sec * 0.5, pv.peak_tok_per_sec)
+            v.col("chart_box", ui.Box { w: .Fill, gap: 4.0, style: chart_bg_st }) { mut v =>
+                v.row("chart_row", ui.Box { w: .Fill, gap: 4.0, align: .Center }) { mut v =>
+                    v.col("y_axis", ui.Box { w: .Fixed(30.0), h: .Fixed(chart_h), justify: .SpaceBetween, align: .End }) { mut v =>
+                        v.text("y_top", y_top, muted_st)
+                        v.text("y_mid", y_mid, muted_st)
+                        v.text("y_zero", "0", muted_st)
+                    }
+                    v.canvas("big_pulse", ui.Size { w: chart_w, h: chart_h }) { mut c, _t =>
+                        let gst = ui.canvas.StrokeStyle { width: 1.0, ink: grid_col }
+                        let ast = ui.canvas.StrokeStyle { width: 1.0, ink: axis_col }
+                        c.line(ui.canvas.Pt { x: 0.0, y: chart_h * 0.25 }, ui.canvas.Pt { x: chart_w, y: chart_h * 0.25 }, gst)
+                        c.line(ui.canvas.Pt { x: 0.0, y: chart_h * 0.50 }, ui.canvas.Pt { x: chart_w, y: chart_h * 0.50 }, gst)
+                        c.line(ui.canvas.Pt { x: 0.0, y: chart_h * 0.75 }, ui.canvas.Pt { x: chart_w, y: chart_h * 0.75 }, gst)
+                        paint_pulse_bars(mut c, 0.0, chart_h - 1.0, chart_w, chart_h - 4.0, pv, 0.18)
+                        c.line(ui.canvas.Pt { x: 0.0, y: chart_h - 0.5 }, ui.canvas.Pt { x: chart_w, y: chart_h - 0.5 }, ast)
+                    }
+                }
+                // X axis ticks.
+                v.row("xticks", ui.Box { w: .Fill, pad: ui.Insets { left: 34.0, right: 0.0, top: 0.0, bottom: 0.0, specified: true }, justify: .SpaceBetween }) { mut v =>
+                    for ti in 0..ticks.len() {
+                        v.text("xt_${ti}", ticks[ti].label, muted_st)
+                    }
+                }
+            }
+
+            // Stack totals legend (Okabe-Ito).
+            let dot_out = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(PULSE_COL_OUTPUT, 1.0)), radius: 2.0 })
+            let dot_unc = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(PULSE_COL_UNCACHED, 1.0)), radius: 2.0 })
+            let dot_cac = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(PULSE_COL_CACHED, 1.0)), radius: 2.0 })
+            v.row("legend", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+                v.row("lo", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                    v.rect("do", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: dot_out })
+                    v.text("to", "Out ${format_tokens(pv.totals.output.to_i64())}", sub_st)
+                }
+                v.row("lu", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                    v.rect("du", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: dot_unc })
+                    v.text("tu", "In ${format_tokens(pv.totals.uncached.to_i64())}", sub_st)
+                }
+                v.row("lc", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                    v.rect("dc", ui.Box { w: .Fixed(8.0), h: .Fixed(8.0), style: dot_cac })
+                    v.text("tc", "Cache ${format_tokens(pv.totals.cached.to_i64())}", sub_st)
+                }
+            }
+
+            // Top per-model breakdown (up to 4).
+            if !pv.models.is_empty() {
+                ui.kit.divider_h(mut v, "pmdiv", p.tokens)
+                let limit = if pv.models.len() < 4u64 { pv.models.len() } else { 4u64 }
+                for mi in 0..limit {
+                    let ms = pv.models[mi]
+                    let lbl = catalog_label_for(pm, ms.model)
+                    v.row_ix(mi, ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("mname", lbl, sub_st)
+                        v.space()
+                        v.text("mtot", "${format_tokens(ms.total.to_i64())}", mono_st)
+                    }
+                }
+            }
+
+            ui.kit.divider_h(mut v, "pndiv", p.tokens)
+            v.text("pnote", "${format_pulse_view(pv.range_seconds)} \u{00B7} ${note}", muted_st)
+        }
+    }
+}

@@ -2,6 +2,28 @@ namespace llmquota_blood
 
 // Plain-file UI preferences under the LLMQuota data folder (blood-prefs.json).
 // Never writes to OS registries or credential stores.
+// Remote servers store only an llmquota server's address and access key (never provider keys).
+
+@derive(std.Json, Eq)
+pub struct RemoteServer {
+    pub id: str = ""
+    pub alias: str = ""
+    pub url: str = ""
+    pub key: str = ""
+    pub fp: str = ""
+    pub role: str = ""
+    pub custom_order: Vec<str> = []
+    pub alerts_seen: Vec<str> = []
+    pub added_at: str = ""
+}
+
+pub fn RemoteServer.link(srv: RemoteServer) -> str {
+    if srv.fp.is_empty() {
+        "${srv.url}/#key=${srv.key}"
+    } else {
+        "${srv.url}/#key=${srv.key}&fp=${srv.fp}"
+    }
+}
 
 @derive(std.Json, Eq)
 pub struct BloodPrefs {
@@ -9,8 +31,14 @@ pub struct BloodPrefs {
     pub sort_mode: str = "alpha"
     pub sort_reversed: bool = false
     pub hide_unavailable: bool = false
-    pub theme: str = "dark"
+    pub theme: str = "system"
+    pub on_top: str = "list"
     pub custom_order: Vec<str> = []
+    pub servers: Vec<RemoteServer> = []
+    pub active_server: str = ""
+    pub local_alias: str = ""
+    pub alerts_seen: Vec<str> = []
+    pub alerts_armed: bool = false
 }
 
 pub fn BloodPrefs.is_list(p: BloodPrefs) -> bool {
@@ -21,35 +49,138 @@ pub fn BloodPrefs.is_dark(p: BloodPrefs) -> bool {
     p.theme != "light"
 }
 
+pub fn BloodPrefs.local_name(p: BloodPrefs) -> str {
+    if p.local_alias.trim().is_empty() { "This computer" } else { p.local_alias.clone() }
+}
+
+pub fn BloodPrefs.active_server_opt(p: BloodPrefs) -> Option<RemoteServer> {
+    if p.active_server.is_empty() { return .None }
+    for srv in p.servers {
+        if srv.id == p.active_server {
+            return .Some(srv.clone())
+        }
+    }
+    .None
+}
+
+pub fn BloodPrefs.active_alias(p: BloodPrefs) -> str {
+    match p.active_server_opt() {
+        .Some(srv) => if srv.alias.is_empty() { srv.url } else { srv.alias }
+        .None => p.local_name()
+    }
+}
+
+pub fn BloodPrefs.active_order(p: BloodPrefs) -> Vec<str> {
+    match p.active_server_opt() {
+        .Some(srv) => srv.custom_order
+        .None => p.custom_order.clone()
+    }
+}
+
+pub fn BloodPrefs.set_active_order(mut p: BloodPrefs, move order: Vec<str>) {
+    if !p.active_server.is_empty() {
+        for i in 0..p.servers.len() {
+            if p.servers[i].id == p.active_server {
+                p.servers[i].custom_order = move order
+                return
+            }
+        }
+    }
+    p.custom_order = move order
+}
+
+// Tracks active alert IDs with silent first-arm, returning only newly appeared alert IDs.
+pub fn BloodPrefs.take_new_alerts(mut p: BloodPrefs, ids: [str]) -> Vec<str> {
+    let srv_idx: Option<u64> = .None
+    if !p.active_server.is_empty() {
+        for i in 0..p.servers.len() {
+            if p.servers[i].id == p.active_server {
+                srv_idx = .Some(i)
+                break
+            }
+        }
+    }
+    let next_seen: Vec<str> = []
+    for id in ids { next_seen.push(id.clone()) }
+
+    if srv_idx is .Some(si) {
+        let added: Vec<str> = []
+        for id in ids {
+            let had = for s in p.servers[si].alerts_seen {
+                if s == id { break true }
+            } else { false }
+            if !had { added.push(id.clone()) }
+        }
+        p.servers[si].alerts_seen = move next_seen
+        return added
+    }
+
+    if !p.alerts_armed {
+        // Silent first-arm: record baseline alerts without firing a notice banner.
+        p.alerts_armed = true
+        p.alerts_seen = move next_seen
+        return []
+    }
+    let added: Vec<str> = []
+    for id in ids {
+        let had = for s in p.alerts_seen {
+            if s == id { break true }
+        } else { false }
+        if !had { added.push(id.clone()) }
+    }
+    p.alerts_seen = move next_seen
+    added
+}
+
 pub fn BloodPrefs.normalized(move p: BloodPrefs) -> BloodPrefs {
     if p.layout != "cards" { p.layout = "list" }
-    if p.theme != "light" { p.theme = "dark" }
-    p.sort_mode = SortMode.from_str_lossy(p.sort_mode).as_str()
+    if p.theme != "light" && p.theme != "dark" && p.theme != "system" { p.theme = "dark" }
+    if p.on_top != "always" && p.on_top != "off" { p.on_top = "list" }
+    let has_active = for srv in p.servers {
+        if !p.active_server.is_empty() && srv.id == p.active_server { break true }
+    } else { false }
+    if !has_active { p.active_server = "" }
+    let mode = SortMode.from_str_lossy(p.sort_mode)
+    if mode == .Custom && p.active_order().is_empty() {
+        p.sort_mode = "alpha"
+    } else {
+        p.sort_mode = mode.as_str()
+    }
     p
 }
 
-pub fn default_prefs_path() -> str needs { std.sys.Env } {
+pub fn default_data_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("LLMQUOTA_DATA") is .Some(d) {
+        if !d.trim().is_empty() { return d.trim().clone() }
+    }
     if std.sys.Env.var("LLMQUOTA_DATA_DIR") is .Some(d) {
-        if !d.is_empty() {
-            return std.path.join(d, "blood-prefs.json")
-        }
+        if !d.trim().is_empty() { return d.trim().clone() }
     }
     if std.sys.Env.var("LOCALAPPDATA") is .Some(appdata) {
         if !appdata.is_empty() {
-            return std.path.join(std.path.join(appdata, "LLMQuota"), "blood-prefs.json")
+            return std.path.join(appdata, "LLMQuota")
         }
     }
     if std.sys.Env.var("XDG_DATA_HOME") is .Some(xdg) {
         if !xdg.is_empty() {
-            return std.path.join(std.path.join(xdg, "llmquota"), "blood-prefs.json")
+            return std.path.join(xdg, "llmquota")
         }
     }
     if std.sys.Env.var("HOME") is .Some(home) {
         if !home.is_empty() {
-            return std.path.join(std.path.join(home, ".local/share/llmquota"), "blood-prefs.json")
+            return std.path.join(home, ".local/share/llmquota")
         }
     }
-    "blood-prefs.json"
+    "."
+}
+
+pub fn default_prefs_path() -> str needs { std.sys.Env } {
+    let d = default_data_dir()
+    if d == "." {
+        "blood-prefs.json"
+    } else {
+        std.path.join(d, "blood-prefs.json")
+    }
 }
 
 pub fn load_prefs(path: str) -> BloodPrefs needs { std.sys.Fs } {

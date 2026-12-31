@@ -1,12 +1,23 @@
 namespace llmquota_blood
 
 // Native Blood GPU desktop UI for LLMQuota (pkg/ui).
-// Mirrors the layout, shared rules, sort controls (direction-neutral labels,
-// dual filled/outlined ▲▼ button, inline description footer), and modal
-// popup click/hover swallowing of the Rust egui and C++ Dear ImGui clients.
+// Feature parity with rust/egui and cpp clients across Groups A-F.
 
 pub const APP_VERSION: str = "v0.14.9"
-pub const REFRESH_INTERVAL_MS: i64 = 30_000
+pub const POLL_STEADY_MS: i64 = 15_000
+pub const POLL_PENDING_MS: i64 = 3_000
+pub const POLL_OFFLINE_MS: i64 = 2_000
+
+pub const FIELD_ALIAS: u8 = 0u8
+pub const FIELD_SEARCH: u8 = 1u8
+pub const FIELD_CUSTOM_REFRESH: u8 = 2u8
+pub const FIELD_CUSTOM_VIEW: u8 = 3u8
+pub const FIELD_CUSTOM_ALERT: u8 = 4u8
+pub const FIELD_CARD_REFRESH: u8 = 5u8
+pub const FIELD_CARD_VIEW: u8 = 6u8
+pub const FIELD_CARD_ALERT: u8 = 7u8
+pub const FIELD_SERVER_LINK: u8 = 8u8
+pub const FIELD_SERVER_ALIAS: u8 = 9u8
 
 @derive(Copy, Eq, Show)
 pub enum ViewKind {
@@ -14,12 +25,13 @@ pub enum ViewKind {
     Cards,
 }
 
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum Msg {
     Boot,
     Refresh,
     Tick,
     RetryService,
+    OpenThreadbull,
     ToggleSortMenu,
     SetSortMode(u8),
     HoverSortMode(u8),
@@ -28,15 +40,58 @@ pub enum Msg {
     ToggleLayout,
     ToggleSettings,
     ToggleHideUnavailable,
-    ToggleTheme,
+    SetTheme(u8),
     ToggleCardsView,
+    SetRegistryFilter(u8),
     HoverName(u64),
     ClearHover,
+    OpenCardMenu(u64),
+    OpenCardConsole(u64),
+    OpenCardWebsite(u64),
+    OpenPulse(u64),
+    ToggleModels(u64),
     ClosePopups,
+    DismissNotice,
+    DismissAlertBanner,
     MoveUp(u64),
     MoveDown(u64),
     CardRefresh(u64),
+    HideGroupCard(u64),
     CardToggleShown(u64),
+    SaveCardAlias(u64),
+    SetCardRefresh { idx: u64, seconds: i64 },
+    ApplyCardRefreshCustom(u64),
+    SetCardView { idx: u64, seconds: i64 },
+    ApplyCardViewCustom(u64),
+    SetCardAlert { idx: u64, threshold: i64 },
+    ApplyCardAlertCustom(u64),
+    SetGlobalRefresh(i64),
+    ApplyCustomRefresh,
+    SetGlobalView(i64),
+    ApplyCustomView,
+    SetGlobalAlert(i64),
+    ApplyCustomAlert,
+    ToggleSmartQuiet,
+    ToggleAlertsEnabled,
+    ToggleAlertUnavailable,
+    ToggleAlertToast,
+    ToggleLogsEnabled,
+    SetLogKeep(i64),
+    SetLogHours(i64),
+    OpenDiscover,
+    RescanDiscover,
+    ToggleDiscoverItem(u64),
+    ApplyDiscover,
+    DismissDiscover,
+    OpenServers,
+    SwitchLocal,
+    SwitchServer(u64),
+    AddServer,
+    RemoveServer(u64),
+    ToggleAccessLan,
+    ToggleAccessTls,
+    ResetAccessKey(u8),
+    FieldEdit { slot: u8, text: str },
 }
 
 pub struct Palette {
@@ -101,33 +156,94 @@ pub fn palette_for(dark: bool) -> Palette {
 }
 
 pub struct AppState {
-    pub api_base: str = DEFAULT_API_BASE
+    pub local_api_base: str = DEFAULT_API_BASE
+    pub fixed_base_url: bool = false
+    pub data_dir: str = ""
+    pub daemon_path: str = "llmquotad"
     pub prefs_path: str = "blood-prefs.json"
     pub prefs: BloodPrefs = BloodPrefs {}
     pub snapshot: DashboardSnapshot = DashboardSnapshot {}
     pub groups: Vec<CardGroup> = []
     pub view: ViewKind = .Dashboard
     pub online: bool = false
+    pub poll_kind: PollKind = .Offline
     pub live_mode: bool = true
     pub status_text: str = "Connecting to llmquotad..."
     pub notice: str = ""
+    pub alert_banner: str = ""
+    pub cached_token: str = ""
+    pub last_spawn_ms: u64 = 0u64
+    pub has_spawned: bool = false
+    pub now_secs: i64 = 0
+    pub last_fetch_secs: i64 = 0
+    pub has_fetched: bool = false
     pub sort_menu_open: bool = false
     pub sort_hover_mode: Option<u8> = .None
     pub settings_open: bool = false
     pub hover_group_idx: Option<u64> = .None
+    pub card_menu_idx: Option<u64> = .None
+    pub pulse_popup_idx: Option<u64> = .None
+    pub expanded_models: Vec<str> = []
+    pub registry_search: str = ""
+    pub registry_filter: u8 = 0u8
+    pub discover_open: bool = false
+    pub discover_checked_once: bool = false
+    pub discover_data: DiscoverResponse = DiscoverResponse {}
+    pub discover_selected: Vec<str> = []
+    pub discover_error: str = ""
+    pub servers_open: bool = false
+    pub access_info: AccessInfo = AccessInfo {}
+    pub server_form_error: str = ""
+    pub input_alias: str = ""
+    pub input_custom_refresh: str = ""
+    pub input_custom_view: str = ""
+    pub input_custom_alert: str = ""
+    pub input_card_refresh: str = ""
+    pub input_card_view: str = ""
+    pub input_card_alert: str = ""
+    pub input_server_link: str = ""
+    pub input_server_alias: str = ""
     pub tick_armed: bool = false
+    pub next_server_seq: u64 = 1u64
+}
+
+pub fn AppState.current_target(s: AppState) -> ServerTarget {
+    match s.prefs.active_server_opt() {
+        .Some(srv) => ServerTarget { base: srv.url, key: srv.key, fp: srv.fp, is_remote: true }
+        .None => ServerTarget.local(s.local_api_base)
+    }
+}
+
+pub fn AppState.is_read_only_remote(s: AppState) -> bool {
+    match s.prefs.active_server_opt() {
+        .Some(srv) => srv.role != "admin"
+        .None => false
+    }
+}
+
+pub fn AppState.is_models_expanded(s: AppState, key: str) -> bool {
+    for k in s.expanded_models {
+        if k == key { return true }
+    }
+    false
+}
+
+pub fn AppState.is_discover_selected(s: AppState, id: str) -> bool {
+    for k in s.discover_selected {
+        if k == id { return true }
+    }
+    false
 }
 
 pub fn AppState.rebuild_groups(mut s: AppState) {
     let raw = build_groups(s.snapshot)
     let mode = SortMode.from_str_lossy(s.prefs.sort_mode)
+    let order = s.prefs.active_order()
     s.groups = order_groups(
         raw.view_of(),
-        mode,
-        s.prefs.sort_reversed,
-        s.prefs.custom_order.view_of(),
+        OrderOptions { mode: mode, reversed: s.prefs.sort_reversed, hide_unavailable: s.prefs.hide_unavailable },
+        order.view_of(),
         s.snapshot.cards.view_of(),
-        s.prefs.hide_unavailable,
     )
 }
 
@@ -136,16 +252,38 @@ pub fn AppState.persist_prefs(s: AppState) needs { std.sys.Fs } {
     save_prefs(s.prefs_path, s.prefs)
 }
 
-pub fn new_live_state() -> AppState needs { std.sys.Env, std.sys.Fs } {
-    let base = api_base_url()
+pub fn poll_delay_ms(s: AppState) -> i64 {
+    match s.poll_kind {
+        .Ready => POLL_STEADY_MS
+        .StatePending => POLL_PENDING_MS
+        .Offline => POLL_OFFLINE_MS
+    }
+}
+
+pub fn new_live_state() -> AppState needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let cfg = resolve_cli_config()
+    let dpath = find_daemon_path(cfg.daemon_override)
     let ppath = default_prefs_path()
     let prefs = load_prefs(ppath)
+    let now_s = std.time.wall_ns() / 1_000_000_000
     AppState {
-        api_base: base,
+        local_api_base: cfg.base_url,
+        fixed_base_url: cfg.fixed_base_url,
+        data_dir: cfg.data_dir,
+        daemon_path: dpath,
         prefs_path: ppath,
         prefs: move prefs,
+        now_secs: now_s,
         live_mode: true,
     }
+}
+
+pub fn compute_grid_cols(vw: f32) -> u64 {
+    let avail = vw - 20.0
+    if avail < 430.0 { 1u64 }
+    else if avail < 660.0 { 2u64 }
+    else if avail < 890.0 { 3u64 }
+    else { 4u64 }
 }
 
 fn status_color(p: Palette, st: StatusKind) -> ui.Color {
@@ -200,10 +338,12 @@ fn paint_sort_arrows(mut c: ui.canvas.Ctx, reversed: bool, active_col: ui.Color,
 pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
     let p = palette_for(s.prefs.is_dark())
     let mode = SortMode.from_str_lossy(s.prefs.sort_mode)
+    let vw = v.width()
 
     let root_st = v.style(ui.Style { bg: .Some(p.bg), pad: ui.Insets.all(10.0) })
     let title_st = v.style(ui.Style { font: ui.Font.sized(13.5, ui.FACE_SEMIBOLD), color: .Some(p.text100) })
-    let muted_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(p.text500) })
+    let muted_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(p.text500) })
+    let warn_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), color: .Some(p.amber) })
     let tool_btn_st = v.style(ui.Style {
         bg: .Some(p.surface800)
         hover_bg: .Some(p.surface700)
@@ -211,8 +351,8 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
         border_w: 1.0
         border: .Some(p.surface700)
         radius: 6.0
-        pad: ui.Insets.xy(8.0, 5.0)
-        font: ui.Font.sized(11.5, ui.FACE_REGULAR)
+        pad: ui.Insets.xy(7.0, 4.0)
+        font: ui.Font.sized(11.0, ui.FACE_REGULAR)
         color: .Some(p.text300)
         hover_color: .Some(p.text100)
     })
@@ -223,7 +363,7 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
         border_w: 1.0
         border: .Some(p.surface700)
         radius: 6.0
-        pad: ui.Insets.all(6.0)
+        pad: ui.Insets.all(5.0)
     })
     let panel_st = v.style(ui.Style {
         bg: .Some(p.surface850)
@@ -233,20 +373,39 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
         clip_children: true
     })
 
+    let mismatch = server_version_mismatch(APP_VERSION, s.snapshot.server_version)
+    let updated_txt = if s.has_fetched {
+        "updated ${format_age(s.now_secs - s.last_fetch_secs)}"
+    } else {
+        ""
+    }
+
     v.stack("root_stack", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-        v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: root_st }) { mut v =>
-            // Header toolbar.
-            v.row("header", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("app_title", "LLMQuota", title_st)
+        v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 7.0, style: root_st }) { mut v =>
+            // Header toolbar with animated Threadbull logo + version mismatch + live age.
+            v.row("header", ui.Box { w: .Fill, gap: 5.0, align: .Center }) { mut v =>
+                v.row("brand", ui.Box { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
+                    v.on_click(.OpenThreadbull)
+                    let tcol = p.text200
+                    let acol = p.accent
+                    v.canvas("tb_logo", ui.Size { w: 18.0, h: 18.0 }) { mut c, t =>
+                        paint_threadbull_logo(mut c, t.ns, tcol, acol)
+                    }
+                    v.text("app_title", "LLMQuota", title_st)
+                }
                 v.text("app_ver", APP_VERSION, muted_st)
+                if !mismatch.is_empty() {
+                    v.text("ver_warn", "srv ${mismatch} \u{26A0}", warn_st)
+                }
+                if !updated_txt.is_empty() && vw >= 480.0 {
+                    v.text("upd_age", "\u{00B7} ${updated_txt}", muted_st)
+                }
                 v.space()
                 if s.view == .Dashboard {
-                    // Sort mode button (opens overlay dropdown with inline wrapped details).
                     let sort_label = "${mode.label()} \u{25BE}"
                     v.button_styled("sort_btn", sort_label, tool_btn_st, .ToggleSortMenu)
 
-                    // Dual ▲▼ reverse button (neutral chrome, active triangle filled).
-                    v.row("sort_rev", ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), align: .Center, justify: .Center, style: icon_btn_st }) { mut v =>
+                    v.row("sort_rev", ui.Box { w: .Fixed(26.0), h: .Fixed(26.0), align: .Center, justify: .Center, style: icon_btn_st }) { mut v =>
                         v.on_click(.ToggleSortReversed)
                         let rev = s.prefs.sort_reversed
                         let act = p.text200
@@ -256,7 +415,6 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
                         }
                     }
 
-                    // Compact list <-> card grid toggle.
                     let layout_lbl = if s.prefs.is_list() { "Cards" } else { "List" }
                     v.button_styled("layout_btn", layout_lbl, tool_btn_st, .ToggleLayout)
                 }
@@ -265,30 +423,65 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
                 v.button_styled("settings_btn", "\u{2699}", tool_btn_st, .ToggleSettings)
             }
 
-            // Status / notice bar.
+            // Read-only remote lock banner.
+            if s.is_read_only_remote() {
+                let ro_st = v.style(ui.Style {
+                    bg: .Some(ui.Color.with_alpha(p.amber, 0.12))
+                    border_w: 1.0
+                    border: .Some(ui.Color.with_alpha(p.amber, 0.40))
+                    radius: 6.0
+                    pad: ui.Insets.xy(10.0, 4.0)
+                    font: ui.Font.sized(10.5, ui.FACE_REGULAR)
+                    color: .Some(p.amber)
+                })
+                v.text("ro_bar", "Read-only remote server: ${s.prefs.active_alias()} (writes locked)", ro_st)
+            }
+
+            // New derived alert edge banner.
+            if !s.alert_banner.is_empty() {
+                let al_st = v.style(ui.Style {
+                    bg: .Some(ui.Color.with_alpha(p.amber, 0.16))
+                    border_w: 1.0
+                    border: .Some(ui.Color.with_alpha(p.amber, 0.50))
+                    radius: 6.0
+                    pad: ui.Insets.xy(10.0, 4.0)
+                })
+                let al_txt = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(p.amber) })
+                v.row("alert_bar", ui.Box { w: .Fill, gap: 6.0, align: .Center, style: al_st }) { mut v =>
+                    v.text("al_msg", s.alert_banner, al_txt)
+                    v.space()
+                    v.button_styled("al_x", "\u{00D7}", tool_btn_st, .DismissAlertBanner)
+                }
+            }
+
+            // Transient notice bar.
             if !s.notice.is_empty() {
                 let nst = v.style(ui.Style {
                     bg: .Some(p.surface800)
                     border_w: 1.0
                     border: .Some(p.surface700)
                     radius: 6.0
-                    pad: ui.Insets.xy(10.0, 5.0)
-                    font: ui.Font.sized(11.0, ui.FACE_REGULAR)
-                    color: .Some(p.emerald)
+                    pad: ui.Insets.xy(10.0, 4.0)
                 })
-                v.text("notice", s.notice, nst)
+                let ntxt = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.emerald) })
+                v.row("notice_bar", ui.Box { w: .Fill, gap: 6.0, align: .Center, style: nst }) { mut v =>
+                    v.text("notice", s.notice, ntxt)
+                    v.space()
+                    v.button_styled("notice_x", "\u{00D7}", tool_btn_st, .DismissNotice)
+                }
             }
 
             // Offline / waiting banner.
             if !s.online {
+                let ban_col = if s.poll_kind == .StatePending { p.amber } else { p.red }
                 let err_st = v.style(ui.Style {
-                    bg: .Some(ui.Color.with_alpha(p.red, 0.12))
+                    bg: .Some(ui.Color.with_alpha(ban_col, 0.12))
                     border_w: 1.0
-                    border: .Some(ui.Color.with_alpha(p.red, 0.45))
+                    border: .Some(ui.Color.with_alpha(ban_col, 0.45))
                     radius: 8.0
                     pad: ui.Insets.all(10.0)
                 })
-                let err_txt = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(p.red) })
+                let err_txt = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), color: .Some(ban_col) })
                 v.row("offline_bar", ui.Box { w: .Fill, gap: 8.0, align: .Center, style: err_st }) { mut v =>
                     v.text("offline_msg", s.status_text, err_txt)
                     v.space()
@@ -310,28 +503,38 @@ pub fn draw_app(s: AppState, mut v: ui.View<Msg>) {
                         font: ui.Font.sized(12.0, ui.FACE_REGULAR)
                         color: .Some(p.text400)
                     })
-                    v.text("empty", "No quota buckets loaded yet. Click Refresh or wait for llmquotad.", empty_st)
+                    v.text("empty", "No quota buckets loaded yet. Waiting for llmquotad\u{2026}", empty_st)
                 } else if s.prefs.is_list() {
                     draw_compact_list(s, p, panel_st, mut v)
                 } else {
-                    draw_card_grid(s, p, tool_btn_st, mut v)
+                    draw_card_grid(s, p, tool_btn_st, vw, mut v)
                 }
             }
         }
 
-        // Modal overlay for the Sort mode dropdown (swallows background hover/clicks).
+        // Modal overlays (swallow background hover/clicks).
         if s.sort_menu_open {
             draw_sort_popup(s, p, mode, mut v)
         }
-
-        // Modal overlay for Settings popover.
         if s.settings_open {
             draw_settings_popup(s, p, tool_btn_st, mut v)
         }
-
-        // Full-card preview overlay when a compact-list provider name is clicked.
+        if s.card_menu_idx is .Some(cmi) {
+            draw_card_menu_popup(s, p, tool_btn_st, cmi, mut v)
+        }
+        if s.pulse_popup_idx is .Some(ppi) {
+            draw_pulse_popup(s, p, tool_btn_st, ppi, mut v)
+        }
+        if s.discover_open {
+            draw_discover_modal(s, p, tool_btn_st, mut v)
+        }
+        if s.servers_open {
+            draw_servers_modal(s, p, tool_btn_st, mut v)
+        }
         if s.hover_group_idx is .Some(hidx) {
-            if s.view == .Dashboard && s.prefs.is_list() && !s.sort_menu_open && !s.settings_open && hidx < s.groups.len() {
+            let no_modal = !s.sort_menu_open && !s.settings_open && s.card_menu_idx.is_none()
+                && s.pulse_popup_idx.is_none() && !s.discover_open && !s.servers_open
+            if s.view == .Dashboard && s.prefs.is_list() && no_modal && hidx < s.groups.len() {
                 draw_hover_card_overlay(s, p, tool_btn_st, hidx, mut v)
             }
         }
@@ -354,6 +557,8 @@ fn draw_compact_list(s: AppState, p: Palette, panel_st: ui.StyleId, mut v: ui.Vi
         for i in 0..s.groups.len() {
             let g = s.groups[i]
             let summary = compact_row_summary(g, s.snapshot.cards.view_of(), s.snapshot)
+            let display_title = group_display_title(g, s.snapshot.pulse_settings)
+            let pal_c = palette_chip_colors(g.palette)
             if i > 0 {
                 v.rect("div_${i}", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
             }
@@ -368,11 +573,16 @@ fn draw_compact_list(s: AppState, p: Palette, panel_st: ui.StyleId, mut v: ui.Vi
                 hover_bg: .Some(p.surface800)
                 pad: ui.Insets.xy(10.0, 6.0)
             })
+            let tile_bg = ui.Color.with_alpha(ui.Color.from_rgb(pal_c.bg_hex, 1.0), 0.22)
+            let tile_border = ui.Color.with_alpha(ui.Color.from_rgb(pal_c.border_hex, 1.0), 0.45)
+            let tile_fg = ui.Color.from_rgb(pal_c.text_hex, 1.0)
             let badge_st = v.style(ui.Style {
-                bg: .Some(p.surface600)
+                bg: .Some(tile_bg)
+                border_w: 1.0
+                border: .Some(tile_border)
                 radius: 4.0
                 font: ui.Font.sized(9.5, ui.FACE_BOLD)
-                color: .Some(p.text200)
+                color: .Some(tile_fg)
             })
             let name_st = v.style(ui.Style {
                 font: ui.Font.sized(12.0, ui.FACE_REGULAR)
@@ -382,16 +592,18 @@ fn draw_compact_list(s: AppState, p: Palette, panel_st: ui.StyleId, mut v: ui.Vi
             let star_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.amber) })
             let tag_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_MONO), color: .Some(p.text500) })
 
-            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed(32.0), gap: 8.0, align: .Center, style: row_st }) { mut v =>
+            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed(34.0), gap: 7.0, align: .Center, style: row_st }) { mut v =>
+                // Colored provider letter tile opens console URL on click.
                 let initial = if g.sort_label.is_empty() { "?" } else { g.sort_label[0..1] }
-                v.row("badge", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0), align: .Center, justify: .Center, style: badge_st }) { mut v =>
+                v.row("badge", ui.Box { w: .Fixed(18.0), h: .Fixed(18.0), align: .Center, justify: .Center, style: badge_st }) { mut v =>
+                    v.on_click(.OpenCardConsole(i))
                     v.text("ltr", initial, badge_st)
                 }
 
-                // Only the provider name triggers the full-card preview.
+                // Provider name opens full-card preview (without footer).
                 v.row("name_hit", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
                     v.on_click(.HoverName(i))
-                    v.text("name", g.title, name_st)
+                    v.text("name", display_title, name_st)
                     if summary.is_next_pick {
                         v.text("star", "\u{2605}", star_st)
                     }
@@ -399,7 +611,9 @@ fn draw_compact_list(s: AppState, p: Palette, panel_st: ui.StyleId, mut v: ui.Vi
 
                 v.space()
 
-                // Compact reorder controls (moves into Custom order and resets reversal).
+                // Inline token-rate pulse sparkline (omitted when total tokens == 0).
+                draw_pulse_sparkline(s, p, i, g.provider, g.account, 56.0, 16.0, "row_pulse", mut v)
+
                 if i > 0 {
                     v.button_styled("up", "\u{25B2}", mini_btn, .MoveUp(i))
                 }
@@ -407,7 +621,6 @@ fn draw_compact_list(s: AppState, p: Palette, panel_st: ui.StyleId, mut v: ui.Vi
                     v.button_styled("dn", "\u{25BC}", mini_btn, .MoveDown(i))
                 }
 
-                // Right-aligned values.
                 if summary.values.is_empty() {
                     let lbl = if summary.unavailable { "unavailable" } else { "\u{2014}" }
                     let u_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(p.text500) })
@@ -432,220 +645,28 @@ fn draw_compact_list(s: AppState, p: Palette, panel_st: ui.StyleId, mut v: ui.Vi
     }
 }
 
-fn draw_card_grid(s: AppState, p: Palette, tool_btn_st: ui.StyleId, mut v: ui.View<Msg>) {
-    v.col("cards_list", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
-        for i in 0..s.groups.len() {
-            draw_provider_card(s, p, tool_btn_st, i, false, mut v)
-        }
-    }
-}
+// Responsive 1-4 column equal-height card grid based on viewport width (~210px min card width).
+fn draw_card_grid(s: AppState, p: Palette, tool_btn_st: ui.StyleId, vw: f32, mut v: ui.View<Msg>) {
+    let cols = compute_grid_cols(vw)
+    let gap: f32 = 10.0
+    let avail = if vw > 28.0 { vw - 28.0 } else { 300.0 }
+    let card_w = (avail - gap * (cols.to_f32() - 1.0)) / cols.to_f32()
+    let rows = (s.groups.len() + cols - 1u64) / cols
 
-fn draw_provider_card(s: AppState, p: Palette, tool_btn_st: ui.StyleId, idx: u64, as_overlay: bool, mut v: ui.View<Msg>) {
-    let g = s.groups[idx]
-    let spec: Option<CardSpec> = match find_card(s.snapshot.cards.view_of(), g.provider) {
-        .Some(ci) => .Some(s.snapshot.cards[ci].clone())
-        .None => .None
-    }
-    let card_st = v.style(ui.Style {
-        bg: .Some(p.surface850)
-        border_w: 1.0
-        border: .Some(if as_overlay { p.surface600 } else { p.surface700 })
-        radius: 10.0
-        pad: ui.Insets.all(12.0)
-    })
-    let title_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(p.text100) })
-    let chip_col = status_color(p, g.lead_status)
-    let chip_st = v.style(ui.Style {
-        bg: .Some(ui.Color.with_alpha(chip_col, 0.16))
-        border_w: 1.0
-        border: .Some(ui.Color.with_alpha(chip_col, 0.45))
-        radius: 4.0
-        pad: ui.Insets.xy(6.0, 2.0)
-        font: ui.Font.sized(9.5, ui.FACE_BOLD)
-        color: .Some(chip_col)
-    })
-    let sub_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(p.text400) })
-    let mono_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MONO), color: .Some(p.text100) })
-    let bar_bg = v.style(ui.Style { bg: .Some(p.surface700), radius: 3.0 })
-
-    v.col("card_${idx}", ui.Box { w: .Fill, gap: 8.0, style: card_st }) { mut v =>
-        v.row("chead", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-            v.text("ctitle", g.title, title_st)
-            v.text("cstatus", g.lead_status.label(), chip_st)
-            v.space()
-            if !as_overlay {
-                if idx > 0 {
-                    v.button_styled("cup", "\u{25B2}", tool_btn_st, .MoveUp(idx))
-                }
-                if idx + 1 < s.groups.len() {
-                    v.button_styled("cdn", "\u{25BC}", tool_btn_st, .MoveDown(idx))
-                }
-            }
-            v.button_styled("cref", "\u{21BB}", tool_btn_st, .CardRefresh(idx))
-            if as_overlay {
-                v.button_styled("cclose", "\u{00D7}", tool_btn_st, .ClearHover)
-            }
-        }
-
-        if g.buckets.is_empty() {
-            v.text("cpending", "Waiting for scraper data...", sub_st)
-        } else {
-            for bi in 0..g.buckets.len() {
-                let b = g.buckets[bi]
-                if is_suppressed_window(b, g.buckets.view_of(), spec) { continue }
-                let bcol = status_color(p, status_of_bucket(b))
-                v.col("b_${bi}", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
-                    if b.unavailable {
-                        let reason = if b.unavailable_reason.is_empty() { "unavailable" } else { b.unavailable_reason }
-                        v.row("br", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                            v.text("bl", b.window_label, sub_st)
-                            v.space()
-                            v.text("bv", reason, sub_st)
+    v.col("cards_grid", ui.Box { w: .Fill, gap: gap }) { mut v =>
+        for r in 0..rows {
+            v.row_ix(r, ui.Box { w: .Fill, gap: gap, align: .Start }) { mut v =>
+                for c in 0..cols {
+                    let idx = r * cols + c
+                    if idx < s.groups.len() {
+                        v.col_ix(c, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                            draw_provider_card(s, p, tool_btn_st, idx, false, card_w, mut v)
                         }
-                    } else if is_metered(b) {
-                        let bal = if b.capacity.has_balance_usd {
-                            format_usd(b.capacity.balance_usd)
-                        } else if b.capacity.has_balance_credits {
-                            "${b.capacity.balance_credits.to_i64()} cr"
-                        } else if b.capacity.has_spend_usd {
-                            "${format_usd(b.capacity.spend_usd)} spent"
-                        } else {
-                            "\u{2014}"
-                        }
-                        v.row("mr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                            v.text("ml", b.window_label, sub_st)
-                            v.space()
-                            v.text("mv", bal, mono_st)
-                        }
-                    } else if b.info_only {
-                        let note = if b.notes.is_empty() { "\u{2014}" } else { b.notes }
-                        v.text("info", "${b.window_label}: ${note}", sub_st)
                     } else {
-                        let pct = if b.capacity.has_used_pct { b.capacity.used_pct } else { 0.0 }
-                        let clamped = if pct < 0.0 { 0.0 } else if pct > 100.0 { 100.0 } else { pct }
-                        let rst = format_reset(b.capacity)
-                        let next_mark = if is_next_pick(b, s.snapshot) { " \u{2605}" } else { "" }
-                        v.row("pr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                            v.text("pl", "${b.window_label}${next_mark}", sub_st)
-                            v.space()
-                            v.text("pp", "${format_pct(pct)} \u{00B7} ${rst}", mono_st)
-                        }
-                        let fill_w: f32 = (clamped / 100.0).to_f32() * 260.0
-                        let bar_fg = v.style(ui.Style { bg: .Some(bcol), radius: 3.0 })
-                        v.row("track", ui.Box { w: .Fixed(260.0), h: .Fixed(6.0), style: bar_bg }) { mut v =>
-                            if fill_w > 1.0 {
-                                v.rect("fill", ui.Box { w: .Fixed(fill_w), h: .Fixed(6.0), style: bar_fg })
-                            }
-                        }
+                        v.spacer("pad_${r}_${c}", .Fill, .Fixed(1.0))
                     }
                 }
             }
-        }
-    }
-}
-
-fn draw_cards_view(s: AppState, p: Palette, panel_st: ui.StyleId, tool_btn_st: ui.StyleId, mut v: ui.View<Msg>) {
-    let div_st = v.style(ui.Style { bg: .Some(p.surface700) })
-    let name_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(p.text200) })
-    let sub_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(p.text500) })
-    v.col("registry_panel", ui.Box { w: .Fill, gap: 0.0, style: panel_st }) { mut v =>
-        for i in 0..s.snapshot.cards.len() {
-            let c = s.snapshot.cards[i]
-            if i > 0 {
-                v.rect("rdiv_${i}", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
-            }
-            let row_st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 7.0) })
-            v.row_ix(i, ui.Box { w: .Fill, gap: 8.0, align: .Center, style: row_st }) { mut v =>
-                v.text("cid", if c.label.is_empty() { c.id } else { c.label }, name_st)
-                v.text("csrc", c.id, sub_st)
-                v.space()
-                let btn_lbl = if c.shown { "Hide" } else { "Show" }
-                v.button_styled("ctog", btn_lbl, tool_btn_st, .CardToggleShown(i))
-            }
-        }
-    }
-}
-
-fn draw_sort_popup(s: AppState, p: Palette, active_mode: SortMode, mut v: ui.View<Msg>) {
-    let backdrop_st = v.style(ui.Style {
-        bg: .Some(ui.Color.with_alpha(p.bg, 0.01))
-        overlay: true
-    })
-    let menu_st = v.style(ui.Style {
-        bg: .Some(p.surface800)
-        border_w: 1.0
-        border: .Some(p.surface600)
-        radius: 6.0
-        pad: ui.Insets.all(6.0)
-        overlay: true
-    })
-    let div_st = v.style(ui.Style { bg: .Some(p.surface700) })
-    let desc_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(p.text400) })
-    let row_st = v.style(ui.Style {
-        hover_bg: .Some(p.surface700)
-        radius: 4.0
-        pad: ui.Insets.xy(8.0, 5.0)
-        font: ui.Font.sized(12.0, ui.FACE_REGULAR)
-        color: .Some(p.text200)
-        hover_color: .Some(p.text100)
-    })
-
-    // Full-window transparent overlay backdrop swallows background mouse-over and clicks.
-    v.col("sort_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 10.0, top: 44.0, right: 10.0, bottom: 10.0, specified: true }, align: .End, style: backdrop_st }) { mut v =>
-        v.on_click(.ClosePopups)
-        v.col("sort_menu", ui.Box { w: .Fixed(224.0), gap: 2.0, style: menu_st }) { mut v =>
-            let has_custom = !s.prefs.custom_order.is_empty()
-            let hovered_opt: Option<u8> = .None
-            for i in 0..5u8 {
-                let m = SortMode.from_u8(i)
-                if m == .Custom && !has_custom { continue }
-                let opt_key = "opt_${i}"
-                let opt_id = ui.key("root_stack").child("sort_backdrop").child("sort_menu").child(opt_key)
-                if v.is_hovered(opt_id) {
-                    hovered_opt = .Some(i)
-                }
-                v.button_styled(opt_key, m.label(), row_st, .SetSortMode(i))
-            }
-            v.spacer("sp1", .Fill, .Fixed(4.0))
-            v.rect("sdiv", ui.Box { w: .Fill, h: .Fixed(1.0), style: div_st })
-            v.spacer("sp2", .Fill, .Fixed(4.0))
-            let shown_mode = match hovered_opt {
-                .Some(hv) => SortMode.from_u8(hv)
-                .None => match s.sort_hover_mode {
-                    .Some(hv) => SortMode.from_u8(hv)
-                    .None => active_mode
-                }
-            }
-            v.text("sort_desc", shown_mode.description(), desc_st)
-        }
-    }
-}
-
-fn draw_settings_popup(s: AppState, p: Palette, tool_btn_st: ui.StyleId, mut v: ui.View<Msg>) {
-    let backdrop_st = v.style(ui.Style {
-        bg: .Some(ui.Color.with_alpha(p.bg, 0.01))
-        overlay: true
-    })
-    let menu_st = v.style(ui.Style {
-        bg: .Some(p.surface800)
-        border_w: 1.0
-        border: .Some(p.surface600)
-        radius: 6.0
-        pad: ui.Insets.all(10.0)
-        overlay: true
-    })
-    let muted_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(p.text500) })
-
-    v.col("settings_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 10.0, top: 44.0, right: 10.0, bottom: 10.0, specified: true }, align: .End, style: backdrop_st }) { mut v =>
-        v.on_click(.ClosePopups)
-        v.col("settings_menu", ui.Box { w: .Fixed(236.0), gap: 8.0, style: menu_st }) { mut v =>
-            v.button_styled("reload", "\u{21BB} Reload data", tool_btn_st, .Refresh)
-            ui.kit.switch(mut v, "hide_unavail", "Hide unavailable cards", s.prefs.hide_unavailable, .ToggleHideUnavailable, p.tokens)
-            ui.kit.switch(mut v, "dark_mode", "Dark theme", s.prefs.is_dark(), .ToggleTheme, p.tokens)
-            ui.kit.divider_h(mut v, "sdiv", p.tokens)
-            v.text("ver_info", "LLMQuota Blood ${APP_VERSION}", muted_st)
-            v.text("api_info", s.api_base, muted_st)
-            v.button_styled("close_btn", "OK", tool_btn_st, .ClosePopups)
         }
     }
 }
@@ -657,17 +678,45 @@ fn draw_hover_card_overlay(s: AppState, p: Palette, tool_btn_st: ui.StyleId, idx
     })
     v.col("hover_backdrop", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(14.0), align: .Center, justify: .Center, style: backdrop_st }) { mut v =>
         v.on_click(.ClearHover)
-        v.col("hover_wrap", ui.Box { w: .Fixed(300.0) }) { mut v =>
-            draw_provider_card(s, p, tool_btn_st, idx, true, mut v)
+        v.col("hover_wrap", ui.Box { w: .Fixed(310.0) }) { mut v =>
+            draw_provider_card(s, p, tool_btn_st, idx, true, 310.0, mut v)
         }
     }
 }
 
-fn apply_fetch(mut s: AppState, move res: FetchResult) {
+fn apply_fetch(mut s: AppState, move res: FetchResult) needs { std.sys.Fs, std.sys.Clock } {
+    s.now_secs = std.time.wall_ns() / 1_000_000_000
+    s.poll_kind = res.kind
     if res.ok {
         s.online = true
+        s.has_fetched = true
+        s.last_fetch_secs = s.now_secs
         s.snapshot = move res.snapshot
+        if !res.server_version.is_empty() {
+            s.snapshot.server_version = res.server_version
+        }
         s.status_text = if s.snapshot.generated_at.is_empty() { "Connected" } else { "Updated ${s.snapshot.generated_at}" }
+        // Track derived alerts with silent first-arm.
+        let ids: Vec<str> = []
+        for a in s.snapshot.alerts {
+            if !a.id.is_empty() { ids.push(a.id.clone()) }
+        }
+        let fresh = s.prefs.take_new_alerts(ids.view_of())
+        if !fresh.is_empty() {
+            let msg = fresh[0].clone()
+            for a in s.snapshot.alerts {
+                if a.id == msg && !a.message.is_empty() {
+                    msg = a.message.clone()
+                    break
+                }
+            }
+            s.alert_banner = if fresh.len() > 1u64 {
+                "Alert: ${msg} (+${fresh.len() - 1u64} more)"
+            } else {
+                "Alert: ${msg}"
+            }
+        }
+        s.persist_prefs()
         s.rebuild_groups()
     } else {
         s.online = false
@@ -675,32 +724,132 @@ fn apply_fetch(mut s: AppState, move res: FetchResult) {
     }
 }
 
-pub fn on_msg(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, std.sys.Process, http.Client } {
-    match msg {
-        .Boot => {
-            if s.live_mode {
-                let res = fetch_quota_state(s.api_base)
-                apply_fetch(mut s, move res)
-                if !s.online {
-                    launch_daemon_detached()
+fn maybe_launch_daemon(mut s: AppState) needs { std.sys.Process, std.sys.Clock } {
+    if s.prefs.active_server_opt().is_some() { return }
+    let now_ms = (std.time.wall_ns() / 1_000_000).to_u64()
+    let last_opt: Option<u64> = if s.has_spawned { .Some(s.last_spawn_ms) } else { .None }
+    if should_spawn_daemon(s.online, last_opt, now_ms) {
+        s.has_spawned = true
+        s.last_spawn_ms = now_ms
+        launch_daemon_detached(s.daemon_path)
+    }
+}
+
+fn maybe_follow_endpoint(mut s: AppState) needs { std.sys.Fs } {
+    if s.fixed_base_url || s.prefs.active_server_opt().is_some() { return }
+    if read_endpoint_port(s.data_dir) is .Some(port) {
+        s.local_api_base = "http://127.0.0.1:${port}"
+    }
+}
+
+fn do_poll(mut s: AppState) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, http.Client } {
+    if !s.live_mode { return }
+    let res = fetch_quota_state_target(s.current_target())
+    if !res.ok && res.kind == .Offline {
+        maybe_follow_endpoint(mut s)
+        maybe_launch_daemon(mut s)
+    }
+    apply_fetch(mut s, move res)
+    if s.online && !s.discover_checked_once && !s.prefs.active_server_opt().is_some() {
+        s.discover_checked_once = true
+        let disc = discover_api(s.local_api_base)
+        if disc.ok && disc.data.needs_onboarding {
+            s.discover_data = move disc.data
+            s.discover_selected = []
+            for dp in s.discover_data.detected {
+                if dp.has_scraper || dp.shown {
+                    s.discover_selected.push(dp.id.clone())
                 }
             }
+            s.discover_open = true
+        }
+    }
+}
+
+fn save_write_outcome(mut s: AppState, out: WriteOutcome, refetch: bool) needs { std.sys.Fs, std.sys.Clock, http.Client } {
+    if !out.next_token.is_empty() {
+        s.cached_token = out.next_token.clone()
+    } else if out.unauthorized {
+        s.cached_token = ""
+    }
+    s.notice = out.message.clone()
+    if out.ok && refetch {
+        let res = fetch_quota_state_target(s.current_target())
+        apply_fetch(mut s, move res)
+    }
+}
+
+fn parse_bounded_int(raw: str, min_v: i64, max_v: i64) -> Option<i64> {
+    let t = raw.trim()
+    if t.is_empty() { return .None }
+    let v = std.num.parse_i64(t) catch {
+        std.Malformed { .. } => return .None
+        std.Overflow { .. } => return .None
+    }
+    if v < min_v || v > max_v { .None } else { .Some(v) }
+}
+
+fn toggle_str_vec(mut xs: Vec<str>, item: str) {
+    for i in 0..xs.len() {
+        if xs[i] == item {
+            let _ = try { xs.remove(i)? } catch { std.NotFound { .. } => return }
+            return
+        }
+    }
+    xs.push(item.clone())
+}
+
+fn reorder_group(mut s: AppState, src_idx: u64, dst_idx: u64) needs { std.sys.Fs } {
+    if src_idx >= s.groups.len() || dst_idx >= s.groups.len() { return }
+    let keys: Vec<str> = []
+    for g in s.groups { keys.push(g.key.clone()) }
+    let src = keys[src_idx].clone()
+    let dst = keys[dst_idx].clone()
+    if move_key(keys.view_of(), src, dst) is .Some(next) {
+        s.prefs.set_active_order(move next)
+        s.prefs.sort_mode = "custom"
+        s.prefs.sort_reversed = false
+        s.persist_prefs()
+        s.rebuild_groups()
+    }
+}
+
+fn open_card_url(s: AppState, idx: u64, want_website: bool) needs { std.sys.Env, std.sys.Process } {
+    if idx >= s.groups.len() { return }
+    let g = s.groups[idx]
+    let url = match find_card(s.snapshot.cards.view_of(), g.provider) {
+        .Some(ci) => {
+            let c = s.snapshot.cards[ci]
+            if want_website {
+                if !c.website.is_empty() { c.website } else { c.url }
+            } else {
+                if !c.url.is_empty() { c.url } else { g.console_url }
+            }
+        }
+        .None => g.console_url
+    }
+    if !url.is_empty() {
+        let _ = open_url_detached(url)
+    }
+}
+
+pub fn on_msg(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, http.Client } {
+    match msg {
+        .Boot => {
+            do_poll(mut s)
             if !s.tick_armed {
                 s.tick_armed = true
-                cmds.after(std.time.millis(REFRESH_INTERVAL_MS), .Tick)
+                cmds.after(std.time.millis(poll_delay_ms(s)), .Tick)
             }
         }
         .Tick => {
-            if s.live_mode {
-                let res = fetch_quota_state(s.api_base)
-                apply_fetch(mut s, move res)
-            }
-            cmds.after(std.time.millis(REFRESH_INTERVAL_MS), .Tick)
+            do_poll(mut s)
+            cmds.after(std.time.millis(poll_delay_ms(s)), .Tick)
         }
         .Refresh => {
             s.settings_open = false
             if s.live_mode {
-                let res = fetch_quota_state(s.api_base)
+                let res = fetch_quota_state_target(s.current_target())
                 let was_ok = res.ok
                 apply_fetch(mut s, move res)
                 if was_ok { s.notice = "Reloaded" }
@@ -708,14 +857,20 @@ pub fn on_msg(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmd
         }
         .RetryService => {
             if s.live_mode {
-                launch_daemon_detached()
-                let res = fetch_quota_state(s.api_base)
+                maybe_follow_endpoint(mut s)
+                maybe_launch_daemon(mut s)
+                let res = fetch_quota_state_target(s.current_target())
                 apply_fetch(mut s, move res)
             }
+        }
+        .OpenThreadbull => {
+            let _ = open_url_detached("https://threadbull.com")
         }
         .ToggleSortMenu => {
             s.sort_menu_open = !s.sort_menu_open
             s.settings_open = false
+            s.card_menu_idx = .None
+            s.pulse_popup_idx = .None
             s.hover_group_idx = .None
             s.sort_hover_mode = .None
         }
@@ -726,12 +881,8 @@ pub fn on_msg(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmd
             s.persist_prefs()
             s.rebuild_groups()
         }
-        .HoverSortMode(v) => {
-            s.sort_hover_mode = .Some(v)
-        }
-        .ClearSortHover => {
-            s.sort_hover_mode = .None
-        }
+        .HoverSortMode(v) => { s.sort_hover_mode = .Some(v) }
+        .ClearSortHover => { s.sort_hover_mode = .None }
         .ToggleSortReversed => {
             s.prefs.sort_reversed = !s.prefs.sort_reversed
             s.persist_prefs()
@@ -745,6 +896,8 @@ pub fn on_msg(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmd
         .ToggleSettings => {
             s.settings_open = !s.settings_open
             s.sort_menu_open = false
+            s.card_menu_idx = .None
+            s.pulse_popup_idx = .None
             s.hover_group_idx = .None
         }
         .ToggleHideUnavailable => {
@@ -752,80 +905,417 @@ pub fn on_msg(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmd
             s.persist_prefs()
             s.rebuild_groups()
         }
-        .ToggleTheme => {
-            s.prefs.theme = if s.prefs.is_dark() { "light" } else { "dark" }
+        .SetTheme(t) => {
+            s.prefs.theme = match t { 0u8 => "system", 1u8 => "light", _ => "dark" }
             s.persist_prefs()
         }
         .ToggleCardsView => {
             s.view = if s.view == .Dashboard { .Cards } else { .Dashboard }
             s.sort_menu_open = false
             s.settings_open = false
+            s.card_menu_idx = .None
+            s.pulse_popup_idx = .None
             s.hover_group_idx = .None
         }
+        .SetRegistryFilter(fi) => { s.registry_filter = fi }
         .HoverName(idx) => {
-            if !s.sort_menu_open && !s.settings_open {
+            if !s.sort_menu_open && !s.settings_open && s.card_menu_idx.is_none() && s.pulse_popup_idx.is_none() {
                 s.hover_group_idx = .Some(idx)
             }
         }
-        .ClearHover => {
+        .ClearHover => { s.hover_group_idx = .None }
+        .OpenCardMenu(idx) => {
+            if idx < s.groups.len() {
+                let g = s.groups[idx]
+                s.input_alias = s.snapshot.pulse_settings.alias(g.provider, g.account)
+                s.card_menu_idx = .Some(idx)
+                s.sort_menu_open = false
+                s.settings_open = false
+                s.pulse_popup_idx = .None
+                s.hover_group_idx = .None
+            }
+        }
+        .OpenCardConsole(idx) => { open_card_url(s, idx, false) }
+        .OpenCardWebsite(idx) => { open_card_url(s, idx, true) }
+        .OpenPulse(idx) => {
+            s.pulse_popup_idx = .Some(idx)
+            s.sort_menu_open = false
+            s.settings_open = false
+            s.card_menu_idx = .None
             s.hover_group_idx = .None
+        }
+        .ToggleModels(idx) => {
+            if idx < s.groups.len() {
+                let k = s.groups[idx].key.clone()
+                toggle_str_vec(mut s.expanded_models, k)
+            }
         }
         .ClosePopups => {
             s.sort_menu_open = false
             s.settings_open = false
+            s.card_menu_idx = .None
+            s.pulse_popup_idx = .None
             s.hover_group_idx = .None
+            s.servers_open = false
             s.sort_hover_mode = .None
         }
-        .MoveUp(idx) => {
-            if idx > 0 && idx < s.groups.len() {
-                let keys: Vec<str> = []
-                for g in s.groups { keys.push(g.key.clone()) }
-                let src = keys[idx].clone()
-                let dst = keys[idx - 1].clone()
-                if move_key(keys.view_of(), src, dst) is .Some(next) {
-                    s.prefs.custom_order = move next
-                    s.prefs.sort_mode = "custom"
-                    s.prefs.sort_reversed = false
-                    s.persist_prefs()
-                    s.rebuild_groups()
-                }
-            }
-        }
-        .MoveDown(idx) => {
-            if idx + 1 < s.groups.len() {
-                let keys: Vec<str> = []
-                for g in s.groups { keys.push(g.key.clone()) }
-                let src = keys[idx].clone()
-                let dst = keys[idx + 1].clone()
-                if move_key(keys.view_of(), src, dst) is .Some(next) {
-                    s.prefs.custom_order = move next
-                    s.prefs.sort_mode = "custom"
-                    s.prefs.sort_reversed = false
-                    s.persist_prefs()
-                    s.rebuild_groups()
-                }
-            }
-        }
+        .DismissNotice => { s.notice = "" }
+        .DismissAlertBanner => { s.alert_banner = "" }
+        .MoveUp(idx) => { if idx > 0u64 { reorder_group(mut s, idx, idx - 1u64) } }
+        .MoveDown(idx) => { reorder_group(mut s, idx, idx + 1u64) }
         .CardRefresh(idx) => {
             if idx < s.groups.len() && s.live_mode {
                 let prov = s.groups[idx].provider.clone()
-                let out = refresh_card_api(s.api_base, prov)
-                s.notice = out.message
-                if out.ok {
-                    let res = fetch_quota_state(s.api_base)
-                    apply_fetch(mut s, move res)
+                let out = refresh_card_target(s.current_target(), prov, s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .HideGroupCard(idx) => {
+            if idx < s.groups.len() && s.live_mode {
+                let prov = s.groups[idx].provider.clone()
+                if find_card(s.snapshot.cards.view_of(), prov) is .Some(ci) {
+                    let c = s.snapshot.cards[ci].clone()
+                    let out = set_card_shown_target(s.current_target(), c, false, s.cached_token)
+                    s.card_menu_idx = .None
+                    save_write_outcome(mut s, out, true)
                 }
             }
         }
         .CardToggleShown(idx) => {
             if idx < s.snapshot.cards.len() && s.live_mode {
                 let c = s.snapshot.cards[idx].clone()
-                let out = set_card_shown_api(s.api_base, c, !c.shown)
-                s.notice = out.message
-                if out.ok {
-                    let res = fetch_quota_state(s.api_base)
-                    apply_fetch(mut s, move res)
+                let out = set_card_shown_target(s.current_target(), c, !c.shown, s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .SaveCardAlias(idx) => {
+            if idx < s.groups.len() && s.live_mode {
+                let g = s.groups[idx]
+                let alias_v = json_escape(s.input_alias.trim())
+                let prov = json_escape(g.provider)
+                let acct = json_escape(g.account)
+                let body = "{\"account_aliases\":{\"${prov}\":{\"${acct}\":\"${alias_v}\"}}}"
+                let out = put_settings_target(s.current_target(), body, "Alias", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .SetCardRefresh { idx, seconds } => {
+            if idx < s.groups.len() && s.live_mode {
+                let prov = json_escape(s.groups[idx].provider)
+                let val_s = if seconds <= 0 { "null" } else { "${seconds}" }
+                let body = "{\"cards\":{\"${prov}\":${val_s}}}"
+                let out = put_settings_target(s.current_target(), body, "Refresh rate", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ApplyCardRefreshCustom(idx) => {
+            if parse_bounded_int(s.input_card_refresh, PULSE_REFRESH_MIN, PULSE_REFRESH_MAX) is .Some(sec) {
+                if idx < s.groups.len() && s.live_mode {
+                    let prov = json_escape(s.groups[idx].provider)
+                    let body = "{\"cards\":{\"${prov}\":${sec}}}"
+                    let out = put_settings_target(s.current_target(), body, "Refresh rate", s.cached_token)
+                    save_write_outcome(mut s, out, true)
                 }
+            } else {
+                s.notice = "Refresh rate must be ${PULSE_REFRESH_MIN}-${PULSE_REFRESH_MAX}s"
+            }
+        }
+        .SetCardView { idx, seconds } => {
+            if idx < s.groups.len() && s.live_mode {
+                let prov = json_escape(s.groups[idx].provider)
+                let val_s = if seconds <= 0 { "null" } else { "${seconds}" }
+                let body = "{\"card_views\":{\"${prov}\":${val_s}}}"
+                let out = put_settings_target(s.current_target(), body, "Graph view", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ApplyCardViewCustom(idx) => {
+            if parse_bounded_int(s.input_card_view, 5, 1440) is .Some(mins) {
+                if idx < s.groups.len() && s.live_mode {
+                    let prov = json_escape(s.groups[idx].provider)
+                    let body = "{\"card_views\":{\"${prov}\":${mins * 60}}}"
+                    let out = put_settings_target(s.current_target(), body, "Graph view", s.cached_token)
+                    save_write_outcome(mut s, out, true)
+                }
+            } else {
+                s.notice = "Graph view must be 5-1440 min"
+            }
+        }
+        .SetCardAlert { idx, threshold } => {
+            if idx < s.groups.len() && s.live_mode {
+                let prov = json_escape(s.groups[idx].provider)
+                let val_s = if threshold <= 0 { "null" } else { "${threshold}" }
+                let body = "{\"alerts\":{\"cards\":{\"${prov}\":${val_s}}}}"
+                let out = put_settings_target(s.current_target(), body, "Alert threshold", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ApplyCardAlertCustom(idx) => {
+            if parse_bounded_int(s.input_card_alert, 1, 100) is .Some(pct) {
+                if idx < s.groups.len() && s.live_mode {
+                    let prov = json_escape(s.groups[idx].provider)
+                    let body = "{\"alerts\":{\"cards\":{\"${prov}\":${pct}}}}"
+                    let out = put_settings_target(s.current_target(), body, "Alert threshold", s.cached_token)
+                    save_write_outcome(mut s, out, true)
+                }
+            } else {
+                s.notice = "Alert threshold must be 1-100%"
+            }
+        }
+        .SetGlobalRefresh(sec) => {
+            if s.live_mode {
+                let out = put_settings_target(s.current_target(), "{\"refresh_seconds\":${sec}}", "Refresh rate", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ApplyCustomRefresh => {
+            if parse_bounded_int(s.input_custom_refresh, PULSE_REFRESH_MIN, PULSE_REFRESH_MAX) is .Some(sec) {
+                if s.live_mode {
+                    let out = put_settings_target(s.current_target(), "{\"refresh_seconds\":${sec}}", "Refresh rate", s.cached_token)
+                    save_write_outcome(mut s, out, true)
+                }
+            } else {
+                s.notice = "Refresh rate must be ${PULSE_REFRESH_MIN}-${PULSE_REFRESH_MAX}s"
+            }
+        }
+        .SetGlobalView(sec) => {
+            if s.live_mode {
+                let out = put_settings_target(s.current_target(), "{\"view_seconds\":${sec}}", "Graph view", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ApplyCustomView => {
+            if parse_bounded_int(s.input_custom_view, 5, 1440) is .Some(mins) {
+                if s.live_mode {
+                    let out = put_settings_target(s.current_target(), "{\"view_seconds\":${mins * 60}}", "Graph view", s.cached_token)
+                    save_write_outcome(mut s, out, true)
+                }
+            } else {
+                s.notice = "Graph view must be 5-1440 min"
+            }
+        }
+        .SetGlobalAlert(pct) => {
+            if s.live_mode {
+                let out = put_settings_target(s.current_target(), "{\"alerts\":{\"used_pct_threshold\":${pct}}}", "Alert threshold", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ApplyCustomAlert => {
+            if parse_bounded_int(s.input_custom_alert, 1, 100) is .Some(pct) {
+                if s.live_mode {
+                    let out = put_settings_target(s.current_target(), "{\"alerts\":{\"used_pct_threshold\":${pct}}}", "Alert threshold", s.cached_token)
+                    save_write_outcome(mut s, out, true)
+                }
+            } else {
+                s.notice = "Alert threshold must be 1-100%"
+            }
+        }
+        .ToggleSmartQuiet => {
+            if s.live_mode {
+                let next = if s.snapshot.pulse_settings.smart_quiet { "false" } else { "true" }
+                let out = put_settings_target(s.current_target(), "{\"smart_quiet\":${next}}", "Smart quiet", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ToggleAlertsEnabled => {
+            if s.live_mode {
+                let next = if s.snapshot.pulse_settings.alerts.enabled { "false" } else { "true" }
+                let out = put_settings_target(s.current_target(), "{\"alerts\":{\"enabled\":${next}}}", "Alerts", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ToggleAlertUnavailable => {
+            if s.live_mode {
+                let next = if s.snapshot.pulse_settings.alerts.notify_unavailable { "false" } else { "true" }
+                let out = put_settings_target(s.current_target(), "{\"alerts\":{\"notify_unavailable\":${next}}}", "Unavailable alerts", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ToggleAlertToast => {
+            if s.live_mode {
+                let next = if s.snapshot.pulse_settings.alerts.toast { "false" } else { "true" }
+                let out = put_settings_target(s.current_target(), "{\"alerts\":{\"toast\":${next}}}", "Notifications", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .ToggleLogsEnabled => {
+            if s.live_mode {
+                let next = if s.snapshot.pulse_settings.logs.enabled { "false" } else { "true" }
+                let out = put_settings_target(s.current_target(), "{\"logs\":{\"enabled\":${next}}}", "Logs", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .SetLogKeep(k) => {
+            if s.live_mode {
+                let out = put_settings_target(s.current_target(), "{\"logs\":{\"keep\":${k}}}", "Log retention", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .SetLogHours(h) => {
+            if s.live_mode {
+                let out = put_settings_target(s.current_target(), "{\"logs\":{\"hours\":${h}}}", "Log rotation", s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .OpenDiscover => {
+            s.discover_open = true
+            s.discover_error = ""
+            if s.live_mode {
+                let disc = discover_api(s.local_api_base)
+                if disc.ok {
+                    s.discover_data = move disc.data
+                    s.discover_selected = []
+                    for dp in s.discover_data.detected {
+                        if dp.has_scraper || dp.shown { s.discover_selected.push(dp.id.clone()) }
+                    }
+                } else {
+                    s.discover_error = disc.error
+                }
+            }
+        }
+        .RescanDiscover => {
+            s.discover_error = ""
+            if s.live_mode {
+                let disc = discover_api(s.local_api_base)
+                if disc.ok {
+                    s.discover_data = move disc.data
+                    s.discover_selected = []
+                    for dp in s.discover_data.detected {
+                        if dp.has_scraper || dp.shown { s.discover_selected.push(dp.id.clone()) }
+                    }
+                } else {
+                    s.discover_error = disc.error
+                }
+            }
+        }
+        .ToggleDiscoverItem(idx) => {
+            if idx < s.discover_data.detected.len() {
+                let id = s.discover_data.detected[idx].id.clone()
+                toggle_str_vec(mut s.discover_selected, id)
+            }
+        }
+        .ApplyDiscover => {
+            s.discover_open = false
+            if s.live_mode {
+                let out = select_cards_api(s.local_api_base, s.discover_selected.view_of(), false, s.cached_token)
+                save_write_outcome(mut s, out, true)
+            }
+        }
+        .DismissDiscover => {
+            s.discover_open = false
+            if s.live_mode {
+                let _ = select_cards_api(s.local_api_base, [], true, s.cached_token)
+            }
+        }
+        .OpenServers => {
+            s.settings_open = false
+            s.servers_open = true
+            s.server_form_error = ""
+            if s.live_mode && s.prefs.active_server.is_empty() {
+                let acc = fetch_access_target(ServerTarget.local(s.local_api_base))
+                if acc.ok { s.access_info = move acc.info }
+            }
+        }
+        .SwitchLocal => {
+            s.prefs.active_server = ""
+            s.servers_open = false
+            s.cached_token = ""
+            s.persist_prefs()
+            if s.live_mode { do_poll(mut s) }
+        }
+        .SwitchServer(idx) => {
+            if idx < s.prefs.servers.len() {
+                s.prefs.active_server = s.prefs.servers[idx].id.clone()
+                s.servers_open = false
+                s.cached_token = ""
+                s.persist_prefs()
+                if s.live_mode { do_poll(mut s) }
+            }
+        }
+        .AddServer => {
+            let parsed = parse_server_link(s.input_server_link)
+            if !parsed.ok {
+                s.server_form_error = parsed.error
+            } else {
+                let id = "srv-${s.next_server_seq}"
+                s.next_server_seq += 1u64
+                let alias = if !s.input_server_alias.trim().is_empty() {
+                    s.input_server_alias.trim().clone()
+                } else if !parsed.name.is_empty() {
+                    parsed.name
+                } else {
+                    parsed.url.clone()
+                }
+                let role = ""
+                if s.live_mode {
+                    let acc = fetch_access_target(ServerTarget { base: parsed.url.clone(), key: parsed.key.clone(), fp: parsed.fp.clone(), is_remote: true })
+                    if acc.ok { role = acc.info.role }
+                }
+                s.prefs.servers.push(RemoteServer {
+                    id: id,
+                    alias: alias,
+                    url: parsed.url,
+                    key: parsed.key,
+                    fp: parsed.fp,
+                    role: role,
+                })
+                s.input_server_link = ""
+                s.input_server_alias = ""
+                s.server_form_error = ""
+                s.persist_prefs()
+            }
+        }
+        .RemoveServer(idx) => {
+            if idx < s.prefs.servers.len() {
+                let rem_id = s.prefs.servers[idx].id.clone()
+                let _ = try { s.prefs.servers.remove(idx)? } catch { std.NotFound { .. } => return move cmds }
+                if s.prefs.active_server == rem_id {
+                    s.prefs.active_server = ""
+                }
+                s.persist_prefs()
+                s.rebuild_groups()
+            }
+        }
+        .ToggleAccessLan => {
+            if s.live_mode {
+                let next = !s.access_info.lan
+                let out = put_access_api(ServerTarget.local(s.local_api_base), "{\"lan\":${if next { "true" } else { "false" }}}", "LAN connections", s.cached_token)
+                save_write_outcome(mut s, out, false)
+                let acc = fetch_access_target(ServerTarget.local(s.local_api_base))
+                if acc.ok { s.access_info = move acc.info }
+            }
+        }
+        .ToggleAccessTls => {
+            if s.live_mode {
+                let next = !s.access_info.tls
+                let out = put_access_api(ServerTarget.local(s.local_api_base), "{\"tls\":${if next { "true" } else { "false" }}}", "HTTPS", s.cached_token)
+                save_write_outcome(mut s, out, false)
+                let acc = fetch_access_target(ServerTarget.local(s.local_api_base))
+                if acc.ok { s.access_info = move acc.info }
+            }
+        }
+        .ResetAccessKey(role_i) => {
+            if s.live_mode {
+                let role = if role_i == 1u8 { "admin" } else { "read" }
+                let out = reset_access_key_api(s.local_api_base, role, s.cached_token)
+                save_write_outcome(mut s, out, false)
+                let acc = fetch_access_target(ServerTarget.local(s.local_api_base))
+                if acc.ok { s.access_info = move acc.info }
+            }
+        }
+        .FieldEdit { slot, text } => {
+            match slot {
+                FIELD_ALIAS => { s.input_alias = text }
+                FIELD_SEARCH => { s.registry_search = text }
+                FIELD_CUSTOM_REFRESH => { s.input_custom_refresh = text }
+                FIELD_CUSTOM_VIEW => { s.input_custom_view = text }
+                FIELD_CUSTOM_ALERT => { s.input_custom_alert = text }
+                FIELD_CARD_REFRESH => { s.input_card_refresh = text }
+                FIELD_CARD_VIEW => { s.input_card_view = text }
+                FIELD_CARD_ALERT => { s.input_card_alert = text }
+                FIELD_SERVER_LINK => { s.input_server_link = text }
+                FIELD_SERVER_ALIAS => { s.input_server_alias = text }
+                _ => {}
             }
         }
     }

@@ -1,0 +1,112 @@
+namespace llmquota_blood
+
+test "bar_segment_heights preserves stack order, minimums, and sum <= bar_h" {
+    let hs = bar_segment_heights(1.0, 100.0, 10_000.0, 20.0, 1.5)
+    assert hs[0] >= 1.49
+    assert hs[1] >= 1.49
+    assert hs[2] >= 1.49
+    assert (hs[0] + hs[1] + hs[2]) <= 20.01
+    assert hs[2] > hs[1] && hs[1] >= hs[0]
+
+    let single = bar_segment_heights(0.0, 50.0, 0.0, 12.0, 1.5)
+    assert single[0] == 0.0
+    assert single[1] > 11.99 && single[1] < 12.01
+    assert single[2] == 0.0
+
+    let tiny = bar_segment_heights(10.0, 10.0, 10.0, 3.0, 1.5)
+    assert tiny[0] >= 0.99 && tiny[1] >= 0.99 && tiny[2] >= 0.99
+    assert (tiny[0] + tiny[1] + tiny[2]) <= 3.01
+}
+
+test "fmt_rate, fmt_axis_tick, and x_axis_ticks match reference rules" {
+    assert fmt_rate(0.0) == "0"
+    assert fmt_rate(-5.0) == "0"
+    assert fmt_rate(0.005) == "<0.01"
+    assert fmt_rate(0.5) == "0.5"
+    assert fmt_rate(0.25) == "0.25"
+    assert fmt_rate(1.0) == "1"
+    assert fmt_rate(2.4) == "2.4"
+    assert fmt_rate(10.4) == "10"
+    assert fmt_rate(1234.0) == "1.2k"
+    assert fmt_rate(10_000.0) == "10k"
+
+    assert fmt_axis_tick(0.0, 0.4) == "0"
+    assert fmt_axis_tick(0.1, 0.4) == "0.1"
+    assert fmt_axis_tick(25.0, 100.0) == "25"
+
+    let t900 = x_axis_ticks(900)
+    assert t900.len() == 4
+    assert t900[0].label == "-15m"
+    assert t900[1].label == "-10m"
+    assert t900[2].label == "-5m"
+    assert t900[3].label == "now"
+
+    let t3600 = x_axis_ticks(3600)
+    assert t3600.len() == 5
+    assert t3600[0].label == "-1h"
+    assert t3600[0].anchor == .Start
+    assert t3600[2].label == "-30m"
+    assert t3600[2].anchor == .Middle
+    assert t3600[4].label == "now"
+    assert t3600[4].anchor == .End
+}
+
+test "select_pulse_view picks preset and crops custom windows" {
+    let pp = UsagePulseProvider {
+        provider: "claude",
+        account: "",
+        models: [
+            UsagePulseModel {
+                model: "claude-sonnet",
+                cached: [0.0, 150.0, 300.0],
+                output: [0.0, 30.0, 60.0],
+                uncached: [0.0, 0.0, 0.0],
+            },
+        ],
+        views: [
+            UsagePulseView {
+                range_ms: 3_600_000u64,
+                bucket_ms: 60_000u64,
+                models: [
+                    UsagePulseModel {
+                        model: "claude-opus",
+                        cached: [600.0, 1200.0],
+                        output: [0.0, 0.0],
+                        uncached: [0.0, 0.0],
+                    },
+                ],
+            },
+        ],
+    }
+
+    let v15 = select_pulse_view(pp, 900)
+    assert v15.range_seconds == 900
+    assert v15.totals.total > 539.0 && v15.totals.total < 541.0
+    assert v15.models.len() == 1
+
+    let v1h = select_pulse_view(pp, 3600)
+    assert v1h.range_seconds == 3600
+    assert v1h.totals.total > 1799.0 && v1h.totals.total < 1801.0
+
+    // Custom 5 min (300s) crops 15m grid to 20 buckets of 15s.
+    let v5m = select_pulse_view(pp, 300)
+    assert v5m.range_seconds == 300
+    assert v5m.buckets.len() == 20
+}
+
+test "format_pulse helpers and refresh_note_for" {
+    assert format_pulse_view(900) == "15 min"
+    assert format_pulse_view(3600) == "1 hour"
+    assert format_pulse_view(28_800) == "8 hours"
+    assert format_pulse_refresh(20) == "20s"
+    assert format_pulse_refresh(120) == "2 min"
+    let ps = PulseSettings {
+        refresh_seconds: 60,
+        smart_quiet: true,
+        cards: [IntOverride { key: "claude", value: 20, has_value: true }],
+    }
+    assert effective_refresh_seconds(ps, "claude") == 20
+    assert effective_refresh_seconds(ps, "openai") == 60
+    assert refresh_note_for(ps, "claude").contains("20s")
+    assert refresh_note_for(ps, "claude").contains("5 min when idle")
+}
