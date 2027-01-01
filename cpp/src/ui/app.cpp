@@ -19,6 +19,17 @@
 #include "ui/widgets.hpp"
 
 namespace lq::ui {
+namespace {
+// The alert threshold (% used) marked on a card's dials: its own, else the
+// global one; nullopt while alerts are off.
+std::optional<double> alert_mark(const PulseSettingsView& pulse, const std::string& provider) {
+    const AlertSettings& a = pulse.settings.alerts;
+    if (!a.enabled) return std::nullopt;
+    if (auto it = a.cards.find(provider); it != a.cards.end() && it->second) return static_cast<double>(*it->second);
+    return static_cast<double>(a.used_pct_threshold);
+}
+}  // namespace
+
 
 namespace {
 const PulseSettingsView kDefaultPulse{};
@@ -204,11 +215,12 @@ void App::header(float content_w) {
         footer.push_back(std::format("fetched {} \xC2\xB7 state {}", fetched, *st));
     else
         footer.push_back("fetched " + fetched);
-    const LocalSettings local{c_.prefs().hide_unavailable, c_.prefs().theme, c_.prefs().on_top,
+    const LocalSettings local{c_.prefs().hide_unavailable, c_.prefs().card_style, c_.prefs().theme, c_.prefs().on_top,
                               std::move(footer), c_.server_rows(), c_.access()};
     if (auto action = settings_menu(pulse, c_.settings_pending() || c_.read_only(), local)) {
         if (auto* cmd = std::get_if<Command>(&*action)) c_.send(std::move(*cmd));
         else if (auto* hide = std::get_if<act::HideUnavailable>(&*action)) c_.set_hide_unavailable(hide->hide);
+        else if (auto* style = std::get_if<act::CardStyle>(&*action)) c_.set_card_style(style->style);
         else if (auto* theme = std::get_if<act::Theme>(&*action)) c_.set_theme(theme->theme);
         else if (auto* top = std::get_if<act::OnTop>(&*action)) c_.set_on_top(top->on_top);
         else if (std::holds_alternative<act::Reload>(*action)) c_.send(cmd::FetchNow{});
@@ -842,7 +854,8 @@ void App::card_grid(float content_w) {
             std::optional<Command> menu_cmd;
             const CardOutcome out = draw_card(
                 CardView{g, spec, top, pm, compact, card_w, row_h, dragging == g.key, hover_target == g.key,
-                         pulse_settings.settings.alias(g.provider, g.account)},
+                         pulse_settings.settings.alias(g.provider, g.account), true, false, c_.prefs().dials(),
+                         alert_mark(pulse_settings, g.provider)},
                 catalog_open,
                 [&] {
                     if (pi != pulses.end())
@@ -919,7 +932,8 @@ void App::card_grid(float content_w) {
                 ImGui::SetCursorScreenPos(ghost_pos);
                 bool ghost_cat = c_.catalog_open.contains(g.key);
                 draw_card(CardView{g, spec, top, pm, compact, ghost_w, ghost_h, false, false,
-                                   pulse_settings.settings.alias(g.provider, g.account), true, true},
+                                   pulse_settings.settings.alias(g.provider, g.account), true, true, c_.prefs().dials(),
+                                   alert_mark(pulse_settings, g.provider)},
                           ghost_cat,
                           [&] {
                               if (pi != pulses.end())

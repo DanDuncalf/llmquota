@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "core/dates.hpp"
+#include "core/dial.hpp"
 #include "core/layout.hpp"
 #include "core/pulse.hpp"
 #include "core/service.hpp"
@@ -250,6 +251,78 @@ void percent_body(const CardSpec* spec, const Bucket& b, std::optional<std::stri
                       segs({{hms, 11, timer, Face::Mono, tip}, {"resets", 11, col::zinc500}}, VAlign::Bottom, 3);
               });
     caption_line(caption, compact);
+}
+
+// One gauge: the window's name, the arc of what's left with its tick ring and
+// the alert mark, "78% left" inside, the time to the reset in the arc's opening.
+void dial_gauge(ImVec2 cell, const CardSpec* spec, const Bucket& b, const std::string& label, bool is_next,
+                std::optional<double> alert_used_pct, std::int64_t now) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const StatusKind kind = status_kind(b);
+    const Color fill = from(status_bar_stops(kind).second);
+    const float cx = cell.x + dial::kCellW / 2.0f;
+    auto centred = [&](float y, std::string_view s, float size, Color c, Face face = Face::Regular) {
+        draw_text_clipped(dl, ImRect(ImVec2(cell.x, y - size), ImVec2(cell.x + dial::kCellW, y + size)), s, size, c, face, 0.5f);
+    };
+    // The window's name, amber with a star when it's the next pick.
+    centred(cell.y + 8.0f, is_next ? "\xE2\x98\x85 " + label : label, 12.0f, is_next ? col::amber200 : col::zinc200);
+
+    const ImVec2 c(cx, cell.y + dial::kTitleH + dial::kSize / 2.0f);
+    auto pt = [&](float deg, float r) {
+        const float a = deg * 3.14159265f / 180.0f;
+        return ImVec2(c.x + r * std::cos(a), c.y + r * std::sin(a));
+    };
+    auto arc = [&](float from_deg, float to_deg, Color col) {
+        const int steps = std::max(2, static_cast<int>(std::ceil(std::abs(to_deg - from_deg) / 4.0f)));
+        std::vector<ImVec2> pts;
+        pts.reserve(static_cast<std::size_t>(steps) + 1);
+        for (int i = 0; i <= steps; ++i) pts.push_back(pt(from_deg + (to_deg - from_deg) * static_cast<float>(i) / static_cast<float>(steps), dial::kRadius));
+        dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), col.u32(), dial::kStroke);
+    };
+    for (std::size_t i = 0; i < dial::kTicks; ++i) {
+        const float deg = dial::angle_at(static_cast<double>(i) / static_cast<double>(dial::kTicks - 1));
+        dl->AddLine(pt(deg, dial::kTickIn), pt(deg, dial::kTickOut), col::zinc600.u32(), 1.0f);
+    }
+    arc(dial::kStartDeg, dial::kStartDeg + dial::kSweepDeg, col::surface700.with_alpha(128));
+    const double left = dial::left_pct(b.capacity.used_pct);
+    if (left > 0.0) arc(dial::kStartDeg, dial::angle_at(left / 100.0), fill);
+    if (alert_used_pct) {
+        const float deg = dial::angle_at(dial::left_pct(*alert_used_pct) / 100.0);
+        const float half = dial::kStroke / 2.0f + 2.0f;
+        dl->AddLine(pt(deg, dial::kRadius - half), pt(deg, dial::kRadius + half), hex(0xF59E0B).u32(), 2.0f);
+    }
+    centred(c.y - 4.0f, std::format("{:.0f}%", left), 22.0f, col::zinc100, Face::MonoBold);
+    centred(c.y + 14.0f, "left", 11.0f, col::zinc400);
+    const std::string reset = b.capacity.is_reset_unknown() ? std::string("reset unknown")
+                                                            : "reset in " + format_short_duration(reset_seconds(b.capacity, now));
+    centred(c.y + dial::kResetDy, reset, 11.0f, col::zinc500);
+
+    ImGui::SetCursorScreenPos(cell);
+    ImGui::PushID(b.model_id.c_str());
+    ImGui::InvisibleButton("##dial", ImVec2(dial::kCellW, dial::kCellH));
+    ImGui::PopID();
+    std::string word(status_meta(kind).label);
+    std::ranges::transform(word, word.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    tooltip(std::format("{}: {:.1f}% used, {:.0f}% left \xE2\x80\x94 {}\n{}", label, b.capacity.used_pct, left, word, describe_window(spec, b)));
+}
+
+// A run of percent windows as dials, as many to a line as fit, each line centred.
+void dial_grid(const CardSpec* spec, const std::vector<const CardRow*>& rows, const Bucket* top,
+               std::optional<double> alert_used_pct, std::int64_t now) {
+    const float body_w = avail_width();
+    const std::size_t cols = dial::columns(body_w);
+    for (std::size_t i = 0; i < rows.size(); i += cols) {
+        const std::size_t n = std::min(cols, rows.size() - i);
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const float x0 = start.x + std::max(0.0f, (body_w - static_cast<float>(n) * dial::kCellW) / 2.0f);
+        for (std::size_t k = 0; k < n; ++k) {
+            const CardRow& r = *rows[i + k];
+            dial_gauge(ImVec2(x0 + static_cast<float>(k) * dial::kCellW, start.y), spec, r.bucket, r.label,
+                       is_next_pick(r.bucket, top), alert_used_pct, now);
+        }
+        ImGui::SetCursorScreenPos(start);
+        ImGui::Dummy(ImVec2(body_w, dial::kCellH));
+    }
 }
 
 void row_separator(float before, float after) {
@@ -691,14 +764,27 @@ CardOutcome draw_card(const CardView& v, bool& /*catalog_open*/, const std::func
             const bool has_non_currency = std::ranges::any_of(v.group.all_buckets, [&](const Bucket& b) {
                 return b.info_only || display_of(v.spec, b) != "currency";
             });
+            // Dials: each run of percent windows is a grid of gauges.
+            std::vector<const CardRow*> dial_run;
+            auto flush = [&] {
+                if (dial_run.empty()) return;
+                dial_grid(v.spec, dial_run, v.top, v.alert_used_pct, now);
+                dial_run.clear();
+            };
             for (std::size_t i = 0; i < v.group.rows.size(); ++i) {
                 const Bucket& b = v.group.rows[i].bucket;
+                if (v.dials && is_dial_window(v.spec, b)) {
+                    dial_run.push_back(&v.group.rows[i]);
+                    continue;
+                }
+                flush();
                 if (!b.info_only && has_non_currency && display_of(v.spec, b) == "currency")
                     metered_line(v.spec, b, v.group.rows[i].label, v.compact, i == 0);
                 else
                     window_row(v.spec, b, v.group.rows[i].label, is_next_pick(b, v.top), v.compact, now, i == 0,
                                !has_non_currency && v.group.rows.size() == 1);
             }
+            flush();
         }
         if (auto credits = reset_credits_of(v.group.all_buckets); !credits.empty()) reset_credits_section(credits, today, now);
         if (v.models) usage_table(*v.models, v.compact);

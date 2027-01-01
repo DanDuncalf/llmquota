@@ -21,6 +21,8 @@ struct CardView {
     std::optional<std::string> alias = std::nullopt;  // the account's display name
     bool footer = true;  // the company / open console line (the small list's row logo opens the console instead)
     bool ghost = false;  // floating translucent copy drawn under the cursor while dragging
+    bool dials = false;  // Settings -> Card style is Dials: percent windows show as gauges
+    std::optional<double> alert_used_pct = std::nullopt;  // the card's alert threshold (% used) marked on each dial
 };
 
 inline constexpr const char* kCardPayload = "LQ_CARD";

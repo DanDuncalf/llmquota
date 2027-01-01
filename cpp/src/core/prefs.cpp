@@ -93,6 +93,7 @@ UiPrefs load_prefs(const std::filesystem::path& path) {
     choice("theme", {"system", "light", "dark"}, p.theme);
     choice("on_top", {"list", "always", "off"}, p.on_top);
     if (auto it = j.find("hide_unavailable"); it != j.end() && it->is_boolean()) p.hide_unavailable = it->get<bool>();
+    if (auto it = j.find("card_style"); it != j.end() && it->is_string()) p.card_style = it->get<std::string>() == "dials" ? "dials" : "bars";
     auto size = [&](const char* key, float& out) {
         if (auto it = j.find(key); it != j.end() && it->is_number()) {
             const double v = it->get<double>();
@@ -125,7 +126,7 @@ void save_prefs(const std::filesystem::path& path, const UiPrefs& prefs) {
     nlohmann::json j = {{"custom_order", prefs.custom_order}, {"sort_mode", prefs.sort_mode},
                               {"sort_reversed", prefs.sort_reversed},
                               {"layout", prefs.layout},           {"theme", prefs.theme},
-                              {"hide_unavailable", prefs.hide_unavailable}, {"on_top", prefs.on_top}};
+                              {"hide_unavailable", prefs.hide_unavailable}, {"card_style", prefs.card_style}, {"on_top", prefs.on_top}};
     nlohmann::json& jm = j;
     if (prefs.list_width > 0.0f) jm["list_width"] = prefs.list_width;
     if (prefs.cards_width > 0.0f) jm["cards_width"] = prefs.cards_width;

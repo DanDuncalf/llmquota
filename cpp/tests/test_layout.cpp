@@ -168,3 +168,15 @@ TEST_CASE("the server's version shows only when it differs") {
     CHECK_FALSE(lq::server_version_mismatch("v0.14.3", std::nullopt));
     CHECK(lq::server_version_mismatch("v0.14.3", std::string("0.14.4")) == "v0.14.4");
 }
+
+#include "core/dial.hpp"
+
+TEST_CASE("dials: the arc runs clockwise from the lower left to the lower right") {
+    CHECK(lq::dial::angle_at(0.0) == doctest::Approx(135.0));
+    CHECK(lq::dial::angle_at(0.5) == doctest::Approx(270.0));  // the top
+    CHECK(lq::dial::angle_at(1.0) == doctest::Approx(405.0));
+    CHECK(lq::dial::left_pct(22.0) == doctest::Approx(78.0));
+    CHECK(lq::dial::left_pct(130.0) == doctest::Approx(0.0));
+    CHECK(lq::dial::columns(256.0f) == 2);
+    CHECK(lq::dial::columns(60.0f) == 1);
+}

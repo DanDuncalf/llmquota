@@ -19,6 +19,7 @@ namespace lq::ui {
 // The local (per-client) choices the Settings menu shows.
 struct LocalSettings {
     bool hide_unavailable = false;
+    std::string card_style;  // the full cards: "bars" or "dials"
     std::string theme;
     std::string on_top;  // "list", "always" or "off"
     std::vector<std::string> footer;  // version, data source, fetch age
@@ -31,6 +32,9 @@ struct HideUnavailable {
 };
 struct Theme {
     std::string theme;
+};
+struct CardStyle {
+    std::string style;  // "bars" or "dials"
 };
 struct OnTop {
     std::string on_top;
@@ -66,7 +70,7 @@ struct ResetKey {
 };
 }  // namespace act
 using SettingsAction =
-    std::variant<Command, act::HideUnavailable, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
+    std::variant<Command, act::HideUnavailable, act::CardStyle, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
                  act::AddServer, act::EditServer, act::RemoveServer, act::CopyServerLink, act::CopyText,
                  act::ToggleShowLinks, act::OpenServers, act::OpenRemoteAccess, act::SetLan, act::SetTls, act::ResetKey>;
 

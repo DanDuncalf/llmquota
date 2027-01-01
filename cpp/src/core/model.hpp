@@ -312,6 +312,9 @@ std::string_view classify_window(const CardSpec* spec, const Bucket& b);
 std::string window_label(const CardSpec* spec, const Bucket& b);
 std::optional<double> window_hours(const CardSpec* spec, const Bucket& b);
 std::string_view display_of(const CardSpec* spec, const Bucket& b);
+// Whether a window shows as a dial in the Dials style: a percent window with a
+// reading. Balances, notes, informational and unavailable windows keep their rows.
+bool is_dial_window(const CardSpec* spec, const Bucket& b);
 std::string describe_window(const CardSpec* spec, const Bucket& b);
 const Bucket* lead_bucket(const std::vector<Bucket>& buckets);
 bool has_plan_buckets(const std::vector<Bucket>& buckets);

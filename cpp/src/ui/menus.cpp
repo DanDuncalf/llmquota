@@ -305,6 +305,40 @@ std::optional<std::string> theme_row(std::string_view current) {
     }
     return pick;
 }
+
+// "Card style  [Bars][Dials]": how the full cards show each window.
+std::optional<std::string> card_style_row(std::string_view current) {
+    std::optional<std::string> pick;
+    vspace(4.0f);
+    const float x0 = ImGui::GetCursorPosX();
+    ImGui::AlignTextToFramePadding();
+    text("Card style", 12.0f, col::zinc300);
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::SetCursorPosX(x0 + kLabelW);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const std::tuple<const char*, const char*, const char*> opts[] = {
+        {"bars", "Bars", "Each window as a bar with % used, on the full cards"},
+        {"dials", "Dials", "Each window as a dial with % left, on the full cards"}};
+    bool first = true;
+    for (const auto& [value, label, tip] : opts) {
+        if (!first) ImGui::SameLine(0, 6);
+        first = false;
+        const bool active = current == value || (std::string_view(value) == "bars" && current != "dials");
+        const ImVec2 bp = ImGui::GetCursorScreenPos();
+        ImGui::PushID(value);
+        const bool clicked = ImGui::InvisibleButton("##style", ImVec2(52, 24));
+        ImGui::PopID();
+        const bool hovered = ImGui::IsItemHovered();
+        const ImRect r(bp, ImVec2(bp.x + 52, bp.y + 24));
+        dl->AddRectFilled(r.Min, r.Max, (active ? col::emerald500.with_alpha(40) : hovered ? col::surface700 : col::surface850).u32(), 5.0f);
+        dl->AddRect(r.Min, r.Max, (active ? col::emerald400.with_alpha(150) : col::surface600).u32(), 5.0f);
+        draw_text_clipped(dl, r, label, 12.0f, active ? col::emerald300 : hovered ? col::zinc100 : col::zinc400, Face::Regular, 0.5f);
+        if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        tooltip(tip);
+        if (clicked && !active) pick = value;
+    }
+    return pick;
+}
 }  // namespace
 
 void set_popups_grow_window(bool grow) { g_popups_grow_window = grow; }
@@ -585,6 +619,7 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
 
         group("VIEW");
         if (auto t = theme_row(local.theme)) action = act::Theme{*t};
+        if (auto style = card_style_row(local.card_style)) action = act::CardStyle{*style};
 
         group("UPDATES AND ALERTS");
         if (auto v = choice("refresh", "Refresh rate", st, 0, "", kPulseRefreshOptions, format_pulse_refresh,

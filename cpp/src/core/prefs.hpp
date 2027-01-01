@@ -33,6 +33,7 @@ struct UiPrefs {
     std::string layout = "list";   // "list" (the compact list) or "cards" (the grid of narrow cards)
     std::string theme = "system";  // "system", "light" or "dark"
     bool hide_unavailable = false;  // leave cards with no usable window out
+    std::string card_style = "bars";  // the full cards: "bars" or "dials"
     std::string on_top = "list";    // float above other windows: "list" (in the small list), "always" or "off"
     // Window sizes in points, 0 = the default: the small list's width (its
     // height follows the list), and the full cards' width and height.
@@ -54,6 +55,7 @@ struct UiPrefs {
     std::vector<std::string> take_new_alerts(const std::vector<std::string>& ids);
 
     bool list_layout() const { return layout != "cards"; }
+    bool dials() const { return card_style == "dials"; }
     bool on_top_now() const { return on_top == "always" || (on_top == "list" && list_layout()); }
 
     bool operator==(const UiPrefs&) const = default;

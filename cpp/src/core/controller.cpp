@@ -140,6 +140,12 @@ void Controller::toggle_layout() {
     save();
 }
 
+void Controller::set_card_style(std::string style) {
+    if (prefs_.card_style == style) return;
+    prefs_.card_style = std::move(style);
+    save();
+}
+
 void Controller::set_theme(std::string theme) {
     if (prefs_.theme == theme) return;
     prefs_.theme = std::move(theme);

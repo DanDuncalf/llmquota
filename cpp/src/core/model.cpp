@@ -581,6 +581,10 @@ std::optional<double> window_hours(const CardSpec* spec, const Bucket& b) {
     return b.capacity.limit_window_hours;
 }
 
+bool is_dial_window(const CardSpec* spec, const Bucket& b) {
+    return !b.info_only && !b.unavailable && display_of(spec, b) == "percent";
+}
+
 std::string_view display_of(const CardSpec* spec, const Bucket& b) {
     if (const CardWindow* w = spec ? spec->window(b.model_id) : nullptr; w && !w->display.empty()) return w->display;
     return b.metered() ? "currency" : "percent";

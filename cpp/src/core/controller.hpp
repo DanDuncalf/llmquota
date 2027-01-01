@@ -49,6 +49,7 @@ public:
     // Remember the window sizes (points); saved when they change.
     void set_window_sizes(float list_width, float cards_width, float cards_height);
     void set_hide_unavailable(bool hide);
+    void set_card_style(std::string style);  // "bars" or "dials"
     // Drop `source` card onto `target`: switches to the custom order.
     void move_card(const std::string& source, const std::string& target);
     void rebuild_groups();

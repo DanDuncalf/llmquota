@@ -15,7 +15,7 @@ TEST_CASE("prefs: missing or corrupt files give defaults, saves round-trip") {
     const fs::path path = dir / "nested" / kPrefsFileName;
 
     CHECK(load_prefs(path) == UiPrefs{});
-    const UiPrefs saved{{"claude:", "openai:"}, "custom", true, "cards", "light", true, "always"};
+    const UiPrefs saved{{"claude:", "openai:"}, "custom", true, "cards", "light", true, "dials", "always"};
     save_prefs(path, saved);
     CHECK(load_prefs(path) == saved);
 
