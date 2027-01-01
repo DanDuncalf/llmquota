@@ -95,6 +95,17 @@ A pushed `v*` tag also starts `.github/workflows/rust-release.yml`, which
 builds the unsigned zips for Windows, macOS and Linux and attaches them to the
 GitHub release.
 
+### CI build failure report (`buildfailure.md`)
+
+Every workflow has a `report` job (`if: always()`) that runs
+`scripts/report-build-failure.sh`: when the build/test matrix fails, it commits
+and pushes `buildfailure.md` (failing jobs, failed steps, run link) to the
+branch (tag builds push to the repo's default branch). When all jobs in the
+workflow succeed, it deletes `buildfailure.md` if present. Cancelled runs (e.g.
+superseded pushes in `rust-parity`) leave the file untouched, report pushes use
+`[skip ci]` and only touch `buildfailure.md` (outside every workflow's `paths`
+filter), and concurrent pushes are serialized per ref with a rebase retry loop.
+
 ## Running at login
 
 `llmquotad` is a per-user process, not a system service. **Launch at Login**

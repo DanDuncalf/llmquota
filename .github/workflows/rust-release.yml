@@ -169,3 +169,20 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "See README Version history." || true
           gh release upload "$tag" release-assets/* --clobber
+
+  report:
+    if: always()
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: build-failure-report-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report or clear buildfailure.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: bash scripts/report-build-failure.sh
