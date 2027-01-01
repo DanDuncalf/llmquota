@@ -1,7 +1,7 @@
 use crate::palette;
 use crate::model::{
     bar_elapsed_pct, catalog_source_label, countdown_kind, describe_window,
-    display_of, fmt_pct, fmt_tokens, fmt_tokens_short, format_credits, format_hms, format_usd,
+    dial, display_of, fmt_pct, is_dial_window, fmt_tokens, fmt_tokens_short, format_credits, format_hms, format_usd,
     host_of, is_next_pick, lead_bucket, marker_color_for, now_epoch, palette_chip_style,
     reset_seconds, resolve_renewal, status_bar_stops, status_kind, status_meta, tally_title, today_naive_date,
     trim_num, Bucket, Capacity, CardGroup, CardSpec, CardWindow, ProviderModels, ResolvedRenewal,
@@ -89,6 +89,11 @@ pub struct CardView<'a> {
     pub footer: bool,
     /// Floating translucent copy drawn under the cursor while dragging.
     pub ghost: bool,
+    /// Settings → Card style is Dials: percent windows show as gauges.
+    pub dials: bool,
+    /// The card's alert threshold (% used), marked on each dial; None when
+    /// alerts are off.
+    pub alert_used_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -918,6 +923,97 @@ fn draw_percent_body(
     );
 
     draw_caption(ui, caption, compact);
+}
+
+/// A run of percent windows as dials, as many to a line as fit, each line
+/// centred (docs/dashboard.md#dials).
+fn draw_dial_grid(
+    ui: &mut Ui,
+    spec: Option<&CardSpec>,
+    rows: &[&crate::model::CardRow],
+    top: Option<&Bucket>,
+    alert_used_pct: Option<f64>,
+    now_secs: i64,
+) {
+    let body_w = ui.available_width();
+    let cols = dial::columns(body_w);
+    for line in rows.chunks(cols) {
+        let line_w = line.len() as f32 * dial::CELL_W;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(body_w, dial::CELL_H), Sense::hover());
+        let x0 = rect.left() + ((body_w - line_w) / 2.0).max(0.0);
+        for (i, row) in line.iter().enumerate() {
+            let cell = Rect::from_min_size(Pos2::new(x0 + i as f32 * dial::CELL_W, rect.top()), egui::vec2(dial::CELL_W, dial::CELL_H));
+            draw_dial(ui, cell, spec, &row.bucket, &row.label, is_next_pick(&row.bucket, top), alert_used_pct, now_secs);
+        }
+    }
+}
+
+/// One gauge: the window's name, the arc of what's left with its tick ring
+/// and the alert mark, "78% left" inside, the time to the reset under it.
+#[allow(clippy::too_many_arguments)]
+fn draw_dial(
+    ui: &mut Ui,
+    cell: Rect,
+    spec: Option<&CardSpec>,
+    b: &Bucket,
+    label: &str,
+    is_next: bool,
+    alert_used_pct: Option<f64>,
+    now_secs: i64,
+) {
+    let p = ui.painter_at(cell.expand(2.0));
+    let kind = status_kind(b);
+    let fill = c3(status_bar_stops(kind).1);
+    // Title: the window's name, amber with a star when it's the next pick.
+    let title_col = if is_next { AMBER_200() } else { ZINC_200() };
+    let title = if is_next { format!("\u{2605} {label}") } else { label.to_string() };
+    p.text(Pos2::new(cell.center().x, cell.top() + 8.0), egui::Align2::CENTER_CENTER, title, egui::FontId::proportional(12.0), title_col);
+
+    let c = Pos2::new(cell.center().x, cell.top() + dial::TITLE_H + dial::SIZE / 2.0);
+    let pt = |deg: f32, r: f32| {
+        let a = deg.to_radians();
+        Pos2::new(c.x + r * a.cos(), c.y + r * a.sin())
+    };
+    let arc = |from: f32, to: f32| -> Vec<Pos2> {
+        let steps = (((to - from).abs() / 4.0).ceil() as usize).max(2);
+        (0..=steps).map(|i| pt(from + (to - from) * i as f32 / steps as f32, dial::RADIUS)).collect()
+    };
+    for i in 0..dial::TICKS {
+        let deg = dial::angle_at(i as f64 / (dial::TICKS - 1) as f64);
+        p.line_segment([pt(deg, dial::TICK_IN), pt(deg, dial::TICK_OUT)], Stroke::new(1.0_f32, ZINC_600()));
+    }
+    let end = dial::START_DEG + dial::SWEEP_DEG;
+    p.add(Shape::line(arc(dial::START_DEG, end), Stroke::new(dial::STROKE, c4(SURFACE_700_50))));
+    let left = dial::left_pct(b.capacity.used_pct);
+    if left > 0.0 {
+        let to = dial::angle_at(left / 100.0);
+        p.add(Shape::line(arc(dial::START_DEG, to), Stroke::new(dial::STROKE, fill)));
+    }
+    if let Some(t) = alert_used_pct {
+        let deg = dial::angle_at(dial::left_pct(t) / 100.0);
+        let half = dial::STROKE / 2.0 + 2.0;
+        p.line_segment([pt(deg, dial::RADIUS - half), pt(deg, dial::RADIUS + half)], Stroke::new(2.0_f32, palette::rgb(0xF5, 0x9E, 0x0B)));
+    }
+    let num = format!("{left:.0}%");
+    let num_font = mono_semibold_font(ui, 22.0);
+    p.text(Pos2::new(c.x, c.y - 4.0), egui::Align2::CENTER_CENTER, num, num_font, ZINC_100());
+    p.text(Pos2::new(c.x, c.y + 14.0), egui::Align2::CENTER_CENTER, "left", egui::FontId::proportional(11.0), ZINC_400());
+
+    let reset = if b.capacity.reset_unknown.unwrap_or(false) {
+        "reset unknown".to_string()
+    } else {
+        format!("reset in {}", format_short_duration(reset_seconds(&b.capacity, now_secs)))
+    };
+    p.text(Pos2::new(c.x, c.y + dial::RESET_DY), egui::Align2::CENTER_CENTER, reset, egui::FontId::proportional(11.0), ZINC_500());
+
+    let resp = ui.interact(cell, ui.id().with(("dial", &b.model_id)), Sense::hover());
+    let st = status_meta(kind);
+    resp.on_hover_text(format!(
+        "{label}: {:.1}% used, {left:.0}% left \u{2014} {}\n{}",
+        b.capacity.used_pct,
+        st.label.to_lowercase(),
+        describe_window(spec, b)
+    ));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1927,9 +2023,23 @@ pub fn draw_card(
                         .selectable(false),
                     );
                 } else {
+                    // Dials: each run of percent windows is a grid of gauges.
+                    let mut dial_run: Vec<usize> = Vec::new();
+                    let flush = |ui: &mut Ui, run: &mut Vec<usize>| {
+                        if !run.is_empty() {
+                            let rows: Vec<_> = run.iter().map(|&i| &view.group.rows[i]).collect();
+                            draw_dial_grid(ui, view.spec, &rows, view.top, view.alert_used_pct, now_secs);
+                            run.clear();
+                        }
+                    };
                     for (idx, row) in view.group.rows.iter().enumerate() {
                         let b = &row.bucket;
                         let first = idx == 0;
+                        if view.dials && is_dial_window(view.spec, b) {
+                            dial_run.push(idx);
+                            continue;
+                        }
+                        flush(ui, &mut dial_run);
                         if !b.info_only && has_non_currency && display_of(view.spec, b) == "currency" {
                             draw_metered_line(ui, view.spec, b, &row.label, view.compact, first);
                         } else {
@@ -1946,6 +2056,7 @@ pub fn draw_card(
                             );
                         }
                     }
+                    flush(ui, &mut dial_run);
                 }
 
                 if !reset_credits.is_empty() {
@@ -2153,6 +2264,8 @@ mod tests {
                     alias: None,
                     footer: true,
                     ghost: false,
+                    dials: false,
+                    alert_used_pct: None,
                 };
                 let resp = draw_card(ui, view, &mut catalog_open, |ui| {
                     let _ = ui.allocate_exact_size(egui::vec2(72.0, 20.0), Sense::click());
@@ -2219,6 +2332,8 @@ mod tests {
                         alias: None,
                         footer: true,
                         ghost: true,
+                        dials: false,
+                        alert_used_pct: None,
                     };
                     let resp = draw_card(ui, view, &mut catalog_open, |ui| {
                         let _ = ui.allocate_exact_size(egui::vec2(72.0, 20.0), Sense::click());

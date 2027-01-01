@@ -149,6 +149,16 @@ pub fn pulse_view_and_note(
     (view_seconds, note)
 }
 
+/// The alert threshold (% used) marked on a card's dials: its own, else the
+/// global one; None while alerts are off.
+fn alert_mark(pulse: &PulseSettingsView, provider: &str) -> Option<f64> {
+    let a = &pulse.settings.alerts;
+    if !a.enabled {
+        return None;
+    }
+    Some(a.cards.get(provider).copied().flatten().unwrap_or(a.used_pct_threshold) as f64)
+}
+
 pub fn estimate_card_height(
     group: &CardGroup,
     spec: Option<&CardSpec>,
@@ -156,6 +166,7 @@ pub fn estimate_card_height(
     compact: bool,
     card_w: f32,
     has_alias: bool,
+    dials: bool,
 ) -> f32 {
     let pad = if compact { 12.0 } else { 16.0 };
     let body_w = (card_w - 2.0 * pad).max(120.0);
@@ -174,6 +185,14 @@ pub fn estimate_card_height(
     h += 15.0;
 
     let mut win_h = 0.0_f32;
+    // Dials: each run of percent windows is lines of gauges.
+    let mut dial_h = 0.0_f32;
+    let mut run = 0usize;
+    let cols = llmquota_egui::model::dial::columns(body_w);
+    let mut flush = |run: &mut usize| {
+        dial_h += run.div_ceil(cols) as f32 * llmquota_egui::model::dial::CELL_H;
+        *run = 0;
+    };
     if group.rows.is_empty() {
         win_h = 20.0;
     } else {
@@ -184,6 +203,11 @@ pub fn estimate_card_height(
         for (idx, row) in group.rows.iter().enumerate() {
             let b = &row.bucket;
             let first = idx == 0;
+            if dials && llmquota_egui::model::is_dial_window(spec, b) {
+                run += 1;
+                continue;
+            }
+            flush(&mut run);
             let has_caption = b
                 .capacity
                 .limit_label
@@ -242,7 +266,9 @@ pub fn estimate_card_height(
             }
         }
     }
-    h += win_h.min(if compact { 384.0 } else { 320.0 });
+    flush(&mut run);
+    // Two lines of dials show in full; more scroll inside the card.
+    h += win_h.min(if compact { 384.0 } else { 320.0 }) + dial_h.min(2.0 * llmquota_egui::model::dial::CELL_H);
 
     let credit_ids: HashSet<&str> = group
         .all_buckets
@@ -1097,6 +1123,7 @@ impl LlmQuotaApp {
                 }
                 let local = settings_menu::LocalSettings {
                     hide_unavailable: self.prefs.hide_unavailable,
+                    card_style: &self.prefs.card_style,
                     theme: &self.prefs.theme,
                     on_top: &self.prefs.on_top,
                     footer,
@@ -1152,6 +1179,10 @@ impl LlmQuotaApp {
                 self.prefs.hide_unavailable = hide;
                 self.save_prefs();
                 self.rebuild_groups();
+            }
+            Some(SettingsAction::CardStyle(s)) => {
+                self.prefs.card_style = s;
+                self.save_prefs();
             }
             Some(SettingsAction::Theme(t)) => {
                 self.prefs.theme = t;
@@ -1745,7 +1776,7 @@ impl LlmQuotaApp {
                 let models = models_by_key.get(&key).copied();
                 let card_w = 264.0_f32;
                 let alias = pulse_view_settings.settings.alias(&g.provider, g.account.as_deref());
-                let card_h = estimate_card_height(g, spec, models, true, card_w, alias.is_some()) - 26.0;
+                let card_h = estimate_card_height(g, spec, models, true, card_w, alias.is_some(), false) - 26.0;
                 let mut cat_open = self.catalog_open.contains(&g.key);
                 let busy = self.inflight.contains(&g.provider) || self.settings_pending;
                 let pulse_view = pulse_by_key.get(&key).map(|p| {
@@ -1770,6 +1801,8 @@ impl LlmQuotaApp {
                             alias,
                             footer: false,
                             ghost: false,
+                            dials: false,
+                            alert_used_pct: None,
                         },
                         &mut cat_open,
                         |ui| {
@@ -2112,6 +2145,7 @@ impl LlmQuotaApp {
                                 true,
                                 card_w,
                                 pulse_view_settings.settings.alias(&g.provider, g.account.as_deref()).is_some(),
+                                self.prefs.dials(),
                             )
                         })
                         .fold(0.0_f32, f32::max)
@@ -2154,6 +2188,8 @@ impl LlmQuotaApp {
                                 alias: pulse_view_settings.settings.alias(&g.provider, g.account.as_deref()),
                                 footer: true,
                                 ghost: false,
+                                dials: self.prefs.dials(),
+                                alert_used_pct: alert_mark(pulse_view_settings, &g.provider),
                             },
                             &mut cat_open,
                             |ui| {
@@ -2304,6 +2340,8 @@ impl LlmQuotaApp {
                                         .alias(&g.provider, g.account.as_deref()),
                                     footer: true,
                                     ghost: true,
+                                    dials: self.prefs.dials(),
+                                    alert_used_pct: alert_mark(pulse_view_settings, &g.provider),
                                 },
                                 &mut ghost_cat_open,
                                 |ui| {
@@ -3141,14 +3179,14 @@ mod tests {
             }],
             ..Default::default()
         };
-        let base_h = estimate_card_height(&group, None, None, false, 340.0, false);
-        let with_models = estimate_card_height(&group, None, Some(&models), false, 340.0, false);
-        let with_alias = estimate_card_height(&group, None, Some(&models), false, 340.0, true);
+        let base_h = estimate_card_height(&group, None, None, false, 340.0, false, false);
+        let with_models = estimate_card_height(&group, None, Some(&models), false, 340.0, false, false);
+        let with_alias = estimate_card_height(&group, None, Some(&models), false, 340.0, true, false);
         assert!(with_models > base_h);
         assert!(with_alias > with_models);
         // A card with no traffic in 24h and no monthly total shows no token section.
         let idle = ProviderModels { provider: "claude".into(), catalog: vec!["m1".into()], ..Default::default() };
-        assert_eq!(estimate_card_height(&group, None, Some(&idle), false, 340.0, false), base_h);
+        assert_eq!(estimate_card_height(&group, None, Some(&idle), false, 340.0, false, false), base_h);
     }
 
     #[test]

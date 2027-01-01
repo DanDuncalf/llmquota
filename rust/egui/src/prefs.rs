@@ -16,6 +16,8 @@ pub struct UiPrefs {
     pub theme: String,
     /// Leave cards with no usable window out of the dashboard.
     pub hide_unavailable: bool,
+    /// The full cards' style: "bars" (default) or "dials".
+    pub card_style: String,
     /// Keep the window above others: "list" (in the small list, default),
     /// "always" or "off".
     pub on_top: String,
@@ -74,6 +76,7 @@ impl Default for UiPrefs {
             layout: "list".to_string(),
             theme: "system".to_string(),
             hide_unavailable: false,
+            card_style: "bars".to_string(),
             on_top: "list".to_string(),
             list_width: 0,
             cards_width: 0,
@@ -124,6 +127,11 @@ impl UiPrefs {
         let new: Vec<String> = ids.iter().filter(|a| !seen.contains(a)).cloned().collect();
         *seen = ids.to_vec();
         new
+    }
+
+    /// The full cards show dials rather than bars.
+    pub fn dials(&self) -> bool {
+        self.card_style == "dials"
     }
 
     pub fn list_layout(&self) -> bool {
@@ -240,6 +248,7 @@ mod tests {
             layout: "cards".into(),
             theme: "light".into(),
             hide_unavailable: true,
+            card_style: "dials".into(),
             on_top: "always".into(),
             list_width: 340,
             cards_width: 900,

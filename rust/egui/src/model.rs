@@ -2431,3 +2431,66 @@ mod tests {
         assert_eq!(run(true), vec!["a:", "b:", "c:"]);
     }
 }
+
+/// The cards view's Dials style (Settings → Card style): one gauge per
+/// percent window, as in docs/dashboard.md#dials. The web page and the C++
+/// client use the same numbers.
+pub mod dial {
+    /// The gauge's box (points).
+    pub const SIZE: f32 = 104.0;
+    /// One dial's cell in the card: its title (TITLE_H) above the gauge's box;
+    /// the reset line sits in the arc's opening, RESET_DY below the centre.
+    pub const CELL_W: f32 = 116.0;
+    pub const TITLE_H: f32 = 18.0;
+    pub const CELL_H: f32 = TITLE_H + SIZE + 4.0;
+    pub const RESET_DY: f32 = 44.0;
+    /// Radius of the arc's centre line, and the arc's width.
+    pub const RADIUS: f32 = 40.0;
+    pub const STROKE: f32 = 8.0;
+    /// The tick ring just outside the arc.
+    pub const TICK_IN: f32 = 47.0;
+    pub const TICK_OUT: f32 = 51.0;
+    pub const TICKS: usize = 46;
+    /// The arc opens at the bottom: from the lower left, clockwise round the
+    /// top, to the lower right (degrees, 0 = right, clockwise on screen).
+    pub const START_DEG: f32 = 135.0;
+    pub const SWEEP_DEG: f32 = 270.0;
+
+    /// Percent left, 0 to 100, from percent used.
+    pub fn left_pct(used_pct: f64) -> f64 {
+        (100.0 - used_pct).clamp(0.0, 100.0)
+    }
+
+    /// The angle (degrees) at a fraction of the arc, 0 to 1.
+    pub fn angle_at(frac: f64) -> f32 {
+        START_DEG + SWEEP_DEG * frac.clamp(0.0, 1.0) as f32
+    }
+
+    /// Dials that fit side by side in a card body `body_w` wide (at least 1).
+    pub fn columns(body_w: f32) -> usize {
+        ((body_w / CELL_W).floor() as usize).max(1)
+    }
+}
+
+/// Whether a window shows as a dial in the Dials style: a percent window
+/// with a reading. Balances, notes, informational and unavailable windows
+/// keep their rows.
+pub fn is_dial_window(spec: Option<&CardSpec>, b: &Bucket) -> bool {
+    !b.info_only && !b.unavailable && display_of(spec, b) == "percent"
+}
+
+#[cfg(test)]
+mod dial_tests {
+    use super::dial;
+
+    #[test]
+    fn arc_runs_clockwise_from_lower_left_to_lower_right() {
+        assert_eq!(dial::angle_at(0.0), 135.0);
+        assert_eq!(dial::angle_at(0.5), 270.0); // the top
+        assert_eq!(dial::angle_at(1.0), 405.0);
+        assert_eq!(dial::left_pct(22.0), 78.0);
+        assert_eq!(dial::left_pct(130.0), 0.0);
+        assert_eq!(dial::columns(256.0), 2);
+        assert_eq!(dial::columns(60.0), 1);
+    }
+}

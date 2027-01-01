@@ -91,6 +91,8 @@ pub enum SortControlAction {
 pub enum SettingsAction {
     Server(Command),
     HideUnavailable(bool),
+    /// "bars" or "dials".
+    CardStyle(String),
     Theme(String),
     OnTop(String),
     Reload,
@@ -128,6 +130,8 @@ pub const ADMIN_WARNING: &str = "Share the admin link only with devices you cont
 /// The local (per-client) choices the Settings menu shows.
 pub struct LocalSettings<'a> {
     pub hide_unavailable: bool,
+    /// The full cards' style: "bars" (default) or "dials".
+    pub card_style: &'a str,
     pub theme: &'a str,
     /// "list", "always" or "off".
     pub on_top: &'a str,
@@ -369,6 +373,9 @@ pub fn settings_menu(
             section_divider(ui, "VIEW");
             if let Some(t) = theme_row(ui, local.theme) {
                 action = Some(SettingsAction::Theme(t));
+            }
+            if let Some(s) = card_style_row(ui, local.card_style) {
+                action = Some(SettingsAction::CardStyle(s));
             }
 
             section_divider(ui, "UPDATES AND ALERTS");
@@ -614,6 +621,38 @@ fn theme_row(ui: &mut egui::Ui, current: &str) -> Option<String> {
             ui.painter().rect_stroke(r, egui::CornerRadius::same(5), egui::Stroke::new(1.0_f32, border), egui::StrokeKind::Inside);
             let fg = if active { EMERALD_300() } else if hovered { ZINC_100() } else { ZINC_400() };
             icon(ui.painter(), egui::Rect::from_center_size(r.center(), egui::vec2(14.0, 14.0)), fg);
+            if hovered {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.on_hover_text(tip).clicked() && !active {
+                pick = Some(value.to_string());
+            }
+        }
+    });
+    pick
+}
+
+/// "Card style  [Bars][Dials]": how the full cards show each window.
+fn card_style_row(ui: &mut egui::Ui, current: &str) -> Option<String> {
+    let mut pick = None;
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        field_label(ui, "Card style");
+        let opts = [
+            ("bars", "Bars", "Each window as a bar with % used, on the full cards"),
+            ("dials", "Dials", "Each window as a dial with % left, on the full cards"),
+        ];
+        for (value, label, tip) in opts {
+            let active = current == value || (value == "bars" && current != "dials");
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(52.0, 24.0), egui::Sense::click());
+            let hovered = resp.hovered();
+            let bg = if active { palette::rgba(0x10, 0xB9, 0x81, 40) } else if hovered { SURFACE_700() } else { SURFACE_850() };
+            let border = if active { palette::rgba(0x34, 0xD3, 0x99, 150) } else { SURFACE_600() };
+            ui.painter().rect_filled(r, egui::CornerRadius::same(5), bg);
+            ui.painter().rect_stroke(r, egui::CornerRadius::same(5), egui::Stroke::new(1.0_f32, border), egui::StrokeKind::Inside);
+            let fg = if active { EMERALD_300() } else if hovered { ZINC_100() } else { ZINC_400() };
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(12.0), fg);
             if hovered {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
