@@ -16,13 +16,17 @@ export const DIAL_STROKE = 8;
 export const DIAL_TICK_IN = 47;
 export const DIAL_TICK_OUT = 51;
 export const DIAL_TICKS = 46;
+/** The alert mark runs like a speedometer needle from just outside the arc in towards the centre, under the digits. */
+export const DIAL_MARK_IN = 14;
+/** In the Dials style the cards view's cards are 30% wider than the bar cards' 210 minimum, so two dials sit side by side. */
+export const DIAL_CARD_MIN_W = 273;
 /** The arc opens at the bottom: from the lower left, clockwise round the top, to the lower right. */
 export const DIAL_START_DEG = 135;
 export const DIAL_SWEEP_DEG = 270;
 
-/** Percent left, 0 to 100, from percent used. */
-export function dialLeftPct(usedPct: number): number {
-  return Math.min(100, Math.max(0, 100 - usedPct));
+/** Percent used, 0 to 100: what the dial fills and shows, like the bars. */
+export function dialUsedPct(usedPct: number): number {
+  return Math.min(100, Math.max(0, usedPct));
 }
 
 /** The angle (degrees, 0 = right, clockwise on screen) at a fraction of the arc, 0 to 1. */

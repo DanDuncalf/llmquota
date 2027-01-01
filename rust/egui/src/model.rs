@@ -2451,14 +2451,17 @@ pub mod dial {
     pub const TICK_IN: f32 = 47.0;
     pub const TICK_OUT: f32 = 51.0;
     pub const TICKS: usize = 46;
+    /// The alert mark runs like a speedometer needle from just outside the
+    /// arc in towards the centre, under the digits.
+    pub const MARK_IN: f32 = 14.0;
     /// The arc opens at the bottom: from the lower left, clockwise round the
     /// top, to the lower right (degrees, 0 = right, clockwise on screen).
     pub const START_DEG: f32 = 135.0;
     pub const SWEEP_DEG: f32 = 270.0;
 
-    /// Percent left, 0 to 100, from percent used.
-    pub fn left_pct(used_pct: f64) -> f64 {
-        (100.0 - used_pct).clamp(0.0, 100.0)
+    /// Percent used, 0 to 100: what the dial fills and shows, like the bars.
+    pub fn used_pct(used_pct: f64) -> f64 {
+        used_pct.clamp(0.0, 100.0)
     }
 
     /// The angle (degrees) at a fraction of the arc, 0 to 1.
@@ -2469,6 +2472,19 @@ pub mod dial {
     /// Dials that fit side by side in a card body `body_w` wide (at least 1).
     pub fn columns(body_w: f32) -> usize {
         ((body_w / CELL_W).floor() as usize).max(1)
+    }
+
+    /// In the Dials style the cards view's cards are 30% wider than the bar
+    /// cards' 210 minimum, so two dials sit side by side; GAP between cards.
+    pub const CARD_MIN_W: f32 = 273.0;
+    pub const GAP: f32 = 12.0;
+
+    /// Dial cards that fit across `avail_w` (at least 1).
+    pub fn card_columns(avail_w: f32) -> usize {
+        if !avail_w.is_finite() || avail_w <= 0.0 {
+            return 1;
+        }
+        ((avail_w + GAP) / (CARD_MIN_W + GAP)).floor().max(1.0) as usize
     }
 }
 
@@ -2488,9 +2504,13 @@ mod dial_tests {
         assert_eq!(dial::angle_at(0.0), 135.0);
         assert_eq!(dial::angle_at(0.5), 270.0); // the top
         assert_eq!(dial::angle_at(1.0), 405.0);
-        assert_eq!(dial::left_pct(22.0), 78.0);
-        assert_eq!(dial::left_pct(130.0), 0.0);
+        assert_eq!(dial::used_pct(22.0), 22.0);
+        assert_eq!(dial::used_pct(130.0), 100.0);
         assert_eq!(dial::columns(256.0), 2);
         assert_eq!(dial::columns(60.0), 1);
+        assert_eq!(dial::card_columns(1312.0), 4);
+        assert_eq!(dial::card_columns(200.0), 1);
+        // A dial card's body holds two dials.
+        assert_eq!(dial::columns(dial::CARD_MIN_W - 24.0), 2);
     }
 }

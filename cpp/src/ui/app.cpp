@@ -10,6 +10,7 @@
 #include <imgui_stdlib.h>
 
 #include "core/compact.hpp"
+#include "core/dial.hpp"
 #include "core/layout.hpp"
 #include "core/pulse.hpp"
 #include "core/service.hpp"
@@ -813,9 +814,10 @@ void App::card_grid(float content_w) {
     }
 
     const bool compact = true;  // the narrow cards; the 4-per-row layout is gone
-    const std::size_t cols = grid_column_count(content_w, compact);
+    const bool dials = c_.prefs().dials();
+    const std::size_t cols = dials ? dial::card_columns(content_w) : grid_column_count(content_w, compact);
     const float gap = 12.0f;
-    const float min_w = 210.0f;
+    const float min_w = dials ? dial::kCardMinW : 210.0f;
     const float card_w = std::max((content_w - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols), min_w);
     const float max_h = 640.0f;  // taller cards scroll inside
 

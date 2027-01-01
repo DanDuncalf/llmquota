@@ -2099,9 +2099,10 @@ impl LlmQuotaApp {
         let mut stopped_drag = false;
         let mut new_rects: HashMap<String, egui::Rect> = HashMap::with_capacity(self.groups.len());
 
-        let cols = grid_column_count(content_w, true);
+        let dials = self.prefs.dials();
+        let cols = if dials { llmquota_egui::model::dial::card_columns(content_w) } else { grid_column_count(content_w, true) };
         let gap = 12.0;
-        let min_card_w = 210.0;
+        let min_card_w = if dials { llmquota_egui::model::dial::CARD_MIN_W } else { 210.0 };
         let card_w = ((content_w - gap * (cols as f32 - 1.0)) / cols as f32).max(min_card_w);
 
         if let Some(d) = self.snapshot.as_ref() {

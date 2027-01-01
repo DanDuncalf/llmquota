@@ -253,8 +253,8 @@ void percent_body(const CardSpec* spec, const Bucket& b, std::optional<std::stri
     caption_line(caption, compact);
 }
 
-// One gauge: the window's name, the arc of what's left with its tick ring and
-// the alert mark, "78% left" inside, the time to the reset in the arc's opening.
+// One gauge: the window's name, the arc of what's used with its tick ring and
+// the alert mark, "22% used" inside, the time to the reset in the arc's opening.
 void dial_gauge(ImVec2 cell, const CardSpec* spec, const Bucket& b, const std::string& label, bool is_next,
                 std::optional<double> alert_used_pct, std::int64_t now) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -284,15 +284,16 @@ void dial_gauge(ImVec2 cell, const CardSpec* spec, const Bucket& b, const std::s
         dl->AddLine(pt(deg, dial::kTickIn), pt(deg, dial::kTickOut), col::zinc600.u32(), 1.0f);
     }
     arc(dial::kStartDeg, dial::kStartDeg + dial::kSweepDeg, col::surface700.with_alpha(128));
-    const double left = dial::left_pct(b.capacity.used_pct);
-    if (left > 0.0) arc(dial::kStartDeg, dial::angle_at(left / 100.0), fill);
+    const double used = dial::used_pct(b.capacity.used_pct);
+    if (used > 0.0) arc(dial::kStartDeg, dial::angle_at(used / 100.0), fill);
     if (alert_used_pct) {
-        const float deg = dial::angle_at(dial::left_pct(*alert_used_pct) / 100.0);
+        const float deg = dial::angle_at(dial::used_pct(*alert_used_pct) / 100.0);
         const float half = dial::kStroke / 2.0f + 2.0f;
-        dl->AddLine(pt(deg, dial::kRadius - half), pt(deg, dial::kRadius + half), hex(0xF59E0B).u32(), 2.0f);
+        // Drawn before the digits so they sit on top of it.
+        dl->AddLine(pt(deg, dial::kMarkIn), pt(deg, dial::kRadius + half), hex(0xF59E0B).u32(), 2.0f);
     }
-    centred(c.y - 4.0f, std::format("{:.0f}%", left), 22.0f, col::zinc100, Face::MonoBold);
-    centred(c.y + 14.0f, "left", 11.0f, col::zinc400);
+    centred(c.y - 4.0f, std::format("{:.0f}%", used), 22.0f, col::zinc100, Face::MonoBold);
+    centred(c.y + 14.0f, "used", 11.0f, col::zinc400);
     const std::string reset = b.capacity.is_reset_unknown() ? std::string("reset unknown")
                                                             : "reset in " + format_short_duration(reset_seconds(b.capacity, now));
     centred(c.y + dial::kResetDy, reset, 11.0f, col::zinc500);
@@ -303,7 +304,7 @@ void dial_gauge(ImVec2 cell, const CardSpec* spec, const Bucket& b, const std::s
     ImGui::PopID();
     std::string word(status_meta(kind).label);
     std::ranges::transform(word, word.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    tooltip(std::format("{}: {:.1f}% used, {:.0f}% left \xE2\x80\x94 {}\n{}", label, b.capacity.used_pct, left, word, describe_window(spec, b)));
+    tooltip(std::format("{}: {:.1f}% used, {:.0f}% left \xE2\x80\x94 {}\n{}", label, b.capacity.used_pct, 100.0 - used, word, describe_window(spec, b)));
 }
 
 // A run of percent windows as dials, as many to a line as fit, each line centred.

@@ -948,8 +948,8 @@ fn draw_dial_grid(
     }
 }
 
-/// One gauge: the window's name, the arc of what's left with its tick ring
-/// and the alert mark, "78% left" inside, the time to the reset under it.
+/// One gauge: the window's name, the arc of what's used with its tick ring
+/// and the alert mark, "22% used" inside, the time to the reset under it.
 #[allow(clippy::too_many_arguments)]
 fn draw_dial(
     ui: &mut Ui,
@@ -984,20 +984,21 @@ fn draw_dial(
     }
     let end = dial::START_DEG + dial::SWEEP_DEG;
     p.add(Shape::line(arc(dial::START_DEG, end), Stroke::new(dial::STROKE, c4(SURFACE_700_50))));
-    let left = dial::left_pct(b.capacity.used_pct);
-    if left > 0.0 {
-        let to = dial::angle_at(left / 100.0);
+    let used = dial::used_pct(b.capacity.used_pct);
+    if used > 0.0 {
+        let to = dial::angle_at(used / 100.0);
         p.add(Shape::line(arc(dial::START_DEG, to), Stroke::new(dial::STROKE, fill)));
     }
     if let Some(t) = alert_used_pct {
-        let deg = dial::angle_at(dial::left_pct(t) / 100.0);
+        let deg = dial::angle_at(dial::used_pct(t) / 100.0);
         let half = dial::STROKE / 2.0 + 2.0;
-        p.line_segment([pt(deg, dial::RADIUS - half), pt(deg, dial::RADIUS + half)], Stroke::new(2.0_f32, palette::rgb(0xF5, 0x9E, 0x0B)));
+        // Drawn before the digits so they sit on top of it.
+        p.line_segment([pt(deg, dial::MARK_IN), pt(deg, dial::RADIUS + half)], Stroke::new(2.0_f32, palette::rgb(0xF5, 0x9E, 0x0B)));
     }
-    let num = format!("{left:.0}%");
+    let num = format!("{used:.0}%");
     let num_font = mono_semibold_font(ui, 22.0);
     p.text(Pos2::new(c.x, c.y - 4.0), egui::Align2::CENTER_CENTER, num, num_font, ZINC_100());
-    p.text(Pos2::new(c.x, c.y + 14.0), egui::Align2::CENTER_CENTER, "left", egui::FontId::proportional(11.0), ZINC_400());
+    p.text(Pos2::new(c.x, c.y + 14.0), egui::Align2::CENTER_CENTER, "used", egui::FontId::proportional(11.0), ZINC_400());
 
     let reset = if b.capacity.reset_unknown.unwrap_or(false) {
         "reset unknown".to_string()
@@ -1009,8 +1010,9 @@ fn draw_dial(
     let resp = ui.interact(cell, ui.id().with(("dial", &b.model_id)), Sense::hover());
     let st = status_meta(kind);
     resp.on_hover_text(format!(
-        "{label}: {:.1}% used, {left:.0}% left \u{2014} {}\n{}",
+        "{label}: {:.1}% used, {:.0}% left \u{2014} {}\n{}",
         b.capacity.used_pct,
+        100.0 - used,
         st.label.to_lowercase(),
         describe_window(spec, b)
     ));

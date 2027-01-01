@@ -318,7 +318,7 @@ std::optional<std::string> card_style_row(std::string_view current) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const std::tuple<const char*, const char*, const char*> opts[] = {
         {"bars", "Bars", "Each window as a bar with % used, on the full cards"},
-        {"dials", "Dials", "Each window as a dial with % left, on the full cards"}};
+        {"dials", "Dials", "Each window as a dial with % used, on the full cards"}};
     bool first = true;
     for (const auto& [value, label, tip] : opts) {
         if (!first) ImGui::SameLine(0, 6);

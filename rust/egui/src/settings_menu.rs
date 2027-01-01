@@ -641,7 +641,7 @@ fn card_style_row(ui: &mut egui::Ui, current: &str) -> Option<String> {
         field_label(ui, "Card style");
         let opts = [
             ("bars", "Bars", "Each window as a bar with % used, on the full cards"),
-            ("dials", "Dials", "Each window as a dial with % left, on the full cards"),
+            ("dials", "Dials", "Each window as a dial with % used, on the full cards"),
         ];
         for (value, label, tip) in opts {
             let active = current == value || (value == "bars" && current != "dials");

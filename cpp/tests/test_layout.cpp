@@ -175,8 +175,11 @@ TEST_CASE("dials: the arc runs clockwise from the lower left to the lower right"
     CHECK(lq::dial::angle_at(0.0) == doctest::Approx(135.0));
     CHECK(lq::dial::angle_at(0.5) == doctest::Approx(270.0));  // the top
     CHECK(lq::dial::angle_at(1.0) == doctest::Approx(405.0));
-    CHECK(lq::dial::left_pct(22.0) == doctest::Approx(78.0));
-    CHECK(lq::dial::left_pct(130.0) == doctest::Approx(0.0));
+    CHECK(lq::dial::card_columns(1312.0f) == 4);
+    CHECK(lq::dial::card_columns(200.0f) == 1);
+    CHECK(lq::dial::columns(lq::dial::kCardMinW - 24.0f) == 2);  // two dials side by side
+    CHECK(lq::dial::used_pct(22.0) == doctest::Approx(22.0));
+    CHECK(lq::dial::used_pct(130.0) == doctest::Approx(100.0));
     CHECK(lq::dial::columns(256.0f) == 2);
     CHECK(lq::dial::columns(60.0f) == 1);
 }

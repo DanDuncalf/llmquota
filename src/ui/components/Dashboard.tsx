@@ -123,6 +123,7 @@ import {
   saveSortReversed,
 } from '../lib/cardOrder.js';
 import type { CardStyle, DashboardLayout, SortMode } from '../lib/cardOrder.js';
+import { DIAL_CARD_MIN_W } from '../lib/dial.js';
 import { useTheme } from '../lib/theme.js';
 import { hoverMotion, leaveMotion, logoPaths, toSvgPath } from '../lib/logo.js';
 import type { LogoMotion } from '../lib/logo.js';
@@ -1002,7 +1003,7 @@ export function Dashboard() {
         ) : (
           <div
             className="mt-3 animate-fade-in grid gap-3"
-            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))' }}
+            style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${cardStyle === 'dials' ? DIAL_CARD_MIN_W : 210}px, 1fr))` }}
           >
             {ordered.map((group) => cardFor(group, true))}
           </div>
@@ -1227,7 +1228,7 @@ function SortControl({
 
 const CARD_STYLE_CHOICES: { value: CardStyle; label: string; title: string }[] = [
   { value: 'bars', label: 'Bars', title: 'Each window as a bar with % used, on the full cards' },
-  { value: 'dials', label: 'Dials', title: 'Each window as a dial with % left, on the full cards' },
+  { value: 'dials', label: 'Dials', title: 'Each window as a dial with % used, on the full cards' },
 ];
 
 function SettingsMenu({

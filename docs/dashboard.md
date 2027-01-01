@@ -417,7 +417,9 @@ Settings → **Card style** picks how the full cards show each window: **Bars**
 (the default: a bar with % used and the reset countdown) or **Dials**. With
 Dials, every percent window that has a reading becomes a gauge; balances,
 notes, informational and unavailable windows keep their rows, and each run of
-gauges wraps as many to a line as fit, centred. The compact list and its hover
+gauges wraps as many to a line as fit, centred. With Dials the cards are 30%
+wider (273 minimum instead of 210, `CARD_MIN_W`), so two dials sit side by
+side. The compact list and its hover
 card always use bars. The choice is kept per client (web: localStorage
 `quota-dashboard.card-style.v1`; egui and C++: `card_style` in their prefs
 file).
@@ -430,10 +432,10 @@ clients (`src/ui/lib/dial.ts`, `rust/egui/src/model.rs` `dial`,
 |---|---|
 | Cell | 116 wide, 126 high: the window's name (12 px, zinc-200; amber with ★ for the next pick) in the top 18, then the 104 box |
 | Arc | radius 40, width 8, from 135° (lower left) clockwise 270° to the lower right; track surface-700 at 50% |
-| Fill | from the start, the share of the window **left** (100 − used %), in the status bar color's light stop |
+| Fill | from the start, the share of the window **used** (as the bars show it), in the status bar color's light stop |
 | Ticks | 46 lines from radius 47 to 51, zinc-600, evenly over the arc |
-| Alert mark | a 2 px amber (#F59E0B) line across the arc at the card's alert threshold (its own, else the global one), drawn only while alerts are on |
-| Centre | "78%" (22 px mono semibold, zinc-100) 4 above the centre, "left" (11 px, zinc-400) 14 below |
+| Alert mark | a 2 px amber (#F59E0B) needle from just outside the arc (radius 40 + 6) in to radius 14 (MARK_IN), drawn under the digits, at the card's alert threshold (its own, else the global one), drawn only while alerts are on |
+| Centre | "22%" (22 px mono semibold, zinc-100) 4 above the centre, "used" (11 px, zinc-400) 14 below |
 | Reset | "reset in 2h 5m" (or "reset unknown"), 11 px zinc-500, 44 below the centre, in the arc's opening |
 
 Hovering a gauge shows the window's % used and left, its status and what the

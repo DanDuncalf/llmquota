@@ -63,10 +63,11 @@ import {
   DIAL_TICK_IN,
   DIAL_TICK_OUT,
   DIAL_TICKS,
+  DIAL_MARK_IN,
   DIAL_TITLE_H,
   dialAngleAt,
   dialArcPath,
-  dialLeftPct,
+  dialUsedPct,
   dialPoint,
   shortDuration,
 } from '../lib/dial.js';
@@ -471,8 +472,8 @@ function PercentBody({
 }
 
 /**
- * One gauge: the window's name, the arc of what's left with its tick ring and
- * the alert mark, "78% left" inside, the time to the reset in the arc's
+ * One gauge: the window's name, the arc of what's used with its tick ring and
+ * the alert mark, "22% used" inside, the time to the reset in the arc's
  * opening (docs/dashboard.md#dials).
  */
 function Dial({
@@ -489,12 +490,12 @@ function Dial({
 }) {
   const status = statusOf(bucket);
   const label = labelOf(spec, bucket);
-  const left = dialLeftPct(bucket.capacity.used_pct);
+  const used = dialUsedPct(bucket.capacity.used_pct);
   const cx = DIAL_CELL_W / 2;
   const cy = DIAL_TITLE_H + DIAL_SIZE / 2;
   const end = DIAL_START_DEG + DIAL_SWEEP_DEG;
   const ticks = Array.from({ length: DIAL_TICKS }, (_, i) => dialAngleAt(i / (DIAL_TICKS - 1)));
-  const markDeg = alertMark === null ? null : dialAngleAt(dialLeftPct(alertMark) / 100);
+  const markDeg = alertMark === null ? null : dialAngleAt(dialUsedPct(alertMark) / 100);
   const half = DIAL_STROKE / 2 + 2;
   // From resets_at where the scraper gave it (like the native clients), so the
   // time stays right between polls.
@@ -508,9 +509,9 @@ function Dial({
       viewBox={`0 0 ${DIAL_CELL_W} ${DIAL_CELL_H}`}
       className="shrink-0"
       role="img"
-      aria-label={`${label}: ${left.toFixed(0)}% left, ${reset}`}
+      aria-label={`${label}: ${used.toFixed(0)}% used, ${reset}`}
     >
-      <title>{`${label}: ${bucket.capacity.used_pct.toFixed(1)}% used, ${left.toFixed(0)}% left — ${status.label.toLowerCase()}\n${describeWindow(spec, bucket)}`}</title>
+      <title>{`${label}: ${bucket.capacity.used_pct.toFixed(1)}% used, ${(100 - used).toFixed(0)}% left — ${status.label.toLowerCase()}\n${describeWindow(spec, bucket)}`}</title>
       <text
         x={cx}
         y={8}
@@ -532,9 +533,9 @@ function Dial({
         className="stroke-surface-700/50"
         strokeWidth={DIAL_STROKE}
       />
-      {left > 0 && (
+      {used > 0 && (
         <path
-          d={dialArcPath(cx, cy, DIAL_RADIUS, DIAL_START_DEG, dialAngleAt(left / 100))}
+          d={dialArcPath(cx, cy, DIAL_RADIUS, DIAL_START_DEG, dialAngleAt(used / 100))}
           fill="none"
           stroke={status.bar.stops[1]}
           strokeWidth={DIAL_STROKE}
@@ -542,8 +543,8 @@ function Dial({
       )}
       {markDeg !== null && (
         <line
-          x1={dialPoint(cx, cy, DIAL_RADIUS - half, markDeg)[0]}
-          y1={dialPoint(cx, cy, DIAL_RADIUS - half, markDeg)[1]}
+          x1={dialPoint(cx, cy, DIAL_MARK_IN, markDeg)[0]}
+          y1={dialPoint(cx, cy, DIAL_MARK_IN, markDeg)[1]}
           x2={dialPoint(cx, cy, DIAL_RADIUS + half, markDeg)[0]}
           y2={dialPoint(cx, cy, DIAL_RADIUS + half, markDeg)[1]}
           stroke="#f59e0b"
@@ -551,7 +552,7 @@ function Dial({
         />
       )}
       <text x={cx} y={cy - 4} textAnchor="middle" dominantBaseline="central" className="stat-num fill-zinc-100" fontSize={22}>
-        {`${left.toFixed(0)}%`}
+        {`${used.toFixed(0)}%`}
       </text>
       <text x={cx} y={cy + 14} textAnchor="middle" dominantBaseline="central" className="fill-zinc-400" fontSize={11}>
         left
