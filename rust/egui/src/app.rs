@@ -429,6 +429,8 @@ pub struct LlmQuotaApp {
     locked_h: Option<f32>,
     small_width: Option<f32>,
     last_inner: Option<egui::Vec2>,
+    /// Where the window's top-left corner is, kept in prefs on exit.
+    last_pos: Option<egui::Pos2>,
     /// The theme last applied (None until the first frame).
     light: Option<bool>,
     /// The window level last sent (None until the first frame).
@@ -439,6 +441,9 @@ pub struct LlmQuotaApp {
     has_local: bool,
     /// What the server on screen grants this computer: None here, else "read" or "admin".
     role: Option<String>,
+    /// The server's own settings from the last snapshot (before this
+    /// window's graph ranges are laid over them).
+    server_pulse: Option<llmquota_egui::model::PulseSettings>,
     /// A remote server's refusal code, while it refuses.
     remote_problem: Option<String>,
     /// This computer's remote access settings, once asked for.
@@ -511,11 +516,13 @@ impl LlmQuotaApp {
             locked_h: None,
             small_width: None,
             last_inner: None,
+            last_pos: None,
             light: None,
             on_top: None,
             local_base: base_url,
             has_local,
             role: None,
+            server_pulse: None,
             remote_problem: None,
             access: None,
             access_asked: false,
@@ -575,6 +582,18 @@ impl LlmQuotaApp {
 
     fn read_only(&self) -> bool {
         self.role.as_deref() == Some("read")
+    }
+
+    /// This window's graph range (kept in its prefs, never on the server):
+    /// one card's, or with no card the default.
+    fn set_graph_view(&mut self, card: Option<&str>, seconds: Option<i64>) {
+        let server = self.server_pulse.clone().unwrap_or_default();
+        self.prefs.set_view(&server, card, seconds);
+        self.save_prefs();
+        if let Some(ps) = self.snapshot.as_mut().and_then(|d| d.pulse_settings.as_mut()) {
+            ps.settings = server;
+            self.prefs.apply_views(&mut ps.settings);
+        }
     }
 
     fn server_rows(&self) -> Vec<settings_menu::ServerRow> {
@@ -900,7 +919,12 @@ impl LlmQuotaApp {
                         self.refreshing = false;
                     }
                 }
-                WorkerEvent::Snapshot(d) => {
+                WorkerEvent::Snapshot(mut d) => {
+                    // The server's settings, with this window's graph ranges on top.
+                    if let Some(ps) = d.pulse_settings.as_mut() {
+                        self.server_pulse = Some(ps.settings.clone());
+                        self.prefs.apply_views(&mut ps.settings);
+                    }
                     self.snapshot = Some(*d);
                     self.ready = true;
                     self.refreshing = false;
@@ -1129,8 +1153,10 @@ impl LlmQuotaApp {
                     footer,
                     servers: self.server_rows(),
                     access: if on_this_computer { self.access.as_ref() } else { None },
+                    server_name: self.prefs.active_alias(),
+                    read_only: self.read_only(),
                 };
-                action = settings_menu::settings_menu(ui, pulse_view, self.settings_pending || self.read_only(), &local);
+                action = settings_menu::settings_menu(ui, pulse_view, self.settings_pending, &local);
 
                 if self.view == View::Dashboard {
                     let tip = if list { "Show the full cards" } else { "Back to the compact list" };
@@ -1184,6 +1210,7 @@ impl LlmQuotaApp {
                 self.prefs.card_style = s;
                 self.save_prefs();
             }
+            Some(SettingsAction::GraphView(v)) => self.set_graph_view(None, Some(v)),
             Some(SettingsAction::Theme(t)) => {
                 self.prefs.theme = t;
                 self.save_prefs();
@@ -1241,6 +1268,9 @@ impl LlmQuotaApp {
         }
         if inner.is_some() {
             self.last_inner = inner;
+        }
+        if let Some(r) = ctx.input(|i| i.viewport().outer_rect) {
+            self.last_pos = Some(r.min);
         }
     }
 
@@ -1766,7 +1796,9 @@ impl LlmQuotaApp {
             self.hover = None;
         }
 
+        let read_only = self.read_only();
         let mut pending_cmds: Vec<Command> = Vec::new();
+        let mut view_picks: Vec<(String, Option<i64>)> = Vec::new();
         self.hover_card_rect = None;
         let mut overlay_seen = (false, false);
         if let Some((hkey, anchor)) = self.hover.clone() {
@@ -1812,8 +1844,10 @@ impl LlmQuotaApp {
                                     pulse_widget::draw_sparkline(ui, pv, &refresh_note, labels.unwrap_or(&empty_labels));
                                 });
                             }
-                            if let Some(cmd) = settings_menu::card_menu(ui, &g.provider, g.account.as_deref(), spec, pulse_view_settings, busy) {
-                                pending_cmds.push(cmd);
+                            match settings_menu::card_menu(ui, &g.provider, g.account.as_deref(), spec, pulse_view_settings, busy, read_only) {
+                                Some(settings_menu::CardMenuAction::Server(cmd)) => pending_cmds.push(cmd),
+                                Some(settings_menu::CardMenuAction::View(v)) => view_picks.push((g.provider.clone(), v)),
+                                None => {}
                             }
                         },
                     );
@@ -1878,6 +1912,9 @@ impl LlmQuotaApp {
         for cmd in pending_cmds {
             self.send_command(cmd);
         }
+        for (provider, seconds) in view_picks {
+            self.set_graph_view(Some(&provider), seconds);
+        }
     }
 
     /// A remote server that refuses this computer: what happened and the fix.
@@ -1922,7 +1959,8 @@ impl LlmQuotaApp {
         let current = self.prefs.active_alias().to_string();
         let admin = self.role.as_deref() == Some("admin");
         let mut pick: Option<SettingsAction> = None;
-        let label = format!("{current}{} \u{25be}", if admin { " \u{00b7} Admin" } else { "" });
+        let badge = if admin { " \u{00b7} Admin" } else if self.read_only() { " \u{00b7} Read-only" } else { "" };
+        let label = format!("{current}{badge} \u{25be}");
         ui.menu_button(egui::RichText::new(label).size(11.5).color(theme::ZINC_300()), |ui| {
             for row in &rows {
                 let text = format!("{} {}", if row.active { "\u{2713}" } else { "  " }, row.alias);
@@ -2094,7 +2132,9 @@ impl LlmQuotaApp {
                 .map(|(k, _)| k.clone())
         });
 
+        let read_only = self.read_only();
         let mut pending_cmds: Vec<Command> = Vec::new();
+        let mut view_picks: Vec<(String, Option<i64>)> = Vec::new();
         let mut started_drag: Option<(String, egui::Vec2, egui::Vec2)> = None;
         let mut stopped_drag = false;
         let mut new_rects: HashMap<String, egui::Rect> = HashMap::with_capacity(self.groups.len());
@@ -2205,15 +2245,18 @@ impl LlmQuotaApp {
                                         );
                                     });
                                 }
-                                if let Some(cmd) = settings_menu::card_menu(
+                                match settings_menu::card_menu(
                                     ui,
                                     &g.provider,
                                     g.account.as_deref(),
                                     spec,
                                     pulse_view_settings,
                                     busy,
+                                    read_only,
                                 ) {
-                                    pending_cmds.push(cmd);
+                                    Some(settings_menu::CardMenuAction::Server(cmd)) => pending_cmds.push(cmd),
+                                    Some(settings_menu::CardMenuAction::View(v)) => view_picks.push((g.provider.clone(), v)),
+                                    None => {}
                                 }
                             },
                         );
@@ -2364,6 +2407,7 @@ impl LlmQuotaApp {
                                         spec,
                                         pulse_view_settings,
                                         false,
+                                        false,
                                     );
                                 },
                             );
@@ -2374,6 +2418,9 @@ impl LlmQuotaApp {
 
         for cmd in pending_cmds {
             self.send_command(cmd);
+        }
+        for (provider, seconds) in view_picks {
+            self.set_graph_view(Some(&provider), seconds);
         }
     }
 
@@ -2800,8 +2847,9 @@ impl LlmQuotaApp {
 
                                 let toggle_body =
                                     build_card_shown_body(&card.id, card, !card.shown);
+                                let read_only = self.read_only();
                                 let busy =
-                                    self.inflight.contains(&card.id) || toggle_body.is_none();
+                                    self.inflight.contains(&card.id) || toggle_body.is_none() || read_only;
                                 let (btn_text, bg, border, fg, tip) = if card.shown {
                                     (
                                         "Hide",
@@ -2842,7 +2890,8 @@ impl LlmQuotaApp {
                                         ui.add_enabled(!busy, btn)
                                     })
                                     .inner
-                                    .on_hover_text(tip);
+                                    .on_hover_text(tip)
+                                    .on_disabled_hover_text(if read_only { settings_menu::READ_ONLY_NOTE } else { tip });
                                 if resp.hovered() && !busy {
                                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                 }
@@ -2973,6 +3022,13 @@ impl eframe::App for LlmQuotaApp {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if let (Some(small), Some(size)) = (self.was_small, self.last_inner) {
             self.remember_size(small, size);
+        }
+        if let Some(p) = self.last_pos {
+            let pos = Some([p.x.round() as i32, p.y.round() as i32]);
+            if self.prefs.window_pos != pos {
+                self.prefs.window_pos = pos;
+                self.save_prefs();
+            }
         }
     }
 }

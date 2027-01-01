@@ -25,7 +25,12 @@ struct LocalSettings {
     std::vector<std::string> footer;  // version, data source, fetch age
     std::vector<ServerRow> servers;   // SERVERS: this computer, then each added server
     const Json* access = nullptr;     // this machine's GET /api/access, while it is on screen
+    std::string server_name;          // the server on screen, by its name in the server list
+    bool read_only = false;           // added with its read-only link: its settings show but can't change
 };
+// Under a read-only link, why the server's settings are greyed out.
+inline constexpr const char* kReadOnlyNote =
+    "Read-only link: these are the server's and can't change here. Add its admin link to change them.";
 namespace act {
 struct HideUnavailable {
     bool hide;
@@ -35,6 +40,13 @@ struct Theme {
 };
 struct CardStyle {
     std::string style;  // "bars" or "dials"
+};
+struct GraphView {
+    std::int64_t seconds;  // this window's default graph range
+};
+struct CardView {
+    std::string provider;
+    std::optional<std::int64_t> seconds;  // this window's graph range for the card; nullopt = its default
 };
 struct OnTop {
     std::string on_top;
@@ -70,7 +82,7 @@ struct ResetKey {
 };
 }  // namespace act
 using SettingsAction =
-    std::variant<Command, act::HideUnavailable, act::CardStyle, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
+    std::variant<Command, act::HideUnavailable, act::CardStyle, act::GraphView, act::Theme, act::OnTop, act::Reload, act::SwitchServer,
                  act::AddServer, act::EditServer, act::RemoveServer, act::CopyServerLink, act::CopyText,
                  act::ToggleShowLinks, act::OpenServers, act::OpenRemoteAccess, act::SetLan, act::SetTls, act::ResetKey>;
 
@@ -96,8 +108,10 @@ void push_dialog_style();
 void pop_dialog_style();
 // The card's ☰ pane: the account's name (alias), Refresh rate, Graph view
 // and Alert at drop-down lists (Default, presets, Custom with limits) and the
-// card actions. Picks apply at once and leave the pane open.
-std::optional<Command> card_menu(std::string_view provider, const std::optional<std::string>& account,
-                                 const CardSpec* card, const PulseSettingsView& pulse, bool busy);
+// card actions. Picks apply at once and leave the pane open. Graph view is
+// this window's; the rest is the server's, greyed out under a read-only link.
+using CardMenuAction = std::variant<Command, act::CardView>;
+std::optional<CardMenuAction> card_menu(std::string_view provider, const std::optional<std::string>& account,
+                                        const CardSpec* card, const PulseSettingsView& pulse, bool busy, bool read_only);
 
 }  // namespace lq::ui

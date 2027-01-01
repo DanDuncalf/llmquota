@@ -2,7 +2,9 @@
 // stored as JSON in the daemon's data folder.
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -38,6 +40,15 @@ struct UiPrefs {
     // Window sizes in points, 0 = the default: the small list's width (its
     // height follows the list), and the full cards' width and height.
     float list_width = 0.0f, cards_width = 0.0f, cards_height = 0.0f;
+    // The window's top-left corner in screen pixels when the app last closed;
+    // none puts it where the system likes.
+    std::optional<std::pair<int, int>> window_pos;
+    // The graph range is how this window looks, so it is kept here, not on
+    // the server. Until it is first changed here (views_local false) the
+    // server's old values show; the first change copies them in.
+    bool views_local = false;
+    std::int64_t view_seconds = 0;
+    std::map<std::string, std::int64_t> card_views;
     // Remote servers in list order. This computer's server is not listed: it
     // is always first, keeps custom_order above and needs no key.
     std::vector<Server> servers;
@@ -53,6 +64,34 @@ struct UiPrefs {
     void set_order(std::vector<std::string> order);
     // The new alerts among `ids`; only the active ones are remembered.
     std::vector<std::string> take_new_alerts(const std::vector<std::string>& ids);
+
+    // Show this window's graph ranges in the server's settings.
+    template <class Settings>
+    void apply_views(Settings& s) const {
+        if (!views_local) return;
+        s.view_seconds = view_seconds;
+        s.card_views.clear();
+        for (const auto& [k, v] : card_views) s.card_views[k] = v;
+    }
+    // Set the graph range here: one card's (nullopt = back to this window's
+    // default) or, with no card, the default. `server` gives the values to
+    // start from the first time.
+    template <class Settings>
+    void set_view(const Settings& server, const std::optional<std::string>& card, std::optional<std::int64_t> seconds) {
+        if (!views_local) {
+            views_local = true;
+            view_seconds = server.view_seconds;
+            card_views.clear();
+            for (const auto& [k, v] : server.card_views)
+                if (v) card_views[k] = *v;
+        }
+        if (card) {
+            if (seconds) card_views[*card] = *seconds;
+            else card_views.erase(*card);
+        } else if (seconds) {
+            view_seconds = *seconds;
+        }
+    }
 
     bool list_layout() const { return layout != "cards"; }
     bool dials() const { return card_style == "dials"; }

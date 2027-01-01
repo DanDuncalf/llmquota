@@ -617,27 +617,36 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         if (ImGui::SmallButton("\xE2\x86\xBB Reload data")) action = act::Reload{};
         tooltip("Reload quota state from the daemon \xE2\x80\x94 use a card's menu \xE2\x86\x92 Refresh to re-poll a provider");
 
-        group("VIEW");
+        // This window's own settings first (saved on this device, any link
+        // may change them), then the server's (shared by every device;
+        // greyed out under a read-only link).
+        group("THIS DEVICE");
         if (auto t = theme_row(local.theme)) action = act::Theme{*t};
         if (auto style = card_style_row(local.card_style)) action = act::CardStyle{*style};
-
-        group("UPDATES AND ALERTS");
-        if (auto v = choice("refresh", "Refresh rate", st, 0, "", kPulseRefreshOptions, format_pulse_refresh,
-                            std::optional<std::int64_t>{s.refresh_seconds}, kRefreshCustom, busy); v && *v)
-            cmd = cmd::PutSettings{Json{{"refresh_seconds", **v}}};
         if (auto v = choice("view", "Graph view", st, 1, "", kPulseViewOptions, format_pulse_view,
-                            std::optional<std::int64_t>{s.view_seconds}, kViewCustom, busy); v && *v)
-            cmd = cmd::PutSettings{Json{{"view_seconds", **v}}};
-        if (auto v = choice("alert", "Alert at", st, 2, "", kAlertThresholdOptions, pct_label,
-                            std::optional<std::int64_t>{a.used_pct_threshold}, kAlertCustom, busy); v && *v)
-            cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", **v}}}}};
-
-        group("OPTIONS");
+                            std::optional<std::int64_t>{s.view_seconds}, kViewCustom, false); v && *v)
+            action = act::GraphView{**v};
+        vspace(4.0f);
         if (const bool on_top = local.on_top != "off"; pane_check("Always on top", on_top, false, "Keep the window above other windows"))
             action = act::OnTop{on_top ? "off" : "always"};
         if (pane_check("Hide unavailable cards", local.hide_unavailable, false,
                        "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"))
             action = act::HideUnavailable{!local.hide_unavailable};
+
+        std::string server_heading = "SERVER \xC2\xB7 " + local.server_name;
+        std::transform(server_heading.begin(), server_heading.end(), server_heading.begin(),
+                       [](unsigned char ch) { return ch < 0x80 ? static_cast<char>(std::toupper(ch)) : static_cast<char>(ch); });
+        group(server_heading.c_str());
+        text_wrapped(local.read_only ? kReadOnlyNote : "Shared by every device that uses this server.", 10.0f,
+                     local.read_only ? col::amber200 : col::zinc500);
+        busy = busy || local.read_only;
+        if (auto v = choice("refresh", "Refresh rate", st, 0, "", kPulseRefreshOptions, format_pulse_refresh,
+                            std::optional<std::int64_t>{s.refresh_seconds}, kRefreshCustom, busy); v && *v)
+            cmd = cmd::PutSettings{Json{{"refresh_seconds", **v}}};
+        if (auto v = choice("alert", "Alert at", st, 2, "", kAlertThresholdOptions, pct_label,
+                            std::optional<std::int64_t>{a.used_pct_threshold}, kAlertCustom, busy); v && *v)
+            cmd = cmd::PutSettings{Json{{"alerts", {{"used_pct_threshold", **v}}}}};
+        vspace(4.0f);
         if (pane_check("Smart quiet (5 min when idle)", s.smart_quiet, busy,
                        "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh."))
             cmd = cmd::PutSettings{Json{{"smart_quiet", !s.smart_quiet}}};
@@ -650,7 +659,9 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
         if (pane_check("System notification", a.toast, busy, "Show a system notification for each new alert, on every connected device."))
             cmd = cmd::PutSettings{Json{{"alerts", {{"toast", !a.toast}}}}};
 
-        group("LOGS");
+        vspace(6.0f);
+        text("SERVER LOGS", 10.0f, col::zinc500);
+        vspace(1.0f);
         const LogSettings& l = s.logs;
         if (pane_check("Keep a log", l.enabled, busy, "Write what the server does to dated log files in its data folder."))
             cmd = cmd::PutSettings{Json{{"logs", {{"enabled", !l.enabled}}}}};
@@ -687,8 +698,8 @@ std::optional<SettingsAction> settings_menu(const PulseSettingsView& pulse, bool
     return action;
 }
 
-std::optional<Command> card_menu(std::string_view provider, const std::optional<std::string>& account,
-                                 const CardSpec* card, const PulseSettingsView& pulse, bool busy) {
+std::optional<CardMenuAction> card_menu(std::string_view provider, const std::optional<std::string>& account,
+                                        const CardSpec* card, const PulseSettingsView& pulse, bool busy, bool read_only) {
     const bool open = ImGui::IsPopupOpen("menu");
     ImRect r;
     const ImGuiID pane_id = ImGui::GetID("pane");
@@ -697,7 +708,9 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
         g_panes.erase(pane_id);
     }
     std::optional<Command> cmd;
-    if (!begin_menu_popup("menu", r, kPaneWidth)) return cmd;
+    std::optional<act::CardView> view;
+    if (!begin_menu_popup("menu", r, kPaneWidth)) return std::nullopt;
+    const bool server_busy = busy || read_only;
     PaneState& st = g_panes[pane_id];
 
     const std::string id(provider);
@@ -716,7 +729,7 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
         }
         const std::string hint = account ? *account : (card ? card->label : id);
         row_label("Name");
-        ImGui::BeginDisabled(busy);
+        ImGui::BeginDisabled(server_busy);
         const bool enter = ImGui::InputTextWithHint("##alias", hint.c_str(), st.alias.data(), 41, ImGuiInputTextFlags_EnterReturnsTrue);
         if (enter || ImGui::IsItemDeactivatedAfterEdit()) {
             std::string next(st.alias.data());
@@ -731,7 +744,7 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
         ImGui::PushItemWidth(kPaneWidth - 24.0f);
         if (auto v = choice("refresh", "Refresh rate", st, 0,
                             std::format("Default ({})", format_pulse_refresh(refresh.global)), kPulseRefreshOptions,
-                            format_pulse_refresh, refresh.override_seconds, kRefreshCustom, busy))
+                            format_pulse_refresh, refresh.override_seconds, kRefreshCustom, server_busy))
             cmd = cmd::PutSettings{card_refresh_patch(provider, *v)};
         if (refresh.quiet) {
             vspace(2.0f);
@@ -739,15 +752,19 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
             text("Quiet: every " + format_pulse_refresh(refresh.effective) + " for now", 10.0f, col::zinc500);
         }
         if (auto v = choice("view", "Graph view", st, 1, std::format("Default ({})", format_pulse_view(pulse.settings.view_seconds)),
-                            kPulseViewOptions, format_pulse_view, view_override, kViewCustom, busy))
-            cmd = cmd::PutSettings{card_view_patch(provider, *v)};
+                            kPulseViewOptions, format_pulse_view, view_override, kViewCustom, false))
+            view = act::CardView{id, *v};
         if (auto v = choice("alert", "Alert at", st, 2, std::format("Default ({}%)", pulse.settings.alerts.used_pct_threshold),
-                            kAlertThresholdOptions, pct_label, alert_override, kAlertCustom, busy))
+                            kAlertThresholdOptions, pct_label, alert_override, kAlertCustom, server_busy))
             cmd = cmd::PutSettings{card_alert_patch(provider, *v)};
         ImGui::PopItemWidth();
 
+        if (read_only) {
+            vspace(6.0f);
+            text_wrapped("Read-only link: only Graph view, which is this device's, can change here.", 10.0f, col::amber200);
+        }
         vspace(10.0f);
-        ImGui::BeginDisabled(busy);
+        ImGui::BeginDisabled(server_busy);
         if (ImGui::Button("\xE2\x86\xBB Refresh")) {
             cmd = cmd::RefreshCard{id};
             close = true;
@@ -774,7 +791,9 @@ std::optional<Command> card_menu(std::string_view provider, const std::optional<
         g_panes.erase(pane_id);
     }
     end_menu_popup();
-    return cmd;
+    if (cmd) return CardMenuAction{std::move(*cmd)};
+    if (view) return CardMenuAction{std::move(*view)};
+    return std::nullopt;
 }
 
 }  // namespace lq::ui

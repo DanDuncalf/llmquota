@@ -152,6 +152,59 @@ export const CARD_STYLE_KEY = 'quota-dashboard.card-style.v1';
 export const loadCardStyle = (): CardStyle => loadChoice(CARD_STYLE_KEY, ['bars', 'dials'] as const, 'bars');
 export const saveCardStyle = (style: CardStyle): void => saveChoice(CARD_STYLE_KEY, style);
 
+/**
+ * The graph ranges are how this page looks, so they are kept in this
+ * browser, not on the server. Until the first change here (null) the server's
+ * old values show; the first change copies them in (see setGraphView).
+ */
+export interface GraphViews {
+  view_seconds: number;
+  cards: Record<string, number>;
+}
+export const GRAPH_VIEWS_KEY = 'quota-dashboard.graph-views.v1';
+export function loadGraphViews(): GraphViews | null {
+  try {
+    const raw = localStorage.getItem(GRAPH_VIEWS_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<GraphViews>;
+    if (typeof v.view_seconds !== 'number' || v.view_seconds <= 0) return null;
+    const cards: Record<string, number> = {};
+    for (const [k, n] of Object.entries(v.cards ?? {})) if (typeof n === 'number' && n > 0) cards[k] = n;
+    return { view_seconds: v.view_seconds, cards };
+  } catch {
+    return null;
+  }
+}
+export const saveGraphViews = (views: GraphViews): void => saveChoice(GRAPH_VIEWS_KEY, JSON.stringify(views));
+
+/**
+ * Set a graph range here: one card's (null = back to this page's default) or,
+ * with no card, the default. `current` is this page's (null until the first
+ * change); `server` gives the values to start from the first time.
+ */
+export function setGraphView(
+  current: GraphViews | null,
+  server: { view_seconds: number; card_views?: Record<string, number | null> },
+  card: string | null,
+  seconds: number | null,
+): GraphViews {
+  const base: GraphViews = current ?? {
+    view_seconds: server.view_seconds,
+    cards: Object.fromEntries(
+      Object.entries(server.card_views ?? {}).filter((e): e is [string, number] => typeof e[1] === 'number'),
+    ),
+  };
+  const next: GraphViews = { view_seconds: base.view_seconds, cards: { ...base.cards } };
+  if (card === null) {
+    if (seconds !== null) next.view_seconds = seconds;
+  } else if (seconds === null) {
+    delete next.cards[card];
+  } else {
+    next.cards[card] = seconds;
+  }
+  return next;
+}
+
 /** Hide cards whose every window is unavailable (they sink to the bottom otherwise). */
 export const HIDE_UNAVAILABLE_KEY = 'quota-dashboard.hide-unavailable.v1';
 export const loadHideUnavailable = (): boolean =>

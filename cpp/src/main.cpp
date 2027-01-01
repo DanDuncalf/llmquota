@@ -380,6 +380,20 @@ int main(int argc, char** argv) {
         // A client-only install (no llmquotad beside it) lists only added servers.
         controller.init_servers(*base.value, daemon.has_value());
         controller.notifier = [](const std::string& text) { lq::notify(text); };
+        // Back where the window was when it last closed (kept in this
+        // computer's prefs), if that spot is still on a monitor.
+        if (const auto& pos = controller.prefs().window_pos) {
+            int count = 0;
+            GLFWmonitor** monitors = glfwGetMonitors(&count);
+            for (int i = 0; i < count; ++i) {
+                int mx = 0, my = 0, mw = 0, mh = 0;
+                glfwGetMonitorWorkarea(monitors[i], &mx, &my, &mw, &mh);
+                if (pos->first >= mx - 40 && pos->first < mx + mw - 80 && pos->second >= my - 10 && pos->second < my + mh - 80) {
+                    glfwSetWindowPos(window, pos->first, pos->second);
+                    break;
+                }
+            }
+        }
         lq::ui::App app(controller);
         g_main_frame = {window, main_ctx, &app};
         glfwSetWindowRefreshCallback(window, on_window_refresh);
@@ -505,6 +519,11 @@ int main(int argc, char** argv) {
         glfwSetWindowRefreshCallback(window, nullptr);
         g_main_frame = {};
         if (was_small) save_sizes(*was_small);
+        {
+            int wx = 0, wy = 0;
+            glfwGetWindowPos(window, &wx, &wy);
+            controller.set_window_pos(wx, wy);
+        }
         watch_done->store(true);
         glfwHideWindow(window);
         worker.stop(std::chrono::seconds(2));

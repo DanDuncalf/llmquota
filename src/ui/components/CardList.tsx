@@ -35,6 +35,11 @@ function ago(ms: number): string {
   return h < 48 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
 }
 
+/** Why a button is greyed out under a read-only link. */
+const READ_ONLY_TITLE = "Read-only link: this is the server's and can't change here. Open its admin link to change it.";
+/** Why adding and deleting cards is greyed out away from the server. */
+const ONLY_ON_SERVER = "Cards are added and deleted only on the server's own computer.";
+
 export function CardList({
   cards,
   errors,
@@ -193,26 +198,28 @@ export function CardList({
             aria-label="Filter cards"
             className="w-64 bg-surface-900 border border-surface-700 rounded-md px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-accent-500"
           />
-          {canManage && onOpenPicker && (
+          {onOpenPicker && (
             <button
               onClick={onOpenPicker}
-              className="px-3 py-1.5 text-xs rounded-md border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 transition-colors shrink-0"
+              disabled={!canManage}
+              title={canManage ? undefined : ONLY_ON_SERVER}
+              className="px-3 py-1.5 text-xs rounded-md border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Detect providers
             </button>
           )}
-          {canManage && (
-            <button
-              onClick={() => {
-                setProblems([]);
-                setNotice(null);
-                setEditing({ isNew: true });
-              }}
-              className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-surface-950 transition-colors shrink-0"
+          <button
+            disabled={!canManage}
+            title={canManage ? undefined : ONLY_ON_SERVER}
+            onClick={() => {
+              setProblems([]);
+              setNotice(null);
+              setEditing({ isNew: true });
+            }}
+            className="px-3 py-1.5 text-xs rounded-md bg-accent-500 hover:bg-accent-600 text-surface-950 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              + New card
-            </button>
-          )}
+            + New card
+          </button>
         </div>
       </div>
 
@@ -356,17 +363,17 @@ export function CardList({
                 {updated}
               </span>
               <span className="flex items-center justify-end gap-2">
-                {canWrite && (
-                <>
                 <button
                   onClick={() => void toggleShown(card)}
-                  disabled={busy}
+                  disabled={busy || !canWrite}
                   title={
-                    card.shown
+                    !canWrite
+                      ? READ_ONLY_TITLE
+                      : card.shown
                       ? 'Hide this card from the dashboard (stays in this list)'
                       : 'Show this card on the dashboard'
                   }
-                  className={`px-2 py-1 text-[11px] rounded border transition-colors disabled:opacity-50 ${
+                  className={`px-2 py-1 text-[11px] rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     card.shown
                       ? 'border-surface-700 text-zinc-300 hover:bg-surface-700'
                       : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10'
@@ -380,19 +387,18 @@ export function CardList({
                     setNotice(null);
                     setEditing({ isNew: false, card });
                   }}
-                  title="Edit this card's label, palette, windows and billing date"
-                  className="px-2 py-1 text-[11px] rounded border border-surface-700 bg-surface-800 hover:bg-surface-700 text-zinc-300 transition-colors"
+                  disabled={!canWrite}
+                  title={canWrite ? "Edit this card's label, palette, windows and billing date" : READ_ONLY_TITLE}
+                  className="px-2 py-1 text-[11px] rounded border border-surface-700 bg-surface-800 hover:bg-surface-700 text-zinc-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Edit
                 </button>
-                </>
-                )}
-                {canManage && card.source === 'user' && (
+                {card.source === 'user' && (
                   <button
                     onClick={() => void remove(card)}
-                    disabled={busy}
-                    title="Delete this user card file (the shipped default, if any, reappears)"
-                    className="px-2 py-1 text-[11px] rounded border border-surface-700 text-zinc-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 transition-colors"
+                    disabled={busy || !canManage}
+                    title={canManage ? 'Delete this user card file (the shipped default, if any, reappears)' : ONLY_ON_SERVER}
+                    className="px-2 py-1 text-[11px] rounded border border-surface-700 text-zinc-400 hover:text-red-300 hover:border-red-500/40 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
                     Delete
                   </button>

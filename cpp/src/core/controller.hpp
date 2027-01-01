@@ -50,6 +50,10 @@ public:
     void set_window_sizes(float list_width, float cards_width, float cards_height);
     void set_hide_unavailable(bool hide);
     void set_card_style(std::string style);  // "bars" or "dials"
+    // This window's graph range (kept in its prefs, never on the server):
+    // one card's (nullopt seconds = this window's default), or the default.
+    void set_graph_view(const std::optional<std::string>& card, std::optional<std::int64_t> seconds);
+    void set_window_pos(int x, int y);
     // Drop `source` card onto `target`: switches to the custom order.
     void move_card(const std::string& source, const std::string& target);
     void rebuild_groups();
@@ -122,6 +126,10 @@ private:
     std::optional<std::filesystem::path> prefs_path_;
     UiPrefs prefs_;
     std::shared_ptr<const DashboardResponse> snapshot_;
+    // The server's own settings from the last snapshot, before this window's
+    // graph ranges are laid over them.
+    std::optional<PulseSettings> server_pulse_;
+    void overlay_views();
     std::vector<CardGroup> groups_;
     std::string status_text_ = "Connecting to LLMQuota API on 127.0.0.1 ...";
     bool ready_ = false;

@@ -39,6 +39,11 @@ export interface CardOptionsProps {
   onEdit: () => void;
   /** Absent for shipped cards: their JSON is a git-tracked default. */
   onDelete?: () => void;
+  /**
+   * A read-only link: everything here but Graph view (this page's own) is
+   * the server's and shows greyed out.
+   */
+  locked?: boolean;
   refresh?: CardRefreshInfo;
   view?: CardViewInfo;
   alerts?: CardAlertInfo;
@@ -328,11 +333,13 @@ export function CardOptions({
   onHide,
   onEdit,
   onDelete,
+  locked = false,
   refresh,
   view,
   alerts,
   alias,
 }: CardOptionsProps) {
+  const serverBusy = busy || locked;
   const btnCls =
     'rounded border border-surface-600 px-2 py-1 text-[11px] text-zinc-300 hover:bg-surface-700 hover:text-zinc-100 transition-colors disabled:opacity-40';
   return (
@@ -345,11 +352,11 @@ export function CardOptions({
           };
           return (
             <div className="space-y-2.5 px-3 py-2">
-              {alias && <AliasField alias={alias} busy={busy} />}
+              {alias && <AliasField alias={alias} busy={serverBusy} />}
               {refresh && (
                 <ChoiceField
                   label="Refresh rate"
-                  busy={busy}
+                  busy={serverBusy}
                   override={refresh.overrideSeconds}
                   defaultLabel={`Default (${formatPulseRefresh(refresh.globalSeconds)})`}
                   presets={PULSE_REFRESH_OPTIONS}
@@ -378,7 +385,7 @@ export function CardOptions({
               {alerts && (
                 <ChoiceField
                   label="Alert at"
-                  busy={busy}
+                  busy={serverBusy}
                   override={alerts.overrideThreshold}
                   defaultLabel={`Default (${alerts.globalThreshold}%)`}
                   presets={ALERT_THRESHOLD_OPTIONS}
@@ -387,17 +394,22 @@ export function CardOptions({
                   onChange={alerts.onChange}
                 />
               )}
+              {locked && (
+                <p className="text-[10px] leading-snug text-amber-200">
+                  Read-only link: only Graph view, which is this device's, can change here.
+                </p>
+              )}
               <div className="flex flex-wrap gap-1.5 border-t border-surface-700/60 pt-2.5">
-                <button type="button" className={btnCls} disabled={busy} onClick={run(onRefresh)}>
+                <button type="button" className={btnCls} disabled={serverBusy} onClick={run(onRefresh)}>
                   ↻ Refresh
                 </button>
-                <button type="button" className={btnCls} disabled={busy} onClick={run(onHide)}>
+                <button type="button" className={btnCls} disabled={serverBusy} onClick={run(onHide)}>
                   Hide
                 </button>
                 <button
                   type="button"
                   className={btnCls}
-                  disabled={busy}
+                  disabled={serverBusy}
                   onClick={run(onEdit)}
                   title="Edit the card: windows, billing date, links"
                 >
@@ -407,7 +419,7 @@ export function CardOptions({
                   <button
                     type="button"
                     className={`${btnCls} text-red-300 hover:text-red-200 hover:bg-red-500/10`}
-                    disabled={busy}
+                    disabled={serverBusy}
                     onClick={run(onDelete)}
                   >
                     Delete

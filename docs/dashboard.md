@@ -83,8 +83,8 @@ header chip and the `open console ↗` link still open the usage console.
 Where the old quota-window count chip used to sit, each card header shows a small
 **stacked token-rate sparkline** over the last **15 minutes** (60 buckets of 15
 seconds, sampled locally from the local agent transcripts — no provider API
-calls). Each card's **☰** pane has a *Graph view* list (and the toolbar's
-Settings menu a *Global graph view* section) to show **15 min**, **1
+calls). Each card's **☰** pane has a *Graph view* list (and Settings →
+THIS DEVICE the default) to show **15 min**, **1
 hour**, **8 hours**, **24 hours** or a *Custom* length from 5 minutes to 24
 hours: the scraper retains 24h of pulse events and attaches the longer ranges
 to each provider as pre-aggregated `views` on coarser grids (1 min / 8 min / 24
@@ -127,21 +127,44 @@ alert 1 to 100 % used. A value applies when it is picked, or with Set (or
 Enter) in the pop-up, after which the list reads *Custom (value)*; the pane stays open, and its Refresh, Hide, Edit and
 Delete buttons sit at the bottom. The **Settings** button in the toolbar
 (slider icon) opens a pane built the same way, each list with its label beside
-it: *Reload data* at the top; then VIEW with the theme buttons
-(System, Light, Dark);
-UPDATES AND ALERTS with *Refresh rate*, *Graph view* and *Alert at* (the
-presets and **Custom…**, same limits as the card pane); OPTIONS with every
-checkbox (*Always on top*, *Hide unavailable cards*, *Smart quiet*, *Alerts enabled*, *Alert
-when provider unavailable*, *System notification*); then *Servers…* and
-*Remote access…*, which open dialogs, the version line and **OK**, which
-closes the pane (changes are saved as you make them; the card pane has **OK**
-too). Picks apply at once and keep the pane open.
+it: *Reload data* at the top; then THIS DEVICE with the theme buttons
+(System, Light, Dark), *Card style*, *Graph view*, *Always on top* (desktop
+clients) and *Hide unavailable cards*; then SERVER · *name* with *Refresh
+rate*, *Alert at*, *Smart quiet*, *Alerts enabled*, *Alert when provider
+unavailable*, *System notification* and SERVER LOGS (the presets and
+**Custom…**, same limits as the card pane); then *Servers…* and *Remote
+access…*, which open dialogs, the version line and **OK**, which closes the
+pane (changes are saved as you make them; the card pane has **OK** too). Picks
+apply at once and keep the pane open. See [Settings: this device or the
+server](#settings-this-device-or-the-server) for where each one is kept.
 
-The graph range is stored the same way (`view_seconds`, default **15 min**,
-any whole number of seconds from 300 to 86,400) with per-card overrides
-(`card_views`) set from the card's **☰** → *Graph view* list and the global
-default from Settings → *Global graph view*. Both share `HamburgerMenu`, which
-renders in a portal so the card's `overflow-hidden` cannot clip them.
+The graph range (default **15 min**, any whole number of seconds from 300 to
+86,400, per card from the card's **☰** → *Graph view* list) is this device's:
+see the next section. Both panes share `HamburgerMenu`, which renders in a
+portal so the card's `overflow-hidden` cannot clip them.
+
+### Settings: this device or the server
+
+Everything about how a window looks is kept on the device that shows it, and
+any link, read-only included, may change it. Everything about what the server
+does is kept on the server, shared by every device that uses it.
+
+| Kept on this device | Kept on the server |
+|---|---|
+| Theme, card style (bars or dials), list or cards, sort and the custom card order (per server), hide unavailable cards, graph view (default and per card), always on top, window size and position (desktop clients), the server list | Refresh rate (default and per card), smart quiet, alerts (on or off, the threshold default and per card, unavailable alerts, system notification), logs, account names, refresh now, hide or show a card, editing a card's links |
+
+Desktop clients keep theirs in their prefs file (`native-egui-ui.json`,
+`native-imgui-ui.json` in this computer's data folder); the web page keeps its
+in the browser (`localStorage`, per server address). The graph ranges used to
+be server settings (`view_seconds`, `card_views` in `data/settings.json`): a
+device shows the server's values until its first change, which copies them in,
+and from then on only its own. The server still accepts the old fields.
+
+With a **read-only link** the server's settings still show, greyed out, under a
+line that says they belong to the server (Settings, the card's ☰ pane and the
+Cards table). An **admin link** may change them, but never the keys, the LAN
+switch or which cards exist. Adding, detecting and deleting cards happen only
+on the server's own computer.
 
 ### Account names
 

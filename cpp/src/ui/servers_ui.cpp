@@ -66,6 +66,11 @@ std::string App::window_title() const {
     return s ? "LLMQuota \xC2\xB7 " + s->alias : std::string("LLMQuota");
 }
 
+void App::card_menu_action(CardMenuAction a) {
+    if (auto* cmd = std::get_if<Command>(&a)) c_.send(std::move(*cmd));
+    else if (auto* v = std::get_if<act::CardView>(&a)) c_.set_graph_view(v->provider, v->seconds);
+}
+
 void App::server_action(SettingsAction a) {
     const auto find = [&](const std::string& id) -> const Server* {
         for (const Server& s : c_.prefs().servers)
@@ -341,7 +346,7 @@ float App::switcher(ImVec2 pos) {
     std::string current = c_.prefs().active_alias();
     if (current.size() > 18) current = current.substr(0, 17) + "\xE2\x80\xA6";
     const bool admin = c_.role() && *c_.role() == "admin";
-    const std::string label = current + (admin ? " \xC2\xB7 Admin" : "") + " \xE2\x96\xBE";
+    const std::string label = current + (admin ? " \xC2\xB7 Admin" : c_.read_only() ? " \xC2\xB7 Read-only" : "") + " \xE2\x96\xBE";
     const ImVec2 size = text_size(label, 11.5f);
     ImGui::SetCursorScreenPos(ImVec2(pos.x, pos.y + 4));
     const bool clicked = ImGui::InvisibleButton("##switcher", ImVec2(size.x + 12, 20));

@@ -1,6 +1,7 @@
 #include "core/prefs.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <system_error>
@@ -103,6 +104,17 @@ UiPrefs load_prefs(const std::filesystem::path& path) {
     size("list_width", p.list_width);
     size("cards_width", p.cards_width);
     size("cards_height", p.cards_height);
+    if (auto it = j.find("window_pos"); it != j.end() && it->is_array() && it->size() == 2 && (*it)[0].is_number_integer() &&
+                                        (*it)[1].is_number_integer()) {
+        const int x = (*it)[0].get<int>(), y = (*it)[1].get<int>();
+        if (std::abs(x) < 20000 && std::abs(y) < 20000) p.window_pos = std::pair{x, y};
+    }
+    if (auto it = j.find("views_local"); it != j.end() && it->is_boolean()) p.views_local = it->get<bool>();
+    if (auto it = j.find("view_seconds"); it != j.end() && it->is_number_integer()) p.view_seconds = it->get<std::int64_t>();
+    if (p.view_seconds <= 0) p.views_local = false;
+    if (auto it = j.find("card_views"); it != j.end() && it->is_object())
+        for (const auto& [k, v] : it->items())
+            if (v.is_number_integer() && v.get<std::int64_t>() > 0) p.card_views[k] = v.get<std::int64_t>();
     if (auto it = j.find("servers"); it != j.end() && it->is_array()) {
         for (const auto& v : *it) {
             if (!v.is_object()) continue;
@@ -131,6 +143,10 @@ void save_prefs(const std::filesystem::path& path, const UiPrefs& prefs) {
     if (prefs.list_width > 0.0f) jm["list_width"] = prefs.list_width;
     if (prefs.cards_width > 0.0f) jm["cards_width"] = prefs.cards_width;
     if (prefs.cards_height > 0.0f) jm["cards_height"] = prefs.cards_height;
+    if (prefs.window_pos) jm["window_pos"] = {prefs.window_pos->first, prefs.window_pos->second};
+    jm["views_local"] = prefs.views_local;
+    jm["view_seconds"] = prefs.view_seconds;
+    jm["card_views"] = prefs.card_views;
     jm["servers"] = nlohmann::json::array();
     for (const auto& sv : prefs.servers) {
         nlohmann::json js = {{"id", sv.id}, {"alias", sv.alias}, {"url", sv.url}, {"key", sv.key}, {"role", sv.role},

@@ -45,6 +45,9 @@ void Controller::drain_events() {
             if (!ready_) refreshing_ = false;
         } else if (auto* snap = std::get_if<ev::Snapshot>(&e)) {
             snapshot_ = std::move(snap->data);
+            server_pulse_.reset();
+            if (snapshot_ && snapshot_->pulse_settings) server_pulse_ = snapshot_->pulse_settings->settings;
+            overlay_views();
             ready_ = true;
             refreshing_ = false;
             remote_problem_.reset();
@@ -137,6 +140,26 @@ void Controller::toggle_sort_reversed() {
 
 void Controller::toggle_layout() {
     prefs_.layout = prefs_.list_layout() ? "cards" : "list";
+    save();
+}
+
+void Controller::overlay_views() {
+    if (!snapshot_ || !snapshot_->pulse_settings || !server_pulse_ || !prefs_.views_local) return;
+    auto copy = std::make_shared<DashboardResponse>(*snapshot_);
+    copy->pulse_settings->settings = *server_pulse_;
+    prefs_.apply_views(copy->pulse_settings->settings);
+    snapshot_ = std::move(copy);
+}
+
+void Controller::set_graph_view(const std::optional<std::string>& card, std::optional<std::int64_t> seconds) {
+    prefs_.set_view(server_pulse_.value_or(PulseSettings{}), card, seconds);
+    save();
+    overlay_views();
+}
+
+void Controller::set_window_pos(int x, int y) {
+    if (prefs_.window_pos == std::pair{x, y}) return;
+    prefs_.window_pos = std::pair{x, y};
     save();
 }
 

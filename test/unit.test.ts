@@ -1187,3 +1187,14 @@ test('dials: the arc runs clockwise from the lower left to the lower right', () 
   assert.equal(shortDuration(2 * 3600 + 5 * 60), '2h 5m');
   assert.equal(shortDuration(86_400 + 14 * 3600), '1d 14h');
 });
+
+import { setGraphView } from '../src/ui/lib/cardOrder.js';
+
+test('graph ranges: the server\'s until the first change here, then only this page\'s', () => {
+  const server = { view_seconds: 21600, card_views: { claude: 3600, kimi: null } };
+  let views = setGraphView(null, server, 'kimi', 86400);
+  assert.deepEqual(views, { view_seconds: 21600, cards: { claude: 3600, kimi: 86400 } });
+  views = setGraphView(views, server, 'claude', null);
+  views = setGraphView(views, server, null, 900);
+  assert.deepEqual(views, { view_seconds: 900, cards: { kimi: 86400 } });
+});

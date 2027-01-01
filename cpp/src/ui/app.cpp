@@ -217,11 +217,12 @@ void App::header(float content_w) {
     else
         footer.push_back("fetched " + fetched);
     const LocalSettings local{c_.prefs().hide_unavailable, c_.prefs().card_style, c_.prefs().theme, c_.prefs().on_top,
-                              std::move(footer), c_.server_rows(), c_.access()};
-    if (auto action = settings_menu(pulse, c_.settings_pending() || c_.read_only(), local)) {
+                              std::move(footer), c_.server_rows(), c_.access(), c_.prefs().active_alias(), c_.read_only()};
+    if (auto action = settings_menu(pulse, c_.settings_pending(), local)) {
         if (auto* cmd = std::get_if<Command>(&*action)) c_.send(std::move(*cmd));
         else if (auto* hide = std::get_if<act::HideUnavailable>(&*action)) c_.set_hide_unavailable(hide->hide);
         else if (auto* style = std::get_if<act::CardStyle>(&*action)) c_.set_card_style(style->style);
+        else if (auto* gv = std::get_if<act::GraphView>(&*action)) c_.set_graph_view(std::nullopt, gv->seconds);
         else if (auto* theme = std::get_if<act::Theme>(&*action)) c_.set_theme(theme->theme);
         else if (auto* top = std::get_if<act::OnTop>(&*action)) c_.set_on_top(top->on_top);
         else if (std::holds_alternative<act::Reload>(*action)) c_.send(cmd::FetchNow{});
@@ -732,13 +733,13 @@ void App::draw_overlay() {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav);
     bool catalog_open = c_.catalog_open.contains(g.key);
-    std::optional<Command> menu_cmd;
+    std::optional<CardMenuAction> menu_cmd;
     const CardOutcome out = draw_card(CardView{g, spec, top, pm, true, kCardW, card_h, false, false,
                                                pulse_settings.settings.alias(g.provider, g.account), false},
                                       catalog_open, [&] {
         if (pp) draw_sparkline(select_pulse_view(*pp, vn.view_seconds), vn.note, pm ? pm->catalog_labels : no_labels);
         if (pp && select_pulse_view(*pp, vn.view_seconds).totals.total > 0.0) ImGui::SameLine();
-        menu_cmd = card_menu(g.provider, g.account, spec, pulse_settings, busy);
+        menu_cmd = card_menu(g.provider, g.account, spec, pulse_settings, busy, c_.read_only());
     });
     ImGui::End();
     ImGui::PopStyleColor();
@@ -747,7 +748,7 @@ void App::draw_overlay() {
         c_.catalog_open.insert(g.key);
     else
         c_.catalog_open.erase(g.key);
-    if (menu_cmd) c_.send(std::move(*menu_cmd));
+    if (menu_cmd) card_menu_action(std::move(*menu_cmd));
     if (std::abs(natural_heights_[g.key] - out.natural_height) > 0.5f) {
         natural_heights_[g.key] = out.natural_height;
         request_frame_after(0.0);
@@ -853,7 +854,7 @@ void App::card_grid(float content_w) {
             const ImVec2 pos(start.x + static_cast<float>(i - row * cols) * (card_w + gap), y);
             ImGui::SetCursorScreenPos(pos);
             bool catalog_open = c_.catalog_open.contains(g.key);
-            std::optional<Command> menu_cmd;
+            std::optional<CardMenuAction> menu_cmd;
             const CardOutcome out = draw_card(
                 CardView{g, spec, top, pm, compact, card_w, row_h, dragging == g.key, hover_target == g.key,
                          pulse_settings.settings.alias(g.provider, g.account), true, false, c_.prefs().dials(),
@@ -863,13 +864,13 @@ void App::card_grid(float content_w) {
                     if (pi != pulses.end())
                         draw_sparkline(select_pulse_view(*pi->second, vn.view_seconds), vn.note, pm ? pm->catalog_labels : no_labels);
                     if (pi != pulses.end() && select_pulse_view(*pi->second, vn.view_seconds).totals.total > 0.0) ImGui::SameLine();
-                    menu_cmd = card_menu(g.provider, g.account, spec, pulse_settings, busy);
+                    menu_cmd = card_menu(g.provider, g.account, spec, pulse_settings, busy, c_.read_only());
                 });
             if (catalog_open)
                 c_.catalog_open.insert(g.key);
             else
                 c_.catalog_open.erase(g.key);
-            if (menu_cmd) c_.send(std::move(*menu_cmd));
+            if (menu_cmd) card_menu_action(std::move(*menu_cmd));
             if (out.dropped_key) drop = std::pair{*out.dropped_key, g.key};
             if (std::abs(natural_heights_[g.key] - out.natural_height) > 0.5f) {
                 natural_heights_[g.key] = out.natural_height;
@@ -943,7 +944,7 @@ void App::card_grid(float content_w) {
                                                  pm ? pm->catalog_labels : no_labels);
                               if (pi != pulses.end() && select_pulse_view(*pi->second, vn.view_seconds).totals.total > 0.0)
                                   ImGui::SameLine();
-                              (void)card_menu(g.provider, g.account, spec, pulse_settings, false);
+                              (void)card_menu(g.provider, g.account, spec, pulse_settings, false, false);
                           });
                 ImGui::PopID();
                 ImGui::PopStyleVar();
@@ -1286,7 +1287,7 @@ void App::cards_view(float content_w) {
                 }
                 ImGui::TableNextColumn();
                 auto body = build_card_shown_body(card->id, *card, !card->shown);
-                const bool busy = c_.card_busy(card->id) || !body;
+                const bool busy = c_.card_busy(card->id) || !body || c_.read_only();
                 const bool show = !card->shown;
                 ImGui::PushStyleColor(ImGuiCol_Button, (show ? col::emerald500.with_alpha(26) : col::surface800).vec4());
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, (show ? col::emerald500.with_alpha(51) : col::surface700).vec4());
@@ -1304,7 +1305,11 @@ void App::cards_view(float content_w) {
                 ImGui::PopStyleVar(2);
                 ImGui::PopStyleColor(4);
                 if (!busy) hand_cursor();
-                tooltip(show ? "Show this card on the dashboard" : "Hide this card from the dashboard (stays in this list)");
+                if (c_.read_only()) {
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", kReadOnlyNote);
+                } else {
+                    tooltip(show ? "Show this card on the dashboard" : "Hide this card from the dashboard (stays in this list)");
+                }
                 if (clicked && body) toggle = std::pair{card->id, std::move(*body)};
                 ImGui::PopID();
             }

@@ -71,6 +71,10 @@ fn ZINC_500() -> egui::Color32 {
     palette::rgb(0x71, 0x71, 0x7A)
 }
 #[allow(non_snake_case)]
+fn AMBER_200() -> egui::Color32 {
+    palette::rgb(0xFD, 0xE6, 0x8A)
+}
+#[allow(non_snake_case)]
 fn ZINC_600() -> egui::Color32 {
     palette::rgb(0x52, 0x52, 0x5B)
 }
@@ -93,6 +97,8 @@ pub enum SettingsAction {
     HideUnavailable(bool),
     /// "bars" or "dials".
     CardStyle(String),
+    /// This window's default graph range (seconds).
+    GraphView(i64),
     Theme(String),
     OnTop(String),
     Reload,
@@ -110,6 +116,13 @@ pub enum SettingsAction {
     SetLan(bool),
     SetTls(bool),
     ResetKey(String),
+}
+
+/// A pick in a card's ☰ pane: a server change, or this window's graph
+/// range for the card (`None` = this window's default).
+pub enum CardMenuAction {
+    Server(Command),
+    View(Option<i64>),
 }
 
 /// One row of the SERVERS section.
@@ -140,7 +153,15 @@ pub struct LocalSettings<'a> {
     pub servers: Vec<ServerRow>,
     /// This machine's `GET /api/access`, while it is the server on screen.
     pub access: Option<&'a serde_json::Value>,
+    /// The server on screen, by its name in the server list.
+    pub server_name: &'a str,
+    /// The server on screen was added with its read-only link: its settings
+    /// show but can't change.
+    pub read_only: bool,
 }
+
+/// Under a read-only link, why the server's settings are greyed out.
+pub const READ_ONLY_NOTE: &str = "Read-only link: these are the server's and can't change here. Add its admin link to change them.";
 
 const SORT_OPTIONS: [(&str, &str, &str); 5] = [
     ("alpha", "Name", "Name — alphabetical by provider label (▼ A→Z, ▲ Z→A)"),
@@ -221,7 +242,7 @@ pub fn sort_controls(
         // Tiny downward caret on the right.
         let cx = rect.right() - 10.0;
         let cy = rect.center().y;
-        let caret = egui::Stroke::new(1.3, ZINC_500());
+        let caret = egui::Stroke::new(1.3_f32, ZINC_500());
         ui.painter().add(egui::Shape::line(
             vec![egui::pos2(cx - 3.0, cy - 1.5), egui::pos2(cx, cy + 1.5), egui::pos2(cx + 3.0, cy - 1.5)],
             caret,
@@ -370,29 +391,21 @@ pub fn settings_menu(
                 action = Some(SettingsAction::Reload);
             }
 
-            section_divider(ui, "VIEW");
+            // This window's own settings first (saved on this device, any
+            // link may change them), then the server's (shared by every
+            // device; greyed out under a read-only link).
+            section_divider(ui, "THIS DEVICE");
             if let Some(t) = theme_row(ui, local.theme) {
                 action = Some(SettingsAction::Theme(t));
             }
             if let Some(s) = card_style_row(ui, local.card_style) {
                 action = Some(SettingsAction::CardStyle(s));
             }
-
-            section_divider(ui, "UPDATES AND ALERTS");
-            let refresh_fmt = |v: i64| format_pulse_refresh(v);
-            if let Some(Some(v)) = choice_field(ui, &mut st, 0, "Refresh rate", "", &PULSE_REFRESH_OPTIONS, &refresh_fmt, Some(settings.refresh_seconds), busy) {
-                cmd = Some(Command::PutSettings(json!({ "refresh_seconds": v })));
-            }
             let view_fmt = |v: i64| format_pulse_view(v);
-            if let Some(Some(v)) = choice_field(ui, &mut st, 1, "Graph view", "", &PULSE_VIEW_OPTIONS, &view_fmt, Some(settings.view_seconds), busy) {
-                cmd = Some(Command::PutSettings(json!({ "view_seconds": v })));
+            if let Some(Some(v)) = choice_field(ui, &mut st, 1, "Graph view", "", &PULSE_VIEW_OPTIONS, &view_fmt, Some(settings.view_seconds), false) {
+                action = Some(SettingsAction::GraphView(v));
             }
-            let pct_fmt = |v: i64| format!("{v}%");
-            if let Some(Some(v)) = choice_field(ui, &mut st, 2, "Alert at", "", &ALERT_THRESHOLD_OPTIONS, &pct_fmt, Some(alerts.used_pct_threshold), busy) {
-                cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": v } })));
-            }
-
-            section_divider(ui, "OPTIONS");
+            ui.add_space(4.0);
             let on_top = local.on_top != "off";
             if pane_check(ui, "Always on top", on_top, false, "Keep the window above other windows") {
                 action = Some(SettingsAction::OnTop(if on_top { "off" } else { "always" }.to_string()));
@@ -401,6 +414,20 @@ pub fn settings_menu(
                 "Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)") {
                 action = Some(SettingsAction::HideUnavailable(!local.hide_unavailable));
             }
+
+            section_divider(ui, &format!("SERVER \u{00b7} {}", local.server_name.to_uppercase()));
+            let note = if local.read_only { READ_ONLY_NOTE } else { "Shared by every device that uses this server." };
+            ui.label(egui::RichText::new(note).size(10.0).color(if local.read_only { AMBER_200() } else { ZINC_500() }));
+            let busy = busy || local.read_only;
+            let refresh_fmt = |v: i64| format_pulse_refresh(v);
+            if let Some(Some(v)) = choice_field(ui, &mut st, 0, "Refresh rate", "", &PULSE_REFRESH_OPTIONS, &refresh_fmt, Some(settings.refresh_seconds), busy) {
+                cmd = Some(Command::PutSettings(json!({ "refresh_seconds": v })));
+            }
+            let pct_fmt = |v: i64| format!("{v}%");
+            if let Some(Some(v)) = choice_field(ui, &mut st, 2, "Alert at", "", &ALERT_THRESHOLD_OPTIONS, &pct_fmt, Some(alerts.used_pct_threshold), busy) {
+                cmd = Some(Command::PutSettings(json!({ "alerts": { "used_pct_threshold": v } })));
+            }
+            ui.add_space(4.0);
             if pane_check(ui, "Smart quiet (5 min when idle)", settings.smart_quiet, busy,
                 "Slow a card to 5-minute checks after 5 minutes without token movement, until movement or a manual Refresh.") {
                 cmd = Some(Command::PutSettings(json!({ "smart_quiet": !settings.smart_quiet })));
@@ -418,7 +445,7 @@ pub fn settings_menu(
                 cmd = Some(Command::PutSettings(json!({ "alerts": { "toast": !alerts.toast } })));
             }
 
-            section_divider(ui, "LOGS");
+            section_label(ui, "SERVER LOGS");
             let logs = &settings.logs;
             if pane_check(ui, "Keep a log", logs.enabled, busy,
                 "Write what the server does to dated log files in its data folder.") {
@@ -898,6 +925,8 @@ fn choice_field(
 /// The card's ☰ pane: the account's name, drop-down lists for refresh rate,
 /// graph view and alert threshold (each with Default, presets and Custom),
 /// and the card actions. Picks apply at once and leave the pane open.
+/// Graph view is this window's; the rest is the server's and is greyed out
+/// under a read-only link.
 pub fn card_menu(
     ui: &mut egui::Ui,
     provider: &str,
@@ -905,7 +934,8 @@ pub fn card_menu(
     card: Option<&CardSpec>,
     pulse: &PulseSettingsView,
     busy: bool,
-) -> Option<Command> {
+    read_only: bool,
+) -> Option<CardMenuAction> {
     let sense = if busy { egui::Sense::hover() } else { egui::Sense::click() };
     let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(24.0, 22.0), sense);
     // Salting by widget ID keeps multi-account cards (same provider) from sharing one popup.
@@ -963,7 +993,9 @@ pub fn card_menu(
     let mut st: PaneState = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
     let out = show_pane_popup(ui, popup_id, &resp, PANE_WIDTH, |ui| {
         let mut cmd: Option<Command> = None;
+        let mut view: Option<Option<i64>> = None;
         let mut close = false;
+        let server_busy = busy || read_only;
         egui::Frame::default().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
             let text = st.alias.get_or_insert_with(|| alias_now.clone());
@@ -973,7 +1005,7 @@ pub fn card_menu(
                     ui.spacing_mut().item_spacing.x = 8.0;
                     field_label(ui, "Name");
                     ui.add_enabled(
-                        !busy,
+                        !server_busy,
                         egui::TextEdit::singleline(text)
                             .char_limit(40)
                             .hint_text(placeholder.as_str())
@@ -1002,7 +1034,7 @@ pub fn card_menu(
                 &PULSE_REFRESH_OPTIONS,
                 &refresh_fmt,
                 override_refresh,
-                busy,
+                server_busy,
             ) {
                 cmd = Some(Command::PutSettings(card_refresh_patch(provider, v)));
             }
@@ -1027,9 +1059,9 @@ pub fn card_menu(
                 &PULSE_VIEW_OPTIONS,
                 &view_fmt,
                 override_view,
-                busy,
+                false,
             ) {
-                cmd = Some(Command::PutSettings(card_view_patch(provider, v)));
+                view = Some(v);
             }
             let pct_fmt = |v: i64| format!("{v}%");
             if let Some(v) = choice_field(
@@ -1041,17 +1073,21 @@ pub fn card_menu(
                 &ALERT_THRESHOLD_OPTIONS,
                 &pct_fmt,
                 override_threshold,
-                busy,
+                server_busy,
             ) {
                 cmd = Some(Command::PutSettings(card_alert_patch(provider, v)));
             }
 
+            if read_only {
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new("Read-only link: only Graph view, which is this device's, can change here.").size(10.0).color(AMBER_200()));
+            }
             ui.add_space(8.0);
             menu_divider(ui);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let button = |ui: &mut egui::Ui, label: &str, enabled: bool| {
-                    ui.add_enabled(enabled && !busy, egui::Button::new(egui::RichText::new(label).size(11.0)))
+                    ui.add_enabled(enabled && !server_busy, egui::Button::new(egui::RichText::new(label).size(11.0)))
                 };
                 if button(ui, "↻ Refresh", true).on_hover_text("Re-scrape this provider now").clicked() {
                     cmd = Some(Command::RefreshCard(provider.to_string()));
@@ -1076,7 +1112,7 @@ pub fn card_menu(
                 });
             });
         });
-        (cmd, close)
+        (cmd.map(CardMenuAction::Server).or(view.map(CardMenuAction::View)), close)
     });
     if ui.memory(|m| m.is_popup_open(popup_id)) {
         ui.data_mut(|d| d.insert_temp(state_id, st));
@@ -1416,10 +1452,6 @@ fn card_refresh_patch(provider: &str, seconds: Option<i64>) -> Value {
     json!({ "cards": { provider: seconds } })
 }
 
-fn card_view_patch(provider: &str, seconds: Option<i64>) -> Value {
-    json!({ "card_views": { provider: seconds } })
-}
-
 fn card_alert_patch(provider: &str, threshold: Option<i64>) -> Value {
     json!({ "alerts": { "cards": { provider: threshold } } })
 }
@@ -1459,14 +1491,6 @@ mod tests {
         assert_eq!(
             card_refresh_patch("openai", None),
             json!({ "cards": { "openai": null } })
-        );
-        assert_eq!(
-            card_view_patch("kimi", Some(3600)),
-            json!({ "card_views": { "kimi": 3600 } })
-        );
-        assert_eq!(
-            card_view_patch("kimi", None),
-            json!({ "card_views": { "kimi": null } })
         );
     }
 

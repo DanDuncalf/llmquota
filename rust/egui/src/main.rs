@@ -221,8 +221,14 @@ fn main() -> eframe::Result<()> {
     let watch_data = follow.clone();
     let watch_prefs = prefs_path.clone();
     let handle = spawn_worker_for(start, daemon, daemon_error, follow);
+    // Back where the window was when it last closed (kept in this
+    // computer's prefs, like its size).
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]).with_icon(window_icon());
+    if let Some([x, y]) = prefs.window_pos {
+        viewport = viewport.with_position([x as f32, y as f32]);
+    }
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default().with_inner_size([460.0, 600.0]).with_icon(window_icon()),
+        viewport,
         ..Default::default()
     };
     let res = eframe::run_native(

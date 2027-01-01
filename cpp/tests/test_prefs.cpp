@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "core/prefs.hpp"
+#include "core/model.hpp"
 
 using namespace lq;
 
@@ -33,6 +34,35 @@ TEST_CASE("prefs: missing or corrupt files give defaults, saves round-trip") {
     std::ofstream(path) << R"({"on_top": "sometimes"})";
     CHECK(load_prefs(path).on_top == "list");
     fs::remove_all(dir);
+}
+
+TEST_CASE("prefs: window position and graph ranges are kept on this device") {
+    namespace fs = std::filesystem;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path path = fs::temp_directory_path() / ("llmquota-imgui-views-" + std::to_string(stamp)) / kPrefsFileName;
+    // The server's until the first change here, which copies the server's in.
+    PulseSettings server;
+    server.view_seconds = 21600;
+    server.card_views["claude"] = 3600;
+    UiPrefs p;
+    PulseSettings shown = server;
+    p.apply_views(shown);
+    CHECK(shown.view_seconds == 21600);
+    p.set_view(server, std::string("kimi"), 86400);
+    CHECK(p.views_local);
+    CHECK(p.view_seconds == 21600);
+    CHECK(p.card_views.at("claude") == 3600);
+    CHECK(p.card_views.at("kimi") == 86400);
+    p.set_view(server, std::string("claude"), std::nullopt);
+    p.set_view(server, std::nullopt, 900);
+    shown = server;
+    p.apply_views(shown);
+    CHECK(shown.view_seconds == 900);
+    CHECK(shown.card_views.count("claude") == 0);
+    p.window_pos = std::pair{120, -8};
+    save_prefs(path, p);
+    CHECK(load_prefs(path) == p);
+    fs::remove_all(path.parent_path());
 }
 
 TEST_CASE("prefs: always on top is on in the small list by default") {

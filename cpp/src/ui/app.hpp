@@ -58,6 +58,8 @@ private:
     ImTextureData* logo_texture(const std::string& card_id);
     // Several servers (servers_ui.cpp).
     void server_action(SettingsAction a);
+    // A pick in a card's ☰ pane: a server change, or this window's graph range.
+    void card_menu_action(CardMenuAction a);
     void server_banner(float content_w);
     float switcher(ImVec2 pos);  // beside the title, with 2+ servers; returns its width
     void notice_bar();

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -26,6 +27,15 @@ pub struct UiPrefs {
     pub list_width: u32,
     pub cards_width: u32,
     pub cards_height: u32,
+    /// The window's top-left corner in points, as it was when the app last
+    /// closed; None puts it where the system likes.
+    pub window_pos: Option<[i32; 2]>,
+    /// The graph range is how this window looks, so it is kept here, not on
+    /// the server. Until it is first changed here (`views_local` false) the
+    /// server's old values show; the first change copies them in.
+    pub views_local: bool,
+    pub view_seconds: i64,
+    pub card_views: BTreeMap<String, i64>,
     /// Remote llmquota servers, in list order. This computer's server is not
     /// listed: it is always first, keeps `custom_order` above, and needs no key.
     pub servers: Vec<Server>,
@@ -81,6 +91,10 @@ impl Default for UiPrefs {
             list_width: 0,
             cards_width: 0,
             cards_height: 0,
+            window_pos: None,
+            views_local: false,
+            view_seconds: 0,
+            card_views: BTreeMap::new(),
             servers: Vec::new(),
             active_server: String::new(),
             local_alias: String::new(),
@@ -139,6 +153,35 @@ impl UiPrefs {
     }
 
     /// Whether the window should float above others right now.
+    /// Show this window's graph ranges in `s` (the server's settings).
+    pub fn apply_views(&self, s: &mut crate::model::PulseSettings) {
+        if self.views_local {
+            s.view_seconds = self.view_seconds;
+            s.card_views = self.card_views.iter().map(|(k, v)| (k.clone(), Some(*v))).collect();
+        }
+    }
+
+    /// Set the graph range here: for one card (`None` = back to this
+    /// window's default) or, with no card, the default. `server` holds the
+    /// values to start from the first time.
+    pub fn set_view(&mut self, server: &crate::model::PulseSettings, card: Option<&str>, seconds: Option<i64>) {
+        if !self.views_local {
+            self.views_local = true;
+            self.view_seconds = server.view_seconds;
+            self.card_views = server.card_views.iter().filter_map(|(k, v)| v.map(|v| (k.clone(), v))).collect();
+        }
+        match (card, seconds) {
+            (Some(c), Some(v)) => {
+                self.card_views.insert(c.to_string(), v);
+            }
+            (Some(c), None) => {
+                self.card_views.remove(c);
+            }
+            (None, Some(v)) => self.view_seconds = v,
+            (None, None) => {}
+        }
+    }
+
     pub fn on_top_now(&self) -> bool {
         match self.on_top.as_str() {
             "always" => true,
@@ -179,6 +222,13 @@ pub fn load(path: &Path) -> UiPrefs {
             *v = 0;
         }
     }
+    if prefs.window_pos.is_some_and(|[x, y]| x.abs() >= 20000 || y.abs() >= 20000) {
+        prefs.window_pos = None;
+    }
+    if prefs.view_seconds <= 0 {
+        prefs.views_local = false;
+    }
+    prefs.card_views.retain(|_, v| *v > 0);
     prefs
 }
 
@@ -253,6 +303,10 @@ mod tests {
             list_width: 340,
             cards_width: 900,
             cards_height: 700,
+            window_pos: Some([120, -8]),
+            views_local: true,
+            view_seconds: 3600,
+            card_views: [("kimi".to_string(), 86400)].into_iter().collect(),
             servers: vec![Server { id: "s-1".into(), alias: "Office".into(), url: "http://192.168.0.99:8787".into(), key: "3QZ7K9M2D4X8V1R6T0N5B2C7HF".into(), role: "read".into(), ..Default::default() }],
             active_server: "s-1".into(),
             local_alias: String::new(),
@@ -272,6 +326,23 @@ mod tests {
         save(&path, &empty_custom).expect("save empty custom");
         let loaded = load(&path);
         assert_eq!(loaded.sort_mode, "alpha");
+
+        // Graph ranges: the server's until the first change here, which
+        // copies the server's in; then only this window's.
+        let mut server = crate::model::PulseSettings { view_seconds: 21600, ..Default::default() };
+        server.card_views.insert("claude".into(), Some(3600));
+        let mut p = UiPrefs::default();
+        let mut shown = server.clone();
+        p.apply_views(&mut shown);
+        assert_eq!(shown.view_seconds, 21600);
+        p.set_view(&server, Some("kimi"), Some(86400));
+        assert!(p.views_local);
+        assert_eq!((p.view_seconds, p.card_views.get("claude"), p.card_views.get("kimi")), (21600, Some(&3600), Some(&86400)));
+        p.set_view(&server, Some("claude"), None);
+        p.set_view(&server, None, Some(900));
+        let mut shown = server.clone();
+        p.apply_views(&mut shown);
+        assert_eq!((shown.view_seconds, shown.card_views.get("claude").cloned()), (900, None));
 
         // Older files (the `compact` density flag) and unknown values load as defaults.
         fs::write(&path, r#"{"compact":true,"layout":"wide","theme":"blue"}"#).expect("write old");

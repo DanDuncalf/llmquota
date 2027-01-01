@@ -111,6 +111,7 @@ import {
   loadCardOrder,
   loadCardStyle,
   loadDashboardLayout,
+  loadGraphViews,
   loadHideUnavailable,
   loadSortMode,
   loadSortReversed,
@@ -118,11 +119,13 @@ import {
   saveCardOrder,
   saveCardStyle,
   saveDashboardLayout,
+  saveGraphViews,
   saveHideUnavailable,
   saveSortMode,
   saveSortReversed,
+  setGraphView,
 } from '../lib/cardOrder.js';
-import type { CardStyle, DashboardLayout, SortMode } from '../lib/cardOrder.js';
+import type { CardStyle, DashboardLayout, GraphViews, SortMode } from '../lib/cardOrder.js';
 import { DIAL_CARD_MIN_W } from '../lib/dial.js';
 import { useTheme } from '../lib/theme.js';
 import { hoverMotion, leaveMotion, logoPaths, toSvgPath } from '../lib/logo.js';
@@ -211,6 +214,8 @@ interface State {
 /** The page was opened on the server's own machine: no key, every control. */
 const IS_LOCAL = typeof window === 'undefined' || isLoopbackHost(window.location.hostname);
 const READ_ONLY_HINT = "This link can only read. Use the server's admin link to change settings.";
+/** Under a read-only link, why the server's settings are greyed out. */
+const READ_ONLY_NOTE = "Read-only link: these are the server's and can't change here. Open its admin link to change them.";
 
 /** The refusal code when the server turned this page's key away. */
 function keyProblemOf(err: unknown): string | null {
@@ -240,6 +245,8 @@ export function Dashboard() {
   const [layout, setLayout] = useState<DashboardLayout>(() => (COMPACT_VIEW ? loadDashboardLayout() : 'cards'));
   const [hideUnavailable, setHideUnavailable] = useState<boolean>(loadHideUnavailable);
   const [cardStyle, setCardStyle] = useState<CardStyle>(loadCardStyle);
+  // The graph ranges are this page's (kept in this browser), not the server's.
+  const [graphViews, setGraphViews] = useState<GraphViews | null>(loadGraphViews);
   const [theme, setTheme] = useTheme();
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
@@ -444,10 +451,21 @@ export function Dashboard() {
     [withMenuBusy],
   );
 
-  const handleCardViewChange = useCallback(
-    (provider: string, seconds: number | null) =>
-      withMenuBusy(provider, () => updatePulseSettings({ card_views: { [provider]: seconds } })),
-    [withMenuBusy],
+  const serverPulse = state.data?.pulse_settings?.settings;
+  const changeGraphView = useCallback(
+    (card: string | null, seconds: number | null) => {
+      setGraphViews((current) => {
+        const next = setGraphView(
+          current,
+          { view_seconds: serverPulse?.view_seconds ?? PULSE_VIEW_DEFAULT, card_views: serverPulse?.card_views },
+          card,
+          seconds,
+        );
+        saveGraphViews(next);
+        return next;
+      });
+    },
+    [serverPulse],
   );
 
   const handleAliasChange = useCallback(
@@ -726,7 +744,7 @@ export function Dashboard() {
   const pulseSettings = state.data?.pulse_settings;
   const defaultRefreshSeconds =
     pulseSettings?.settings.refresh_seconds ?? PULSE_REFRESH_DEFAULT;
-  const defaultViewSeconds = pulseSettings?.settings.view_seconds ?? PULSE_VIEW_DEFAULT;
+  const defaultViewSeconds = graphViews?.view_seconds ?? pulseSettings?.settings.view_seconds ?? PULSE_VIEW_DEFAULT;
   const refreshInfoFor = (provider: string): CardRefreshInfo => {
     const sched = pulseSettings?.schedule[provider];
     const overrideSeconds = pulseSettings?.settings.cards?.[provider] ?? null;
@@ -742,12 +760,14 @@ export function Dashboard() {
     };
   };
   const viewInfoFor = (provider: string): CardViewInfo => {
-    const overrideSeconds = pulseSettings?.settings.card_views?.[provider] ?? null;
+    const overrideSeconds = graphViews
+      ? (graphViews.cards[provider] ?? null)
+      : (pulseSettings?.settings.card_views?.[provider] ?? null);
     return {
       globalSeconds: defaultViewSeconds,
       overrideSeconds,
       effectiveSeconds: overrideSeconds ?? defaultViewSeconds,
-      onChange: (seconds) => handleCardViewChange(provider, seconds),
+      onChange: (seconds) => changeGraphView(provider, seconds),
     };
   };
   const alertInfoFor = (provider: string): CardAlertInfo => {
@@ -785,6 +805,7 @@ export function Dashboard() {
 
   const cardMenuFor = (provider: string) => ({
     busy: menuBusy === provider,
+    locked: !canWrite,
     onRefresh: () => void handleCardRefresh(provider),
     onHide: () => void handleCardHide(provider),
     onEdit: () => handleCardEdit(provider),
@@ -895,7 +916,7 @@ export function Dashboard() {
             role={role}
             onOpenRemoteAccess={access && access.local ? () => setRemoteOpen(true) : undefined}
             onRefreshChange={(seconds) => void handleGlobalSettings({ refresh_seconds: seconds })}
-            onViewChange={(seconds) => void handleGlobalSettings({ view_seconds: seconds })}
+            onViewChange={(seconds) => changeGraphView(null, seconds)}
             onSmartQuietChange={() =>
               void handleGlobalSettings({ smart_quiet: !(pulseSettings?.settings.smart_quiet ?? true) })
             }
@@ -1304,7 +1325,6 @@ function SettingsMenu({
             {role === 'admin' && (
               <p className="text-[10px] leading-snug text-amber-400">Opened with the admin link. {ADMIN_WARNING}</p>
             )}
-            {role === 'read' && <p className="text-[10px] leading-snug text-zinc-500">{READ_ONLY_HINT}</p>}
             {/* Reload on top; the lists, most used first; every checkbox together; dialogs last. */}
             <button
               type="button"
@@ -1317,7 +1337,10 @@ function SettingsMenu({
             >
               ↻ Reload data
             </button>
-            <Group label="View" />
+            {/* This page's own settings first (kept in this browser, any link may
+                change them), then the server's (shared by every device; greyed
+                out under a read-only link). */}
+            <Group label="This device" />
             <div className="flex items-center gap-1.5">
               <span className="mr-1 text-zinc-400" title="Theme" aria-label="Theme">
                 <ThemeIcon />
@@ -1367,7 +1390,25 @@ function SettingsMenu({
                 );
               })}
             </div>
-            <Group label="Updates and alerts" />
+            <ChoiceField
+              label="Graph view"
+              busy={busy}
+              override={viewSeconds}
+              presets={PULSE_VIEW_OPTIONS}
+              format={formatPulseView}
+              custom={VIEW_CUSTOM}
+              onChange={(v) => v !== null && onViewChange(v)}
+            />
+            <CheckField
+              label="Hide unavailable cards"
+              checked={hideUnavailable}
+              title="Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"
+              onChange={onHideUnavailableChange}
+            />
+            <Group label="Server" />
+            <p className={`text-[10px] leading-snug ${locked ? 'text-amber-200' : 'text-zinc-500'}`}>
+              {locked ? READ_ONLY_NOTE : 'Shared by every device that uses this server.'}
+            </p>
             <ChoiceField
               label="Refresh rate"
               busy={fieldBusy}
@@ -1378,15 +1419,6 @@ function SettingsMenu({
               onChange={(v) => v !== null && onRefreshChange(v)}
             />
             <ChoiceField
-              label="Graph view"
-              busy={fieldBusy}
-              override={viewSeconds}
-              presets={PULSE_VIEW_OPTIONS}
-              format={formatPulseView}
-              custom={VIEW_CUSTOM}
-              onChange={(v) => v !== null && onViewChange(v)}
-            />
-            <ChoiceField
               label="Alert at"
               busy={fieldBusy}
               override={alerts.used_pct_threshold}
@@ -1395,14 +1427,7 @@ function SettingsMenu({
               custom={ALERT_CUSTOM}
               onChange={(v) => v !== null && onAlertsChange({ used_pct_threshold: v })}
             />
-            <Group label="Options" />
             <div className="space-y-1.5">
-              <CheckField
-                label="Hide unavailable cards"
-                checked={hideUnavailable}
-                title="Leave out cards with no usable window at all (otherwise they sit at the bottom, greyed out)"
-                onChange={onHideUnavailableChange}
-              />
               <CheckField
                 label="Smart quiet (5 min when idle)"
                 checked={smartQuiet}
@@ -1437,7 +1462,7 @@ function SettingsMenu({
             </div>
             {logs && (
               <>
-                <Group label="Logs" />
+                <p className="pt-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Server logs</p>
                 <CheckField
                   label="Keep a log"
                   checked={logs.enabled}
