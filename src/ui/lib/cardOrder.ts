@@ -146,6 +146,12 @@ export const loadDashboardLayout = (): DashboardLayout =>
 export const saveDashboardLayout = (layout: DashboardLayout): void =>
   saveChoice(DASHBOARD_LAYOUT_KEY, layout);
 
+/** The full cards' style: each window as a bar (default) or a dial. */
+export type CardStyle = 'bars' | 'dials';
+export const CARD_STYLE_KEY = 'quota-dashboard.card-style.v1';
+export const loadCardStyle = (): CardStyle => loadChoice(CARD_STYLE_KEY, ['bars', 'dials'] as const, 'bars');
+export const saveCardStyle = (style: CardStyle): void => saveChoice(CARD_STYLE_KEY, style);
+
 /** Hide cards whose every window is unavailable (they sink to the bottom otherwise). */
 export const HIDE_UNAVAILABLE_KEY = 'quota-dashboard.hide-unavailable.v1';
 export const loadHideUnavailable = (): boolean =>

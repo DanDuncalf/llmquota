@@ -54,6 +54,26 @@ export function displayOf(spec: CardLike, bucket: NormalizedQuotaBucket): Window
 }
 
 /** Row label: declared window label wins, then the scraper's own label. */
+/**
+ * Whether a window shows as a dial in the Dials style: a percent window with a
+ * reading. Balances, notes, informational and unavailable windows keep their rows.
+ */
+export function isDialWindow(spec: CardLike, bucket: NormalizedQuotaBucket): boolean {
+  return !bucket.info_only && !bucket.unavailable && displayOf(spec, bucket) === 'percent';
+}
+
+/** Items in order, with each run of consecutive `isDial` items gathered into one array. */
+export function groupDialRuns<T>(items: readonly T[], isDial: (item: T) => boolean): (T | T[])[] {
+  const out: (T | T[])[] = [];
+  for (const item of items) {
+    const last = out[out.length - 1];
+    if (!isDial(item)) out.push(item);
+    else if (Array.isArray(last)) last.push(item);
+    else out.push([item]);
+  }
+  return out;
+}
+
 export function labelOf(spec: CardLike, bucket: NormalizedQuotaBucket): string {
   return windowLabel(spec, bucket) || bucket.model_id;
 }

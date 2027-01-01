@@ -109,18 +109,20 @@ import type { CardLike } from '../lib/specs.js';
 import {
   cardKey,
   loadCardOrder,
+  loadCardStyle,
   loadDashboardLayout,
   loadHideUnavailable,
   loadSortMode,
   loadSortReversed,
   moveKey,
   saveCardOrder,
+  saveCardStyle,
   saveDashboardLayout,
   saveHideUnavailable,
   saveSortMode,
   saveSortReversed,
 } from '../lib/cardOrder.js';
-import type { DashboardLayout, SortMode } from '../lib/cardOrder.js';
+import type { CardStyle, DashboardLayout, SortMode } from '../lib/cardOrder.js';
 import { useTheme } from '../lib/theme.js';
 import { hoverMotion, leaveMotion, logoPaths, toSvgPath } from '../lib/logo.js';
 import type { LogoMotion } from '../lib/logo.js';
@@ -236,6 +238,7 @@ export function Dashboard() {
   // the full cards. The list's code stays, behind COMPACT_VIEW.
   const [layout, setLayout] = useState<DashboardLayout>(() => (COMPACT_VIEW ? loadDashboardLayout() : 'cards'));
   const [hideUnavailable, setHideUnavailable] = useState<boolean>(loadHideUnavailable);
+  const [cardStyle, setCardStyle] = useState<CardStyle>(loadCardStyle);
   const [theme, setTheme] = useTheme();
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
@@ -681,6 +684,11 @@ export function Dashboard() {
     });
   }, []);
 
+  const handleCardStyle = useCallback((style: CardStyle) => {
+    setCardStyle(style);
+    saveCardStyle(style);
+  }, []);
+
   const handleHideUnavailable = useCallback((hide: boolean) => {
     setHideUnavailable(hide);
     saveHideUnavailable(hide);
@@ -750,6 +758,14 @@ export function Dashboard() {
     };
   };
 
+  /** The alert threshold (% used) marked on a card's dials; null while alerts are off. */
+  const alertMarkFor = (provider: string): number | null => {
+    const a = pulseSettings?.settings.alerts;
+    if (a && !a.enabled) return null;
+    const override = a?.cards?.[provider];
+    return typeof override === 'number' ? override : (a?.used_pct_threshold ?? 90);
+  };
+
   const aliasOf = (provider: string, account?: string): string =>
     pulseSettings?.settings.account_aliases?.[provider]?.[account ?? ''] ?? '';
   const aliasInfoFor = (provider: string, label: string, account?: string): CardAliasInfo => ({
@@ -792,6 +808,8 @@ export function Dashboard() {
         refresh={refreshInfoFor(provider)}
         view={viewInfoFor(provider)}
         alerts={alertInfoFor(provider)}
+        dials={cardStyle === 'dials'}
+        alertMark={alertMarkFor(provider)}
         alias={aliasInfoFor(provider, specFor(specs, provider).label, account)}
         topRecommendation={topRecommendation}
         pending={pending}
@@ -860,6 +878,8 @@ export function Dashboard() {
             onThemeChange={setTheme}
             hideUnavailable={hideUnavailable}
             onHideUnavailableChange={handleHideUnavailable}
+            cardStyle={cardStyle}
+            onCardStyleChange={handleCardStyle}
             onReload={() => void handleFullRefresh()}
             lastFetch={state.lastFetch}
             generatedAt={state.data?.state.generated_at}
@@ -1205,11 +1225,18 @@ function SortControl({
   );
 }
 
+const CARD_STYLE_CHOICES: { value: CardStyle; label: string; title: string }[] = [
+  { value: 'bars', label: 'Bars', title: 'Each window as a bar with % used, on the full cards' },
+  { value: 'dials', label: 'Dials', title: 'Each window as a dial with % left, on the full cards' },
+];
+
 function SettingsMenu({
   theme,
   onThemeChange,
   hideUnavailable,
   onHideUnavailableChange,
+  cardStyle,
+  onCardStyleChange,
   onReload,
   lastFetch,
   generatedAt,
@@ -1233,6 +1260,9 @@ function SettingsMenu({
   onThemeChange: (theme: ThemePref) => void;
   hideUnavailable: boolean;
   onHideUnavailableChange: (hide: boolean) => void;
+  /** The full cards: each window as a bar or a dial. */
+  cardStyle: CardStyle;
+  onCardStyleChange: (style: CardStyle) => void;
   /** Absent outside the desktop viewer, where it cannot work. */
   onReload: () => void;
   lastFetch: Date | null;
@@ -1309,6 +1339,29 @@ function SettingsMenu({
                     }`}
                   >
                     {icon}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2" role="radiogroup" aria-label="Card style">
+              <span className="w-[84px] shrink-0 text-[12px] text-zinc-300">Card style</span>
+              {CARD_STYLE_CHOICES.map(({ value, label, title }) => {
+                const active = cardStyle === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    title={title}
+                    onClick={() => onCardStyleChange(value)}
+                    className={`h-[24px] w-[52px] rounded-[5px] border text-[12px] transition-colors ${
+                      active
+                        ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300'
+                        : 'border-surface-600 bg-surface-900 text-zinc-400 hover:bg-surface-700 hover:text-zinc-100'
+                    }`}
+                  >
+                    {label}
                   </button>
                 );
               })}

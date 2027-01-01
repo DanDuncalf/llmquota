@@ -45,10 +45,31 @@ import { ProviderChip } from './ProviderChip.js';
 import {
   describeWindow,
   displayOf,
+  groupDialRuns,
   hostOf,
+  isDialWindow,
   labelOf,
   leadBucket,
 } from '../lib/specs.js';
+import {
+  DIAL_CELL_H,
+  DIAL_CELL_W,
+  DIAL_RADIUS,
+  DIAL_RESET_DY,
+  DIAL_SIZE,
+  DIAL_START_DEG,
+  DIAL_STROKE,
+  DIAL_SWEEP_DEG,
+  DIAL_TICK_IN,
+  DIAL_TICK_OUT,
+  DIAL_TICKS,
+  DIAL_TITLE_H,
+  dialAngleAt,
+  dialArcPath,
+  dialLeftPct,
+  dialPoint,
+  shortDuration,
+} from '../lib/dial.js';
 import type { CardLike } from '../lib/specs.js';
 
 
@@ -449,6 +470,99 @@ function PercentBody({
   );
 }
 
+/**
+ * One gauge: the window's name, the arc of what's left with its tick ring and
+ * the alert mark, "78% left" inside, the time to the reset in the arc's
+ * opening (docs/dashboard.md#dials).
+ */
+function Dial({
+  spec,
+  bucket,
+  isNext,
+  alertMark,
+}: {
+  spec: CardLike;
+  bucket: NormalizedQuotaBucket;
+  isNext: boolean;
+  /** The card's alert threshold (% used), or null while alerts are off. */
+  alertMark: number | null;
+}) {
+  const status = statusOf(bucket);
+  const label = labelOf(spec, bucket);
+  const left = dialLeftPct(bucket.capacity.used_pct);
+  const cx = DIAL_CELL_W / 2;
+  const cy = DIAL_TITLE_H + DIAL_SIZE / 2;
+  const end = DIAL_START_DEG + DIAL_SWEEP_DEG;
+  const ticks = Array.from({ length: DIAL_TICKS }, (_, i) => dialAngleAt(i / (DIAL_TICKS - 1)));
+  const markDeg = alertMark === null ? null : dialAngleAt(dialLeftPct(alertMark) / 100);
+  const half = DIAL_STROKE / 2 + 2;
+  // From resets_at where the scraper gave it (like the native clients), so the
+  // time stays right between polls.
+  const resetsAt = bucket.capacity.resets_at ? Date.parse(bucket.capacity.resets_at) : NaN;
+  const resetSecs = Number.isFinite(resetsAt) ? (resetsAt - Date.now()) / 1000 : bucket.capacity.reset_in_seconds;
+  const reset = bucket.capacity.reset_unknown ? 'reset unknown' : `reset in ${shortDuration(resetSecs)}`;
+  return (
+    <svg
+      width={DIAL_CELL_W}
+      height={DIAL_CELL_H}
+      viewBox={`0 0 ${DIAL_CELL_W} ${DIAL_CELL_H}`}
+      className="shrink-0"
+      role="img"
+      aria-label={`${label}: ${left.toFixed(0)}% left, ${reset}`}
+    >
+      <title>{`${label}: ${bucket.capacity.used_pct.toFixed(1)}% used, ${left.toFixed(0)}% left — ${status.label.toLowerCase()}\n${describeWindow(spec, bucket)}`}</title>
+      <text
+        x={cx}
+        y={8}
+        textAnchor="middle"
+        dominantBaseline="central"
+        className={isNext ? 'fill-amber-200' : 'fill-zinc-200'}
+        fontSize={12}
+      >
+        {isNext ? `★ ${label}` : label}
+      </text>
+      {ticks.map((deg) => {
+        const [x0, y0] = dialPoint(cx, cy, DIAL_TICK_IN, deg);
+        const [x1, y1] = dialPoint(cx, cy, DIAL_TICK_OUT, deg);
+        return <line key={deg} x1={x0} y1={y0} x2={x1} y2={y1} className="stroke-zinc-600" strokeWidth={1} />;
+      })}
+      <path
+        d={dialArcPath(cx, cy, DIAL_RADIUS, DIAL_START_DEG, end)}
+        fill="none"
+        className="stroke-surface-700/50"
+        strokeWidth={DIAL_STROKE}
+      />
+      {left > 0 && (
+        <path
+          d={dialArcPath(cx, cy, DIAL_RADIUS, DIAL_START_DEG, dialAngleAt(left / 100))}
+          fill="none"
+          stroke={status.bar.stops[1]}
+          strokeWidth={DIAL_STROKE}
+        />
+      )}
+      {markDeg !== null && (
+        <line
+          x1={dialPoint(cx, cy, DIAL_RADIUS - half, markDeg)[0]}
+          y1={dialPoint(cx, cy, DIAL_RADIUS - half, markDeg)[1]}
+          x2={dialPoint(cx, cy, DIAL_RADIUS + half, markDeg)[0]}
+          y2={dialPoint(cx, cy, DIAL_RADIUS + half, markDeg)[1]}
+          stroke="#f59e0b"
+          strokeWidth={2}
+        />
+      )}
+      <text x={cx} y={cy - 4} textAnchor="middle" dominantBaseline="central" className="stat-num fill-zinc-100" fontSize={22}>
+        {`${left.toFixed(0)}%`}
+      </text>
+      <text x={cx} y={cy + 14} textAnchor="middle" dominantBaseline="central" className="fill-zinc-400" fontSize={11}>
+        left
+      </text>
+      <text x={cx} y={cy + DIAL_RESET_DY} textAnchor="middle" dominantBaseline="central" className="fill-zinc-500" fontSize={11}>
+        {reset}
+      </text>
+    </svg>
+  );
+}
+
 function WindowRow({
   spec,
   bucket,
@@ -757,6 +871,10 @@ interface Props {
   menu?: CardMenuProps;
   /** Narrow layout: tighter padding, wrapping headers, smaller table columns. */
   compact?: boolean;
+  /** Settings -> Card style is Dials: percent windows show as gauges. */
+  dials?: boolean;
+  /** The card's alert threshold (% used), marked on each dial; null while alerts are off. */
+  alertMark?: number | null;
   /** The account's display name and its editor in the ☰ pane. */
   alias?: CardAliasInfo;
 }
@@ -776,6 +894,8 @@ export function ProviderCard({
   menu,
   compact,
   alias,
+  dials,
+  alertMark = null,
 }: Props) {
   const lead = leadBucket(spec, buckets);
   const resetCredits = resetCreditsOf(buckets);
@@ -816,6 +936,21 @@ export function ProviderCard({
   const dragArmed = useRef(false);
 
   const leadStatus = lead ? statusOf(lead) : null;
+
+  /** A window as its row: metered lines beside plan windows, else a full row. */
+  const windowRow = (b: NormalizedQuotaBucket) =>
+    !b.info_only && hasNonCurrencyRows && displayOf(spec, b) === 'currency' ? (
+      <MeteredLine key={b.model_id} spec={spec} bucket={b} compact={compact} />
+    ) : (
+      <WindowRow
+        key={b.model_id}
+        spec={spec}
+        bucket={b}
+        isNext={isNextPick(b, topRecommendation)}
+        compact={compact}
+        hideLabel={!hasNonCurrencyRows && visibleBuckets.length === 1}
+      />
+    );
 
   const cardTop = anyNext ? 'card-top ring-2 ring-amber-400/70' : '';
   const accentBar = `before:absolute before:left-0 before:top-0 before:bottom-0 before:w-0.5 ${
@@ -954,18 +1089,16 @@ export function ProviderCard({
               : 'no windows reported'}
           </p>
         ) : (
-          visibleBuckets.map((b) =>
-            !b.info_only && hasNonCurrencyRows && displayOf(spec, b) === 'currency' ? (
-              <MeteredLine key={b.model_id} spec={spec} bucket={b} compact={compact} />
+          groupDialRuns(visibleBuckets, (b) => Boolean(dials) && isDialWindow(spec, b)).map((item) =>
+            Array.isArray(item) ? (
+              // Dials: each run of percent windows, as many to a line as fit, centred.
+              <div key={item.map((b) => b.model_id).join('|')} className="flex flex-wrap justify-center">
+                {item.map((b) => (
+                  <Dial key={b.model_id} spec={spec} bucket={b} isNext={isNextPick(b, topRecommendation)} alertMark={alertMark} />
+                ))}
+              </div>
             ) : (
-              <WindowRow
-                key={b.model_id}
-                spec={spec}
-                bucket={b}
-                isNext={isNextPick(b, topRecommendation)}
-                compact={compact}
-                hideLabel={!hasNonCurrencyRows && visibleBuckets.length === 1}
-              />
+              windowRow(item)
             ),
           )
         )}

@@ -1175,3 +1175,15 @@ test('rollovers: claiming one closes every other open rollover, never itself', (
     releaseRollover('test-c');
   }
 });
+
+import { dialAngleAt, dialLeftPct, shortDuration } from '../src/ui/lib/dial.js';
+
+test('dials: the arc runs clockwise from the lower left to the lower right', () => {
+  assert.equal(dialAngleAt(0), 135);
+  assert.equal(dialAngleAt(0.5), 270);
+  assert.equal(dialAngleAt(1), 405);
+  assert.equal(dialLeftPct(22), 78);
+  assert.equal(dialLeftPct(130), 0);
+  assert.equal(shortDuration(2 * 3600 + 5 * 60), '2h 5m');
+  assert.equal(shortDuration(86_400 + 14 * 3600), '1d 14h');
+});
